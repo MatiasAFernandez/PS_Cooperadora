@@ -15,6 +15,7 @@ from comunes.models import Circuito
 from facturacion.choices import ModalidadCobro
 from facturacion.models import CobroExterno
 from gastos.models import CierreGasto
+from gastos.proyeccion_documental import proyectar_archivos_repetidos
 from identidad.services import has_capability, resolve_actor
 
 from .forms import RevisionDocumentoForm
@@ -180,6 +181,11 @@ def documento_revision(request, documento_id: int):
             ),
             titular_actor_id=base.solicitante_actor_id,
         )
+        solicitudes_con_archivo_identico, hay_mas_coincidencias = (
+            proyectar_archivos_repetidos(actor, documento)
+            if puede_revisar
+            else ((), False)
+        )
         respuesta = render(request, "documentos/revision.html", {
             "actor": actor, "documento": documento, "actual": actual, "vigente": vigente,
             "numero_solicitud": numero_solicitud, "solicitud_url": solicitud_url,
@@ -190,6 +196,8 @@ def documento_revision(request, documento_id: int):
             "puede_descargar": has_capability(actor, "documentos.recuperar_contenido"),
             "historial": historial,
             "historial_presentacion": presentar_historial(historial, actores_visibles),
+            "solicitudes_con_archivo_identico": solicitudes_con_archivo_identico,
+            "hay_mas_coincidencias": hay_mas_coincidencias,
         }, status=status)
     except DocumentoNoVisible as exc:
         raise Http404(str(exc)) from exc

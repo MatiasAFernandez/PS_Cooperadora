@@ -26,6 +26,21 @@
     {{ form.revision_esperada }}
     {% if bandeja %}<input type="hidden" name="bandeja" value="{{ bandeja }}">{% endif %}
 
+    {% if solicitudes_con_archivo_identico %}
+    <section id="aviso-archivo-repetido" class="message message-warning form-group" aria-labelledby="titulo-aviso-archivo-repetido">
+        <div>
+            <strong id="titulo-aviso-archivo-repetido">Archivo idéntico en otro gasto</strong>
+            <div class="doc-rev-actions">
+                {% for numero in solicitudes_con_archivo_identico %}
+                <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' numero %}" target="_blank" rel="noopener noreferrer"
+                   aria-label="Ver solicitud #{{ numero }} (abre en otra pestaña)">Ver solicitud #{{ numero }}</a>
+                {% endfor %}
+            </div>
+            {% if hay_mas_coincidencias %}<p>Hay más coincidencias visibles.</p>{% endif %}
+        </div>
+    </section>
+    {% endif %}
+
     <div class="form-group">
         <label for="{{ form.resultado.id_for_label }}">{{ form.resultado.label }}</label>
         {{ form.resultado }}

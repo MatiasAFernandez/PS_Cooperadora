@@ -88,6 +88,18 @@ Los metadatos genéricos y la pantalla de revisión requieren
 guardas propias. Los originales autorizados pueden contener datos impresos.
 La tarjeta de transferencia tiene una autorización independiente. [SPEC-013](../specs/013-franco-datos-operativos-transferencia.md)
 
+### Coincidencias de respaldo comercial en Gastos
+
+En el formulario habilitado para revisar un respaldo comercial vigente, el
+servidor usa su SHA-256 almacenado para buscar versiones vigentes en otras
+solicitudes visibles de Gastos. Se comparan facturas de proveedor, presupuestos
+o proformas y tickets no fiscales. Las solicitudes cerradas también pueden
+aparecer si son visibles y su archivo sigue vigente.
+
+El aviso enlaza hasta tres solicitudes distintas por número descendente e indica
+si hay más coincidencias visibles. Cada enlace abre el detalle protegido en otra
+pestaña. El formulario permite registrar cualquier resultado con el aviso visible.
+
 ## Concurrencia, reemplazo y atomicidad
 
 El formulario envía el ID de la última revisión vista, o cero si no existe.
