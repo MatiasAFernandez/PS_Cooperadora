@@ -6,6 +6,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from email.utils import parseaddr
 from urllib.parse import urlsplit
 
@@ -20,7 +21,11 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
-from avisos.permisos import TIPOS_AVISO_ADMITIDOS, evaluar_autorizacion_aviso
+from avisos.permisos import (
+    TIPOS_AVISO_ADMITIDOS,
+    evaluar_autorizacion_aviso,
+    fecha_observacion_factura_vigente,
+)
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
 from identidad.services import actor_para_usuario
 
@@ -200,8 +205,10 @@ def _construir_mensaje(
     aviso: Aviso | None = None,
     decision: DecisionGasto | None = None,
     evento_pago: EventoPagoExterno | None = None,
+    fecha_revision: datetime | None = None,
 ) -> EmailMultiAlternatives:
-    if aviso is not None and aviso.tipo == TipoAviso.DECISION_SOLICITUD_GASTO:
+    tipo = aviso.tipo if aviso is not None else TipoAviso.NUEVA_SOLICITUD_GASTO
+    if tipo == TipoAviso.DECISION_SOLICITUD_GASTO:
         if decision is None or decision.solicitud_id != solicitud.pk:
             raise ValueError("Decisión inconsistente para construir mensaje de aviso.")
         fecha_local = timezone.localtime(decision.fecha)
@@ -214,18 +221,8 @@ def _construir_mensaje(
             "fecha_evento": fecha_texto,
             "enlace": enlace,
         }
-        cuerpo_texto = render_to_string("avisos/email/decision_solicitud.txt", contexto)
-        cuerpo_html = render_to_string("avisos/email/decision_solicitud.html", contexto)
-        mensaje = EmailMultiAlternatives(
-            subject=asunto,
-            body=cuerpo_texto,
-            from_email=remitente,
-            to=[destinatario_email],
-        )
-        mensaje.attach_alternative(cuerpo_html, "text/html")
-        return mensaje
-
-    if aviso is not None and aviso.tipo == TipoAviso.PAGO_EXTERNO_REGISTRADO:
+        plantilla = "decision_solicitud"
+    elif tipo == TipoAviso.PAGO_EXTERNO_REGISTRADO:
         if (
             evento_pago is None
             or evento_pago.pago_id is None
@@ -244,31 +241,30 @@ def _construir_mensaje(
             "fecha_registro": fecha_texto,
             "enlace": enlace,
         }
-        cuerpo_texto = render_to_string(
-            "avisos/email/pago_externo_registrado.txt", contexto
-        )
-        cuerpo_html = render_to_string(
-            "avisos/email/pago_externo_registrado.html", contexto
-        )
-        mensaje = EmailMultiAlternatives(
-            subject=asunto,
-            body=cuerpo_texto,
-            from_email=remitente,
-            to=[destinatario_email],
-        )
-        mensaje.attach_alternative(cuerpo_html, "text/html")
-        return mensaje
+        plantilla = "pago_externo_registrado"
+    elif tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+        if fecha_revision is None:
+            raise ValueError("Falta la fecha de revisión de la factura observada.")
+        asunto = f"[PS_Cooperadora] Factura observada de solicitud de gasto #{solicitud.pk}"
+        contexto = {
+            "numero": solicitud.pk,
+            "fecha_revision": timezone.localtime(fecha_revision).strftime("%d/%m/%Y %H:%M"),
+            "enlace": enlace,
+        }
+        plantilla = "factura_observada"
+    else:
+        fecha_local = timezone.localtime(solicitud.fecha_creacion)
+        fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
+        asunto = f"[PS_Cooperadora] Nueva solicitud de gasto #{solicitud.pk}"
+        contexto = {
+            "numero": solicitud.pk,
+            "fecha_presentacion": fecha_texto,
+            "enlace_servidor": enlace,
+        }
+        plantilla = "nueva_solicitud"
 
-    fecha_local = timezone.localtime(solicitud.fecha_creacion)
-    fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
-    asunto = f"[PS_Cooperadora] Nueva solicitud de gasto #{solicitud.pk}"
-    contexto = {
-        "numero": solicitud.pk,
-        "fecha_presentacion": fecha_texto,
-        "enlace_servidor": enlace,
-    }
-    cuerpo_texto = render_to_string("avisos/email/nueva_solicitud.txt", contexto)
-    cuerpo_html = render_to_string("avisos/email/nueva_solicitud.html", contexto)
+    cuerpo_texto = render_to_string(f"avisos/email/{plantilla}.txt", contexto)
+    cuerpo_html = render_to_string(f"avisos/email/{plantilla}.html", contexto)
     mensaje = EmailMultiAlternatives(
         subject=asunto,
         body=cuerpo_texto,
@@ -502,6 +498,7 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             solicitud=solicitud,
             decision=decision,
             evento_pago=evento_pago,
+            revision_documento_id=aviso.revision_documento_id,
         )
         if not autorizado:
             _marcar_resultado_seguro(
@@ -515,6 +512,22 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 ejecutado=True,
                 codigo=codigo_auth,
             )
+
+        fecha_revision = None
+        if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+            fecha_revision = fecha_observacion_factura_vigente(aviso.revision_documento_id)
+            if fecha_revision is None:
+                _marcar_resultado_seguro(
+                    intencion_id,
+                    EstadoIntencionCorreo.OMITIDO,
+                    "observacion_vencida",
+                )
+                return ResultadoEnvio(
+                    intencion_id=intencion_id,
+                    estado=EstadoIntencionCorreo.OMITIDO,
+                    ejecutado=True,
+                    codigo="observacion_vencida",
+                )
 
         email_destinatario = (actor.email_registrado or "").strip()
         if email_destinatario:
@@ -564,6 +577,7 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 aviso=aviso,
                 decision=decision,
                 evento_pago=evento_pago,
+                fecha_revision=fecha_revision,
             )
             mail_conn = get_connection(fail_silently=False)
         except Exception:
@@ -757,6 +771,16 @@ def enviar_correos_pago_externo(
             "aviso__tipo": TipoAviso.PAGO_EXTERNO_REGISTRADO,
         },
         incluir_fallidos=incluir_fallidos,
+    )
+
+
+def enviar_correos_factura_observada(revision_documento_id: int) -> list[ResultadoEnvio]:
+    """Envía el correo pendiente de una observación de factura."""
+    return _enviar_intenciones_filtradas(
+        {
+            "aviso__revision_documento_id": revision_documento_id,
+            "aviso__tipo": TipoAviso.FACTURA_OBSERVADA_GASTO,
+        }
     )
 
 

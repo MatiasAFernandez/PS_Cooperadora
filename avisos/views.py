@@ -22,6 +22,7 @@ from avisos.permisos import (
     avisos_autorizados_queryset,
     puede_acceder_bandeja_avisos,
 )
+from documentos.models import RevisionDocumento
 from gastos.models import DecisionGasto, EventoPagoExterno
 from identidad.services import Actor, resolve_actor
 
@@ -113,11 +114,22 @@ def lista(request: HttpRequest) -> HttpResponse:
         if evento_pago_ids
         else {}
     )
+    revisiones_ids = [
+        aviso.revision_documento_id
+        for aviso in page_obj.object_list
+        if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO
+    ]
+    fechas_revision_por_id = (
+        dict(RevisionDocumento.objects.filter(pk__in=revisiones_ids).values_list("pk", "fecha"))
+        if revisiones_ids
+        else {}
+    )
 
     items_pagina: list[dict[str, object]] = []
     for aviso in page_obj.object_list:
         es_decision = aviso.tipo == TipoAviso.DECISION_SOLICITUD_GASTO
         es_pago = aviso.tipo == TipoAviso.PAGO_EXTERNO_REGISTRADO
+        es_factura_observada = aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO
         resultado_evento = ""
         fecha_evento = None
         if es_decision and aviso.decision_id is not None:
@@ -133,11 +145,14 @@ def lista(request: HttpRequest) -> HttpResponse:
                 and evento_pago["pago__solicitud_id"] == aviso.solicitud_id
             ):
                 fecha_evento = evento_pago["fecha_hora"]
+        elif es_factura_observada:
+            fecha_evento = fechas_revision_por_id.get(aviso.revision_documento_id)
         items_pagina.append(
             {
                 "aviso": aviso,
                 "es_decision": es_decision,
                 "es_pago": es_pago,
+                "es_factura_observada": es_factura_observada,
                 "resultado_evento": resultado_evento,
                 "fecha_evento": fecha_evento,
             }

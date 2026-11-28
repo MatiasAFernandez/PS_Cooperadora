@@ -1,0 +1,12 @@
+{% extends "avisos/email/_evento_gasto.html" %}
+
+{% block titulo_documento %}Factura observada de solicitud de gasto #{{ numero }}{% endblock %}
+{% block titulo_aviso %}Factura observada{% endblock %}
+{% block introduccion %}
+<p style="margin: 0 0 18px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Consultá el motivo de la observación en el detalle de la solicitud.
+</p>
+{% endblock %}
+{% block etiqueta_fecha %}Fecha de revisión{% endblock %}
+{% block fecha_evento %}{{ fecha_revision }}{% endblock %}
+{% block accion %}Ver documentos{% endblock %}

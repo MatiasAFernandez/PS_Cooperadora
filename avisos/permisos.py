@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import operator
+from datetime import datetime
 from functools import reduce
 
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
 
 from avisos.models import Aviso, TipoAviso
-from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
+from comunes.models import Circuito
+from documentos.models import Documento, RevisionDocumento
+from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto, TipoFlujoGasto
 from gastos.queries import visible_expenses
 from identidad.services import Actor, has_capability
 
@@ -21,7 +24,58 @@ TIPOS_AVISO_ADMITIDOS: tuple[str, ...] = (
     TipoAviso.NUEVA_SOLICITUD_GASTO,
     TipoAviso.DECISION_SOLICITUD_GASTO,
     TipoAviso.PAGO_EXTERNO_REGISTRADO,
+    TipoAviso.FACTURA_OBSERVADA_GASTO,
 )
+
+
+def revisiones_factura_observada() -> QuerySet[RevisionDocumento]:
+    """Identifica transiciones válidas también después de reemplazar o cerrar."""
+    revision_anterior = (
+        RevisionDocumento.objects.filter(
+            documento_id=OuterRef("documento_id"), pk__lt=OuterRef("pk")
+        )
+        .order_by("-pk")
+        .values("resultado")[:1]
+    )
+    return (
+        RevisionDocumento.objects.filter(
+            resultado=RevisionDocumento.Resultado.OBSERVADO,
+            documento__tipo=Documento.Tipo.FACTURA_PROVEEDOR,
+            documento__tramite_base__circuito=Circuito.GASTO,
+            documento__tramite_base_id=F("documento__solicitud_gasto__tramite_base_id"),
+            documento__solicitud_gasto__tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+            documento__solicitud_gasto__pago_externo__evento__tipo_evento=(
+                TIPO_EVENTO_PAGO_REGISTRADO
+            ),
+            documento__solicitud_gasto__pago_externo__evento__fecha_hora__lte=F("fecha"),
+        )
+        .alias(resultado_anterior=Subquery(revision_anterior))
+        .filter(
+            Q(resultado_anterior__isnull=True)
+            | ~Q(resultado_anterior=RevisionDocumento.Resultado.OBSERVADO),
+            Q(documento__sucesor__isnull=True)
+            | Q(documento__sucesor__fecha_incorporacion__gt=F("fecha")),
+            Q(documento__solicitud_gasto__cierre__isnull=True)
+            | Q(documento__solicitud_gasto__cierre__fecha_cierre__gt=F("fecha")),
+        )
+    )
+
+
+def fecha_observacion_factura_vigente(revision_documento_id: int | None) -> datetime | None:
+    """Devuelve la fecha si la observación autorizada sigue en el mismo episodio."""
+    otra_revision = RevisionDocumento.objects.filter(
+        documento_id=OuterRef("documento_id"), pk__gt=OuterRef("pk")
+    ).exclude(resultado=RevisionDocumento.Resultado.OBSERVADO)
+    return (
+        RevisionDocumento.objects.filter(
+            pk=revision_documento_id,
+            documento__sucesor__isnull=True,
+            documento__solicitud_gasto__cierre__isnull=True,
+        )
+        .filter(~Exists(otra_revision))
+        .values_list("fecha", flat=True)
+        .first()
+    )
 
 
 def puede_acceder_bandeja_avisos(actor: Actor | None) -> bool:
@@ -41,6 +95,7 @@ def evaluar_autorizacion_aviso(
     solicitud: SolicitudGasto,
     decision: DecisionGasto | None = None,
     evento_pago: EventoPagoExterno | None = None,
+    revision_documento_id: int | None = None,
 ) -> tuple[bool, str]:
     """Evalúa la matriz de autorización para recibir o emitir un aviso por tipo."""
     if tipo == TipoAviso.NUEVA_SOLICITUD_GASTO:
@@ -83,6 +138,19 @@ def evaluar_autorizacion_aviso(
             return False, "sin_permisos"
         return True, ""
 
+    if tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+        if actor is None or actor.subject_id != destinatario_id:
+            return False, "sin_permisos"
+        if solicitud.solicitante_id != destinatario_id:
+            return False, "no_titular"
+        if not visible_expenses(actor).filter(pk=solicitud.pk).exists():
+            return False, "sin_permisos"
+        if not revisiones_factura_observada().filter(
+            pk=revision_documento_id, documento__solicitud_gasto_id=solicitud.pk
+        ).exists():
+            return False, "revision_inconsistente"
+        return True, ""
+
     return False, "tipo_desconocido"
 
 
@@ -107,6 +175,7 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 tipo=TipoAviso.NUEVA_SOLICITUD_GASTO,
                 decision_id__isnull=True,
                 evento_pago_id__isnull=True,
+                revision_documento_id__isnull=True,
             )
             & ~autor_es_titular
         )
@@ -126,6 +195,7 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 tipo=TipoAviso.DECISION_SOLICITUD_GASTO,
                 decision_id__isnull=False,
                 evento_pago_id__isnull=True,
+                revision_documento_id__isnull=True,
             )
             & decision_valida
         )
@@ -143,8 +213,26 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 tipo=TipoAviso.PAGO_EXTERNO_REGISTRADO,
                 decision_id__isnull=True,
                 evento_pago_id__isnull=False,
+                revision_documento_id__isnull=True,
             )
             & evento_pago_valido
+        )
+        revision_valida = Exists(
+            revisiones_factura_observada().filter(
+                pk=OuterRef("revision_documento_id"),
+                documento__solicitud_gasto_id=OuterRef("solicitud_id"),
+                documento__solicitud_gasto__solicitante_id=actor.subject_id,
+                documento__solicitud_gasto_id__in=visibles_ids,
+            )
+        )
+        filtros_tipo.append(
+            Q(
+                tipo=TipoAviso.FACTURA_OBSERVADA_GASTO,
+                decision_id__isnull=True,
+                evento_pago_id__isnull=True,
+                revision_documento_id__isnull=False,
+            )
+            & revision_valida
         )
 
     if not filtros_tipo:

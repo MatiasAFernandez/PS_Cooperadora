@@ -22,6 +22,12 @@
   box-shadow: var(--shadow-xs);
 }
 
+@media (max-width: 1279px) {
+  .js .solicitud-detalle #respaldo-documental {
+    scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
+  }
+}
+
 .solicitud-detalle .sd-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -79,6 +79,7 @@ la interfaz institucional. Pruebas técnicas y devolución funcional son evidenc
 | [032](032-franco-observacion-subsanacion.md) | Observación y subsanación de solicitudes de gasto | RF-003, F-E06, #134 |
 | [033](033-franco-cierre-gasto.md) | Seguimiento documental y cierre explícito de gasto | RF-005, F-E08, #136 |
 | [034](034-franco-reversion-decision-gasto.md) | Reversión de decisiones de Gastos con motivo e historial | I1-R03 a I1-R06, SPEC-030, SPEC-033 |
+| [035](035-franco-aviso-factura-observada.md) | Aviso al titular por factura definitiva observada | SPEC-031, SPEC-033, #128 |
 
 La [demo del 29/10/2026](../evidence/demo-2026-10-29.md) aporta necesidades,
 confirmaciones parciales y preguntas abiertas. SPEC-014–018 son cambios

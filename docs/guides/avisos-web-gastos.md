@@ -1,17 +1,18 @@
 # Avisos web y por correo de Gastos
 
-Comportamiento y límites: [SPEC-028](../specs/028-franco-avisos-web-gastos.md), [SPEC-029](../specs/029-franco-correo-nueva-solicitud-gastos.md), [SPEC-030](../specs/030-franco-avisos-decision-gastos.md) y [SPEC-031](../specs/031-franco-avisos-pago-registrado.md).
+El comportamiento se detalla en [SPEC-028](../specs/028-franco-avisos-web-gastos.md), [SPEC-029](../specs/029-franco-correo-nueva-solicitud-gastos.md), [SPEC-030](../specs/030-franco-avisos-decision-gastos.md), [SPEC-031](../specs/031-franco-avisos-pago-registrado.md) y [SPEC-035](../specs/035-franco-aviso-factura-observada.md).
 
 ## Preparación y configuración
 
-Aplicar las migraciones con `python manage.py migrate` (incluye `avisos.0002` para las intenciones de correo, `avisos.0003` para avisos de decisiones y `avisos.0004` para avisos de pago externo registrado). Los avisos web se generan al presentar solicitudes nuevas, al registrar decisiones confirmadas y al registrar por primera vez un pago externo, con los adaptadores de identidad habilitados en el entorno.
+Aplicar las migraciones con `python manage.py migrate`. La migración `avisos.0005` incorpora la referencia a la revisión documental. Habilitar el adaptador de identidad del entorno para que los destinatarios operativos reciban sus avisos web.
 
 Autorización vigente por tipo de evento en la bandeja, el contador y el envío por correo:
 
 - **Nueva solicitud a operadores:** destinatario activo con `gastos.consultar_todas` y `gastos.decidir`, excluyendo al autor de la solicitud.
 - **Decisión de gasto al titular:** destinatario activo igual al `solicitante` de la solicitud, con visibilidad efectiva sobre esa solicitud (`gastos.consultar_propias` o `gastos.consultar_todas`). No exige `gastos.decidir`.
 - **Pago externo registrado al titular:** destinatario activo igual al `solicitante` de la solicitud, con visibilidad efectiva sobre esa solicitud (`gastos.consultar_propias` o `gastos.consultar_todas`), verificado por encadenamiento `evento -> pago -> solicitud`. No exige `gastos.registrar_pago` ni `gastos.decidir`, ni excluye el aviso cuando quien registra el pago coincide con el titular.
-- **Bandeja y contador:** visibles para identidades con `gastos.consultar_propias` o `gastos.consultar_todas`. Una identidad de solo lectura sin solicitudes propias ve la bandeja vacía y no accede a avisos operativos de nuevas solicitudes ni a avisos de decisiones o pagos de terceros.
+- **Factura observada al titular.** El solicitante activo con acceso al gasto recibe el aviso para la revisión que dejó observada una factura definitiva vigente de una compra directa ya pagada.
+- **Bandeja y contador.** Cada identidad con `gastos.consultar_propias` o `gastos.consultar_todas` consulta sus propios avisos.
 - Las cuentas locales también deben estar aprobadas y tener el correo verificado. Sin cuenta local se requiere identidad demo habilitada. La administración de cuentas, `is_staff` o `is_superuser` por sí solos no habilitan avisos.
 
 El canal de correo está deshabilitado por defecto (`AVISOS_EMAIL_ENABLED=False`). Para habilitarlo en un entorno controlado, definir en variables de entorno del proceso (sin versionar credenciales ni `.env`):
@@ -21,7 +22,7 @@ El canal de correo está deshabilitado por defecto (`AVISOS_EMAIL_ENABLED=False`
 - `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` y `DEFAULT_FROM_EMAIL` para el remitente.
 - Para pruebas locales con Mailpit (SMTP en puerto `1025` y UI web en puerto `8026`), configurar `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST=127.0.0.1`, `EMAIL_PORT=1025`, `EMAIL_USE_TLS=False` y un remitente sintético en variables del proceso. Usar exclusivamente datos y direcciones sintéticas.
 
-Activar `AVISOS_EMAIL_ENABLED`, migrar o ejecutar `reintentar_aviso_gasto`, `reintentar_aviso_decision_gasto` o `reintentar_aviso_pago_externo` no realiza backfill ni genera o envía correos retroactivos históricos.
+La configuración de `AVISOS_EMAIL_ENABLED` se aplica a los avisos nuevos. Las intenciones existentes se gestionan con `correo_aviso_gasto`.
 
 ## Recorrido
 
@@ -29,24 +30,25 @@ Activar `AVISOS_EMAIL_ENABLED`, migrar o ejecutar `reintentar_aviso_gasto`, `rei
 2. Si `AVISOS_EMAIL_ENABLED=True`, tras confirmar la solicitud y los avisos web, se prepara una intención de correo por operador elegible y se envía un correo individual (texto y HTML) con asunto `[PS_Cooperadora] Nueva solicitud de gasto #N`, número, fecha de presentación en la zona horaria de la aplicación y el enlace protegido **Ver solicitud**.
 3. Registrar una decisión (`Aceptada`, `Postergada` o `Rechazada`) con una identidad operadora habilitada. Si la decisión se confirma, se genera un aviso web por `DecisionGasto` para el titular y, si `AVISOS_EMAIL_ENABLED=True`, se envía un correo individual (texto y HTML) con asunto `[PS_Cooperadora] Decisión sobre solicitud de gasto #N`, resultado y fecha de esa decisión y el enlace **Ver solicitud** (sin motivo de decisión ni datos sensibles).
 4. Los avisos de decisión informan un hecho histórico (`El ... se registró la decisión ...`), separado del estado actual de la solicitud: una postergación previa conserva su aviso propio aunque luego la solicitud sea aceptada o rechazada.
-5. Registrar por primera vez un pago externo sobre una solicitud aceptada. Tras confirmar el pago y el `EventoPagoExterno` inicial, se genera un aviso web para el titular y, si `AVISOS_EMAIL_ENABLED=True`, se envía un correo individual (texto y HTML) con asunto `[PS_Cooperadora] Registro de pago externo de solicitud de gasto #N`, fecha histórica de `EventoPagoExterno.fecha_hora` (`El ... se registró un pago externo para la solicitud #N`) y el enlace **Ver solicitud** (sin importes, referencias financieras, datos bancarios, beneficiario ni archivos adjuntos). Las rectificaciones posteriores, aportes de constancia ATP o avisos documentales permanecen diferidos en [#128](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/128).
-6. Iniciar sesión con una identidad habilitada (`gastos.consultar_propias` o `gastos.consultar_todas`) y abrir **Avisos** en la navegación (o ingresar desde **Ver solicitud**). El contador muestra no leídos al cargar cada página; no se actualiza en tiempo real ni sustituye los pendientes operativos del circuito.
-7. Usar **Todos** o **No leídos**. **Ver solicitud** abre el detalle con los permisos actuales de Gastos y no marca automáticamente el aviso como leído.
-8. Usar **Marcar como leído** para actualizar sólo el aviso propio. La solicitud mantiene su estado y la lectura web no modifica el estado del correo.
+5. Registrar por primera vez un pago externo sobre una solicitud aceptada. Tras confirmar el pago y el `EventoPagoExterno` inicial, se genera un aviso web para el titular y, si el correo está habilitado, se envía la fecha de registro y el enlace **Ver solicitud**.
+6. Registrar una revisión **Observada** de la factura definitiva vigente de una compra directa pagada. Al comenzar una observación, el titular recibe el aviso **Factura observada** y el correo si está habilitado. **Ver documentos** abre el motivo en el detalle y el reemplazo cuando está disponible.
+7. Iniciar sesión y abrir **Avisos** en la navegación. Usar **Todos** o **No leídos**. El contador muestra los no leídos al cargar cada página. Los enlaces a la solicitud aplican los permisos vigentes de Gastos.
+8. Usar **Marcar como leído** para actualizar el aviso propio.
 
-La bandeja web funciona sin JavaScript; el contador de navegación requiere JavaScript. Ni los avisos web ni los correos incluyen importes, concepto, datos bancarios, referencias financieras, motivo de decisión ni archivos adjuntos.
+La bandeja web funciona sin JavaScript. El contador de navegación requiere JavaScript. Los avisos web y correos incluyen los datos del evento y un enlace al trámite para consultar la información protegida.
 
-## Fallo de generación web y reintento (`reintentar_aviso_gasto` / `reintentar_aviso_decision_gasto` / `reintentar_aviso_pago_externo`)
+## Recuperar un aviso web
 
-Un fallo de generación web se registra en el logger `avisos.services` con el identificador correspondiente y no revierte la solicitud, la decisión ni el pago confirmados. Tras resolver la causa, ejecutar según el evento:
+Un fallo de generación web se registra en el logger `avisos.services` con el identificador del hecho confirmado. Tras resolver la causa, usar el comando correspondiente al evento.
 
 ```powershell
 python manage.py reintentar_aviso_gasto 123
 python manage.py reintentar_aviso_decision_gasto 456
 python manage.py reintentar_aviso_pago_externo 789
+python manage.py reintentar_aviso_factura_observada 321
 ```
 
-Reemplazar `123` por una solicitud existente, `456` por una `DecisionGasto` existente o `789` por un `EventoPagoExterno` existente. Cada comando evalúa los destinatarios actualmente autorizados y crea sólo avisos web faltantes de forma idempotente; conserva la fecha de lectura de los existentes. No prepara ni dispara envíos de correo ni debe usarse como carga histórica masiva (no realiza backfill).
+Usar el ID de la solicitud, decisión, evento de pago o revisión documental, respectivamente. Cada comando evalúa los destinatarios actualmente autorizados y recupera sólo los avisos web faltantes para ese hecho.
 
 ## Estados de envío y operación (`correo_aviso_gasto`)
 
@@ -56,10 +58,10 @@ Cada intención de correo vinculada a un aviso web registra uno de seis estados:
 - `en_proceso` (**En proceso**): reclamada para envío; puede conservarse tras una interrupción. El bloqueo PostgreSQL impide conciliar mientras el emisor siga activo.
 - `aceptado` (**Aceptado por el servidor**): el servidor SMTP aceptó el mensaje. No garantiza entrega en buzón ni lectura, y no se reenvía al repetir el productor o el reintento.
 - `fallido` (**Fallido**): fallo anterior a la entrega (por ejemplo, configuración inválida o conexión rechazada); es reintentable.
-- `omitido` (**Omitido**): el destinatario dejó de cumplir identidad o permisos al intentar enviar. Una dirección ausente o inválida queda `fallido`, para corregirla antes de reintentar.
+- `omitido` (**Omitido**) indica que la identidad o los permisos dejaron de habilitar el envío, o que la observación ya terminó o la factura fue reemplazada.
 - `incierto` (**Incierto**): excepción durante la entrega o falta de confirmación persistida tras iniciarla; no garantiza entrega única (*exactly-once*) y requiere conciliación manual.
 
-Las intenciones quedan persistidas, pero no hay worker ni recuperación automática ante caída del proceso: la consulta, reintento y conciliación se realizan manualmente con `correo_aviso_gasto` (comando común para los 3 tipos admitidos vinculados a esa solicitud: nueva solicitud, decisión y pago externo registrado, mostrando `tipo=`, `decision=` y `evento_pago=` según la fuente). Los logs registran identificadores y códigos acotados, sin excepciones crudas, cuerpos, credenciales ni direcciones de correo.
+Consultar, reintentar o conciliar las intenciones persistidas con `correo_aviso_gasto`. La consulta muestra el tipo y el ID del origen en `decision=`, `evento_pago=` o `revision=`. Los logs registran identificadores y códigos acotados.
 
 ### Consultar estado
 
@@ -75,7 +77,7 @@ python manage.py correo_aviso_gasto <solicitud_id>
 python manage.py correo_aviso_gasto <solicitud_id> --reintentar
 ```
 
-Revalida identidad, permisos y dirección antes de enviar; omite los `aceptado`, `omitido`, `incierto` y `en_proceso`.
+El comando selecciona intenciones pendientes o fallidas. Antes de enviar revalida identidad, permisos, dirección y vigencia de la observación cuando corresponde.
 
 ### Conciliar `incierto` o `en_proceso`
 
@@ -93,5 +95,3 @@ python manage.py correo_aviso_gasto <solicitud_id> --conciliar-envio <intencion_
 python manage.py correo_aviso_gasto <solicitud_id> --conciliar-envio <intencion_id> --resultado reintentar --confirmar-riesgo-duplicado
 python manage.py correo_aviso_gasto <solicitud_id> --reintentar
 ```
-
-La verificación visual de la plantilla HTML en Mailpit (escritorio y ancho móvil `390px`) queda pendiente de QA integrado.
