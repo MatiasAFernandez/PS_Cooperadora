@@ -1,4 +1,4 @@
-"""Proyección de versiones y revisiones documentales en el detalle de gastos.
+"""Proyección documental de Gastos para detalle y revisión.
 
 Reutiliza la consulta autorizada de documentos y los hechos inmutables de
 revisión. No registra revisiones, no modifica pagos ni trámites y no expone
@@ -11,6 +11,7 @@ from datetime import datetime
 from django.db.models import Exists, OuterRef, Prefetch
 
 from comunes.contracts import EventoHistorialDTO
+from comunes.models import Circuito
 from documentos.acceso import (
     adjuntos_gastos_visibles,
     documentos_visibles,
@@ -62,6 +63,41 @@ TIPOS_RESPALDO_COMERCIAL = (
     Documento.Tipo.PRESUPUESTO_PROFORMA,
     Documento.Tipo.TICKET_NO_FISCAL,
 )
+
+
+def proyectar_archivos_repetidos(
+    actor: Actor | None, documento: Documento
+) -> tuple[tuple[int, ...], bool]:
+    """Proyecta solicitudes con un respaldo comercial de idéntico contenido.
+
+    El documento de origen ya fue autorizado por la vista de revisión. Sólo
+    considera respaldos comerciales vigentes de Gastos y devuelve como máximo
+    tres solicitudes, junto con la marca de que existe al menos una cuarta.
+    No excluye solicitudes cerradas: el contenido idéntico sigue siendo una
+    coincidencia.
+    """
+    if (
+        documento.tipo not in TIPOS_RESPALDO_COMERCIAL
+        or documento.solicitud_gasto_id is None
+        or not documento.sha256
+        or documento.tramite_base.circuito != Circuito.GASTO
+    ):
+        return (), False
+
+    ids_solicitudes = tuple(
+        documentos_visibles(actor)
+        .filter(
+            sha256=documento.sha256,
+            tramite_base__circuito=Circuito.GASTO,
+            tipo__in=TIPOS_RESPALDO_COMERCIAL,
+            sucesor__isnull=True,
+        )
+        .exclude(solicitud_gasto_id=documento.solicitud_gasto_id)
+        .order_by("-solicitud_gasto_id")
+        .values_list("solicitud_gasto_id", flat=True)
+        .distinct()[:4]
+    )
+    return ids_solicitudes[:3], len(ids_solicitudes) > 3
 
 
 @dataclass(frozen=True, slots=True)
