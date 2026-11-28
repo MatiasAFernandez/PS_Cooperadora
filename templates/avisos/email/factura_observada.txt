@@ -1,0 +1,7 @@
+UTN FRRe - Cooperadora | PS_Cooperadora
+
+Factura observada (solicitud #{{ numero }})
+Fecha de revisión: {{ fecha_revision }}
+
+Consultá el motivo de la observación en el detalle de la solicitud.
+Ver documentos: {{ enlace }}

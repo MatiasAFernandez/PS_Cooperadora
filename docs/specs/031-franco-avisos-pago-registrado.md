@@ -15,9 +15,9 @@ aplicación, no la ejecución de una transferencia ni una confirmación bancaria
 
 No cambia reglas, importes, permisos ni documentos del pago. Se conserva el
 [contrato de pago externo](../contracts/i2-pago-externo.md), contrastándolo con el
-servicio vigente y sus actualizaciones posteriores. Las rectificaciones, aportes
-posteriores de comprobantes/ATP y avisos documentales quedan para otro tramo en
-[#128](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/128); no se eliminan.
+servicio vigente y sus actualizaciones posteriores. El primer aviso documental se
+define en [SPEC-035](035-franco-aviso-factura-observada.md), como parte de
+[#128](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/128).
 No incluye pagos parciales nuevos, emisión fiscal ni SMTP productivo.
 
 ## Fuente y momento del evento

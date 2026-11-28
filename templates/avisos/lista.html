@@ -53,6 +53,8 @@
                     <h2 class="avisos-evento">Decisión registrada: {{ item.resultado_evento }} (solicitud #{{ aviso.solicitud_id }})</h2>
                     {% elif item.es_pago %}
                     <h2 class="avisos-evento">Pago externo registrado (solicitud #{{ aviso.solicitud_id }})</h2>
+                    {% elif item.es_factura_observada %}
+                    <h2 class="avisos-evento">Factura observada (solicitud #{{ aviso.solicitud_id }})</h2>
                     {% else %}
                     <h2 class="avisos-evento">Nueva solicitud de gasto #{{ aviso.solicitud_id }}</h2>
                     {% endif %}
@@ -76,6 +78,10 @@
                 <p class="avisos-fecha avisos-fecha--meta">
                     Aviso recibido el <time class="font-tabular" datetime="{{ aviso.creada_en|date:'c' }}">{{ aviso.creada_en|date:"d/m/Y H:i" }}</time>
                 </p>
+                {% elif item.es_factura_observada and item.fecha_evento %}
+                <p class="avisos-fecha">
+                    Revisión del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
+                </p>
                 {% else %}
                 <p class="avisos-fecha">
                     Recibido el <time class="font-tabular" datetime="{{ aviso.creada_en|date:'c' }}">{{ aviso.creada_en|date:"d/m/Y H:i" }}</time>
@@ -93,7 +99,7 @@
                 </form>
                 {% endif %}
                 <a class="btn btn-secondary btn-row" href="{{ aviso.get_absolute_url }}">
-                    Ver solicitud
+                    {% if item.es_factura_observada %}Ver documentos{% else %}Ver solicitud{% endif %}
                     <svg class="avisos-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg>
                 </a>
             </div>

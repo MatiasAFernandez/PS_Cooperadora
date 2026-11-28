@@ -70,6 +70,19 @@ def revisar(*, actor, documento_id, resultado, motivo, revision_esperada):
         if actual and actual.resultado == resultado and actual.motivo == motivo:
             raise ConflictoRevision("Ese resultado ya está registrado.")
         # La revisión es también el hecho de historial: una sola escritura atómica.
-        return RevisionDocumento.objects.create(
+        revision = RevisionDocumento.objects.create(
             documento=documento, resultado=resultado, motivo=motivo, actor_id=actor.subject_id
         )
+        if (
+            documento.tipo == Documento.Tipo.FACTURA_PROVEEDOR
+            and resultado == RevisionDocumento.Resultado.OBSERVADO
+            and documento.solicitud_gasto_id is not None
+            and (
+                actual is None
+                or actual.resultado != RevisionDocumento.Resultado.OBSERVADO
+            )
+        ):
+            from avisos.services import programar_aviso_factura_observada
+
+            programar_aviso_factura_observada(revision.pk)
+        return revision

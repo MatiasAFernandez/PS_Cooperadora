@@ -12,6 +12,7 @@ class TipoAviso(models.TextChoices):
     NUEVA_SOLICITUD_GASTO = "nueva_solicitud_gasto", "Nueva solicitud de gasto"
     DECISION_SOLICITUD_GASTO = "decision_solicitud_gasto", "Decisión sobre solicitud de gasto"
     PAGO_EXTERNO_REGISTRADO = "pago_externo_registrado", "Pago externo registrado"
+    FACTURA_OBSERVADA_GASTO = "factura_observada_gasto", "Factura observada"
 
 
 class Aviso(models.Model):
@@ -30,6 +31,7 @@ class Aviso(models.Model):
     solicitud_id = models.PositiveBigIntegerField()
     decision_id = models.PositiveBigIntegerField(null=True, blank=True)
     evento_pago_id = models.PositiveBigIntegerField(null=True, blank=True)
+    revision_documento_id = models.PositiveBigIntegerField(null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
     leida_en = models.DateTimeField(null=True, blank=True)
 
@@ -38,7 +40,11 @@ class Aviso(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["destinatario", "tipo", "solicitud_id"],
-                condition=Q(decision_id__isnull=True, evento_pago_id__isnull=True),
+                condition=Q(
+                    decision_id__isnull=True,
+                    evento_pago_id__isnull=True,
+                    revision_documento_id__isnull=True,
+                ),
                 name="unique_aviso_destinatario_tipo_solicitud",
             ),
             models.UniqueConstraint(
@@ -51,29 +57,40 @@ class Aviso(models.Model):
                 condition=Q(evento_pago_id__isnull=False),
                 name="unique_aviso_destinatario_tipo_evento_pago",
             ),
+            models.UniqueConstraint(
+                fields=["destinatario", "tipo", "revision_documento_id"],
+                condition=Q(revision_documento_id__isnull=False),
+                name="unique_aviso_destinatario_tipo_revision",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(
                         tipo=TipoAviso.NUEVA_SOLICITUD_GASTO,
                         decision_id__isnull=True,
                         evento_pago_id__isnull=True,
+                        revision_documento_id__isnull=True,
                     )
                     | Q(
                         tipo=TipoAviso.DECISION_SOLICITUD_GASTO,
                         decision_id__isnull=False,
                         evento_pago_id__isnull=True,
+                        revision_documento_id__isnull=True,
                     )
                     | Q(
                         tipo=TipoAviso.PAGO_EXTERNO_REGISTRADO,
                         decision_id__isnull=True,
                         evento_pago_id__isnull=False,
+                        revision_documento_id__isnull=True,
                     )
-                    | ~Q(
-                        tipo__in=[
-                            TipoAviso.NUEVA_SOLICITUD_GASTO,
-                            TipoAviso.DECISION_SOLICITUD_GASTO,
-                            TipoAviso.PAGO_EXTERNO_REGISTRADO,
-                        ]
+                    | Q(
+                        tipo=TipoAviso.FACTURA_OBSERVADA_GASTO,
+                        decision_id__isnull=True,
+                        evento_pago_id__isnull=True,
+                        revision_documento_id__isnull=False,
+                    )
+                    | (
+                        Q(revision_documento_id__isnull=True)
+                        & ~Q(tipo__in=TipoAviso.values)
                     )
                 ),
                 name="check_aviso_tipo_fuente_coherente",
@@ -88,7 +105,10 @@ class Aviso(models.Model):
 
     def get_absolute_url(self) -> str:
         """Devuelve la ruta de servidor protegida para la solicitud asociada."""
-        return reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
+        url = reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
+        if self.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+            return f"{url}#respaldo-documental"
+        return url
 
     def __str__(self) -> str:
         if self.decision_id is not None:
@@ -100,6 +120,11 @@ class Aviso(models.Model):
             return (
                 f"Aviso #{self.pk} ({self.tipo}) -> "
                 f"solicitud #{self.solicitud_id} evento_pago #{self.evento_pago_id}"
+            )
+        if self.revision_documento_id is not None:
+            return (
+                f"Aviso #{self.pk} ({self.tipo}) -> "
+                f"solicitud #{self.solicitud_id} revision_documento #{self.revision_documento_id}"
             )
         return f"Aviso #{self.pk} ({self.tipo}) -> solicitud #{self.solicitud_id}"
 

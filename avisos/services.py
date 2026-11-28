@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
-from avisos.permisos import evaluar_autorizacion_aviso
+from avisos.permisos import evaluar_autorizacion_aviso, revisiones_factura_observada
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
 from identidad.services import actor_para_usuario
 
@@ -275,6 +275,105 @@ def programar_aviso_pago_externo(evento_pago_id: int) -> None:
             logger.error(
                 "No se pudo ejecutar el envío de correo para evento_pago_id=%s",
                 evento_pago_id,
+            )
+
+    transaction.on_commit(_ejecutar)
+
+
+def generar_aviso_factura_observada(
+    revision_documento_id: int,
+    *,
+    preparar_correo: bool = False,
+) -> int:
+    """Genera un aviso idempotente para una observación histórica de factura.
+
+    La fuente se recupera del historial de revisiones: una observación válida sigue
+    siendo notificable aunque después se reemplace la factura o se cierre el gasto.
+    """
+    revision = (
+        revisiones_factura_observada()
+        .select_related("documento__solicitud_gasto")
+        .filter(pk=revision_documento_id)
+        .first()
+    )
+    if revision is None:
+        return 0
+
+    solicitud = revision.documento.solicitud_gasto
+    if solicitud is None:
+        return 0
+
+    titular = (
+        User.objects.filter(pk=solicitud.solicitante_id)
+        .select_related("cuenta_local")
+        .prefetch_related("groups")
+        .first()
+    )
+    if titular is None:
+        return 0
+
+    group_names = [group.name for group in titular.groups.all()]
+    actor = actor_para_usuario(titular, group_names=group_names)
+    autorizado, _ = evaluar_autorizacion_aviso(
+        tipo=TipoAviso.FACTURA_OBSERVADA_GASTO,
+        actor=actor,
+        destinatario_id=titular.pk,
+        solicitud=solicitud,
+        revision_documento_id=revision.pk,
+    )
+    if not autorizado:
+        return 0
+
+    habilitar_correo = preparar_correo and bool(
+        getattr(settings, "AVISOS_EMAIL_ENABLED", False)
+    )
+    with transaction.atomic():
+        aviso, creado = Aviso.objects.get_or_create(
+            destinatario=titular,
+            tipo=TipoAviso.FACTURA_OBSERVADA_GASTO,
+            revision_documento_id=revision.pk,
+            defaults={"solicitud_id": solicitud.pk},
+        )
+        if creado and habilitar_correo:
+            IntencionCorreo.objects.create(
+                aviso=aviso,
+                estado=EstadoIntencionCorreo.PENDIENTE,
+            )
+        return int(creado)
+
+
+def programar_aviso_factura_observada(revision_documento_id: int) -> None:
+    """Programa el aviso de una factura observada tras confirmar la revisión."""
+    if not revisiones_factura_observada().filter(pk=revision_documento_id).exists():
+        return
+
+    def _ejecutar() -> None:
+        try:
+            with transaction.atomic():
+                generar_aviso_factura_observada(
+                    revision_documento_id,
+                    preparar_correo=True,
+                )
+        except Exception:
+            logger.error(
+                "No se pudo generar el aviso de factura observada para "
+                "revision_documento_id=%s",
+                revision_documento_id,
+            )
+            return
+
+        if not getattr(settings, "AVISOS_EMAIL_ENABLED", False):
+            return
+
+        try:
+            from avisos.correo import enviar_correos_factura_observada
+
+            enviar_correos_factura_observada(revision_documento_id)
+        except Exception:
+            logger.error(
+                "No se pudo ejecutar el envío de correo para "
+                "revision_documento_id=%s",
+                revision_documento_id,
             )
 
     transaction.on_commit(_ejecutar)
