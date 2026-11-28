@@ -129,7 +129,7 @@ class Aviso(models.Model):
         """Devuelve la ruta de servidor protegida para la solicitud asociada."""
         if self.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
             url = reverse("facturacion:detalle", kwargs={"numero": self.solicitud_id})
-            return f"{url}#observacion-pendiente"
+            return f"{url}?observacion={self.evento_facturacion_id}#observacion-pendiente"
         url = reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
         if self.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
             return f"{url}#respaldo-documental"

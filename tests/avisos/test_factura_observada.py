@@ -240,6 +240,33 @@ def test_reintento_omite_observacion_que_perdio_vigencia(caso, mailoutbox, cambi
     assert len(mailoutbox) == cantidad_enviada
 
 
+def test_reintento_omite_factura_aceptada_al_abrir_smtp(caso, mailoutbox):
+    _pagar(caso)
+    with _fallo_smtp():
+        original = _revisar(caso)
+    aviso = Aviso.objects.get(tipo=TIPO_AVISO, revision_documento_id=original.pk)
+    intencion = aviso.intencion_correo
+    assert intencion.estado == EstadoIntencionCorreo.FALLIDO
+
+    backend = Mock()
+    backend.open.side_effect = lambda: _revisar(
+        caso, anterior=original.pk, resultado="ACEPTADO", motivo=""
+    )
+    with patch("avisos.correo.get_connection", return_value=backend):
+        (resultado,) = enviar_correos_solicitud(caso.solicitud.pk, incluir_fallidos=True)
+
+    backend.open.assert_called_once_with()
+    backend.send_messages.assert_not_called()
+    backend.close.assert_called_once_with()
+    intencion.refresh_from_db()
+    assert intencion.estado == resultado.estado == EstadoIntencionCorreo.OMITIDO
+    assert intencion.codigo_resultado == resultado.codigo == "observacion_vencida"
+    assert resultado.intencion_id == intencion.pk
+    assert resultado.ejecutado
+    assert intencion.intentos == 2
+    assert not mailoutbox
+
+
 def test_fallo_poscommit_conserva_revision_y_permite_recuperacion_web(caso, mailoutbox):
     _pagar(caso)
     with patch(

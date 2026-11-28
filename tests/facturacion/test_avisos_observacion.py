@@ -1,6 +1,7 @@
 """El primer aviso de Facturación parte de una observación confirmada."""
 
 import re
+from dataclasses import replace
 from io import StringIO
 from unittest.mock import Mock, patch
 
@@ -18,6 +19,7 @@ from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAvi
 from avisos.services import generar_aviso_observacion_facturacion
 from comunes.models import Circuito
 from facturacion.models import EventoFacturacion
+from facturacion.seguimiento import diagnostico, resolver_tramite
 from facturacion.workflow import (
     ConflictoConcurrenciaError,
     corregir_solicitud_facturacion,
@@ -74,42 +76,85 @@ def _reintentar(solicitud):
     )
 
 
+def _corregir(escenario, solicitud, datos):
+    solicitud.refresh_from_db()
+    return corregir_solicitud_facturacion(
+        actor=escenario.actores["a"],
+        numero_publico=solicitud.pk,
+        datos=dict(datos, detalle_factura="Período octubre"),
+        version_esperada=solicitud.version_concurrencia,
+    )
+
+
+def _abrir_aviso(cliente, aviso):
+    respuesta = cliente.get(aviso.get_absolute_url().split("#", 1)[0])
+    assert respuesta.status_code == 200
+    return respuesta.content.decode()
+
+
+def _seccion(contenido, titulo):
+    patron = rf'<section\b[^>]*\baria-labelledby="{titulo}"[^>]*>.*?</section>'
+    coincidencia = re.search(patron, contenido, re.DOTALL)
+    assert coincidencia is not None, titulo
+    return coincidencia.group()
+
+
 def test_aviso_confirmado_usa_el_numero_visible_del_titular(escenario, datos, mailoutbox):
     _presentar(escenario, datos, "b")
-    solicitud = _presentar(escenario, datos)
-    assert solicitud.numero_solicitante == 1
-    assert solicitud.pk != solicitud.numero_solicitante
+    primera = _presentar(escenario, datos)
+    _presentar(escenario, datos, "b")
+    segunda = _presentar(escenario, datos)
+    solicitudes = (primera, segunda)
+    assert [solicitud.numero_solicitante for solicitud in solicitudes] == [1, 2]
+    assert all(solicitud.pk != solicitud.numero_solicitante for solicitud in solicitudes)
 
     titular = escenario.usuarios["a"]
     titular.email = "titular.actualizado@example.invalid"
     titular.save(update_fields=["email"])
-    assert titular.email not in {solicitud.correo_solicitante, solicitud.email_envio_factura}
 
     with transaction.atomic():
-        evento = _observar(escenario, solicitud)
+        eventos = [_observar(escenario, solicitud) for solicitud in solicitudes]
         assert not Aviso.objects.filter(tipo=TIPO).exists()
         assert not mailoutbox
 
-    aviso = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=evento.pk)
-    assert aviso.destinatario_id == titular.pk
-    assert aviso.solicitud_id == solicitud.tramite_base.numero_publico
-    assert aviso.intencion_correo.estado == EstadoIntencionCorreo.ACEPTADO
-    assert len(mailoutbox) == 1
-    mensaje = mailoutbox[0]
-    assert mensaje.to == [titular.email]
-    assert mensaje.attachments == []
-    assert not re.search(rf"#{solicitud.pk}\b", mensaje.subject)
-    ruta = reverse("facturacion:detalle", args=[solicitud.pk])
-    enlace = f"{BASE_URL}{ruta}#observacion-pendiente"
-    fecha = timezone.localtime(evento.fecha_hora).strftime("%d/%m/%Y")
-    html, tipo_mime = mensaje.alternatives[0]
-    assert tipo_mime == "text/html"
-    for parte in (mensaje.body, html):
-        assert enlace in parte
-        assert fecha in parte
-        assert re.search(r"#1\b", parte)
-        assert MOTIVO not in parte
-        assert solicitud.email_envio_factura not in parte
+    cliente = Client()
+    cliente.force_login(titular)
+    respuesta = cliente.get(reverse("avisos:lista"))
+    assert respuesta.status_code == 200
+    numeros_visibles = {
+        item["aviso"].evento_facturacion_id: item["numero_visible"]
+        for item in respuesta.context["avisos"]
+        if item["es_observacion_facturacion"]
+    }
+    assert numeros_visibles == {eventos[0].pk: 1, eventos[1].pk: 2}
+    bandeja = respuesta.content.decode()
+
+    assert len(mailoutbox) == 2
+    for solicitud, evento, mensaje in zip(solicitudes, eventos, mailoutbox, strict=True):
+        assert titular.email not in {solicitud.correo_solicitante, solicitud.email_envio_factura}
+        aviso = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=evento.pk)
+        assert aviso.destinatario_id == titular.pk
+        assert aviso.solicitud_id == solicitud.tramite_base.numero_publico
+        assert aviso.intencion_correo.estado == EstadoIntencionCorreo.ACEPTADO
+        assert mensaje.to == [titular.email]
+        assert mensaje.attachments == []
+        numero_visible = solicitud.numero_solicitante
+        assert re.search(rf"#{numero_visible}\b", mensaje.subject)
+        assert not re.search(rf"#{solicitud.pk}\b", mensaje.subject)
+        ruta = reverse("facturacion:detalle", args=[solicitud.pk])
+        url = f"{ruta}?observacion={evento.pk}#observacion-pendiente"
+        assert aviso.get_absolute_url() == url
+        assert f'Solicitud de facturación #{numero_visible} observada' in bandeja
+        assert f'href="{url}"' in bandeja
+        fecha = timezone.localtime(evento.fecha_hora).strftime("%d/%m/%Y")
+        html, tipo_mime = mensaje.alternatives[0]
+        assert tipo_mime == "text/html"
+        for parte in (mensaje.body, html):
+            assert f"{BASE_URL}{url}" in parte
+            assert fecha in parte
+            assert re.search(rf"#{numero_visible}\b", parte)
+            assert MOTIVO not in parte
+            assert solicitud.email_envio_factura not in parte
 
 
 def test_rollback_de_la_observacion_descarta_el_aviso(escenario, datos, mailoutbox):
@@ -181,13 +226,7 @@ def test_reintento_omite_la_observacion_anterior_tras_corregir(
     intencion = aviso_anterior.intencion_correo
     assert intencion.estado == EstadoIntencionCorreo.FALLIDO
 
-    solicitud.refresh_from_db()
-    corregida = corregir_solicitud_facturacion(
-        actor=escenario.actores["a"],
-        numero_publico=solicitud.pk,
-        datos=dict(datos, detalle_factura="Período octubre"),
-        version_esperada=solicitud.version_concurrencia,
-    )
+    corregida = _corregir(escenario, solicitud, datos)
     assert Aviso.objects.filter(tipo=TIPO).count() == 1
 
     if reobservada:
@@ -195,12 +234,157 @@ def test_reintento_omite_la_observacion_anterior_tras_corregir(
         aviso_nuevo = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=nueva.pk)
         assert aviso_nuevo.intencion_correo.estado == EstadoIntencionCorreo.ACEPTADO
 
-    _reintentar(solicitud)
+    backend = Mock()
+    with patch("avisos.correo.get_connection", return_value=backend):
+        [resultado] = _reintentar(solicitud)
+
+    backend.open.assert_not_called()
+    backend.send_messages.assert_not_called()
+    assert resultado.estado == EstadoIntencionCorreo.OMITIDO
+    assert resultado.codigo == "observacion_vencida"
+    assert resultado.ejecutado
     intencion.refresh_from_db()
     assert intencion.estado == EstadoIntencionCorreo.OMITIDO
     assert intencion.codigo_resultado == "observacion_vencida"
     assert Aviso.objects.filter(pk=aviso_anterior.pk).exists()
     assert len(mailoutbox) == int(reobservada)
+
+
+def test_reintento_revalida_si_el_titular_corrige_al_abrir_smtp(escenario, datos, mailoutbox):
+    solicitud = _presentar(escenario, datos)
+    with _fallo_smtp():
+        evento = _observar(escenario, solicitud)
+    aviso = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=evento.pk)
+    intencion = aviso.intencion_correo
+    assert intencion.estado == EstadoIntencionCorreo.FALLIDO
+
+    def corregir_al_abrir():
+        _corregir(escenario, solicitud, datos)
+        return True
+
+    backend = Mock()
+    backend.open.side_effect = corregir_al_abrir
+    backend.send_messages.return_value = 1
+    with patch("avisos.correo.get_connection", return_value=backend):
+        [resultado] = _reintentar(solicitud)
+
+    solicitud.refresh_from_db()
+    assert solicitud.estado == "PRESENTADA"
+    backend.open.assert_called_once_with()
+    backend.send_messages.assert_not_called()
+    backend.close.assert_called_once_with()
+    assert resultado.intencion_id == intencion.pk
+    assert resultado.estado == EstadoIntencionCorreo.OMITIDO
+    assert resultado.codigo == "observacion_vencida"
+    assert resultado.ejecutado
+    intencion.refresh_from_db()
+    assert intencion.estado == EstadoIntencionCorreo.OMITIDO
+    assert intencion.codigo_resultado == "observacion_vencida"
+    assert intencion.aceptado_en is None
+    assert not mailoutbox
+
+
+def test_enlace_conserva_motivo_y_accion_de_la_observacion_vigente(escenario, datos):
+    solicitud = _presentar(escenario, datos)
+    anterior = _observar(escenario, solicitud)
+    aviso_anterior = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=anterior.pk)
+    corregida = _corregir(escenario, solicitud, datos)
+    enlace_corregir = f'href="{reverse("facturacion:corregir", args=[solicitud.pk])}"'
+
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["a"])
+    contenido = _abrir_aviso(cliente, aviso_anterior)
+    historica = _seccion(contenido, "titulo-observacion-anterior")
+    assert "Observación anterior" in historica
+    assert "Esta observación fue atendida." in historica
+    assert MOTIVO in historica
+    fecha = timezone.localtime(anterior.fecha_hora).strftime("%d/%m/%Y %H:%M")
+    assert fecha in historica
+    assert 'id="titulo-observacion-vigente"' not in contenido
+    assert enlace_corregir not in contenido
+
+    motivo_nuevo = "Ampliar el detalle del servicio antes de facturar"
+    nueva = _observar(escenario, corregida, motivo=motivo_nuevo)
+    aviso_nuevo = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=nueva.pk)
+    assert Aviso.objects.filter(tipo=TIPO, solicitud_id=solicitud.pk).count() == 2
+
+    contenido = _abrir_aviso(cliente, aviso_anterior)
+    historica = _seccion(contenido, "titulo-observacion-anterior")
+    pendiente = _seccion(contenido, "titulo-observacion-vigente")
+    assert "Esta observación fue reemplazada por una posterior." in historica
+    assert MOTIVO in historica
+    assert fecha in historica
+    assert motivo_nuevo not in historica
+    assert enlace_corregir not in historica
+    assert "Observación pendiente" in pendiente
+    assert motivo_nuevo in pendiente
+    assert enlace_corregir in pendiente
+    assert contenido.count(enlace_corregir) == 1
+
+    contenido = _abrir_aviso(cliente, aviso_nuevo)
+    assert 'id="titulo-observacion-anterior"' not in contenido
+    pendiente = _seccion(contenido, "titulo-observacion-vigente")
+    assert motivo_nuevo in pendiente
+    assert enlace_corregir in pendiente
+    assert contenido.count(enlace_corregir) == 1
+
+    cliente.force_login(escenario.usuarios["l"])
+    contenido = _abrir_aviso(cliente, aviso_anterior)
+    assert MOTIVO in _seccion(contenido, "titulo-observacion-anterior")
+    assert motivo_nuevo in _seccion(contenido, "titulo-observacion-vigente")
+    assert enlace_corregir not in contenido
+
+    cliente.force_login(escenario.usuarios["b"])
+    respuesta = cliente.get(aviso_anterior.get_absolute_url().split("#", 1)[0])
+    assert respuesta.status_code == 404
+    assert MOTIVO not in respuesta.content.decode()
+
+
+def test_parametro_observacion_ignora_eventos_invalidos_y_ajenos(escenario, datos):
+    solicitud = _presentar(escenario, datos)
+    presentacion = solicitud.eventos.get(tipo_evento="PRESENTACION")
+    _observar(escenario, solicitud)
+    otra = _presentar(escenario, datos, "b")
+    motivo_ajeno = "Motivo reservado de otra solicitud sintética"
+    ajena = _observar(escenario, otra, motivo=motivo_ajeno)
+
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["a"])
+    ruta = reverse("facturacion:detalle", args=[solicitud.pk])
+    valores = ("abc", 0, -1, 2**63, presentacion.pk, ajena.pk, ajena.pk + 1)
+    for valor in valores:
+        respuesta = cliente.get(ruta, {"observacion": valor})
+        assert respuesta.status_code == 200
+        contenido = respuesta.content.decode()
+        assert 'id="titulo-observacion-anterior"' not in contenido
+        assert motivo_ajeno not in contenido
+        assert MOTIVO in _seccion(contenido, "titulo-observacion-vigente")
+
+
+def test_aviso_de_solicitud_anulada_conserva_ambos_motivos(escenario, datos):
+    solicitud = _presentar(escenario, datos)
+    evento = _observar(escenario, solicitud)
+    aviso = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=evento.pk)
+    solicitud.refresh_from_db()
+    operadora = escenario.actores["o"]
+    motivo = "Anulación de la solicitud sintética por cancelación del servicio"
+    resolver_tramite(
+        actor=replace(operadora, capabilities=operadora.capabilities | {"facturacion.anular"}),
+        numero=solicitud.pk,
+        accion="anular",
+        revision_esperada=diagnostico(solicitud)["revision"],
+        motivo=motivo,
+    )
+
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["a"])
+    contenido = _abrir_aviso(cliente, aviso)
+    historica = _seccion(contenido, "titulo-observacion-anterior")
+    anulacion = _seccion(contenido, "titulo-motivo-anulacion")
+    assert "La solicitud fue anulada." in historica
+    assert MOTIVO in historica
+    assert motivo in anulacion
+    assert 'id="titulo-observacion-vigente"' not in contenido
 
 
 def test_bandeja_compartida_aplica_titularidad_y_csrf(escenario, datos):

@@ -8,8 +8,10 @@
   posterior a una corrección es otro evento.
 - El destinatario es el titular registrado en la cabecera con una identidad
   activa y acceso al trámite. Se muestra la fecha del evento y el número que
-  el titular ve en el detalle. **Ver solicitud** abre el motivo y muestra
-  **Corregir solicitud** de acuerdo con el estado y los permisos vigentes.
+  el titular ve en el detalle. **Ver solicitud** y el enlace del correo incluyen
+  `observacion=<evento_id>` para ubicar el motivo y la fecha del evento.
+  Una observación anterior se muestra con su estado. **Corregir solicitud**
+  sólo aparece en la observación vigente para quien tiene permiso.
 - Si se habilita el canal de correo, Avisos prepara una intención junto al aviso
   nuevo y utiliza la dirección de la identidad vigente. El motivo queda en el
   detalle protegido. Los reintentos revalidan el permiso actual y omiten un correo

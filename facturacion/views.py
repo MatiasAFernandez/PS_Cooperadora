@@ -384,7 +384,27 @@ class PresentarSolicitudView(FacturacionView):
         return redirect("facturacion:detalle", numero=solicitud.pk)
 
 
-def _contexto_detalle(actor, solicitud, *, error_observacion="", motivo_observacion=""):
+def _observacion_del_aviso(eventos, observacion):
+    """Busca la observación referenciada entre los eventos de la solicitud visible."""
+    if not observacion or not observacion.isdecimal():
+        return None
+    try:
+        evento_id = int(observacion)
+    except ValueError:
+        return None
+    return next(
+        (
+            evento
+            for evento in eventos
+            if evento.pk == evento_id and evento.tipo_evento == "OBSERVACION"
+        ),
+        None,
+    )
+
+
+def _contexto_detalle(
+    actor, solicitud, *, observacion=None, error_observacion="", motivo_observacion=""
+):
     respuesta_config = solicitud.tramite_base.respuestas_formulario.order_by("-pk").first()
     valores_configurados = respuesta_config.datos if respuesta_config else {}
     datos_configurados = {
@@ -393,6 +413,14 @@ def _contexto_detalle(actor, solicitud, *, error_observacion="", motivo_observac
     }
     diagnostico_actual = diagnostico_visible(actor, solicitud)
     eventos = list(solicitud.eventos.all())
+    tiene_observacion_pendiente = (
+        solicitud.estado == Estado.OBSERVADA and bool(solicitud.observacion_vigente)
+    )
+    observacion_aviso = _observacion_del_aviso(eventos, observacion)
+    observacion_reemplazada = observacion_aviso is not None and any(
+        evento.tipo_evento == "OBSERVACION" and evento.pk > observacion_aviso.pk
+        for evento in eventos
+    )
     motivo_anulacion = ""
     if solicitud.estado == Estado.ANULADA:
         motivo_anulacion = next(
@@ -473,13 +501,28 @@ def _contexto_detalle(actor, solicitud, *, error_observacion="", motivo_observac
     actores_visibles = _actores_visibles(
         actor, solicitud, comprobantes=comprobantes, cobros=cobros, historial=historial
     )
+    puede_corregir = (
+        titular
+        and solicitud.estado == Estado.OBSERVADA
+        and has_capability(actor, "facturacion.corregir")
+    )
     return {
         "actor": actor,
         "solicitud": solicitud,
         "historial": historial,
         "actores_visibles": actores_visibles,
         "motivo_anulacion": motivo_anulacion,
+        "observacion_anterior": (
+            observacion_aviso
+            if observacion_reemplazada or not tiene_observacion_pendiente
+            else None
+        ),
+        "observacion_reemplazada": observacion_reemplazada,
+        "tiene_observacion_pendiente": tiene_observacion_pendiente,
         "acciones_inmediatas": acciones_inmediatas(actor, solicitud),
+        "mostrar_acciones_inmediatas": not (
+            observacion_aviso is not None and tiene_observacion_pendiente and puede_corregir
+        ),
         "mensaje_espera": mensaje_espera(actor, solicitud, diagnostico_actual),
         "pendientes_revision": pendientes_revision,
         "diagnostico": diagnostico_actual,
@@ -520,9 +563,7 @@ def _contexto_detalle(actor, solicitud, *, error_observacion="", motivo_observac
         else [],
         "puede_observar": has_capability(actor, "facturacion.observar")
         and solicitud.estado == Estado.PRESENTADA,
-        "puede_corregir": has_capability(actor, "facturacion.corregir")
-        and solicitud.tramite_base.solicitante_actor_id == str(actor.subject_id)
-        and solicitud.estado == Estado.OBSERVADA,
+        "puede_corregir": puede_corregir,
         "puede_descargar": has_capability(actor, "documentos.recuperar_contenido"),
         "puede_ver_revision": has_capability(actor, "documentos.consultar_metadatos"),
         "puede_revisar_documentos": not diagnostico_actual["terminal"]
@@ -535,7 +576,10 @@ def _contexto_detalle(actor, solicitud, *, error_observacion="", motivo_observac
 class DetalleSolicitudView(FacturacionView):
     def get(self, request, numero):
         solicitud = self.objeto(numero)
-        return render(request, "facturacion/detalle.html", _contexto_detalle(self.actor, solicitud))
+        contexto = _contexto_detalle(
+            self.actor, solicitud, observacion=request.GET.get("observacion")
+        )
+        return render(request, "facturacion/detalle.html", contexto)
 
 
 class ObservarSolicitudView(FacturacionView):

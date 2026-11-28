@@ -201,6 +201,28 @@ def _marcar_resultado_seguro(
         return False
 
 
+def _vigencia_observacion(aviso: Aviso) -> tuple[bool, datetime | None]:
+    """Verifica el hecho vigente y devuelve la fecha de revisión de Gastos, si aplica."""
+    if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+        fecha_revision = fecha_observacion_factura_vigente(aviso.revision_documento_id)
+        return fecha_revision is not None, fecha_revision
+    if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
+        return observacion_facturacion_vigente(aviso.evento_facturacion_id), None
+    return True, None
+
+
+def _omitir_observacion_vencida(intencion_id: int) -> ResultadoEnvio:
+    _marcar_resultado_seguro(
+        intencion_id, EstadoIntencionCorreo.OMITIDO, "observacion_vencida"
+    )
+    return ResultadoEnvio(
+        intencion_id=intencion_id,
+        estado=EstadoIntencionCorreo.OMITIDO,
+        ejecutado=True,
+        codigo="observacion_vencida",
+    )
+
+
 def _construir_mensaje(
     *,
     solicitud: SolicitudGasto | None,
@@ -547,25 +569,9 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 codigo=codigo_auth,
             )
 
-        fecha_revision = None
-        observacion_vencida = False
-        if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
-            fecha_revision = fecha_observacion_factura_vigente(aviso.revision_documento_id)
-            observacion_vencida = fecha_revision is None
-        elif evento_facturacion is not None:
-            observacion_vencida = not observacion_facturacion_vigente(evento_facturacion.pk)
-        if observacion_vencida:
-            _marcar_resultado_seguro(
-                intencion_id,
-                EstadoIntencionCorreo.OMITIDO,
-                "observacion_vencida",
-            )
-            return ResultadoEnvio(
-                intencion_id=intencion_id,
-                estado=EstadoIntencionCorreo.OMITIDO,
-                ejecutado=True,
-                codigo="observacion_vencida",
-            )
+        vigente, fecha_revision = _vigencia_observacion(aviso)
+        if not vigente:
+            return _omitir_observacion_vencida(intencion_id)
 
         email_destinatario = (actor.email_registrado or "").strip()
         if email_destinatario:
@@ -659,6 +665,10 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                     ejecutado=True,
                     codigo="smtp_conexion_error",
                 )
+
+            vigente, _ = _vigencia_observacion(aviso)
+            if not vigente:
+                return _omitir_observacion_vencida(intencion_id)
 
             try:
                 enviados = mail_conn.send_messages([mensaje])
