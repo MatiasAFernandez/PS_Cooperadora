@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -288,13 +287,17 @@ def test_fallback_nombre_completo_en_subpaginas_usuarios(settings: Any) -> None:
 
 
 def test_correos_avisos_sin_colores_legacy_y_voseo_identidad() -> None:
-    base = Path(__file__).resolve().parents[2]
+    enlace = "https://qa.example.invalid/gastos/7/"
     for nombre in (
         "nueva_solicitud.html",
         "decision_solicitud.html",
         "pago_externo_registrado.html",
+        "factura_observada.html",
     ):
-        contenido = (base / "templates" / "avisos" / "email" / nombre).read_text(encoding="utf-8")
+        contenido = render_to_string(
+            f"avisos/email/{nombre}",
+            {"numero": 7, "enlace": enlace, "enlace_servidor": enlace},
+        )
         assert "#090979" not in contenido
         assert "#084298" not in contenido
         assert "#162f52" in contenido
