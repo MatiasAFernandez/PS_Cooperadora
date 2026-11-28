@@ -56,7 +56,7 @@
             <h3 class="app-nav-section">Cuenta</h3>
             <ul>
                 <li><a href="{% if request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}" title="Inicio"{% if ns == "identidad" and name == "inicio" or ns == "cuentas" and name == "inicio" %} aria-current="page"{% endif %}><svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="app-nl">Inicio</span></a></li>
-                {% if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps %}
+                {% if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps or "facturacion.consultar_propias" in caps or "facturacion.consultar_todas" in caps %}
                 <li><a href="{% url 'avisos:lista' %}" title="Avisos" data-avisos-contador-url="{% url 'avisos:contador' %}"{% if ns == "avisos" %} aria-current="page"{% endif %}><svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="app-nl">Avisos</span><span class="app-nav-badge" data-avisos-contador hidden></span><span class="app-nav-dot" data-avisos-dot hidden aria-hidden="true"></span></a></li>
                 {% endif %}
             </ul>

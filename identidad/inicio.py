@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.http import HttpRequest
 from django.urls import reverse
 
+from avisos.permisos import puede_acceder_bandeja_avisos
 from identidad.models import CuentaLocal
 from identidad.services import Actor
 
@@ -96,14 +97,12 @@ def tarjetas_inicio(actor: Actor, *, es_cuenta_local: bool) -> list[dict[str, st
             }
         )
 
-    if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps:
+    if puede_acceder_bandeja_avisos(actor):
         tarjetas.append(
             {
                 "grupo": "Seguimiento",
                 "titulo": "Avisos",
-                "descripcion": (
-                    "Novedades sobre decisiones y pagos registrados en solicitudes de gasto."
-                ),
+                "descripcion": "Novedades de trámites de Gastos y Facturación.",
                 "cta": "Ver avisos",
                 "url": reverse("avisos:lista"),
             }

@@ -279,7 +279,10 @@ def observar_solicitud_facturacion(*, actor, numero_publico, motivo, version_esp
         solicitud.observacion_vigente = motivo.strip()
         solicitud.version_concurrencia += 1
         solicitud.save(update_fields=["estado", "observacion_vigente", "version_concurrencia"])
-        _evento(solicitud, actor, "OBSERVACION", antes)
+        evento = _evento(solicitud, actor, "OBSERVACION", antes)
+        from avisos.services import programar_aviso_observacion_facturacion
+
+        programar_aviso_observacion_facturacion(evento.pk)
     return solicitud
 
 

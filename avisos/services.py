@@ -1,4 +1,4 @@
-"""Servicios de generación de avisos web internos para Gastos."""
+"""Servicios de generación de avisos web internos para Gastos y Facturación."""
 
 import logging
 
@@ -7,7 +7,12 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
-from avisos.permisos import evaluar_autorizacion_aviso, revisiones_factura_observada
+from avisos.permisos import (
+    evaluar_autorizacion_aviso,
+    eventos_observacion_facturacion,
+    observacion_facturacion_autorizada,
+    revisiones_factura_observada,
+)
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
 from identidad.services import actor_para_usuario
 
@@ -374,6 +379,107 @@ def programar_aviso_factura_observada(revision_documento_id: int) -> None:
                 "No se pudo ejecutar el envío de correo para "
                 "revision_documento_id=%s",
                 revision_documento_id,
+            )
+
+    transaction.on_commit(_ejecutar)
+
+
+def generar_aviso_observacion_facturacion(
+    evento_id: int,
+    *,
+    preparar_correo: bool = False,
+) -> int:
+    """Genera un aviso histórico e idempotente para una observación de Facturación.
+
+    El destinatario es el titular del trámite. La vigencia para el correo se
+    comprueba en el emisor, no al crear el hecho web.
+    """
+    evento = (
+        eventos_observacion_facturacion()
+        .select_related("solicitud__tramite_base")
+        .filter(pk=evento_id)
+        .first()
+    )
+    if evento is None:
+        return 0
+
+    solicitud = evento.solicitud
+    try:
+        titular_id = int(solicitud.tramite_base.solicitante_actor_id)
+    except (TypeError, ValueError):
+        return 0
+    # La cabecera guarda el identificador como texto; descartar valores no
+    # numéricos o fuera del rango de una PK antes de consultar.
+    if not 1 <= titular_id <= 2 ** 63 - 1:
+        return 0
+
+    titular = (
+        User.objects.filter(pk=titular_id)
+        .select_related("cuenta_local")
+        .prefetch_related("groups")
+        .first()
+    )
+    if titular is None:
+        return 0
+
+    group_names = [group.name for group in titular.groups.all()]
+    actor = actor_para_usuario(titular, group_names=group_names)
+    if actor is None:
+        return 0
+
+    autorizado = observacion_facturacion_autorizada(
+        actor=actor,
+        destinatario_id=titular.pk,
+        solicitud_id=solicitud.pk,
+        evento_facturacion_id=evento.pk,
+    )
+    if autorizado is None:
+        return 0
+
+    habilitar_correo = preparar_correo and bool(
+        getattr(settings, "AVISOS_EMAIL_ENABLED", False)
+    )
+    with transaction.atomic():
+        aviso, creado = Aviso.objects.get_or_create(
+            destinatario=titular,
+            tipo=TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,
+            evento_facturacion_id=evento.pk,
+            defaults={"solicitud_id": evento.solicitud_id},
+        )
+        if creado and habilitar_correo:
+            IntencionCorreo.objects.create(
+                aviso=aviso,
+                estado=EstadoIntencionCorreo.PENDIENTE,
+            )
+        return int(creado)
+
+
+def programar_aviso_observacion_facturacion(evento_id: int) -> None:
+    """Programa el aviso de una observación de Facturación tras confirmar el hecho."""
+
+    def _ejecutar() -> None:
+        try:
+            with transaction.atomic():
+                generar_aviso_observacion_facturacion(evento_id, preparar_correo=True)
+        except Exception:
+            logger.error(
+                "No se pudo generar el aviso de observación de facturación para "
+                "evento_id=%s",
+                evento_id,
+            )
+            return
+
+        if not getattr(settings, "AVISOS_EMAIL_ENABLED", False):
+            return
+
+        try:
+            from avisos.correo import enviar_correos_observacion_facturacion
+
+            enviar_correos_observacion_facturacion(evento_id)
+        except Exception:
+            logger.error(
+                "No se pudo ejecutar el envío de correo para evento_id=%s",
+                evento_id,
             )
 
     transaction.on_commit(_ejecutar)

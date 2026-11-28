@@ -41,22 +41,26 @@
         </div>
     </header>
 
-    {% if solicitud.estado == "ANULADA" %}
-    <section class="message message-error fd-banner" aria-labelledby="titulo-motivo-anulacion">
-        <h2 id="titulo-motivo-anulacion" class="fd-banner-title">Motivo de anulación</h2>
-        <p>{{ motivo_anulacion|default:"No hay un motivo registrado."|linebreaksbr }}</p>
-    </section>
-    {% elif solicitud.observacion_vigente %}
-    <section class="message message-warning fd-banner" aria-labelledby="titulo-observacion-vigente">
-        <h2 id="titulo-observacion-vigente" class="fd-banner-title">Observación pendiente</h2>
-        <p>{{ solicitud.observacion_vigente }}</p>
-        {% if puede_corregir %}
-        <div class="fd-banner-actions">
-            <a class="btn btn-primary btn-row" href="{% url 'facturacion:corregir' solicitud.pk %}">Corregir solicitud</a>
-        </div>
+    <div id="observacion-pendiente" class="fd-observacion-ancla" tabindex="-1">
+        {% if solicitud.estado == "ANULADA" %}
+        <section class="message message-error fd-banner" aria-labelledby="titulo-motivo-anulacion">
+            <h2 id="titulo-motivo-anulacion" class="fd-banner-title">Motivo de anulación</h2>
+            <p>{{ motivo_anulacion|default:"No hay un motivo registrado."|linebreaksbr }}</p>
+        </section>
+        {% elif solicitud.observacion_vigente %}
+        <section class="message message-warning fd-banner fd-banner--observacion" aria-labelledby="titulo-observacion-vigente">
+            <div class="fd-observacion-texto">
+                <h2 id="titulo-observacion-vigente" class="fd-banner-title">Observación pendiente</h2>
+                <p>{{ solicitud.observacion_vigente }}</p>
+            </div>
+            {% if puede_corregir %}
+            <div class="fd-banner-actions">
+                <a class="btn btn-primary btn-row" href="{% url 'facturacion:corregir' solicitud.pk %}">Corregir solicitud</a>
+            </div>
+            {% endif %}
+        </section>
         {% endif %}
-    </section>
-    {% endif %}
+    </div>
 
     <div class="fd-layout">
         <div class="fd-main">

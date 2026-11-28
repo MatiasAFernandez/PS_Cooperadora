@@ -1,4 +1,4 @@
-"""Vistas HTTP para la bandeja de avisos web internos de Gastos."""
+"""Vistas HTTP para la bandeja común de avisos."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from avisos.models import Aviso, TipoAviso
 from avisos.permisos import (
     TIPO_EVENTO_PAGO_REGISTRADO,
     avisos_autorizados_queryset,
+    eventos_observacion_facturacion_visibles,
     puede_acceder_bandeja_avisos,
 )
 from documentos.models import RevisionDocumento
@@ -31,10 +32,10 @@ POR_PAGINA = 25
 
 
 def _autorizar(request: HttpRequest) -> Actor:
-    """Resolver el actor actual y exigir al menos una capacidad de consulta de Gastos."""
+    """Resolver el actor actual y exigir una capacidad de consulta de trámites."""
     actor = resolve_actor(request)
     if not puede_acceder_bandeja_avisos(actor):
-        raise PermissionDenied("No posee permisos para consultar avisos de gastos.")
+        raise PermissionDenied("No tenés permiso para consultar avisos.")
     return cast(Actor, actor)
 
 
@@ -124,14 +125,31 @@ def lista(request: HttpRequest) -> HttpResponse:
         if revisiones_ids
         else {}
     )
+    evento_facturacion_ids = [
+        aviso.evento_facturacion_id
+        for aviso in page_obj.object_list
+        if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+    ]
+    observaciones_por_id = (
+        {
+            evento["pk"]: evento
+            for evento in eventos_observacion_facturacion_visibles(actor)
+            .filter(pk__in=evento_facturacion_ids)
+            .values("pk", "fecha_hora", "numero_visible")
+        }
+        if evento_facturacion_ids
+        else {}
+    )
 
     items_pagina: list[dict[str, object]] = []
     for aviso in page_obj.object_list:
         es_decision = aviso.tipo == TipoAviso.DECISION_SOLICITUD_GASTO
         es_pago = aviso.tipo == TipoAviso.PAGO_EXTERNO_REGISTRADO
         es_factura_observada = aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO
+        es_observacion_facturacion = aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
         resultado_evento = ""
         fecha_evento = None
+        numero_visible = aviso.solicitud_id
         if es_decision and aviso.decision_id is not None:
             decision = decisiones_por_id.get(aviso.decision_id)
             if decision is not None and decision.solicitud_id == aviso.solicitud_id:
@@ -147,12 +165,20 @@ def lista(request: HttpRequest) -> HttpResponse:
                 fecha_evento = evento_pago["fecha_hora"]
         elif es_factura_observada:
             fecha_evento = fechas_revision_por_id.get(aviso.revision_documento_id)
+        elif es_observacion_facturacion:
+            observacion = observaciones_por_id.get(aviso.evento_facturacion_id)
+            if observacion is None:
+                continue
+            fecha_evento = observacion["fecha_hora"]
+            numero_visible = observacion["numero_visible"]
         items_pagina.append(
             {
                 "aviso": aviso,
                 "es_decision": es_decision,
                 "es_pago": es_pago,
                 "es_factura_observada": es_factura_observada,
+                "es_observacion_facturacion": es_observacion_facturacion,
+                "numero_visible": numero_visible,
                 "resultado_evento": resultado_evento,
                 "fecha_evento": fecha_evento,
             }
@@ -195,16 +221,21 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
         .filter(pk=aviso.pk, leida_en__isnull=True)
         .update(leida_en=ahora)
     )
+    referencia = (
+        "de Facturación"
+        if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+        else f"de la solicitud #{aviso.solicitud_id}"
+    )
 
     if actualizados:
         messages.success(
             request,
-            f"Aviso de la solicitud #{aviso.solicitud_id} marcado como leído.",
+            f"Aviso {referencia} marcado como leído.",
         )
     else:
         messages.info(
             request,
-            f"El aviso de la solicitud #{aviso.solicitud_id} ya estaba marcado como leído.",
+            f"El aviso {referencia} ya estaba marcado como leído.",
         )
 
     estado = request.POST.get("estado", "todos")

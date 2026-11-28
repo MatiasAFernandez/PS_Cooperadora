@@ -13,6 +13,10 @@ class TipoAviso(models.TextChoices):
     DECISION_SOLICITUD_GASTO = "decision_solicitud_gasto", "Decisión sobre solicitud de gasto"
     PAGO_EXTERNO_REGISTRADO = "pago_externo_registrado", "Pago externo registrado"
     FACTURA_OBSERVADA_GASTO = "factura_observada_gasto", "Factura observada"
+    SOLICITUD_FACTURACION_OBSERVADA = (
+        "solicitud_facturacion_observada",
+        "Solicitud de facturación observada",
+    )
 
 
 class Aviso(models.Model):
@@ -32,6 +36,7 @@ class Aviso(models.Model):
     decision_id = models.PositiveBigIntegerField(null=True, blank=True)
     evento_pago_id = models.PositiveBigIntegerField(null=True, blank=True)
     revision_documento_id = models.PositiveBigIntegerField(null=True, blank=True)
+    evento_facturacion_id = models.PositiveBigIntegerField(null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
     leida_en = models.DateTimeField(null=True, blank=True)
 
@@ -44,6 +49,7 @@ class Aviso(models.Model):
                     decision_id__isnull=True,
                     evento_pago_id__isnull=True,
                     revision_documento_id__isnull=True,
+                    evento_facturacion_id__isnull=True,
                 ),
                 name="unique_aviso_destinatario_tipo_solicitud",
             ),
@@ -62,6 +68,11 @@ class Aviso(models.Model):
                 condition=Q(revision_documento_id__isnull=False),
                 name="unique_aviso_destinatario_tipo_revision",
             ),
+            models.UniqueConstraint(
+                fields=["destinatario", "tipo", "evento_facturacion_id"],
+                condition=Q(evento_facturacion_id__isnull=False),
+                name="unique_aviso_destinatario_tipo_evento_fac",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(
@@ -69,27 +80,38 @@ class Aviso(models.Model):
                         decision_id__isnull=True,
                         evento_pago_id__isnull=True,
                         revision_documento_id__isnull=True,
+                        evento_facturacion_id__isnull=True,
                     )
                     | Q(
                         tipo=TipoAviso.DECISION_SOLICITUD_GASTO,
                         decision_id__isnull=False,
                         evento_pago_id__isnull=True,
                         revision_documento_id__isnull=True,
+                        evento_facturacion_id__isnull=True,
                     )
                     | Q(
                         tipo=TipoAviso.PAGO_EXTERNO_REGISTRADO,
                         decision_id__isnull=True,
                         evento_pago_id__isnull=False,
                         revision_documento_id__isnull=True,
+                        evento_facturacion_id__isnull=True,
                     )
                     | Q(
                         tipo=TipoAviso.FACTURA_OBSERVADA_GASTO,
                         decision_id__isnull=True,
                         evento_pago_id__isnull=True,
                         revision_documento_id__isnull=False,
+                        evento_facturacion_id__isnull=True,
+                    )
+                    | Q(
+                        tipo=TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,
+                        decision_id__isnull=True,
+                        evento_pago_id__isnull=True,
+                        revision_documento_id__isnull=True,
+                        evento_facturacion_id__isnull=False,
                     )
                     | (
-                        Q(revision_documento_id__isnull=True)
+                        Q(revision_documento_id__isnull=True, evento_facturacion_id__isnull=True)
                         & ~Q(tipo__in=TipoAviso.values)
                     )
                 ),
@@ -105,6 +127,9 @@ class Aviso(models.Model):
 
     def get_absolute_url(self) -> str:
         """Devuelve la ruta de servidor protegida para la solicitud asociada."""
+        if self.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
+            url = reverse("facturacion:detalle", kwargs={"numero": self.solicitud_id})
+            return f"{url}#observacion-pendiente"
         url = reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
         if self.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
             return f"{url}#respaldo-documental"
@@ -125,6 +150,11 @@ class Aviso(models.Model):
             return (
                 f"Aviso #{self.pk} ({self.tipo}) -> "
                 f"solicitud #{self.solicitud_id} revision_documento #{self.revision_documento_id}"
+            )
+        if self.evento_facturacion_id is not None:
+            return (
+                f"Aviso #{self.pk} ({self.tipo}) -> "
+                f"solicitud #{self.solicitud_id} evento_facturacion #{self.evento_facturacion_id}"
             )
         return f"Aviso #{self.pk} ({self.tipo}) -> solicitud #{self.solicitud_id}"
 

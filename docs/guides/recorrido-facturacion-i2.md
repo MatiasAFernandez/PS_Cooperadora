@@ -41,6 +41,25 @@ para corregir datos transcritos o actualizar el PDF de una factura o nota.
 El neto se calcula con los registros vigentes. Las notas nuevas se cargan
 por separado con **Registrar factura o nota externa**.
 
+## Avisos de observación
+
+Al observar una solicitud presentada, el titular recibe una novedad en **Avisos**,
+accesible desde Inicio y la navegación. **Ver solicitud** abre el motivo en
+**Observación pendiente** y permite ir a **Corregir solicitud**. La fecha del aviso
+corresponde al evento registrado. La bandeja conserva ese historial al corregir.
+
+El correo usa la dirección registrada en la identidad del titular. Para probarlo
+con datos sintéticos, usar la configuración local de Mailpit de la
+[guía de Avisos](avisos-web-gastos.md#preparación-y-configuración).
+
+El comando `correo_aviso_facturacion <numero_publico>` consulta las intenciones
+de esa solicitud. Admite `--reintentar` para pendientes y fallidas, además de
+`--conciliar-envio` con los modos de la
+[operación común de correo](avisos-web-gastos.md#estados-de-envío-y-operación-correo_aviso_gasto).
+El reintento marca como omitida la intención de una observación que ya no está
+vigente. Los detalles del evento y del destinatario están en
+[SPEC-015](../specs/015-matias-avisos-pendientes.md).
+
 ## Recorrido base
 
 Usar exclusivamente datos y documentos sintéticos. Este recorrido cubre la
