@@ -9,11 +9,15 @@
 
 {% block content %}
 <div class="registro-pago">
-    <a class="page-back" href="{% url 'gastos:detalle' pk=solicitud.pk %}">&larr; Volver al detalle</a>
+    {% url 'gastos:lista' as url_gastos_lista %}
+    {% url 'gastos:detalle' pk=solicitud.pk as url_gastos_detalle %}
+    {% with pk_str=solicitud.pk|stringformat:"s" %}
+    {% include "comunes/_page_breadcrumb.html" with padre_url=url_gastos_lista padre_texto="Gastos" item_url=url_gastos_detalle item_texto="Solicitud #"|add:pk_str item_tabular=True actual_texto="Constancia ATP" only %}
+    {% endwith %}
 
     <header class="rp-head">
-        <p class="rp-eyebrow font-tabular">Solicitud #{{ solicitud.pk }} · {{ solicitud.concepto }}</p>
         <h1>Incorporar constancia ATP</h1>
+        <p class="rp-concept">{{ solicitud.concepto }}</p>
         <p>El pago quedó registrado con la constancia pendiente. Este aporte resuelve el pendiente documental; no cierra el trámite ni modifica el hecho bancario.</p>
     </header>
 

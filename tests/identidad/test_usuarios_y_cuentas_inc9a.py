@@ -101,7 +101,9 @@ def test_listado_usuarios_tabla_densa_banner_condicional_y_vacio(settings):
     url_ficha = reverse("cuentas:usuario_detalle", args=[pendiente.pk])
     html_ficha = cliente.get(url_ficha).content.decode()
     assert "30-71234567-1" in html_ficha
-    assert 'class="page-back page-back--arrow"' in html_ficha
+    assert 'class="page-back"' in html_ficha
+    assert 'class="page-back-ic"' in html_ficha
+    assert "page-back--arrow" not in html_ficha
 
     pendiente.user.is_active = False
     pendiente.user.save(update_fields=["is_active"])

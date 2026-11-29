@@ -11,7 +11,8 @@
 
 {% block content %}
 <div class="solicitud-detalle nueva-solicitud">
-    <a class="page-back" href="{% url 'gastos:detalle' pk=solicitud.pk %}">&larr; Volver al detalle</a>
+    {% url 'gastos:detalle' pk=solicitud.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver al detalle" only %}
 
     <header class="ns-head">
         <h1>Corregir solicitud #{{ solicitud.pk }}</h1>

@@ -3,7 +3,8 @@
 {% block title %}Rectificar ingreso del cobro #{{ cobro.numero_en_solicitud }} — Solicitud {{ solicitud.numero_visible }} — PS Cooperadora{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
-    <a class="page-back page-back--arrow" href="{% url 'facturacion:detalle' solicitud.pk %}#cobro-{{ cobro.pk }}">Volver al cobro</a>
+    {% url 'facturacion:detalle' solicitud.pk as url_volver %}
+    {% with cobro_pk=cobro.pk|stringformat:"s" %}{% include "comunes/_page_back.html" with url=url_volver fragment="cobro-"|add:cobro_pk texto="Volver al cobro" only %}{% endwith %}
 
     <header class="fac-page-head">
         <h1>Rectificar ingreso del cobro #{{ cobro.numero_en_solicitud }}</h1>

@@ -11,7 +11,8 @@
 
 {% block facturacion_content %}
 <div class="fd">
-    <a class="page-back page-back--arrow" href="{% url 'facturacion:lista' %}{% if request.GET.bandeja %}?{{ request.GET.bandeja }}{% endif %}">Volver a solicitudes</a>
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver query=request.GET.bandeja texto="Volver a solicitudes" only %}
 
     {% include "comunes/mensajes_flash.html" %}
 

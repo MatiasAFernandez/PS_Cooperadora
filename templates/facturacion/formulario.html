@@ -4,9 +4,11 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% if solicitud %}
-    <a class="page-back page-back--arrow" href="{% url 'facturacion:detalle' solicitud.pk %}">Volver a la solicitud</a>
+    {% url 'facturacion:detalle' solicitud.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
     {% else %}
-    <a class="page-back page-back--arrow" href="{% url 'facturacion:lista' %}">Volver a solicitudes</a>
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
     {% endif %}
 
     <header class="fac-page-head">

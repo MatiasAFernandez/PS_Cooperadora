@@ -2,7 +2,8 @@
 {% load static %}
 {% block title %}{% if clave %}Editar campo{% else %}Agregar campo o sección{% endif %} — Configuración — PS Cooperadora{% endblock %}
 {% block gestion_content %}
-<a class="page-back page-back--arrow" href="{% url 'gestion:configuracion' circuito %}">Volver a configuración</a>
+{% url 'gestion:configuracion' circuito as url_volver %}
+{% include "comunes/_page_back.html" with url=url_volver texto="Volver a configuración" only %}
 
 <header class="gestion-heading">
   <div>

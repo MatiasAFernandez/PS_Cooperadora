@@ -21,8 +21,9 @@ Esta es la referencia visual y de interacción vigente para diseñar, implementa
   - `--ink-strong: #111827` para títulos `h1`/`h2`, conceptos principales, importes y títulos de diálogo (nunca usar azul saturado en importes ni en todos los encabezados).
   - `--ink-primary: #374151` para texto corrido, valores y acciones secundarias.
   - `--ink-muted: #6b7280` para metadatos, encabezados de columna y placeholders.
-- **Acento marino institucional (uso acotado):**
-  - `--brand-navy: #162f52` (marca y acentos oscuros), `--brand-primary: #1e4273` y `--brand-primary-hover: #153156` (CTA primario, acciones operativas pendientes e ítem activo de navegación), `--brand-soft: #eef3fa` (fondo activo en navegación), `--brand-avatar-bg: #e7edf6`, `--brand-badge-active: #dbe6f6`, `--brand-ring: #3b6fd8` (anillo de foco).
+- **Acento institucional UTN FRRe (Manual de Marca 2026, uso acotado):**
+  - **Tema claro e impresión A4:** `--brand-navy: #263251` (marca, isotipo, encabezado A4 y barras de gráficos; contraste AAA), `--brand-primary: #184c7b` y `--brand-primary-hover: #133c62` (CTA primario, acciones operativas pendientes, enlaces e ítem activo de navegación; contraste AAA), `--brand-soft: #edf3f8` (fondo activo en navegación y filas seleccionadas), `--brand-avatar-bg: #e4edf5`, `--brand-badge-active: #d6e4f2`, `--brand-ring: #25649e` y `--focus-ring-soft: rgb(37 100 158 / 0.15)` (anillo de foco). `--brand-taupe: #918e8a` queda reservado exclusivamente para bordes o detalles no textuales (`>= 3:1`), **prohibido para texto legible**.
+  - **Tema oscuro armonizado** (derivado de `#184c7b` y la paleta secundaria oficial `#9CB2C6`): `--brand-navy: #d8e4f0`, `--brand-primary: #25649e` / `--brand-primary-hover: #2f75b5` (AA con `--ink-on-accent: #ffffff`), `--brand-link: #9cb2c6` (AAA sobre superficies oscuras y AA `>= 4.79:1` sobre `--brand-soft` `rgb(156 178 198 / 0.14)` y `--brand-badge-active` `rgb(156 178 198 / 0.24)`), `--brand-logo: #e6edf5`, `--brand-ring: #7fb2dc` y `--chart-bar-active: #7fb2dc`.
 - **Estados semánticos:** pills suaves con punto de `6 px` + texto explícito (nunca depender sólo del color ni usar bordes duros chillones):
   - Información (`Presentada`): `#eff6ff` / `#1d4ed8` (punto `#3b82f6`)
   - Éxito (`Aceptada`, `Pagada`): `#ecfdf5` / `#047857` (punto `#10b981`)
@@ -30,9 +31,11 @@ Esta es la referencia visual y de interacción vigente para diseñar, implementa
   - Error / rechazo / bloqueo: `#fef2f2` / `#b91c1c` (punto `#ef4444`)
   - Neutro (`Cerrada`, archivado): `#f3f4f6` / `#4b5563` (punto `#9ca3af`)
 
-### Tipografía y pesos estándar
+### Tipografía híbrida y pesos estándar (UTN FRRe 2026)
 
-- Fuente principal: **`Inter`** con respaldo `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`.
+- **Fuente display (`--font-display`):** **`Barlow`** (`500`, `600`, `700`, con respaldo `"Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif`) aplicada en `h1`, `h2` de pantalla/sección, `.brand-title`, `.brand-lockup-title` y `.print-letterhead-org`. Aplicar `text-wrap: balance` en `h1` para evitar líneas viudas.
+- **Fuente UI y datos (`--font-sans`):** **`Inter`** (`400`, `500`, `600`, `700`, con respaldo `Arial, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`) para cuerpo, tablas densas, formularios, badges y metadatos.
+- **Prohibido `Bebas Neue`:** en el Manual de Marca UTN FRRe está destinada exclusivamente a isologos de áreas; nunca usar en interfaz, títulos ni textos.
 - Usar **exclusivamente pesos estándar (`400`, `500`, `600`, `700`)** —no usar pesos intermedios (`550`, `650`)— para garantizar renderizado idéntico con fuentes del sistema:
   - `700`: título principal `h1`, importes destacados en detalle/panel y sigla de marca.
   - `600`: conceptos de fila, importes en tabla, títulos de diálogo, ítem activo y etiquetas de sección.
@@ -51,7 +54,7 @@ Esta es la referencia visual y de interacción vigente para diseñar, implementa
 - **Navegación lateral full-height (`>= 1280 px`):** sidebar fijo adaptable (`248 px` en `1280–1439 px` y `260 px` en `>= 1440 px`) con isotipo oficial UTN FRRe en SVG inline (`templates/comunes/_logo_utn.html` + `Cooperadora` / `UTN · FRRe`), favicon SVG (`static/img/favicon.svg`), módulos agrupados al centro y menú interactivo de cuenta nativo con `<details>` al pie (perfil, «Mi cuenta», «Cambiar contraseña» y «Cerrar sesión» `POST`, en flujo en `< 1280 px` sin JS). Plegable a riel de `64 px` conservando:
   - cabecera con isotipo centrado que al pasar el cursor o enfocar por teclado (`:focus-visible`) se reemplaza por el botón único de expandir (`panel-left-open`), sin solaparse con enlaces;
   - tooltips CSS modernos (conservando `title` en HTML como respaldo sin JS), punto discreto sincronizado con `avisos/contador.js` en `Avisos` y popover de cuenta desplegable hacia la derecha.
-- **Identidad institucional en pantallas con aire e impresión A4:** lockup vertical (`templates/comunes/_marca_institucional.html` y `500.html` autosuficiente) con «Asociación Cooperadora» y dos líneas separadas («Universidad Tecnológica Nacional» / «Facultad Regional Resistencia»), y encabezado horizontal exclusivo para `@media print` (`templates/comunes/_encabezado_impresion.html`) en reportes.
+- **Identidad institucional en pantallas con aire e impresión A4:** usar el isotipo solo (`templates/comunes/_logo_utn.html`) en espacios compactos (sidebar `248 px`/riel `64 px`, topbar `56 px`, favicon `#263251`) sin forzar el isologo horizontal completo por debajo de `218,8 × 65,5 px`. En pantallas con aire usar el lockup vertical (`templates/comunes/_marca_institucional.html` y `500.html` autosuficiente) con «Asociación Cooperadora» y dos líneas separadas («Universidad Tecnológica Nacional» / «Facultad Regional Resistencia»), y en reportes el encabezado horizontal exclusivo para `@media print` (`templates/comunes/_encabezado_impresion.html`). Respetar el área de protección limpia alrededor del isotipo (`>=` altura de cap `F`), sin cajas, píldoras (`.brand-badge` retirada), contornos, sombras ni degradados sobre el logo ni logotipos alternativos de Cooperadora.
 - **Tema Claro / Oscuro / Sistema (`tokens.css` y menú de cuenta):**
   - El sistema inicia por defecto en **`Sistema`** siguiendo `@media (prefers-color-scheme: dark)` con `:root:not([data-theme="light"])` (también operativo sin JS), de modo que elegir manualmente **Claro** siempre prevalece sobre el SO en oscuro.
   - La selección manual (`light` / `dark` / `system`) se aplica sin flash desde `<head>` en `base.html`, se gestiona desde el bloque segmentado «Apariencia» del popover de cuenta (oculto en `html:not(.js)`) y es heredada por las vistas sin sesión (`500.html` incluye `@media (prefers-color-scheme: dark)` autosuficiente).
@@ -63,7 +66,8 @@ Esta es la referencia visual y de interacción vigente para diseñar, implementa
   3. **Sutil de fila / ghost (`.btn-ghost` / `.btn-row`):** para acciones pasivas repetitivas («Ver detalle» con borde `--border-subtle` y chevron sutil `›` en escritorio para que se lea como botón sin competir con el primario; «Limpiar» / «Cerrar» / cierres `×` sin borde en reposo).
   4. **Destructivo / rechazo (`.btn-danger` / `.btn-danger-solid`):** `.btn-danger` (superficie roja suave) para rechazos, anulaciones o revocaciones; `.btn-danger-solid` (fondo sólido rojo) únicamente en confirmaciones irreversibles. En móvil (`<= 640 px`), los botones `.button` / `.btn` permiten salto de línea controlado para evitar desbordes horizontales.
 - **Primitivos compartidos de composición (`base.css` y `comunes`):**
-  - `.page-back`: enlace discreto «← Volver a …» sobre el `h1` en detalles y formularios.
+  - `.page-back` (`templates/comunes/_page_back.html`): enlace ghost discreto con ícono Lucide `arrow-left` (`stroke-width="1.75"`, `32 px` en escritorio / `44 px` en móvil y táctil, hover suave `--bg-subtle`, operativo sin JS) sobre el `h1` en vistas de 1.er nivel y retornos directos, sin usar `&larr;` ni `.page-back--arrow`.
+  - `.page-breadcrumb` (`templates/comunes/_page_breadcrumb.html`): breadcrumb compacto clicable (`<nav aria-label="Ruta de navegación">`) con chevrones Lucide (`stroke-width="1.75"`, `32 px` escritorio / `44 px` móvil y táctil, sin JS) para sub-vistas de 2.º nivel donde antes se duplicaba `.page-back` + eyebrow estático (p. ej. pago externo, constancia ATP y rectificación), manteniendo la regla `D-2` de un único punto de retorno arriba a la izquierda.
   - `.kv-list`: lista clave-valor (`<dl>`) en dos columnas en escritorio y apilada en `<= 640 px`.
   - `.ui-tabs-segmented` y `.ui-tabs-underline`: pestañas sobre enlaces reales `<a>` con `aria-current="page"`.
   - `templates/comunes/mensajes_flash.html`: contenedor `.flash-messages` que mapea etiquetas Django (`message-error` con `role="alert"`; `message-warning`, `message-success` e `info` con `role="status"`).
@@ -77,7 +81,7 @@ Esta es la referencia visual y de interacción vigente para diseñar, implementa
 
 - **Voseo argentino y sentence case:** redactar mensajes y ayudas en voseo claro («Completá», «Seleccioná», «Revisá»; evitar fórmulas como «para su cuenta»). Usar sentence case en navegación, títulos, pestañas y botones («Solicitud de gasto», «Solicitud de facturación», «Ver detalle ›»).
 - **Formato ARS único:** mostrar todo importe en pesos como `$ 195.000,00` (punto de miles, coma decimal, dos dígitos) con `tabular-nums`, prefijo `-$ ` en negativos y `—` si falta, reutilizando `{{ valor|ars }}`.
-- **Retorno único arriba a la izquierda:** las pantallas secundarias y formularios incluyen un solo enlace `.page-back` («← Volver a …») arriba a la izquierda; no duplicarlo con otro «Volver» al final del formulario.
+- **Retorno único arriba a la izquierda:** las pantallas secundarias y formularios incluyen un solo punto de retorno arriba a la izquierda —`.page-back` en vistas de 1.er nivel/retorno directo o `.page-breadcrumb` compacto clicable en sub-vistas de 2.º nivel—; no duplicarlo con un eyebrow estático arriba ni con otro «Volver» al final del formulario.
 - **Campos opcionales:** indicar `(Opcional)` en la etiqueta de los campos no requeridos; prohibido usar asteriscos `*` o leyendas globales «Los campos con * son obligatorios».
 
 ## Mejora progresiva y arquitectura CSS
@@ -102,6 +106,7 @@ Al diseñar, implementar o revisar vistas, **rechazar** los siguientes patrones:
 7. **SVGs improvisados a mano o mezcla de librerías de íconos:** usar trazos coherentes de Lucide.
 8. **Peleas de especificidad con `!important`:** resolver conflictos corrigiendo la cascada en `base.css` / `tokens.css` y selectores con prefijo de componente; nunca agregar `!important` para tapar estilos globales (excepción válida: `[hidden] { display: none !important; }`).
 9. **Colisiones globales y redeclaración de `:root` en `extra_css`:** prohibido redeclarar tokens en `:root` o sobrescribir clases compartidas sin prefijo (`.btn`, `.card`, `.app-ic`, `.btn-danger`, `.badge`) en hojas locales cargadas por `{% block extra_css %}`. Toda hoja de módulo o vista específica debe prefijar sus selectores (`.fac-*`, `.bandeja-*`, `.gestion-*`).
+10. **Ruido gráfico y usos prohibidos de marca:** prohibido usar `Bebas Neue` en UI, texto en `--brand-taupe` (`#918e8a`) sobre fondo claro, cajas/píldoras/sombras/degradados sobre el isotipo UTN, o recursos gráficos de piezas de redes sociales (esquinas biseladas a 45°, líneas decorativas de circuito, marcos fotográficos) sobre tablas o formularios.
 
 ## Encargo corto y verificación
 

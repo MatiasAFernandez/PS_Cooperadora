@@ -11,15 +11,19 @@
 
 {% block content %}
 <div class="registro-pago rp-alta">
-    <a class="page-back" href="{% url 'gastos:detalle' pk=solicitud.pk %}">&larr; Volver al detalle</a>
+    {% url 'gastos:lista' as url_gastos_lista %}
+    {% url 'gastos:detalle' pk=solicitud.pk as url_gastos_detalle %}
+    {% with pk_str=solicitud.pk|stringformat:"s" %}
+    {% include "comunes/_page_breadcrumb.html" with padre_url=url_gastos_lista padre_texto="Gastos" item_url=url_gastos_detalle item_texto="Solicitud #"|add:pk_str item_tabular=True actual_texto="Registrar pago externo" only %}
+    {% endwith %}
 
     <header class="rp-head">
-        <p class="rp-eyebrow font-tabular">Gastos / Solicitud #{{ solicitud.pk }} · {{ solicitud.get_tipo_flujo_display }}</p>
         <h1>Registrar pago externo</h1>
         <p class="rp-concept">{{ solicitud.concepto }}</p>
     </header>
 
     <div class="rp-context" aria-label="Contexto del pago">
+        <span><strong>Modalidad:</strong> {{ solicitud.get_tipo_flujo_display }}</span>
         <span><strong>Solicitante:</strong> {{ solicitante_nombre }}{% if solicitante_email %} <span class="rp-email">({{ solicitante_email }})</span>{% endif %}</span>
         <span><strong>Titular de la cuenta:</strong>
             {% if datos_transferencia_actual %}{{ datos_transferencia_actual.titular_nombre }}{% else %}Sin datos informados{% endif %}

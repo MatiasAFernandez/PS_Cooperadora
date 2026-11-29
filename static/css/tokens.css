@@ -35,16 +35,18 @@
   --ink-muted: #6b7280;
   --ink-subtle: #9ca3af;
 
-  --brand-navy: #162f52;
-  --brand-primary: #1e4273;
-  --brand-primary-hover: #153156;
+  --brand-navy: #263251;
+  --brand-primary: #184c7b;
+  --brand-primary-hover: #133c62;
   --brand-link: var(--brand-primary);
   --brand-logo: var(--brand-navy);
-  --brand-soft: #eef3fa;
-  --brand-avatar-bg: #e7edf6;
-  --brand-badge-active: #dbe6f6;
-  --brand-ring: #3b6fd8;
-  --focus-ring-soft: rgb(59 111 216 / 0.14);
+  --brand-soft: #edf3f8;
+  --brand-avatar-bg: #e4edf5;
+  --brand-badge-active: #d6e4f2;
+  --brand-ring: #25649e;
+  --focus-ring-soft: rgb(37 100 158 / 0.15);
+  /* Solo bordes o detalles decorativos no textuales (>= 3:1); prohibido para texto legible */
+  --brand-taupe: #918e8a;
   --ink-on-accent: #ffffff;
   --ink-on-danger: #ffffff;
   --chart-bar-active: var(--brand-navy);
@@ -110,7 +112,8 @@
   /* -------------------------------------------------------------------------
    * 4. Tipografía y Pesos Estándar (400 / 500 / 600 / 700 únicamente)
    * ------------------------------------------------------------------------- */
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Barlow", "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-sans: "Inter", Arial, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
 
   --text-xs: 0.75rem;      /* 12px */
@@ -191,17 +194,17 @@
     --ink-muted: #9ca3af;
     --ink-subtle: #788296;
 
-    --brand-navy: #dbeafe;
-    --brand-primary: #2d5fa8;
-    --brand-primary-hover: #3a71c2;
-    --brand-link: #7cb3ff;
-    --brand-logo: #e5ecf6;
-    --brand-soft: rgb(59 130 246 / 0.16);
-    --brand-avatar-bg: rgb(59 130 246 / 0.22);
-    --brand-badge-active: rgb(59 130 246 / 0.28);
-    --brand-ring: #60a5fa;
-    --focus-ring-soft: rgb(96 165 250 / 0.26);
-    --chart-bar-active: #60a5fa;
+    --brand-navy: #d8e4f0;
+    --brand-primary: #25649e;
+    --brand-primary-hover: #2f75b5;
+    --brand-link: #9cb2c6;
+    --brand-logo: #e6edf5;
+    --brand-soft: rgb(156 178 198 / 0.14);
+    --brand-avatar-bg: rgb(156 178 198 / 0.18);
+    --brand-badge-active: rgb(156 178 198 / 0.24);
+    --brand-ring: #7fb2dc;
+    --focus-ring-soft: rgb(127 178 220 / 0.24);
+    --chart-bar-active: #7fb2dc;
 
     --st-success-bg: rgb(16 185 129 / 0.16);
     --st-success-fg: #6ee7b7;
@@ -272,17 +275,17 @@
   --ink-muted: #9ca3af;
   --ink-subtle: #788296;
 
-  --brand-navy: #dbeafe;
-  --brand-primary: #2d5fa8;
-  --brand-primary-hover: #3a71c2;
-  --brand-link: #7cb3ff;
-  --brand-logo: #e5ecf6;
-  --brand-soft: rgb(59 130 246 / 0.16);
-  --brand-avatar-bg: rgb(59 130 246 / 0.22);
-  --brand-badge-active: rgb(59 130 246 / 0.28);
-  --brand-ring: #60a5fa;
-  --focus-ring-soft: rgb(96 165 250 / 0.26);
-  --chart-bar-active: #60a5fa;
+  --brand-navy: #d8e4f0;
+  --brand-primary: #25649e;
+  --brand-primary-hover: #2f75b5;
+  --brand-link: #9cb2c6;
+  --brand-logo: #e6edf5;
+  --brand-soft: rgb(156 178 198 / 0.14);
+  --brand-avatar-bg: rgb(156 178 198 / 0.18);
+  --brand-badge-active: rgb(156 178 198 / 0.24);
+  --brand-ring: #7fb2dc;
+  --focus-ring-soft: rgb(127 178 220 / 0.24);
+  --chart-bar-active: #7fb2dc;
 
   --st-success-bg: rgb(16 185 129 / 0.16);
   --st-success-fg: #6ee7b7;
@@ -355,13 +358,13 @@
     --ink-muted: #6b7280;
     --ink-subtle: #9ca3af;
 
-    --brand-navy: #162f52;
-    --brand-primary: #1e4273;
-    --brand-primary-hover: #153156;
-    --brand-link: #1e4273;
-    --brand-logo: #162f52;
-    --brand-soft: #eef3fa;
-    --chart-bar-active: #162f52;
+    --brand-navy: #263251;
+    --brand-primary: #184c7b;
+    --brand-primary-hover: #133c62;
+    --brand-link: #184c7b;
+    --brand-logo: #263251;
+    --brand-soft: #edf3f8;
+    --chart-bar-active: #263251;
 
     --st-success-bg: #ecfdf5;
     --st-success-fg: #047857;
@@ -418,6 +421,15 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+}
+
+h1 {
+  text-wrap: balance;
 }
 
 :focus-visible {
@@ -1047,21 +1059,6 @@ table td,
   text-decoration: none;
 }
 
-.brand-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  background-color: var(--brand-primary);
-  color: var(--ink-on-accent);
-  border-radius: 7px;
-  font-weight: var(--font-bold);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
 .brand-copy {
   display: flex;
   flex-direction: column;
@@ -1070,6 +1067,7 @@ table td,
 }
 
 .brand-title {
+  font-family: var(--font-display);
   font-weight: var(--font-semibold);
   font-size: 13.5px;
   color: var(--ink-strong);
@@ -1099,15 +1097,16 @@ table td,
   align-items: center;
   text-align: center;
   margin: 0 0 18px;
-  padding: 0 0 16px;
+  padding: 4px 0 16px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .brand-lockup-full .utn-logo {
-  margin-bottom: 10px;
+  margin: 4px 0 12px;
 }
 
 .brand-lockup-title {
+  font-family: var(--font-display);
   font-size: 15px;
   font-weight: var(--font-semibold);
   color: var(--ink-strong);
@@ -1134,7 +1133,7 @@ table td,
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 0 0 12px;
+    padding: 4px 0 14px;
     margin: 0 0 16px;
     border-bottom: 2px solid var(--brand-navy);
     break-inside: avoid;
@@ -1144,10 +1143,11 @@ table td,
   .print-letterhead-brand {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
   }
 
   .print-letterhead-org {
+    font-family: var(--font-display);
     font-size: 14px;
     font-weight: var(--font-bold);
     color: var(--brand-navy);

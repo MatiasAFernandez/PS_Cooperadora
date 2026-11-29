@@ -13,7 +13,8 @@
 
 {% block content %}
 <div class="nueva-solicitud">
-    <a class="page-back" href="{% url 'gastos:lista' %}">&larr; Volver al listado</a>
+    {% url 'gastos:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver al listado" only %}
 
     <header class="ns-head">
         <h1>Presentar solicitud de gasto</h1>

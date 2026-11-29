@@ -9,7 +9,8 @@
 
 {% block content %}
 <div class="solicitud-detalle">
-    <a class="page-back" href="{% url 'gastos:detalle' pk=solicitud.pk %}">&larr; Volver al detalle</a>
+    {% url 'gastos:detalle' pk=solicitud.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver al detalle" only %}
 
     <header class="sd-page-head">
         <h1>Datos de transferencia</h1>

@@ -39,15 +39,15 @@
 
 .visor-doc-acciones .visor-doc-btn-primary,
 .visor-doc-dialog .visor-doc-btn-primary {
-  background-color: var(--brand-primary, #1e4273);
-  border-color: var(--brand-primary, #1e4273);
+  background-color: var(--brand-primary, #184c7b);
+  border-color: var(--brand-primary, #184c7b);
   color: var(--ink-on-accent, #ffffff);
 }
 
 .visor-doc-acciones .visor-doc-btn-primary:hover,
 .visor-doc-dialog .visor-doc-btn-primary:hover {
-  background-color: var(--brand-primary-hover, #153156);
-  border-color: var(--brand-primary-hover, #153156);
+  background-color: var(--brand-primary-hover, #133c62);
+  border-color: var(--brand-primary-hover, #133c62);
   color: var(--ink-on-accent, #ffffff);
   text-decoration: none;
 }
@@ -70,7 +70,7 @@
 .visor-doc-acciones .visor-doc-btn:focus-visible,
 .visor-doc-dialog .visor-doc-btn:focus-visible,
 .visor-doc-dialog .visor-doc-close:focus-visible {
-  outline: 2px solid var(--brand-ring, #3b6fd8);
+  outline: 2px solid var(--brand-ring, #25649e);
   outline-offset: 2px;
 }
 
@@ -197,7 +197,7 @@ body:has(.visor-doc-dialog[open]) {
   width: 28px;
   height: 28px;
   border: 3px solid var(--border-subtle, #e3e3de);
-  border-top-color: var(--brand-primary, #1e4273);
+  border-top-color: var(--brand-primary, #184c7b);
   border-radius: 50%;
   animation: visor-doc-spin 0.8s linear infinite;
 }

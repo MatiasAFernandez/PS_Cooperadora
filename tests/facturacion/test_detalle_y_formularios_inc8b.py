@@ -47,7 +47,9 @@ def test_detalle_layout_d5_actores_cuit_y_propagacion_bandeja(escenario, datos):
     html_op = resp_op.content.decode()
 
     assert "<h1" in html_op
-    assert 'class="page-back page-back--arrow"' in html_op
+    assert 'class="page-back"' in html_op
+    assert 'class="page-back-ic"' in html_op
+    assert "page-back--arrow" not in html_op
     assert 'href="/facturacion/?atencion=1"' in html_op
     assert "30-71234567-1" in html_op
     assert "data-copy=" in html_op
@@ -172,7 +174,8 @@ def test_defaults_d5_selects_y_explicacion_inline_checkboxes(escenario, datos):
     assert resp_cobro.context["form"]["confirmar_al_registrar"].value() is True
     assert 'class="fac-checkbox-card"' in html_cobro
     assert "Sin marcar, el cobro queda pendiente." in html_cobro
-    assert 'class="page-back page-back--arrow"' in html_cobro
+    assert 'class="page-back"' in html_cobro
+    assert 'class="page-back-ic"' in html_cobro
 
     resp_comp = cliente.get(reverse("facturacion:registrar_comprobante", args=[solicitud.pk]))
     html_comp = resp_comp.content.decode()
@@ -200,7 +203,8 @@ def test_formulario_nueva_errores_debajo_y_resumen_enfocable(escenario, datos):
     html = resp.content.decode()
     assert "data-auto-focus-error" in html
     assert 'tabindex="-1"' in html
-    assert 'class="page-back page-back--arrow"' in html
+    assert 'class="page-back"' in html
+    assert 'class="page-back-ic"' in html
     assert html.index('id="id_cuit_receptor"') < html.index('id="id_cuit_receptor_error"')
 
 

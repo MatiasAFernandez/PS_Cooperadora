@@ -11,7 +11,8 @@
 
 {% block content %}
 <div class="solicitud-detalle">
-    <a class="page-back" href="{% url 'gastos:lista' %}{% if request.GET.bandeja %}?{{ request.GET.bandeja }}{% endif %}">&larr; Volver al listado</a>
+    {% url 'gastos:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver query=request.GET.bandeja texto="Volver al listado" only %}
 
     {% include "comunes/mensajes_flash.html" %}
 

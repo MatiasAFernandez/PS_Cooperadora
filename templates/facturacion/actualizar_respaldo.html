@@ -3,7 +3,8 @@
 {% block title %}Actualizar vínculo documental — Solicitud {{ solicitud.numero_visible }} — PS Cooperadora{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
-    <a class="page-back page-back--arrow" href="{% url 'facturacion:detalle' solicitud.pk %}">Volver a la solicitud</a>
+    {% url 'facturacion:detalle' solicitud.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <h1>Actualizar vínculo documental</h1>
