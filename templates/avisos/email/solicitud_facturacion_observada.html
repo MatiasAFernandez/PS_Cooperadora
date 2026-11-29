@@ -1,0 +1,12 @@
+{% extends "avisos/email/_evento_tramite.html" %}
+
+{% block titulo_documento %}Solicitud de facturación #{{ numero }} observada{% endblock %}
+{% block titulo_aviso %}Solicitud de facturación observada{% endblock %}
+{% block introduccion %}
+<p style="margin: 0 0 18px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Consultá el motivo y los pasos para corregir en el detalle de la solicitud.
+</p>
+{% endblock %}
+{% block etiqueta_fecha %}Fecha de observación{% endblock %}
+{% block fecha_evento %}{{ fecha_evento }}{% endblock %}
+{% block accion %}Ver solicitud{% endblock %}

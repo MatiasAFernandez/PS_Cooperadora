@@ -41,27 +41,48 @@
         </div>
     </header>
 
-    {% if solicitud.estado == "ANULADA" %}
-    <section class="message message-error fd-banner" aria-labelledby="titulo-motivo-anulacion">
-        <h2 id="titulo-motivo-anulacion" class="fd-banner-title">Motivo de anulación</h2>
-        <p>{{ motivo_anulacion|default:"No hay un motivo registrado."|linebreaksbr }}</p>
-    </section>
-    {% elif solicitud.observacion_vigente %}
-    <section class="message message-warning fd-banner" aria-labelledby="titulo-observacion-vigente">
-        <h2 id="titulo-observacion-vigente" class="fd-banner-title">Observación pendiente</h2>
-        <p>{{ solicitud.observacion_vigente }}</p>
-        {% if puede_corregir %}
-        <div class="fd-banner-actions">
-            <a class="btn btn-primary btn-row" href="{% url 'facturacion:corregir' solicitud.pk %}">Corregir solicitud</a>
-        </div>
+    <div id="observacion-pendiente" class="fd-observacion-ancla" tabindex="-1">
+        {% if observacion_anterior %}
+        <section class="message message-info fd-banner" aria-labelledby="titulo-observacion-anterior">
+            <div class="fd-observacion-texto">
+                <h2 id="titulo-observacion-anterior" class="fd-banner-title">Observación anterior</h2>
+                <p>{{ observacion_anterior.motivo_o_detalle|linebreaksbr }}</p>
+                <p><small>
+                    <time datetime="{{ observacion_anterior.fecha_hora|date:'c' }}">{{ observacion_anterior.fecha_hora|date:"d/m/Y H:i" }}</time>
+                    · {% if solicitud.estado == "ANULADA" %}La solicitud fue anulada.
+                    {% elif observacion_reemplazada %}Esta observación fue reemplazada por una posterior.
+                    {% else %}Esta observación fue atendida.{% endif %}
+                </small></p>
+            </div>
+        </section>
         {% endif %}
-    </section>
-    {% endif %}
+        {% if solicitud.estado == "ANULADA" %}
+        <section class="message message-error fd-banner" aria-labelledby="titulo-motivo-anulacion">
+            <h2 id="titulo-motivo-anulacion" class="fd-banner-title">Motivo de anulación</h2>
+            <p>{{ motivo_anulacion|default:"No hay un motivo registrado."|linebreaksbr }}</p>
+        </section>
+        {% elif tiene_observacion_pendiente %}
+        <section class="message message-warning fd-banner fd-banner--observacion" aria-labelledby="titulo-observacion-vigente">
+            <div class="fd-observacion-texto">
+                <h2 id="titulo-observacion-vigente" class="fd-banner-title">Observación pendiente</h2>
+                <p>{{ solicitud.observacion_vigente }}</p>
+                {% if fecha_observacion_vigente %}
+                <p><small><time datetime="{{ fecha_observacion_vigente|date:'c' }}">{{ fecha_observacion_vigente|date:"d/m/Y H:i" }}</time></small></p>
+                {% endif %}
+            </div>
+            {% if puede_corregir %}
+            <div class="fd-banner-actions">
+                <a class="btn btn-primary btn-row" href="{% url 'facturacion:corregir' solicitud.pk %}">Corregir solicitud</a>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+    </div>
 
     <div class="fd-layout">
         <div class="fd-main">
 
-            {% if not diagnostico.terminal and solicitud.estado != "ANULADA" %}
+            {% if mostrar_acciones_inmediatas and not diagnostico.terminal and solicitud.estado != "ANULADA" %}
             <section class="card" aria-labelledby="titulo-acciones">
                 <div class="fd-card-head">
                     <div>

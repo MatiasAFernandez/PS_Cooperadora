@@ -1,0 +1,7 @@
+UTN FRRe - Cooperadora | PS_Cooperadora
+
+Solicitud de facturación #{{ numero }} observada
+Fecha de observación: {{ fecha_evento }}
+
+Consultá el motivo y los pasos para corregir en el detalle de la solicitud.
+Ver solicitud: {{ enlace }}

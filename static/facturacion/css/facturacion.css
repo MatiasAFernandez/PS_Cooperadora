@@ -135,6 +135,17 @@
 }
 
 /* Banners de estado (anulada / observada) */
+.facturacion .fd-observacion-ancla {
+    scroll-margin-top: 1rem;
+    border-radius: var(--radius-lg);
+}
+
+@media (max-width: 1279px) {
+    .js .facturacion .fd-observacion-ancla {
+        scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
+    }
+}
+
 .facturacion .fd-banner {
     margin: 0 0 16px;
 }
@@ -152,6 +163,31 @@
 
 .facturacion .fd-banner-actions {
     margin-top: 10px;
+}
+
+.facturacion .fd-banner--observacion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+}
+
+.facturacion .fd-observacion-texto {
+    overflow-wrap: anywhere;
+}
+
+.facturacion .fd-banner--observacion .fd-banner-actions {
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .facturacion .fd-banner--observacion {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .facturacion .fd-banner--observacion .btn {
+        width: 100%;
+    }
 }
 
 /* Layout de 2 columnas (mismo ritmo visual que /gastos/<pk>/) */

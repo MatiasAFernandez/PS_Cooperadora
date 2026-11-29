@@ -1,4 +1,4 @@
-"""Envío, validación, exclusión y conciliación de correos para avisos de Gastos."""
+"""Envío, validación, exclusión y conciliación de correos para avisos."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.core.validators import URLValidator, validate_email
-from django.db import connection
+from django.db import OperationalError, connection
 from django.db.models import F
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -23,9 +23,14 @@ from django.utils import timezone
 from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
 from avisos.permisos import (
     TIPOS_AVISO_ADMITIDOS,
+    TIPOS_AVISO_POR_CIRCUITO,
     evaluar_autorizacion_aviso,
     fecha_observacion_factura_vigente,
+    observacion_facturacion_autorizada,
+    observacion_facturacion_vigente,
 )
+from comunes.models import Circuito
+from facturacion.models import EventoFacturacion
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
 from identidad.services import actor_para_usuario
 
@@ -196,9 +201,31 @@ def _marcar_resultado_seguro(
         return False
 
 
+def _vigencia_observacion(aviso: Aviso) -> tuple[bool, datetime | None]:
+    """Verifica el hecho vigente y devuelve la fecha de revisión de Gastos, si aplica."""
+    if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+        fecha_revision = fecha_observacion_factura_vigente(aviso.revision_documento_id)
+        return fecha_revision is not None, fecha_revision
+    if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
+        return observacion_facturacion_vigente(aviso.evento_facturacion_id), None
+    return True, None
+
+
+def _omitir_observacion_vencida(intencion_id: int) -> ResultadoEnvio:
+    _marcar_resultado_seguro(
+        intencion_id, EstadoIntencionCorreo.OMITIDO, "observacion_vencida"
+    )
+    return ResultadoEnvio(
+        intencion_id=intencion_id,
+        estado=EstadoIntencionCorreo.OMITIDO,
+        ejecutado=True,
+        codigo="observacion_vencida",
+    )
+
+
 def _construir_mensaje(
     *,
-    solicitud: SolicitudGasto,
+    solicitud: SolicitudGasto | None,
     enlace: str,
     remitente: str,
     destinatario_email: str,
@@ -206,9 +233,24 @@ def _construir_mensaje(
     decision: DecisionGasto | None = None,
     evento_pago: EventoPagoExterno | None = None,
     fecha_revision: datetime | None = None,
+    evento_facturacion: EventoFacturacion | None = None,
 ) -> EmailMultiAlternatives:
     tipo = aviso.tipo if aviso is not None else TipoAviso.NUEVA_SOLICITUD_GASTO
-    if tipo == TipoAviso.DECISION_SOLICITUD_GASTO:
+    if tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
+        if evento_facturacion is None or evento_facturacion.solicitud_id != aviso.solicitud_id:
+            raise ValueError("Observación de Facturación inconsistente.")
+        numero = evento_facturacion.numero_visible
+        fecha_evento = timezone.localtime(evento_facturacion.fecha_hora)
+        asunto = f"[PS_Cooperadora] Solicitud de facturación #{numero} observada"
+        contexto = {
+            "numero": numero,
+            "fecha_evento": fecha_evento.strftime("%d/%m/%Y %H:%M"),
+            "enlace": enlace,
+        }
+        plantilla = "solicitud_facturacion_observada"
+    elif solicitud is None:
+        raise ValueError("Falta la solicitud de gasto para construir el mensaje.")
+    elif tipo == TipoAviso.DECISION_SOLICITUD_GASTO:
         if decision is None or decision.solicitud_id != solicitud.pk:
             raise ValueError("Decisión inconsistente para construir mensaje de aviso.")
         fecha_local = timezone.localtime(decision.fecha)
@@ -337,8 +379,11 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 codigo="tipo_desconocido",
             )
 
-        solicitud = SolicitudGasto.objects.filter(pk=aviso.solicitud_id).first()
-        if solicitud is None:
+        es_facturacion = aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+        solicitud = (
+            None if es_facturacion else SolicitudGasto.objects.filter(pk=aviso.solicitud_id).first()
+        )
+        if not es_facturacion and solicitud is None:
             _marcar_resultado_seguro(
                 intencion_id,
                 EstadoIntencionCorreo.OMITIDO,
@@ -491,15 +536,26 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
 
         group_names = [group.name for group in user.groups.all()]
         actor = actor_para_usuario(user, group_names=group_names)
-        autorizado, codigo_auth = evaluar_autorizacion_aviso(
-            tipo=aviso.tipo,
-            actor=actor,
-            destinatario_id=user.pk,
-            solicitud=solicitud,
-            decision=decision,
-            evento_pago=evento_pago,
-            revision_documento_id=aviso.revision_documento_id,
-        )
+        evento_facturacion = None
+        if es_facturacion:
+            evento_facturacion = observacion_facturacion_autorizada(
+                actor=actor,
+                destinatario_id=user.pk,
+                solicitud_id=aviso.solicitud_id,
+                evento_facturacion_id=aviso.evento_facturacion_id,
+            )
+            autorizado = evento_facturacion is not None
+            codigo_auth = "sin_permisos"
+        else:
+            autorizado, codigo_auth = evaluar_autorizacion_aviso(
+                tipo=aviso.tipo,
+                actor=actor,
+                destinatario_id=user.pk,
+                solicitud=solicitud,
+                decision=decision,
+                evento_pago=evento_pago,
+                revision_documento_id=aviso.revision_documento_id,
+            )
         if not autorizado:
             _marcar_resultado_seguro(
                 intencion_id,
@@ -513,21 +569,9 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 codigo=codigo_auth,
             )
 
-        fecha_revision = None
-        if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
-            fecha_revision = fecha_observacion_factura_vigente(aviso.revision_documento_id)
-            if fecha_revision is None:
-                _marcar_resultado_seguro(
-                    intencion_id,
-                    EstadoIntencionCorreo.OMITIDO,
-                    "observacion_vencida",
-                )
-                return ResultadoEnvio(
-                    intencion_id=intencion_id,
-                    estado=EstadoIntencionCorreo.OMITIDO,
-                    ejecutado=True,
-                    codigo="observacion_vencida",
-                )
+        vigente, fecha_revision = _vigencia_observacion(aviso)
+        if not vigente:
+            return _omitir_observacion_vencida(intencion_id)
 
         email_destinatario = (actor.email_registrado or "").strip()
         if email_destinatario:
@@ -578,6 +622,7 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 decision=decision,
                 evento_pago=evento_pago,
                 fecha_revision=fecha_revision,
+                evento_facturacion=evento_facturacion,
             )
             mail_conn = get_connection(fail_silently=False)
         except Exception:
@@ -620,6 +665,33 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                     ejecutado=True,
                     codigo="smtp_conexion_error",
                 )
+
+            try:
+                vigente, _ = _vigencia_observacion(aviso)
+            except OperationalError:
+                codigo = "db_vigencia_observacion_error"
+                persistido = _marcar_resultado_seguro(
+                    intencion_id, EstadoIntencionCorreo.FALLIDO, codigo
+                )
+                logger.warning(
+                    "No se pudo consultar la vigencia antes de enviar correo "
+                    "intencion_id=%s codigo=%s persistido=%s",
+                    intencion_id,
+                    codigo,
+                    persistido,
+                )
+                return ResultadoEnvio(
+                    intencion_id=intencion_id,
+                    estado=(
+                        EstadoIntencionCorreo.FALLIDO
+                        if persistido
+                        else EstadoIntencionCorreo.EN_PROCESO
+                    ),
+                    ejecutado=True,
+                    codigo=codigo,
+                )
+            if not vigente:
+                return _omitir_observacion_vencida(intencion_id)
 
             try:
                 enviados = mail_conn.send_messages([mensaje])
@@ -784,16 +856,27 @@ def enviar_correos_factura_observada(revision_documento_id: int) -> list[Resulta
     )
 
 
+def enviar_correos_observacion_facturacion(evento_id: int) -> list[ResultadoEnvio]:
+    """Envía la intención pendiente de un evento de observación de Facturación."""
+    return _enviar_intenciones_filtradas(
+        {
+            "aviso__evento_facturacion_id": evento_id,
+            "aviso__tipo": TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,
+        }
+    )
+
+
 def enviar_correos_solicitud(
     solicitud_id: int,
     *,
     incluir_fallidos: bool = False,
+    circuito: Circuito = Circuito.GASTO,
 ) -> list[ResultadoEnvio]:
-    """Envía de forma independiente las intenciones admitidas de una solicitud."""
+    """Envía las intenciones de una solicitud identificada por circuito y número."""
     return _enviar_intenciones_filtradas(
         {
             "aviso__solicitud_id": solicitud_id,
-            "aviso__tipo__in": TIPOS_AVISO_ADMITIDOS,
+            "aviso__tipo__in": TIPOS_AVISO_POR_CIRCUITO[circuito],
         },
         incluir_fallidos=incluir_fallidos,
     )
@@ -805,6 +888,7 @@ def conciliar_intencion_correo(
     *,
     resultado: str,
     confirmar_riesgo_duplicado: bool = False,
+    circuito: Circuito = Circuito.GASTO,
 ) -> IntencionCorreo:
     """Concilia manualmente una intención en estado incierto o en proceso."""
     if resultado not in {"aceptado", "reintentar"}:
@@ -824,7 +908,7 @@ def conciliar_intencion_correo(
             intencion = IntencionCorreo.objects.select_related("aviso").get(
                 pk=intencion_id,
                 aviso__solicitud_id=solicitud_id,
-                aviso__tipo__in=TIPOS_AVISO_ADMITIDOS,
+                aviso__tipo__in=TIPOS_AVISO_POR_CIRCUITO[circuito],
             )
         except IntencionCorreo.DoesNotExist as exc:
             raise ConciliacionError(

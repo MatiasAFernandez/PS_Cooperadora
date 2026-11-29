@@ -74,8 +74,14 @@
         updatePeriod();
     });
     </script>
-    {% if actor %}<script src="{% static 'js/navegacion.js' %}" defer></script>{% endif %}
-    {% if actor and "gastos.consultar_propias" in actor.capabilities or actor and "gastos.consultar_todas" in actor.capabilities %}<script src="{% static 'avisos/contador.js' %}" defer></script>{% endif %}
+    {% if actor %}
+    <script src="{% static 'js/navegacion.js' %}" defer></script>
+    {% with caps=actor.capabilities %}
+    {% if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps or "facturacion.consultar_propias" in caps or "facturacion.consultar_todas" in caps %}
+    <script src="{% static 'avisos/contador.js' %}" defer></script>
+    {% endif %}
+    {% endwith %}
+    {% endif %}
     <script src="{% static 'js/adjuntar_archivos.js' %}" defer></script>
 </body>
 </html>

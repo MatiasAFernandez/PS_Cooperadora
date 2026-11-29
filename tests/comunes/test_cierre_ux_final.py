@@ -293,6 +293,7 @@ def test_correos_avisos_sin_colores_legacy_y_voseo_identidad() -> None:
         "decision_solicitud.html",
         "pago_externo_registrado.html",
         "factura_observada.html",
+        "solicitud_facturacion_observada.html",
     ):
         contenido = render_to_string(
             f"avisos/email/{nombre}",

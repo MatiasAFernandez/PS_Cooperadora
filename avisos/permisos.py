@@ -11,6 +11,8 @@ from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
 from avisos.models import Aviso, TipoAviso
 from comunes.models import Circuito
 from documentos.models import Documento, RevisionDocumento
+from facturacion.models import EstadoSolicitudFacturacion, EventoFacturacion
+from facturacion.permissions import filtrar_solicitudes_visibles
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto, TipoFlujoGasto
 from gastos.queries import visible_expenses
 from identidad.services import Actor, has_capability
@@ -18,13 +20,22 @@ from identidad.services import Actor, has_capability
 CAPACIDAD_CONSULTAR_PROPIAS = "gastos.consultar_propias"
 CAPACIDAD_CONSULTAR_TODAS = "gastos.consultar_todas"
 CAPACIDAD_DECIDIR = "gastos.decidir"
+CAPACIDAD_FACTURACION_PROPIAS = "facturacion.consultar_propias"
+CAPACIDAD_FACTURACION_TODAS = "facturacion.consultar_todas"
 TIPO_EVENTO_PAGO_REGISTRADO = "pago_externo_registrado"
+TIPO_EVENTO_OBSERVACION_FACTURACION = "OBSERVACION"
 
-TIPOS_AVISO_ADMITIDOS: tuple[str, ...] = (
-    TipoAviso.NUEVA_SOLICITUD_GASTO,
-    TipoAviso.DECISION_SOLICITUD_GASTO,
-    TipoAviso.PAGO_EXTERNO_REGISTRADO,
-    TipoAviso.FACTURA_OBSERVADA_GASTO,
+TIPOS_AVISO_POR_CIRCUITO: dict[Circuito, tuple[str, ...]] = {
+    Circuito.GASTO: (
+        TipoAviso.NUEVA_SOLICITUD_GASTO,
+        TipoAviso.DECISION_SOLICITUD_GASTO,
+        TipoAviso.PAGO_EXTERNO_REGISTRADO,
+        TipoAviso.FACTURA_OBSERVADA_GASTO,
+    ),
+    Circuito.FACTURACION: (TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,),
+}
+TIPOS_AVISO_ADMITIDOS = (
+    TIPOS_AVISO_POR_CIRCUITO[Circuito.GASTO] + TIPOS_AVISO_POR_CIRCUITO[Circuito.FACTURACION]
 )
 
 
@@ -78,12 +89,76 @@ def fecha_observacion_factura_vigente(revision_documento_id: int | None) -> date
     )
 
 
-def puede_acceder_bandeja_avisos(actor: Actor | None) -> bool:
-    """Indica si el actor posee al menos una capacidad de consulta de Gastos."""
-    if actor is None:
-        return False
+def puede_acceder_avisos_gastos(actor: Actor | None) -> bool:
     return has_capability(actor, CAPACIDAD_CONSULTAR_PROPIAS) or has_capability(
         actor, CAPACIDAD_CONSULTAR_TODAS
+    )
+
+
+def puede_acceder_avisos_facturacion(actor: Actor | None) -> bool:
+    return has_capability(actor, CAPACIDAD_FACTURACION_PROPIAS) or has_capability(
+        actor, CAPACIDAD_FACTURACION_TODAS
+    )
+
+
+def puede_acceder_bandeja_avisos(actor: Actor | None) -> bool:
+    """Habilita la bandeja para una cuenta con consulta en algún circuito."""
+    return puede_acceder_avisos_gastos(actor) or puede_acceder_avisos_facturacion(actor)
+
+
+def eventos_observacion_facturacion() -> QuerySet[EventoFacturacion]:
+    """Selecciona hechos confirmados de observación de una solicitud de Facturación."""
+    return EventoFacturacion.objects.filter(
+        tipo_evento=TIPO_EVENTO_OBSERVACION_FACTURACION,
+        estado_resultante=EstadoSolicitudFacturacion.OBSERVADA,
+        solicitud__tramite_base__circuito=Circuito.FACTURACION,
+        solicitud_id=F("solicitud__tramite_base__numero_publico"),
+    )
+
+
+def eventos_observacion_facturacion_visibles(actor: Actor) -> QuerySet[EventoFacturacion]:
+    solicitudes = filtrar_solicitudes_visibles(actor).filter(
+        tramite_base__solicitante_actor_id=str(actor.subject_id)
+    )
+    return eventos_observacion_facturacion().filter(
+        solicitud_id__in=solicitudes.values("pk")
+    ).annotate(
+        numero_visible=Subquery(
+            solicitudes.filter(pk=OuterRef("solicitud_id")).values("numero_visible")[:1]
+        )
+    )
+
+
+def observacion_facturacion_autorizada(
+    *,
+    actor: Actor | None,
+    destinatario_id: int,
+    solicitud_id: int,
+    evento_facturacion_id: int | None,
+) -> EventoFacturacion | None:
+    if actor is None or actor.subject_id != destinatario_id:
+        return None
+    return (
+        eventos_observacion_facturacion_visibles(actor)
+        .filter(pk=evento_facturacion_id, solicitud_id=solicitud_id)
+        .only("fecha_hora", "solicitud_id")
+        .first()
+    )
+
+
+def observacion_facturacion_vigente(evento_id: int) -> bool:
+    """Confirma que el evento aún identifica la observación pendiente."""
+    observacion_posterior = EventoFacturacion.objects.filter(
+        solicitud_id=OuterRef("solicitud_id"),
+        pk__gt=OuterRef("pk"),
+        tipo_evento=TIPO_EVENTO_OBSERVACION_FACTURACION,
+    )
+    return (
+        eventos_observacion_facturacion()
+        .filter(pk=evento_id, solicitud__estado=EstadoSolicitudFacturacion.OBSERVADA)
+        .exclude(solicitud__observacion_vigente="")
+        .filter(~Exists(observacion_posterior))
+        .exists()
     )
 
 
@@ -176,11 +251,12 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 decision_id__isnull=True,
                 evento_pago_id__isnull=True,
                 revision_documento_id__isnull=True,
+                evento_facturacion_id__isnull=True,
             )
             & ~autor_es_titular
         )
 
-    if puede_acceder_bandeja_avisos(actor):
+    if puede_acceder_avisos_gastos(actor):
         visibles_ids = visible_expenses(actor).values("pk")
         decision_valida = Exists(
             DecisionGasto.objects.filter(
@@ -196,6 +272,7 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 decision_id__isnull=False,
                 evento_pago_id__isnull=True,
                 revision_documento_id__isnull=True,
+                evento_facturacion_id__isnull=True,
             )
             & decision_valida
         )
@@ -214,6 +291,7 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 decision_id__isnull=True,
                 evento_pago_id__isnull=False,
                 revision_documento_id__isnull=True,
+                evento_facturacion_id__isnull=True,
             )
             & evento_pago_valido
         )
@@ -231,8 +309,27 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 decision_id__isnull=True,
                 evento_pago_id__isnull=True,
                 revision_documento_id__isnull=False,
+                evento_facturacion_id__isnull=True,
             )
             & revision_valida
+        )
+
+    if puede_acceder_avisos_facturacion(actor):
+        evento_facturacion_valido = Exists(
+            eventos_observacion_facturacion_visibles(actor).filter(
+                pk=OuterRef("evento_facturacion_id"),
+                solicitud_id=OuterRef("solicitud_id"),
+            )
+        )
+        filtros_tipo.append(
+            Q(
+                tipo=TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,
+                decision_id__isnull=True,
+                evento_pago_id__isnull=True,
+                revision_documento_id__isnull=True,
+                evento_facturacion_id__isnull=False,
+            )
+            & evento_facturacion_valido
         )
 
     if not filtros_tipo:

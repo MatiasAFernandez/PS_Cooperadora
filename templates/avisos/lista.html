@@ -12,7 +12,7 @@
     <header class="avisos-head">
         <div class="avisos-head-texto">
             <h1 class="avisos-title" id="avisos-titulo">Avisos</h1>
-            <p class="avisos-intro">Avisos de trámites de Gastos según tus permisos vigentes.</p>
+            <p class="avisos-intro">Novedades de trámites de Gastos y Facturación.</p>
         </div>
     </header>
 
@@ -55,6 +55,8 @@
                     <h2 class="avisos-evento">Pago externo registrado (solicitud #{{ aviso.solicitud_id }})</h2>
                     {% elif item.es_factura_observada %}
                     <h2 class="avisos-evento">Factura observada (solicitud #{{ aviso.solicitud_id }})</h2>
+                    {% elif item.es_observacion_facturacion %}
+                    <h2 class="avisos-evento">Solicitud de facturación #{{ item.numero_visible }} observada</h2>
                     {% else %}
                     <h2 class="avisos-evento">Nueva solicitud de gasto #{{ aviso.solicitud_id }}</h2>
                     {% endif %}
@@ -81,6 +83,10 @@
                 {% elif item.es_factura_observada and item.fecha_evento %}
                 <p class="avisos-fecha">
                     Revisión del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
+                </p>
+                {% elif item.es_observacion_facturacion and item.fecha_evento %}
+                <p class="avisos-fecha">
+                    Observación del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
                 </p>
                 {% else %}
                 <p class="avisos-fecha">
@@ -126,13 +132,13 @@
     <section class="card avisos-vacio" aria-labelledby="avisos-vacio-titulo" role="status">
         {% if estado == 'no_leidos' %}
         <h2 class="avisos-vacio-titulo" id="avisos-vacio-titulo">No tenés avisos sin leer</h2>
-        <p class="avisos-vacio-texto">Todos tus avisos de Gastos ya fueron marcados como leídos.</p>
+        <p class="avisos-vacio-texto">Podés consultar el historial en Todos.</p>
         <div class="avisos-vacio-acciones">
             <a class="btn btn-secondary" href="{% url 'avisos:lista' %}?estado=todos">Ver todos</a>
         </div>
         {% else %}
         <h2 class="avisos-vacio-titulo" id="avisos-vacio-titulo">No tenés avisos registrados</h2>
-        <p class="avisos-vacio-texto">Cuando tengas novedades habilitadas sobre solicitudes de gasto, aparecerán acá para su seguimiento.</p>
+        <p class="avisos-vacio-texto">Las novedades de tus trámites aparecerán acá.</p>
         {% endif %}
     </section>
     {% endif %}

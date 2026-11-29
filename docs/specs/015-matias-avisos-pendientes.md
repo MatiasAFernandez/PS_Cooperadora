@@ -1,5 +1,26 @@
 # SPEC-015 — Avisos y acceso a pendientes
 
+## Primer aviso al titular por solicitud observada
+
+- Al confirmar la transición de **Presentada** a **Observada**, Facturación
+  entrega el ID de su `EventoFacturacion` de tipo `OBSERVACION` al módulo
+  de Avisos. El aviso web se guarda una vez por evento y titular. Una observación
+  posterior a una corrección es otro evento.
+- El destinatario es el titular registrado en la cabecera con una identidad
+  activa y acceso al trámite. Se muestra la fecha del evento y el número que
+  el titular ve en el detalle. **Ver solicitud** y el enlace del correo incluyen
+  `observacion=<evento_id>` para ubicar el motivo y la fecha del evento.
+  Una observación anterior se muestra con su estado. **Corregir solicitud**
+  sólo aparece en la observación vigente para quien tiene permiso.
+- Si se habilita el canal de correo, Avisos prepara una intención junto al aviso
+  nuevo y utiliza la dirección de la identidad vigente. El motivo queda en el
+  detalle protegido. Los reintentos revalidan el permiso actual y omiten un correo
+  pendiente si la observación ya fue atendida o hubo otra posterior. El aviso web
+  conserva la fecha del hecho histórico mientras el titular tenga acceso.
+- La bandeja y el contador se comparten con Gastos. Los enlaces y las operaciones
+  de correo usan circuito y número público para identificar el trámite.
+  El momento de aviso queda para validación en la demo.
+
 ## Resaltado de pendientes en la bandeja
 
 El segmento «Requieren atención» está disponible para todos los perfiles con
