@@ -66,6 +66,9 @@
             <div class="fd-observacion-texto">
                 <h2 id="titulo-observacion-vigente" class="fd-banner-title">Observación pendiente</h2>
                 <p>{{ solicitud.observacion_vigente }}</p>
+                {% if fecha_observacion_vigente %}
+                <p><small><time datetime="{{ fecha_observacion_vigente|date:'c' }}">{{ fecha_observacion_vigente|date:"d/m/Y H:i" }}</time></small></p>
+                {% endif %}
             </div>
             {% if puede_corregir %}
             <div class="fd-banner-actions">

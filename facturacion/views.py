@@ -416,10 +416,16 @@ def _contexto_detalle(
     tiene_observacion_pendiente = (
         solicitud.estado == Estado.OBSERVADA and bool(solicitud.observacion_vigente)
     )
+    ultima_observacion = max(
+        (evento for evento in eventos if evento.tipo_evento == "OBSERVACION"),
+        key=lambda evento: evento.pk,
+        default=None,
+    )
     observacion_aviso = _observacion_del_aviso(eventos, observacion)
-    observacion_reemplazada = observacion_aviso is not None and any(
-        evento.tipo_evento == "OBSERVACION" and evento.pk > observacion_aviso.pk
-        for evento in eventos
+    observacion_reemplazada = (
+        observacion_aviso is not None
+        and ultima_observacion is not None
+        and ultima_observacion.pk > observacion_aviso.pk
     )
     motivo_anulacion = ""
     if solicitud.estado == Estado.ANULADA:
@@ -519,6 +525,11 @@ def _contexto_detalle(
         ),
         "observacion_reemplazada": observacion_reemplazada,
         "tiene_observacion_pendiente": tiene_observacion_pendiente,
+        "fecha_observacion_vigente": (
+            ultima_observacion.fecha_hora
+            if tiene_observacion_pendiente and ultima_observacion is not None
+            else None
+        ),
         "acciones_inmediatas": acciones_inmediatas(actor, solicitud),
         "mostrar_acciones_inmediatas": not (
             observacion_aviso is not None and tiene_observacion_pendiente and puede_corregir

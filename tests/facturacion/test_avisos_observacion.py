@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import replace
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import Mock, patch
 
@@ -9,7 +10,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, transaction
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -284,9 +285,52 @@ def test_reintento_revalida_si_el_titular_corrige_al_abrir_smtp(escenario, datos
     assert not mailoutbox
 
 
-def test_enlace_conserva_motivo_y_accion_de_la_observacion_vigente(escenario, datos):
+def test_error_de_vigencia_con_smtp_abierto_permite_reintentar(escenario, datos, mailoutbox):
     solicitud = _presentar(escenario, datos)
-    anterior = _observar(escenario, solicitud)
+    with _fallo_smtp():
+        evento = _observar(escenario, solicitud)
+    intencion = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=evento.pk).intencion_correo
+    assert intencion.estado == EstadoIntencionCorreo.FALLIDO
+
+    backend = Mock()
+
+    def consultar_vigencia(evento_id):
+        assert evento_id == evento.pk
+        if backend.open.called:
+            raise OperationalError("Error transitorio de consulta simulado")
+        return True
+
+    with (
+        patch("avisos.correo.get_connection", return_value=backend),
+        patch("avisos.correo.observacion_facturacion_vigente", side_effect=consultar_vigencia),
+    ):
+        [resultado] = _reintentar(solicitud)
+
+    backend.open.assert_called_once_with()
+    backend.send_messages.assert_not_called()
+    backend.close.assert_called_once_with()
+    intencion.refresh_from_db()
+    assert intencion.estado == resultado.estado == EstadoIntencionCorreo.FALLIDO
+    assert intencion.codigo_resultado == resultado.codigo == "db_vigencia_observacion_error"
+    assert resultado.intencion_id == intencion.pk
+    assert resultado.ejecutado
+    assert intencion.intentos == 2
+    assert not mailoutbox
+
+    call_command(
+        "correo_aviso_facturacion", str(solicitud.pk), "--reintentar", stdout=StringIO()
+    )
+    intencion.refresh_from_db()
+    assert intencion.estado == EstadoIntencionCorreo.ACEPTADO
+    assert intencion.intentos == 3
+    assert len(mailoutbox) == 1
+
+
+def test_enlace_conserva_motivo_y_accion_de_la_observacion_vigente(escenario, datos):
+    instante_anterior = timezone.now() - timedelta(hours=1)
+    with patch("django.utils.timezone.now", return_value=instante_anterior):
+        solicitud = _presentar(escenario, datos)
+        anterior = _observar(escenario, solicitud)
     aviso_anterior = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=anterior.pk)
     corregida = _corregir(escenario, solicitud, datos)
     enlace_corregir = f'href="{reverse("facturacion:corregir", args=[solicitud.pk])}"'
@@ -305,6 +349,8 @@ def test_enlace_conserva_motivo_y_accion_de_la_observacion_vigente(escenario, da
 
     motivo_nuevo = "Ampliar el detalle del servicio antes de facturar"
     nueva = _observar(escenario, corregida, motivo=motivo_nuevo)
+    fecha_nueva = timezone.localtime(nueva.fecha_hora).strftime("%d/%m/%Y %H:%M")
+    assert fecha != fecha_nueva
     aviso_nuevo = Aviso.objects.get(tipo=TIPO, evento_facturacion_id=nueva.pk)
     assert Aviso.objects.filter(tipo=TIPO, solicitud_id=solicitud.pk).count() == 2
 
@@ -318,6 +364,9 @@ def test_enlace_conserva_motivo_y_accion_de_la_observacion_vigente(escenario, da
     assert enlace_corregir not in historica
     assert "Observación pendiente" in pendiente
     assert motivo_nuevo in pendiente
+    assert fecha_nueva in pendiente
+    assert fecha not in pendiente
+    assert fecha_nueva not in historica
     assert enlace_corregir in pendiente
     assert contenido.count(enlace_corregir) == 1
 
@@ -325,6 +374,7 @@ def test_enlace_conserva_motivo_y_accion_de_la_observacion_vigente(escenario, da
     assert 'id="titulo-observacion-anterior"' not in contenido
     pendiente = _seccion(contenido, "titulo-observacion-vigente")
     assert motivo_nuevo in pendiente
+    assert fecha_nueva in pendiente
     assert enlace_corregir in pendiente
     assert contenido.count(enlace_corregir) == 1
 

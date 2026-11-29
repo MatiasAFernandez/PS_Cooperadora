@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.core.validators import URLValidator, validate_email
-from django.db import connection
+from django.db import OperationalError, connection
 from django.db.models import F
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -666,7 +666,30 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                     codigo="smtp_conexion_error",
                 )
 
-            vigente, _ = _vigencia_observacion(aviso)
+            try:
+                vigente, _ = _vigencia_observacion(aviso)
+            except OperationalError:
+                codigo = "db_vigencia_observacion_error"
+                persistido = _marcar_resultado_seguro(
+                    intencion_id, EstadoIntencionCorreo.FALLIDO, codigo
+                )
+                logger.warning(
+                    "No se pudo consultar la vigencia antes de enviar correo "
+                    "intencion_id=%s codigo=%s persistido=%s",
+                    intencion_id,
+                    codigo,
+                    persistido,
+                )
+                return ResultadoEnvio(
+                    intencion_id=intencion_id,
+                    estado=(
+                        EstadoIntencionCorreo.FALLIDO
+                        if persistido
+                        else EstadoIntencionCorreo.EN_PROCESO
+                    ),
+                    ejecutado=True,
+                    codigo=codigo,
+                )
             if not vigente:
                 return _omitir_observacion_vencida(intencion_id)
 
