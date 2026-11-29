@@ -9,7 +9,8 @@
 
 {% block content %}
 <section class="solicitud-detalle" aria-labelledby="rendiciones-titulo">
-    <a class="page-back" href="{% url 'gestion:reporte_gastos' %}">&larr; Volver al reporte</a>
+    {% url 'gestion:reporte_gastos' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver al reporte" only %}
 
     <header class="sd-page-head{% if puede_gestionar_excepciones %} excepciones-encabezado-rendiciones{% endif %}">
         <div>

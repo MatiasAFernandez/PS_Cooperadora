@@ -139,7 +139,9 @@ def test_campo_y_catalogos_directo_incluyen_page_back_y_sin_boton_duplicado(
     cliente.force_login(administrador.user)
 
     html_campo = cliente.get(reverse("gestion:campo_nuevo", args=["GASTO"])).content.decode()
-    assert 'class="page-back page-back--arrow"' in html_campo
+    assert 'class="page-back"' in html_campo
+    assert 'class="page-back-ic"' in html_campo
+    assert "page-back--arrow" not in html_campo
     assert "(Opcional)" in html_campo
 
     html_fact = cliente.get(

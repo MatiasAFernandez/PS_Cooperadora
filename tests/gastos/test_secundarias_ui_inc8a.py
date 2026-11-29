@@ -296,4 +296,9 @@ def test_datos_transferencia_atp_y_documento_form_limpios(create_actor: Any) -> 
     assert '<dl class="kv-list rp-summary-list">' in html_atp
     assert "$ 1.000,00" in html_atp
     assert "$ 35,00" in html_atp
-    assert 'class="page-back' in html_atp
+    assert 'class="page-breadcrumb"' in html_atp
+    assert f'href="{reverse("gastos:lista")}"' in html_atp
+    assert f'href="{reverse("gastos:detalle", kwargs={"pk": gasto.pk})}"' in html_atp
+    assert f"Solicitud #{gasto.pk}" in html_atp
+    assert 'class="page-back"' not in html_atp
+    assert "rp-eyebrow" not in html_atp

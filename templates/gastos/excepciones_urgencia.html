@@ -9,7 +9,8 @@
 
 {% block content %}
 <section class="solicitud-detalle excepciones" aria-labelledby="excepciones-titulo">
-    <a class="page-back" href="{% url 'gastos:deuda_documental' %}">&larr; Volver a rendiciones</a>
+    {% url 'gastos:deuda_documental' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a rendiciones" only %}
     <header class="sd-page-head">
         <h1 id="excepciones-titulo">Excepciones por urgencia</h1>
         <p class="sd-page-subtitle">Habilitá temporalmente la presentación de gastos cuando la mora documental la bloquea.</p>

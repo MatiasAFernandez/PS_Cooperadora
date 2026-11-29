@@ -1,0 +1,9 @@
+<nav class="page-breadcrumb" aria-label="Ruta de navegación">
+    <ol>
+        <li><a href="{{ padre_url }}">{{ padre_texto }}</a></li>
+        <li aria-hidden="true"><svg class="page-breadcrumb-sep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m9 18 6-6-6-6"/></svg></li>
+        <li><a{% if item_tabular %} class="font-tabular"{% endif %} href="{{ item_url }}">{{ item_texto }}</a></li>
+        <li aria-hidden="true"><svg class="page-breadcrumb-sep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m9 18 6-6-6-6"/></svg></li>
+        <li><span class="page-breadcrumb-current" aria-current="page">{{ actual_texto }}</span></li>
+    </ol>
+</nav>

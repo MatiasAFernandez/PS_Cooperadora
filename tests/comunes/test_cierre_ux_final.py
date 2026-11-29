@@ -230,8 +230,10 @@ def test_paginas_error_403_404_autenticado_y_anonimo_y_500_autosuficiente(settin
     engine = Engine(dirs=settings.TEMPLATES[0]["DIRS"], libraries={})
     html_500 = engine.get_template("500.html").render(Context({}))
     assert "Ocurrió un error inesperado" in html_500
-    assert "#162f52" in html_500
-    assert "#1e4273" in html_500
+    assert "#263251" in html_500
+    assert "#184c7b" in html_500
+    assert "#162f52" not in html_500
+    assert "#1e4273" not in html_500
     resp_500 = error_500(req_anon)
     assert resp_500.status_code == 500
     assert "Ocurrió un error inesperado" in resp_500.content.decode("utf-8")
@@ -301,8 +303,10 @@ def test_correos_avisos_sin_colores_legacy_y_voseo_identidad() -> None:
         )
         assert "#090979" not in contenido
         assert "#084298" not in contenido
-        assert "#162f52" in contenido
-        assert "#1e4273" in contenido
+        assert "#162f52" not in contenido
+        assert "#1e4273" not in contenido
+        assert "#263251" in contenido
+        assert "#184c7b" in contenido
 
     with pytest.raises(Exception) as exc_info:
         _limpiar_y_validar_datos({"nombre_completo": 123})

@@ -11,7 +11,7 @@
 
 {% block content %}
 <div class="doc-rev">
-    <a class="page-back page-back--arrow" href="{{ solicitud_url }}">Volver a la solicitud</a>
+    {% include "comunes/_page_back.html" with url=solicitud_url texto="Volver a la solicitud" only %}
 
     <header class="doc-rev-header">
         <h1>Revisión documental</h1>

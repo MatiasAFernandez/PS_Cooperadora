@@ -324,7 +324,8 @@ def test_aceptacion_documental_no_confirma_ingreso(escenario, solicitud, entrada
     contenido = respuesta.content.decode()
     assert "Aceptar este comprobante no confirma el cobro" in contenido
     vuelta = reverse("facturacion:detalle", args=[solicitud.pk])
-    assert f'href="{vuelta}">Volver a la solicitud</a>' in contenido
+    assert f'class="page-back" href="{vuelta}"' in contenido
+    assert "<span>Volver a la solicitud</span></a>" in contenido
     verificar_cobro(
         actor=revisor(escenario), numero=solicitud.pk, cobro_id=cobro.pk,
         datos={"resultado": "CONFIRMADO"},

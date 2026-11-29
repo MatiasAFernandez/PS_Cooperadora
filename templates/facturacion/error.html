@@ -2,7 +2,8 @@
 {% block title %}No se pudo completar la acción — Facturación — PS Cooperadora{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
-    <a class="page-back page-back--arrow" href="{% url 'facturacion:lista' %}">Volver a solicitudes</a>
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
     <header class="fac-page-head">
         <h1>No se pudo completar la acción</h1>
     </header>

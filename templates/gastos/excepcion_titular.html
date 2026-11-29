@@ -9,7 +9,8 @@
 
 {% block content %}
 <section class="solicitud-detalle excepciones" aria-labelledby="excepcion-titular">
-    <a class="page-back" href="{% url 'gastos:excepciones_urgencia' %}{% if consulta %}?q={{ consulta|urlencode }}{% endif %}">&larr; Volver a excepciones por urgencia</a>
+    {% url 'gastos:excepciones_urgencia' as url_volver %}
+    {% if consulta %}{% with q_enc=consulta|urlencode %}{% include "comunes/_page_back.html" with url=url_volver query="q="|add:q_enc texto="Volver a excepciones por urgencia" only %}{% endwith %}{% else %}{% include "comunes/_page_back.html" with url=url_volver texto="Volver a excepciones por urgencia" only %}{% endif %}
     <header class="sd-page-head">
         <h1 id="excepcion-titular">{% firstof titular.cuenta_local.nombre_completo titular.get_full_name titular.username %}</h1>
         <p class="sd-page-subtitle">{% firstof titular.cuenta_local.email titular.email titular.username %}</p>

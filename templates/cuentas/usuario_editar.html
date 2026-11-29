@@ -10,7 +10,8 @@
 
 {% block content %}
 <div class="usuarios-subpage">
-    <a class="page-back page-back--arrow" href="{% url 'cuentas:usuario_detalle' cuenta.pk %}{% if listado_query %}?{{ listado_query }}{% endif %}">Volver a la ficha</a>
+    {% url 'cuentas:usuario_detalle' cuenta.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver query=listado_query texto="Volver a la ficha" only %}
 
     <header class="cuentas-header">
         <h1 class="cuentas-title">Editar datos</h1>

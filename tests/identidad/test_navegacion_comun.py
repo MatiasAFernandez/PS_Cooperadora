@@ -1,9 +1,11 @@
 """La navegación común sólo ofrece circuitos autorizados por capacidades."""
 
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from django.conf import settings
 from django.template.loader import render_to_string
 from django.test import RequestFactory
 from django.urls import resolve, reverse
@@ -199,14 +201,35 @@ def test_favicon_e_identidad_utn_en_base_y_500() -> None:
     html_base = render_to_string("base.html", {})
     assert 'rel="icon" type="image/svg+xml"' in html_base
     assert "img/favicon.svg" in html_base
+    assert "Barlow:wght@500;600;700" in html_base
+    assert "Inter:wght@400;500;600;700" in html_base
     assert 'class="utn-logo"' in html_base
     assert "localStorage.getItem('theme')" in html_base
 
     html_500 = render_to_string("500.html", {})
     assert 'rel="icon" type="image/svg+xml" href="data:image/svg+xml,' in html_500
+    assert "%23263251" in html_500
     assert "prefers-color-scheme: dark" in html_500
     assert "Asociación Cooperadora" in html_500
     assert '<span class="brand-lockup-inst">Universidad Tecnológica Nacional</span>' in html_500
     assert '<span class="brand-lockup-inst">Facultad Regional Resistencia</span>' in html_500
     assert "Universidad Tecnológica Nacional ·</span>" not in html_500
+
+    base_dir = Path(settings.BASE_DIR)
+    tokens_css = (base_dir / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+    assert "--brand-navy: #263251;" in tokens_css
+    assert "--brand-primary: #184c7b;" in tokens_css
+    assert "--brand-primary-hover: #133c62;" in tokens_css
+    assert "--brand-link: #9cb2c6;" in tokens_css
+    assert "--font-display:" in tokens_css
+    assert "text-wrap: balance;" in tokens_css
+    assert ".brand-badge" not in tokens_css
+
+    base_css = (base_dir / "static" / "css" / "base.css").read_text(encoding="utf-8")
+    assert ".page-back--arrow" not in base_css
+    assert ".page-breadcrumb" in base_css
+
+    favicon_svg = (base_dir / "static" / "img" / "favicon.svg").read_text(encoding="utf-8")
+    assert 'fill="#263251"' in favicon_svg
+    assert "#162f52" not in favicon_svg
 

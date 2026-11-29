@@ -24,8 +24,8 @@
 .sc-root .sc-dropzone:hover,
 .sc-root .sc-dropzone:focus-within,
 .sc-root .sc-dropzone.is-over {
-  border-color: var(--brand-primary, #1e4273);
-  background: var(--brand-soft, #eef3fa);
+  border-color: var(--brand-primary, #184c7b);
+  background: var(--brand-soft, #edf3f8);
 }
 
 .sc-root .sc-dropzone .sc-drop-text {
@@ -61,7 +61,7 @@
 
 .sc-root .sc-dropzone .sc-trigger:focus-visible,
 .sc-root .sc-actions .sc-btn:focus-visible {
-  outline: 2px solid var(--brand-ring, #3b6fd8);
+  outline: 2px solid var(--brand-ring, #25649e);
   outline-offset: 2px;
 }
 
