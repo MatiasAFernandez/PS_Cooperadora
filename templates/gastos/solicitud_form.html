@@ -21,56 +21,77 @@
     </header>
 
     {% if resumen_deuda and resumen_deuda.tiene_bloqueo %}
-        <div class="message message-error ns-banner" role="alert">
-            <svg class="ns-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                <line x1="12" y1="9" x2="12" y2="13"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
-            </svg>
-            <div class="ns-banner-body">
-                <strong class="ns-banner-title">Bloqueo de nuevas solicitudes por comprobantes adeudados</strong>
-                <p>
-                    Registrás <strong>{{ resumen_deuda.total_en_mora }}</strong> compras directas con rendición vencida. Podés volver a presentar cuando te queden como máximo {{ resumen_deuda.max_mora_permitida }} trámites en mora.
-                </p>
-                <p>
-                    Revisá qué facturas necesitás cargar o corregir.
-                </p>
-                <ul>
-                    {% for item in resumen_deuda.solicitudes_en_mora %}
-                        <li class="font-tabular">
-                            <strong>Solicitud #{{ item.solicitud_id }}</strong> · {{ item.concepto }} · Venció el {{ item.fecha_vencimiento|date:"d/m/Y" }}.
-                            <a href="{% url 'gastos:detalle' pk=item.solicitud_id %}">Ver trámite</a>
-                        </li>
-                    {% endfor %}
-                </ul>
+        <section class="ns-banner ns-banner--danger" role="alert" aria-labelledby="ns-bloqueo-titulo">
+            <div class="ns-banner-head">
+                <span class="ns-banner-icon-wrap" aria-hidden="true">
+                    <svg class="ns-banner-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                </span>
+                <div class="ns-banner-copy">
+                    <h2 id="ns-bloqueo-titulo" class="ns-banner-title">Bloqueo de nuevas solicitudes por comprobantes adeudados</h2>
+                    <p>
+                        Registrás <strong>{{ resumen_deuda.total_en_mora }}</strong> compras directas con rendición vencida. Podés volver a presentar cuando te queden como máximo {{ resumen_deuda.max_mora_permitida }} trámites en mora.
+                    </p>
+                    <p>
+                        Revisá qué facturas necesitás cargar o corregir.
+                    </p>
+                </div>
             </div>
-        </div>
+            <ul class="ns-banner-list">
+                {% for item in resumen_deuda.solicitudes_en_mora %}
+                    <li class="ns-banner-row">
+                        <div class="ns-banner-row-main">
+                            <strong class="font-tabular">Solicitud #{{ item.solicitud_id }}</strong>
+                            <span class="ns-banner-row-sep" aria-hidden="true">·</span>
+                            <span>{{ item.concepto }}</span>
+                        </div>
+                        <div class="ns-banner-row-meta">
+                            <span class="status-pill status-error font-tabular">Venció el {{ item.fecha_vencimiento|date:"d/m/Y" }}</span>
+                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' pk=item.solicitud_id %}" aria-label="Regularizar solicitud #{{ item.solicitud_id }}">Regularizar</a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
     {% elif resumen_deuda and resumen_deuda.tiene_deuda %}
-        <div class="message message-warning ns-banner" role="status">
-            <svg class="ns-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="12" r="10"/>
-                <line x1="12" y1="8" x2="12" y2="12"/>
-                <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            <div class="ns-banner-body">
-                {% if resumen_deuda.excepcion_urgencia_hasta %}
-                    <strong class="ns-banner-title">Excepción por urgencia vigente</strong>
-                    <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Revisá las facturas pendientes.</p>
-                {% else %}
-                    <strong class="ns-banner-title">Aviso preventivo de rendición documental</strong>
-                    <p>Revisá el vencimiento de cada factura definitiva pendiente.</p>
-                {% endif %}
-                <ul>
-                    {% for item in resumen_deuda.solicitudes_pendientes %}
-                        <li class="font-tabular">
-                            <strong>Solicitud #{{ item.solicitud_id }}</strong> · {{ item.concepto }} ·
-                            {% if item.en_mora %}Venció el{% else %}Vence el{% endif %} {{ item.fecha_vencimiento|date:"d/m/Y" }}.
-                            <a href="{% url 'gastos:detalle' pk=item.solicitud_id %}">Ver trámite</a>
-                        </li>
-                    {% endfor %}
-                </ul>
+        <section class="ns-banner ns-banner--warning" role="status" aria-labelledby="ns-aviso-titulo">
+            <div class="ns-banner-head">
+                <span class="ns-banner-icon-wrap" aria-hidden="true">
+                    <svg class="ns-banner-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </span>
+                <div class="ns-banner-copy">
+                    {% if resumen_deuda.excepcion_urgencia_hasta %}
+                        <h2 id="ns-aviso-titulo" class="ns-banner-title">Excepción por urgencia vigente</h2>
+                        <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Revisá las facturas pendientes.</p>
+                    {% else %}
+                        <h2 id="ns-aviso-titulo" class="ns-banner-title">Aviso preventivo de rendición documental</h2>
+                        <p>Revisá el vencimiento de cada factura definitiva pendiente.</p>
+                    {% endif %}
+                </div>
             </div>
-        </div>
+            <ul class="ns-banner-list">
+                {% for item in resumen_deuda.solicitudes_pendientes %}
+                    <li class="ns-banner-row">
+                        <div class="ns-banner-row-main">
+                            <strong class="font-tabular">Solicitud #{{ item.solicitud_id }}</strong>
+                            <span class="ns-banner-row-sep" aria-hidden="true">·</span>
+                            <span>{{ item.concepto }}</span>
+                        </div>
+                        <div class="ns-banner-row-meta">
+                            <span class="status-pill {% if item.en_mora %}status-error{% else %}status-warning{% endif %} font-tabular">{% if item.en_mora %}Venció el{% else %}Vence el{% endif %} {{ item.fecha_vencimiento|date:"d/m/Y" }}</span>
+                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' pk=item.solicitud_id %}" aria-label="Regularizar solicitud #{{ item.solicitud_id }}">Regularizar</a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
     {% endif %}
 
     {% if form.errors or datos_form.errors or respaldo_form.errors %}
@@ -289,7 +310,13 @@
                 <a href="{% url 'gastos:lista' %}" class="btn btn-secondary">Cancelar</a>
             </div>
             {% if resumen_deuda and resumen_deuda.tiene_bloqueo %}
-                <p class="ns-actions-note" role="status">Para habilitar el envío, regularizá los comprobantes adeudados desde los enlaces del aviso.</p>
+                <p class="ns-actions-note" role="status">
+                    <svg class="ns-actions-note-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <span>Para habilitar el envío, regularizá los comprobantes adeudados desde los enlaces del aviso.</span>
+                </p>
             {% endif %}
         </div>
     </form>

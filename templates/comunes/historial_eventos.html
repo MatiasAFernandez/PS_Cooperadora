@@ -6,7 +6,7 @@
     {% endfor %}
 </ol>
 {% if eventos|length > 3 %}
-<details class="history-expand">
+<details class="ui-details history-expand">
     <summary><span class="history-show">Ver historial completo ({{ eventos|length }} eventos)</span><span class="history-hide">Colapsar historial (mostrar sólo 3)</span></summary>
     <ol class="history-list" start="4" aria-label="Eventos anteriores">
         {% for evento in eventos|slice:"3:" %}

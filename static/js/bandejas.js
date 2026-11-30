@@ -17,34 +17,6 @@ export function enlaceResumenDeFila(evento, selectorEnlace) {
     return fila.querySelector(selectorEnlace);
 }
 
-export function iniciarDesplazamiento(resultados) {
-    const contenedor = resultados.querySelector(".bandeja-desplazamiento");
-    const tabla = contenedor?.querySelector("table");
-    const filas = tabla?.tBodies[0].rows;
-    const cantidadVisible = 5;
-    if (!filas || filas.length <= cantidadVisible) return;
-
-    const ultimaVisible = filas[cantidadVisible - 1];
-    function ajustarAltura() {
-        const altura = ultimaVisible.getBoundingClientRect().bottom -
-            tabla.getBoundingClientRect().top;
-        contenedor.style.setProperty("--bandeja-alto-visible", `${altura}px`);
-    }
-
-    contenedor.classList.add("bandeja-desplazamiento--activo");
-    contenedor.tabIndex = 0;
-    contenedor.setAttribute("role", "region");
-    contenedor.setAttribute("aria-label", "Listado desplazable de solicitudes");
-    ajustarAltura();
-
-    const observador = new ResizeObserver(ajustarAltura);
-    observador.observe(tabla.tHead);
-    for (const fila of Array.from(filas).slice(0, cantidadVisible)) {
-        observador.observe(fila);
-    }
-    return observador;
-}
-
 export function sincronizarPestanas(bandeja, pagina) {
     const actuales = bandeja.querySelector("[data-bandeja-tabs]");
     const nuevas = pagina.querySelector("[data-bandeja-tabs]");

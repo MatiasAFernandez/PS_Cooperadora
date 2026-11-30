@@ -161,16 +161,24 @@
     justify-content: space-between;
     gap: 6px 12px;
     min-height: var(--ctrl-h);
-    padding: 2px 0;
+    padding: 4px 8px;
+    margin: -4px -8px;
+    border-radius: var(--radius-md);
     cursor: pointer;
     list-style: none;
     color: var(--ink-strong);
     font-size: var(--text-base);
     font-weight: var(--font-semibold);
+    transition: background-color var(--transition-fast);
 }
 
-.doc-rev-reopen > summary::-webkit-details-marker {
-    display: none;
+.doc-rev-reopen > summary:hover {
+    background: var(--bg-subtle);
+}
+
+.doc-rev-reopen > summary:focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 2px;
 }
 
 .doc-rev-reopen-summary-right {
@@ -216,6 +224,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .doc-rev-reopen > summary,
     .doc-rev-chevron {
         transition: none;
     }

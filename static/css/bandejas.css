@@ -20,24 +20,11 @@
     color: inherit;
 }
 
-.bandeja-desplazamiento--activo {
-    max-height: var(--bandeja-alto-visible);
-    overflow-y: auto;
-}
-
-.bandeja-desplazamiento--activo:focus-visible {
-    outline-offset: -2px;
+.bandeja-desplazamiento {
+    overflow-x: auto;
 }
 
 .bandeja-resumen-interactivo tr[data-resumen] {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-}
-
-@media (min-width: 960px) {
-    .bandeja-desplazamiento--activo thead th {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-    }
 }

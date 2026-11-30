@@ -65,50 +65,118 @@
     gap: 6px;
 }
 
-/* Avisos de deuda / bloqueo (sólo solicitante con deuda documental) */
+/* Avisos de deuda / bloqueo (tarjeta neutra con barra lateral semántica) */
 .bandeja-aviso {
-    padding: 10px 14px;
-    margin: 0 0 14px;
-    background: var(--color-warning-bg);
-    border: 1px solid var(--color-warning-border);
-    border-radius: var(--radius-md);
-    color: var(--color-warning);
+    padding: 14px 16px;
+    margin: 0 0 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-left: 4px solid var(--st-warning-dot);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+    color: var(--ink-primary);
 }
 
 .bandeja-aviso-bloqueo {
-    background: var(--color-error-bg);
-    border-color: var(--color-error-border);
-    color: var(--color-error);
+    border-left-color: var(--st-danger-dot);
+}
+
+.bandeja-aviso-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px 12px;
+}
+
+.bandeja-aviso-icon-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: var(--radius-md);
+    background: var(--st-warning-bg);
+    color: var(--st-warning-fg);
+}
+
+.bandeja-aviso-bloqueo .bandeja-aviso-icon-wrap {
+    background: var(--st-danger-bg);
+    color: var(--st-danger-fg);
+}
+
+.bandeja-aviso-icon {
+    width: 17px;
+    height: 17px;
+    flex: none;
+}
+
+.bandeja-aviso-copy {
+    flex: 1 1 220px;
+    min-width: 0;
 }
 
 .bandeja-aviso h2 {
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
     margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    font-weight: var(--font-semibold);
+    color: var(--ink-strong);
+    line-height: 1.35;
 }
 
 .bandeja-aviso p {
     margin: 3px 0 0;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    color: var(--ink-primary);
     line-height: 1.45;
 }
 
-.bandeja-aviso ul {
-    margin: 6px 0 0;
-    padding-left: 1.15rem;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
+.bandeja-aviso-action {
+    flex: none;
+    margin-left: auto;
+    align-self: center;
 }
 
-.bandeja-aviso li + li {
-    margin-top: 2px;
+.bandeja-aviso-list {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    border-top: 1px solid var(--border-hairline);
 }
 
-.bandeja-aviso .bandeja-enlace {
-    padding: 0 4px;
+.bandeja-aviso-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border-hairline);
+}
+
+.bandeja-aviso-row:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.bandeja-aviso-row-main {
+    flex: 1 1 220px;
+    min-width: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-primary);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.bandeja-aviso-row-main strong {
+    color: var(--ink-strong);
     font-weight: var(--font-semibold);
-    color: inherit;
-    text-decoration: underline;
+}
+
+.bandeja-aviso-sep {
+    margin: 0 3px;
+    color: var(--ink-subtle);
 }
 
 /* Toolbar plana de filtros (sin tarjeta blanca pesada envolviendo los controles) */
@@ -736,6 +804,25 @@ body:has(.bandeja-panel[open]) {
 
     .bandeja-header .bandeja-acciones,
     .bandeja-header .btn {
+        width: 100%;
+    }
+
+    .bandeja-aviso-action {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .bandeja-aviso-action .btn {
+        width: 100%;
+    }
+
+    .bandeja-aviso-row {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .bandeja-aviso-row-main {
+        flex: none;
         width: 100%;
     }
 

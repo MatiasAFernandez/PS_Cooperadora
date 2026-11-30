@@ -52,11 +52,19 @@
   font-size: var(--text-xs);
 }
 
-.registro-pago details > summary {
-  cursor: pointer;
+.registro-pago .rp-details-destino > summary,
+.registro-pago .rp-details-calc > summary {
+  min-height: var(--ctrl-h-sm);
+  padding: 0.25rem 0.45rem;
+  margin-inline: -0.45rem;
   color: var(--brand-link);
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
+}
+
+.registro-pago .rp-details-destino > summary:hover,
+.registro-pago .rp-details-calc > summary:hover {
+  background: var(--bg-subtle);
 }
 
 .registro-pago .rp-details-destino {

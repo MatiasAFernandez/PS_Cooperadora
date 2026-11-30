@@ -219,7 +219,7 @@
 
             {% if reversion_form %}
             <section class="sd-card" aria-labelledby="reversion-heading">
-                <details id="revertir-decision" class="sd-details sd-details-flush"{% if reversion_form.is_bound %} open{% endif %}>
+                <details id="revertir-decision" class="ui-details sd-details sd-details-flush"{% if reversion_form.is_bound %} open{% endif %}>
                     <summary id="reversion-heading">Revertir decisión</summary>
                     {% if error_reversion %}
                     <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_reversion }}</p></div>
@@ -415,7 +415,7 @@
 
             <!-- Historial completo plegado -->
             <section class="sd-card" aria-labelledby="historial-heading">
-                <details class="sd-details sd-details-flush">
+                <details class="ui-details sd-details sd-details-flush">
                     <summary id="historial-heading">Historial de decisiones, pagos y documentos</summary>
                     {% include "comunes/historial_eventos.html" with historial=cronologia_presentacion %}
                     {% for version in versiones_documentales %}
@@ -513,7 +513,7 @@
                     {% endif %}
 
                     {% if cambios_pago %}
-                        <details class="sd-details">
+                        <details class="ui-details sd-details">
                             <summary>Historial de rectificaciones ({{ cambios_pago|length }})</summary>
                             {% for cambio in cambios_pago %}
                                 <div class="record-card sd-record sd-small">
@@ -634,7 +634,7 @@
                         {% endif %}
 
                         {% if puede_editar_datos_transferencia %}
-                            <details id="editar-datos-transferencia" class="sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error %} open{% endif %}>
+                            <details id="editar-datos-transferencia" class="ui-details sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error %} open{% endif %}>
                                 <summary>Corregir datos de transferencia</summary>
                                 <div class="sd-transfer-panel">
                                     {% include "gastos/_datos_transferencia_inline_form.html" %}
@@ -651,7 +651,7 @@
                         {% endif %}
 
                         {% if datos_transferencia_historial %}
-                            <details class="sd-details">
+                            <details class="ui-details sd-details">
                                 <summary>Ver revisiones anteriores ({{ datos_transferencia_historial|length }})</summary>
                                 {% for revision in datos_transferencia_historial %}
                                     <div class="record-card sd-record sd-small">
@@ -709,7 +709,7 @@
                             </div>
                         {% endif %}
                         {% if puede_editar_datos_transferencia %}
-                            <details id="editar-datos-transferencia" class="sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error %} open{% endif %}>
+                            <details id="editar-datos-transferencia" class="ui-details sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error %} open{% endif %}>
                                 <summary>Agregar datos de transferencia</summary>
                                 <div class="sd-transfer-panel">
                                     {% include "gastos/_datos_transferencia_inline_form.html" %}
