@@ -5,7 +5,6 @@
   if (!root) return;
 
   const form = root.querySelector("form[data-pago-form]");
-  const maxBytes = Number(form?.dataset.maxBytes || 10 * 1024 * 1024);
   const modo = form?.dataset.mode || "alta";
 
   const $ = (id) => document.getElementById(id);
@@ -15,7 +14,10 @@
   const netoInput = $("rp-neto");
   const errores = $("rp-errores");
   const avisoAtp = $("rp-aviso-atp");
-  const bancoSelectorEl = modo === "alta" ? $("rp-banco-selector") : null;
+  const selectores = {
+    banco: $("rp-banco-selector"),
+    atp: $("rp-atp-selector"),
+  };
 
   const estado = {
     banco: null,
@@ -86,186 +88,28 @@
     return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : valor;
   }
 
-  function tamano(bytes) {
-    if (!Number.isFinite(bytes) || bytes <= 0) return "tamaño no informado";
-    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-    return `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
-  }
-
   function setEstadoDocumento(kind, texto, esError) {
-    if (kind === "banco" && bancoSelectorEl?._selectorComprobante) {
-      if (esError && texto) {
-        bancoSelectorEl._selectorComprobante.setError(texto);
-      } else {
-        bancoSelectorEl._selectorComprobante.clearError();
-      }
-      return;
-    }
-    const nodo = $(kind === "banco" ? "rp-banco-status" : "rp-atp-status");
-    if (!nodo) return;
-    nodo.hidden = !texto;
-    nodo.textContent = texto || "";
-    nodo.classList.toggle("rp-error", Boolean(esError));
+    const api = selectores[kind]?._selectorComprobante;
+    if (!api) return;
+    if (esError && texto) api.setError(texto);
+    else api.clearError();
   }
 
-  function docElements(kind) {
-    const prefijo = kind === "banco" ? "rp-banco" : "rp-atp";
-    return {
-      drop: $(`${prefijo}-drop`),
-      card: $(`${prefijo}-file`),
-      nombre: $(`${prefijo}-nombre`),
-      meta: $(`${prefijo}-meta`),
-      actions: $(`${prefijo}-actions`),
-      abrir: $(`${prefijo}-abrir`),
-      descargar: $(`${prefijo}-descargar`),
-      cambiar: $(`${prefijo}-cambiar`),
-      quitar: $(`${prefijo}-quitar`),
-      input: $(kind === "banco" ? "id_comprobante_bancario" : "id_constancia_atp"),
-      existing: $(`${prefijo}-existing`),
-    };
-  }
-
-  function renderDocumento(kind) {
-    const el = docElements(kind);
-    if (!el.drop || !el.card) return;
-    const actual = kind === "banco" ? estado.banco : estado.atp;
-    if (actual) {
-      el.drop.hidden = true;
-      el.card.hidden = false;
-      if (el.nombre) el.nombre.textContent = actual.nombre;
-      if (el.meta) el.meta.textContent = tamano(actual.tamano);
-      const url = actual.url || actual.openUrl || "";
-      if (el.abrir) {
-        el.abrir.href = url || "#";
-        el.abrir.dataset.openUrl = actual.openUrl || "";
-        el.abrir.dataset.openDoc = actual.openUrl || "";
-        el.abrir.hidden = !url;
-      }
-      if (el.descargar) {
-        el.descargar.href = actual.url || actual.downloadUrl || actual.openUrl || "#";
-        el.descargar.download = actual.nombre;
-        el.descargar.hidden = !(actual.url || actual.downloadUrl || actual.openUrl);
-      }
-      if (el.cambiar) el.cambiar.hidden = false;
-      if (el.quitar) el.quitar.hidden = Boolean(actual.existing);
-    } else {
-      el.drop.hidden = false;
-      el.card.hidden = true;
-    }
-    actualizarResumen();
-  }
-
-  function existenteDesdeHtml(kind) {
-    const el = docElements(kind);
-    if (!el.existing) return null;
-    const nombre = el.existing.dataset.name;
-    if (!nombre) return null;
-    return {
-      nombre,
-      tamano: Number(el.existing.dataset.size || 0),
-      openUrl: el.existing.dataset.openUrl || "",
-      downloadUrl: el.existing.dataset.downloadUrl || "",
-      existing: true,
-    };
-  }
-
-  async function validarArchivo(kind, file) {
-    if (!file) {
-      return kind === "atp" ? "Seleccioná un archivo PDF." : "Seleccioná un comprobante (PDF o imagen).";
-    }
-    const lowerName = file.name.toLowerCase();
-    if (file.size > maxBytes) {
-      return `El archivo supera el máximo de ${(maxBytes / (1024 * 1024)).toFixed(0)} MiB.`;
-    }
-    if (file.size === 0) return "El archivo está vacío.";
-
-    if (kind === "atp") {
-      if (!lowerName.endsWith(".pdf")) return "La constancia ATP debe tener extensión .pdf.";
-      try {
-        const cabecera = new Uint8Array(await file.slice(0, 5).arrayBuffer());
-        if (String.fromCharCode(...cabecera) !== "%PDF-") {
-          return "El contenido no corresponde a un PDF válido.";
-        }
-      } catch (error) {
-        return "No se pudo leer el archivo elegido.";
-      }
-      return null;
-    }
-
-    // Comprobante bancario: PDF, JPG, JPEG, PNG
-    const esPdf = lowerName.endsWith(".pdf");
-    const esJpg = lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
-    const esPng = lowerName.endsWith(".png");
-    if (!esPdf && !esJpg && !esPng) {
-      return "El comprobante bancario debe ser un archivo PDF, JPG o PNG.";
-    }
-
-    try {
-      const buffer = await file.slice(0, 8).arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      if (esPdf) {
-        const magic = String.fromCharCode(...bytes.slice(0, 5));
-        if (magic !== "%PDF-") return "El contenido no corresponde a un PDF válido.";
-      } else if (esJpg) {
-        if (bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF) {
-          return "El contenido no corresponde a una imagen JPEG válida.";
-        }
-      } else if (esPng) {
-        const pngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-        for (let i = 0; i < pngMagic.length; i++) {
-          if (bytes[i] !== pngMagic[i]) {
-            return "El contenido no corresponde a una imagen PNG válida.";
-          }
-        }
-      }
-    } catch (error) {
-      return "No se pudo leer el archivo elegido.";
-    }
-    return null;
-  }
-
-  async function aceptarArchivo(kind, file) {
-    const anterior = kind === "banco" ? estado.banco : estado.atp;
-    if (!file) return;
-    const problema = await validarArchivo(kind, file);
-    if (problema) {
-      setEstadoDocumento(kind, problema, true);
-      const input = docElements(kind).input;
-      if (anterior && anterior.file && window.DataTransfer) {
+  function limpiarSelector(kind, restaurarFocoEl) {
+    const selectorEl = selectores[kind];
+    if (selectorEl?._selectorComprobante?.getFile?.()) {
+      selectorEl.querySelector("[data-sc-quitar]")?.click();
+      if (restaurarFocoEl && document.activeElement !== restaurarFocoEl) {
         try {
-          const dt = new DataTransfer();
-          dt.items.add(anterior.file);
-          input.files = dt.files;
+          restaurarFocoEl.focus({ preventScroll: true });
         } catch (e) {
-          input.value = "";
+          restaurarFocoEl.focus();
         }
-      } else if (input) {
-        input.value = "";
-      }
-      if (anterior) {
-        renderDocumento(kind);
       }
       return;
     }
-    const url = URL.createObjectURL(file);
-    const nuevo = { nombre: file.name, tamano: file.size, url, file };
-    if (anterior?.url && !anterior.existing) URL.revokeObjectURL(anterior.url);
-    if (kind === "banco") estado.banco = nuevo;
-    else estado.atp = nuevo;
     setEstadoDocumento(kind, "", false);
-    renderDocumento(kind);
-    sincronizarAvisoAlCorregir(kind);
-  }
-
-  function quitarArchivo(kind) {
-    const actual = kind === "banco" ? estado.banco : estado.atp;
-    if (actual?.url && !actual.existing) URL.revokeObjectURL(actual.url);
-    if (kind === "banco") estado.banco = null;
-    else estado.atp = null;
-    const input = docElements(kind).input;
-    if (input) input.value = "";
-    renderDocumento(kind);
-    sincronizarAvisoAlCorregir(kind);
+    estado[kind] = null;
   }
 
   function actualizarResumen() {
@@ -346,7 +190,7 @@
 
       if (esDiferida) {
         if (estado.atp) {
-          quitarArchivo("atp");
+          limpiarSelector("atp");
         }
         if (refAtpInput) {
           refAtpInput.value = "";
@@ -433,72 +277,20 @@
     if (usar) usar.hidden = false;
   }
 
-  function conectarDropzone(kind) {
-    const el = docElements(kind);
-    if (!el.input || !el.drop) return;
-    el.input.addEventListener("change", (event) => {
-      const file = event.target.files?.[0];
-      if (file) aceptarArchivo(kind, file);
-    });
-    ["dragenter", "dragover"].forEach((evento) => {
-      el.drop.addEventListener(evento, (event) => {
-        event.preventDefault();
-        el.drop.classList.add("is-over");
-      });
-    });
-    ["dragleave", "dragend"].forEach((evento) => {
-      el.drop.addEventListener(evento, () => el.drop.classList.remove("is-over"));
-    });
-    el.drop.addEventListener("drop", (event) => {
-      event.preventDefault();
-      el.drop.classList.remove("is-over");
-      if (event.dataTransfer.files.length !== 1) {
-        setEstadoDocumento(kind, "Elegí un único archivo.", true);
-        return;
-      }
-      aceptarArchivo(kind, event.dataTransfer.files[0]);
-    });
-    if (el.cambiar) el.cambiar.addEventListener("click", () => el.input.click());
-    if (el.quitar) el.quitar.addEventListener("click", () => quitarArchivo(kind));
-    el.drop.addEventListener("click", (event) => {
-      if (event.target.closest("label, button, a, input")) return;
-      el.input.click();
-    });
-    const labelAccessible = el.drop.querySelector(`label[for="${el.input.id}"]`);
-    if (labelAccessible) {
-      if (!labelAccessible.hasAttribute("tabindex")) {
-        labelAccessible.setAttribute("tabindex", "0");
-      }
-      labelAccessible.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          el.input.click();
-        }
-      });
-    }
-    if (el.input) {
-      el.input.addEventListener("invalid", () => {
-        setEstadoDocumento(
-          kind,
-          kind === "atp" ? "Seleccioná el PDF requerido." : "Seleccioná el comprobante requerido.",
-          true
-        );
-      });
-    }
-  }
-
-  if (bancoSelectorEl) {
-    bancoSelectorEl.addEventListener("selector-comprobante:change", (evento) => {
+  function vincularSelector(kind) {
+    const selectorEl = selectores[kind];
+    if (!selectorEl) return;
+    selectorEl.addEventListener("selector-comprobante:change", (evento) => {
       const file = evento.detail?.file || null;
-      estado.banco = file
+      estado[kind] = file
         ? { nombre: file.name, tamano: file.size, file }
         : null;
       actualizarResumen();
-      sincronizarAvisoAlCorregir("banco");
+      sincronizarAvisoAlCorregir(kind);
     });
-    const archivoActual = bancoSelectorEl._selectorComprobante?.getFile?.() || null;
+    const archivoActual = selectorEl._selectorComprobante?.getFile?.() || null;
     if (archivoActual) {
-      estado.banco = {
+      estado[kind] = {
         nombre: archivoActual.name,
         tamano: archivoActual.size,
         file: archivoActual,
@@ -506,34 +298,8 @@
     }
   }
 
-  ["banco", "atp"].forEach((kind) => {
-    if (kind === "banco" && bancoSelectorEl) return;
-    const existente = existenteDesdeHtml(kind);
-    if (existente) {
-      if (kind === "banco") estado.banco = existente;
-      else estado.atp = existente;
-    }
-    conectarDropzone(kind);
-    renderDocumento(kind);
-  });
-
-  document.querySelectorAll("[data-open-doc]").forEach((boton) => {
-    boton.addEventListener("click", async (event) => {
-      const url = boton.dataset.openDoc;
-      if (!url) return;
-      event.preventDefault();
-      try {
-        const respuesta = await fetch(url, { credentials: "same-origin" });
-        if (!respuesta.ok) throw new Error("No disponible");
-        const blob = await respuesta.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        window.open(objectUrl, "_blank", "noopener");
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
-      } catch (error) {
-        window.location.href = url;
-      }
-    });
-  });
+  vincularSelector("banco");
+  vincularSelector("atp");
 
   if (brutoInput) {
     brutoInput.addEventListener("input", () => {
@@ -695,8 +461,9 @@
   document.querySelectorAll('input[name="atp_decision"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       if (radio.checked && radio.value === "despues") {
-        quitarArchivo("atp");
-        setEstadoDocumento("atp", "", false);
+        const uploadAtp = $("rp-atp-upload");
+        if (uploadAtp) uploadAtp.hidden = true;
+        limpiarSelector("atp", radio);
       }
       actualizarResumen();
       sincronizarAvisoAlCorregir("atp");
@@ -796,8 +563,9 @@
       setEstadoDocumento("banco", "", false);
       const input = $("id_comprobante_bancario");
       if (input) input.removeAttribute("aria-invalid");
-      const contenedorBanco = ($("rp-banco-drop") || $("rp-banco-selector"))?.parentElement;
-      const errEl = contenedorBanco?.querySelector(".rp-error:not(#rp-errores):not(#rp-banco-status)");
+      const errEl = selectores.banco?.parentElement?.querySelector(
+        ".rp-error:not(#rp-errores):not(#rp-banco-status)"
+      );
       if (errEl) errEl.hidden = true;
     }
 
@@ -808,7 +576,7 @@
         setEstadoDocumento("atp", "", false);
         const input = $("id_constancia_atp");
         if (input) input.removeAttribute("aria-invalid");
-        const errEl = $("rp-atp-drop")?.parentElement?.querySelector(".rp-error:not(#rp-errores)");
+        const errEl = $("rp-atp-card")?.querySelector('[data-field-error="constancia_atp"]');
         if (errEl) errEl.hidden = true;
       }
     }
@@ -854,20 +622,17 @@
       primerElemento.id === "id_constancia_atp"
     ) {
       const dropzone =
-        primerElemento.closest(".sc-dropzone, .rp-dropzone") ||
+        primerElemento.closest(".sc-dropzone") ||
         (primerElemento.id === "id_comprobante_bancario"
           ? $("rp-banco-drop")
           : $("rp-atp-drop"));
       if (dropzone) {
         elementoScroll = dropzone;
         const labelBtn = dropzone.querySelector(
-          `label[for="${primerElemento.id}"], [data-sc-trigger], label.rp-button, button`
+          `label[for="${primerElemento.id}"], [data-sc-trigger], button`
         );
         if (labelBtn) {
           elementoFoco = labelBtn;
-          if (!labelBtn.hasAttribute("tabindex")) {
-            labelBtn.setAttribute("tabindex", "0");
-          }
         }
       }
     }

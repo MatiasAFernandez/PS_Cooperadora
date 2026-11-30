@@ -22,8 +22,17 @@
   box-shadow: var(--shadow-xs);
 }
 
+.solicitud-detalle #respaldo-documental {
+  scroll-margin-top: 24px;
+}
+
+.solicitud-detalle #respaldo-documental:target {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+}
+
 @media (max-width: 1279px) {
-  .js .solicitud-detalle #respaldo-documental {
+  .solicitud-detalle #respaldo-documental {
     scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
   }
 }
@@ -180,6 +189,11 @@
   font-size: var(--text-base);
   font-weight: var(--font-semibold);
   color: var(--ink-strong);
+}
+
+.solicitud-detalle .sd-card-lead {
+  margin: -0.25rem 0 0.85rem;
+  line-height: 1.45;
 }
 
 .solicitud-detalle .sd-h3 {
@@ -409,48 +423,13 @@
   overflow-wrap: anywhere;
 }
 
-/* Tabla de pago externo */
-.solicitud-detalle .sd-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
+/* Pago externo: total destacado sobre kv-list */
+.solicitud-detalle .sd-pago-kv dt {
+  flex: 0 0 156px;
 }
 
-.solicitud-detalle .sd-table th,
-.solicitud-detalle .sd-table td {
-  padding: 0.5rem 0;
-  vertical-align: top;
-  background: transparent;
-  border: 0;
-}
-
-.solicitud-detalle .sd-table tbody tr {
-  border-bottom: 1px solid var(--border-hairline);
-}
-
-.solicitud-detalle .sd-table tbody tr:hover {
-  background: transparent;
-}
-
-.solicitud-detalle .sd-table tbody tr:last-child {
-  border-bottom: 0;
-}
-
-.solicitud-detalle .sd-table th {
-  text-align: left;
-  font-weight: var(--font-medium);
-  color: var(--ink-muted);
-  padding-right: 0.5rem;
-}
-
-.solicitud-detalle .sd-table td {
-  text-align: right;
-  color: var(--ink-strong);
-  overflow-wrap: anywhere;
-}
-
-.solicitud-detalle .sd-total th,
-.solicitud-detalle .sd-total td {
+.solicitud-detalle .sd-total dt,
+.solicitud-detalle .sd-total dd {
   color: var(--ink-strong);
   font-weight: var(--font-bold);
 }
@@ -694,12 +673,13 @@
   font-weight: var(--font-medium);
 }
 
-/* Dropzone progresiva de carga de respaldo (_documento_archivo.html) */
+/* Dropzone progresiva de carga de respaldo (_documento_archivo.html) — armonizada con selector_comprobante.css */
 :is(.solicitud-detalle, .nueva-solicitud) .sd-aporte-upload {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone {
@@ -708,9 +688,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 1.15rem 1rem;
-  border: 1px dashed var(--border-control);
+  gap: 10px;
+  padding: 18px 16px;
+  border: 1px dashed var(--border-control-hover, #b8b8af);
   border-radius: var(--radius-md);
   background: var(--bg-surface-muted);
   text-align: center;
@@ -729,6 +709,7 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--ink-primary);
+  line-height: 1.45;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aporte-label] {
@@ -742,9 +723,27 @@
   color: var(--ink-primary);
 }
 
+html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone {
+  align-items: stretch;
+  text-align: left;
+  padding: 12px;
+}
+
 html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone > p,
 html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aporte-label] {
   display: none;
+}
+
+html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) [data-aporte-drop] input[type="file"] {
+  display: block;
+  width: 100%;
+  min-height: var(--ctrl-h);
+  padding: 6px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--ink-strong);
+  box-sizing: border-box;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) [data-aporte-upload].is-aporte-enhanced [data-aporte-drop] input[type="file"] {
@@ -762,44 +761,45 @@ html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aport
 
 :is(.solicitud-detalle, .nueva-solicitud) [data-aporte-estado].is-error {
   display: block;
-  margin-top: 0.25rem;
-  padding: 0.45rem 0.65rem;
+  margin: 0;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
-  background: var(--color-error-bg);
+  background: var(--st-danger-bg);
   border: 1px solid var(--color-error-border);
-  color: var(--color-error);
-  font-size: var(--text-xs);
+  color: var(--st-danger-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  line-height: 1.4;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-file-card {
-  border: 1px solid var(--color-success-border);
+  border: 1px solid color-mix(in srgb, var(--st-success-fg, #047857) 26%, var(--border-subtle, #e3e3de));
   border-radius: var(--radius-md);
-  padding: 0.85rem 1rem;
-  background: var(--color-success-bg);
+  padding: 14px;
+  background: var(--bg-surface);
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-file-card-content {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-file-icon-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  border: 1px solid var(--color-success-border);
-  color: var(--color-success);
+  background: var(--st-success-bg);
+  color: var(--st-success-fg);
   flex: none;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-file-info {
-  flex: 1 1 11rem;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -808,13 +808,15 @@ html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aport
   font-weight: var(--font-semibold);
   font-size: var(--text-sm);
   color: var(--ink-strong);
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-file-meta {
-  margin: 0.15rem 0 0;
+  margin: 2px 0 0;
   color: var(--ink-muted);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 :is(.solicitud-detalle, .nueva-solicitud) .sd-ready-chip {
@@ -825,10 +827,8 @@ html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aport
 :is(.solicitud-detalle, .nueva-solicitud) .sd-file-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 0.65rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--color-success-border);
+  gap: 8px;
+  margin-top: 12px;
 }
 
 /* Cabecera de páginas auxiliares (documento_form, datos_transferencia) */
@@ -896,13 +896,18 @@ html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aport
     width: 100%;
   }
 
+  .solicitud-detalle .sd-kv dt,
+  .solicitud-detalle .sd-pago-kv dt {
+    flex: none;
+  }
+
   :is(.solicitud-detalle, .nueva-solicitud) .sd-file-card-content {
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: flex-start;
   }
 
   :is(.solicitud-detalle, .nueva-solicitud) .sd-file-info {
-    flex-basis: auto;
+    flex: 1 1 calc(100% - 50px);
   }
 
   :is(.solicitud-detalle, .nueva-solicitud) .sd-ready-chip {

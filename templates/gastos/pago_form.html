@@ -71,7 +71,7 @@
         </details>
     </div>
 
-    <div id="rp-errores" class="rp-error rp-error-summary" role="alert" tabindex="-1" {% if not form.non_field_errors %}hidden{% endif %}>
+    <div id="rp-errores" class="form-error-summary rp-error-summary" role="alert" tabindex="-1" {% if not form.non_field_errors %}hidden{% endif %}>
         {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
     </div>
 
@@ -85,7 +85,7 @@
 
         <div class="rp-layout">
             <div class="rp-main">
-                <section class="rp-section" aria-labelledby="rp-datos-title">
+                <section class="card rp-section" aria-labelledby="rp-datos-title">
                     <h2 id="rp-datos-title">Datos del pago</h2>
                     <div class="rp-fields">
                         <div>
@@ -151,7 +151,7 @@
                     </details>
                 </section>
 
-                <section class="rp-section" aria-labelledby="rp-banco-title">
+                <section class="card rp-section" aria-labelledby="rp-banco-title">
                     <h2 id="rp-banco-title">Comprobante bancario</h2>
                     <p class="rp-small">PDF o imagen (JPG, PNG) de la transferencia ya realizada. No es el respaldo comercial.</p>
                     {% if form.is_bound and form.errors and not form.comprobante_bancario.errors %}
@@ -162,7 +162,7 @@
                     {% if form.comprobante_bancario.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.comprobante_bancario.errors|join:", " }}</div>{% endif %}
                 </section>
 
-                <section class="rp-section" id="rp-atp-card" aria-labelledby="rp-atp-title" {% if not mostrar_atp_inicial %}hidden{% endif %}>
+                <section class="card rp-section" id="rp-atp-card" aria-labelledby="rp-atp-title" {% if not mostrar_atp_inicial %}hidden{% endif %}>
                     <h2 id="rp-atp-title">Constancia de retención ATP</h2>
                     <p class="rp-small">Documento en formato PDF. Si la retención es positiva, podés adjuntarla ahora o dejar el pendiente visible.</p>
                     <div role="radiogroup" aria-label="Momento de la constancia ATP">
@@ -177,37 +177,19 @@
                         {% if form.referencia_atp.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.referencia_atp.errors|join:", " }}</div>{% endif %}
                     </div>
                     <div id="rp-atp-upload" {% if form.atp_decision.value == "despues" %}hidden{% endif %}>
-                        <div class="rp-dropzone" id="rp-atp-drop">
-                            {{ form.constancia_atp }}
-                            <p>Arrastrá la constancia PDF acá o elegila con el botón.</p>
-                            <label for="{{ form.constancia_atp.id_for_label }}" class="btn btn-secondary" id="rp-atp-label" tabindex="0">Seleccionar PDF</label>
-                            <span class="rp-small">PDF · hasta {{ max_upload_mib|default:10 }} MiB</span>
-                        </div>
-                        <div class="rp-file-card" id="rp-atp-file" hidden>
-                            <div class="rp-file-card-content">
-                                <div class="rp-file-icon-wrap" aria-hidden="true">
-                                    <svg class="rp-file-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                                </div>
-                                <div class="rp-file-info">
-                                    <p class="rp-file-name" id="rp-atp-nombre"></p>
-                                    <p class="rp-file-meta" id="rp-atp-meta"></p>
-                                </div>
-                                <span class="badge badge-success rp-ready-chip">Listo para guardar</span>
-                            </div>
-                            <div class="rp-actions" id="rp-atp-actions">
-                                <a class="btn btn-secondary btn-row" id="rp-atp-abrir" href="#" target="_blank" rel="noopener" data-open-doc="">Abrir</a>
-                                <a class="btn btn-secondary btn-row" id="rp-atp-descargar" href="#" download>Descargar</a>
-                                <button type="button" class="btn btn-secondary btn-row" id="rp-atp-cambiar">Cambiar</button>
-                                <button type="button" class="btn btn-ghost btn-row" id="rp-atp-quitar">Quitar</button>
-                            </div>
-                        </div>
-                        <p class="rp-small" id="rp-atp-status" role="status" hidden></p>
+                        {% with max_mib_str=max_upload_mib|default:10|stringformat:"s" %}
+                            {% if form.is_bound and form.errors and not form.constancia_atp.errors and form.atp_decision.value != "despues" %}
+                                {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" texto_tipos="PDF · hasta "|add:max_mib_str|add:" MiB" max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf" extra_status_class="rp-small" aviso_perdida="El navegador limpió el archivo al recargar el formulario. Seleccioná nuevamente la constancia ATP." only %}
+                            {% else %}
+                                {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" texto_tipos="PDF · hasta "|add:max_mib_str|add:" MiB" max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf" extra_status_class="rp-small" only %}
+                            {% endif %}
+                        {% endwith %}
                     </div>
                     <p class="rp-note" id="rp-atp-pending" {% if form.atp_decision.value != "despues" %}hidden{% endif %}>El pago se registrará con la constancia ATP pendiente. Podrás incorporarla posteriormente desde el detalle de la solicitud.</p>
-                    {% if form.constancia_atp.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.constancia_atp.errors|join:", " }}</div>{% endif %}
+                    {% if form.constancia_atp.errors %}<div class="rp-error rp-field-error" data-field-error="constancia_atp" role="alert">{{ form.constancia_atp.errors|join:", " }}</div>{% endif %}
                 </section>
 
-                <section class="rp-section" aria-labelledby="rp-respaldo-title">
+                <section class="card rp-section" aria-labelledby="rp-respaldo-title">
                     <h2 id="rp-respaldo-title">
                         Respaldo comercial
                         <span class="rp-tooltip-wrap">
@@ -237,7 +219,7 @@
             </div>
 
             <aside class="rp-aside" aria-labelledby="rp-summary-title">
-                <div class="rp-summary">
+                <div class="card rp-summary">
                     <h2 id="rp-summary-title">Revisá antes de registrar</h2>
                     <dl class="kv-list rp-summary-list">
                         <div><dt>Fecha</dt><dd class="font-tabular" id="rp-sum-fecha">—</dd></div>

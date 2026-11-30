@@ -6,6 +6,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'gastos/css/pago_externo.css' %}">
 <link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -32,7 +33,7 @@
         </span>
     </div>
 
-    <div id="rp-errores" class="rp-error rp-error-summary" role="alert" tabindex="-1" {% if not form.non_field_errors %}hidden{% endif %}>
+    <div id="rp-errores" class="form-error-summary rp-error-summary" role="alert" tabindex="-1" {% if not form.non_field_errors %}hidden{% endif %}>
         {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
     </div>
 
@@ -44,7 +45,7 @@
 
         <div class="rp-layout">
             <div class="rp-main">
-                <section class="rp-section" aria-labelledby="rp-rectifica-datos">
+                <section class="card rp-section" aria-labelledby="rp-rectifica-datos">
                     <h2 id="rp-rectifica-datos">Datos efectivos del pago</h2>
                     <div class="rp-fields">
                         <div>
@@ -86,10 +87,10 @@
                     </div>
                 </section>
 
-                <section class="rp-section" aria-labelledby="rp-comprobante-title">
+                <section class="card rp-section" aria-labelledby="rp-comprobante-title">
                     <h2 id="rp-comprobante-title">Comprobante bancario vigente</h2>
                     {% if pago_consulta.tiene_comprobante_bancario %}
-                        <div class="rp-file-card rp-file-card--current">
+                        <div class="rp-current-doc">
                             <p class="rp-file-name">
                                 {% if pago_consulta.comprobante_bancario_nombre %}
                                     {{ pago_consulta.comprobante_bancario_nombre }}
@@ -113,23 +114,9 @@
 
                     <div class="rp-field-block-top">
                         <label for="{{ form.comprobante_bancario.id_for_label }}">{{ form.comprobante_bancario.label }} <span class="field-optional">(Opcional)</span></label>
-                        <div class="rp-dropzone" id="rp-banco-drop">
-                            {{ form.comprobante_bancario }}
-                            <p>Arrastrá el nuevo comprobante acá o elegilo con el botón.</p>
-                            <label for="{{ form.comprobante_bancario.id_for_label }}" class="btn btn-secondary" tabindex="0">Seleccionar archivo</label>
-                            <span class="rp-small">PDF, JPG o PNG · hasta {{ max_upload_mib }} MiB. Si no elegís uno, se conserva el vigente.</span>
-                        </div>
-                        <div class="rp-file-card" id="rp-banco-file" hidden>
-                            <p class="rp-file-name" id="rp-banco-nombre"></p>
-                            <p class="rp-file-meta" id="rp-banco-meta"></p>
-                            <div class="rp-actions" id="rp-banco-actions">
-                                <a class="btn btn-secondary btn-row" id="rp-banco-abrir" href="#" target="_blank" rel="noopener" data-open-doc="">Abrir</a>
-                                <a class="btn btn-secondary btn-row" id="rp-banco-descargar" href="#" download>Descargar</a>
-                                <button type="button" class="btn btn-secondary btn-row" id="rp-banco-cambiar">Cambiar</button>
-                                <button type="button" class="btn btn-ghost btn-row" id="rp-banco-quitar">Quitar</button>
-                            </div>
-                        </div>
-                        <p class="rp-small" id="rp-banco-status" role="status" hidden></p>
+                        {% with max_mib_str=max_upload_mib|default:10|stringformat:"s" %}
+                            {% include "comunes/selector_comprobante.html" with field=form.comprobante_bancario component_id="rp-banco" titulo_visor="Nuevo comprobante bancario" texto_arrastre="Arrastrá el nuevo comprobante acá o elegilo con el botón." texto_tipos="PDF, JPG o PNG · hasta "|add:max_mib_str|add:" MiB. Si no elegís uno, se conserva el vigente." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" extra_status_class="rp-small" only %}
+                        {% endwith %}
                         {% if form.comprobante_bancario.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.comprobante_bancario.errors|join:", " }}</div>{% endif %}
                     </div>
                 </section>
@@ -141,13 +128,13 @@
             </div>
 
             <aside class="rp-aside" aria-labelledby="rp-historial-title">
-                <div class="rp-summary">
+                <div class="card rp-summary">
                     <h2 id="rp-historial-title">Historial de cambios</h2>
                     {% if cambios_pago %}
                         {% for cambio in cambios_pago %}
                             <div class="rp-history-item">
                                 <p><strong>{{ cambio.tipo_mostrado }}</strong> · versión {{ cambio.numero_version }}</p>
-                                <p class="rp-small font-tabular">Usuario #{{ cambio.actor_id }} · {{ cambio.fecha_hora|date:"d/m/Y H:i:s" }}</p>
+                                <p class="rp-small font-tabular">{{ cambio.actor_id|actor_visible:actores_visibles }} · {{ cambio.fecha_hora|date:"d/m/Y H:i:s" }}</p>
                                 <p><strong>Motivo:</strong> {{ cambio.motivo }}</p>
                                 <p><strong>Antes:</strong> {{ cambio.antes }}</p>
                                 <p><strong>Después:</strong> {{ cambio.despues }}</p>
@@ -162,9 +149,8 @@
         </div>
     </form>
 </div>
-{% if pago_consulta.tiene_comprobante_bancario and pago_consulta.comprobante_bancario_id and puede_descargar_documentos %}
-    {% include "comunes/visor_documento_dialogo.html" only %}
-    <script src="{% static 'js/visor_documentos.js' %}" defer></script>
-{% endif %}
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}" defer></script>
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
 <script src="{% static 'gastos/js/pago_externo.js' %}" defer></script>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static formato_ars %}
 
 {% block title %}Datos de transferencia — Solicitud #{{ solicitud.pk }} — PS Cooperadora{% endblock %}
 
@@ -88,7 +88,7 @@
             {% for revision in historial_datos %}
                 <details class="ui-details sd-details">
                     <summary class="font-tabular">
-                        Revisión {{ revision.numero_revision }} — Usuario #{{ revision.actor_id }} — {{ revision.fecha_hora|date:"d/m/Y H:i:s" }}
+                        Revisión {{ revision.numero_revision }} — {{ revision.actor_id|actor_visible:actores_visibles }} — {{ revision.fecha_hora|date:"d/m/Y H:i:s" }}
                     </summary>
                     <dl class="kv-list sd-kv">
                         <div><dt>Titular o beneficiario</dt><dd>{{ revision.titular_nombre }}</dd></div>

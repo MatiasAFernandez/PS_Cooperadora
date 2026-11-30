@@ -1,9 +1,12 @@
 {% load static %}
 
-<form method="post" action="{% url 'gastos:documentos' pk=solicitud.pk %}" enctype="multipart/form-data" class="sd-form-aporte">
+<form method="post" action="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}" enctype="multipart/form-data" class="sd-form-aporte">
     {% csrf_token %}
     {% if aporte_inline %}
         <input type="hidden" name="origen_aporte" value="detalle">
+    {% endif %}
+    {% if bandeja_actual %}
+        <input type="hidden" name="bandeja" value="{{ bandeja_actual }}">
     {% endif %}
 
     {% if form.errors or detalle_aporte_con_error %}
@@ -61,7 +64,7 @@
         {% if aporte_inline %}
             <button type="button" class="btn btn-secondary" data-aporte-cancelar>Cancelar</button>
         {% else %}
-            <a class="btn btn-secondary" href="{% url 'gastos:detalle' pk=solicitud.pk %}">Cancelar</a>
+            <a class="btn btn-secondary" href="{% url 'gastos:detalle' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Cancelar</a>
         {% endif %}
     </div>
 </form>
