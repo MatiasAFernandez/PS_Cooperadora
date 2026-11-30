@@ -789,7 +789,7 @@ a:hover {
   margin-bottom: 1rem;
 }
 
-.form-group label {
+.form-group label:not(.btn):not(.button) {
   display: block;
   margin-bottom: 0.3rem;
   color: var(--ink-primary);
