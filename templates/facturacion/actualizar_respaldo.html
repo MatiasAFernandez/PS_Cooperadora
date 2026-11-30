@@ -1,6 +1,11 @@
 {% extends "facturacion/base.html" %}
 {% load static %}
 {% block title %}Actualizar vínculo documental — Solicitud {{ solicitud.numero_visible }} — PS Cooperadora{% endblock %}
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
@@ -55,8 +60,8 @@
                 <div class="fac-field-label">
                     <label for="archivo">O adjuntá un documento de respaldo nuevo <span class="field-optional">(Opcional)</span></label>
                 </div>
-                <input id="archivo" name="archivo" type="file" aria-describedby="ayuda-archivo{% if error_archivo %} archivo-error{% endif %}"{% if error_archivo %} aria-invalid="true"{% endif %}>
-                <p class="fac-field-help" id="ayuda-archivo">Adjuntá un PDF para comprobantes externos o un PDF, JPEG o PNG para cobros. Máximo 10 MiB. Volvé a seleccionar el archivo si el formulario devuelve un error.</p>
+                {% include "comunes/selector_comprobante.html" with field=archivo_field component_id="fac-respaldo-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el documento de respaldo acá o elegilo con el botón." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" only %}
+                <p class="fac-field-help" id="ayuda-archivo">Adjuntá un PDF para comprobantes externos o un PDF, JPEG o PNG para cobros. Máximo {{ max_upload_mib|default:10 }} MiB. Volvé a seleccionar el archivo si el formulario devuelve un error.</p>
                 {% if error_archivo %}<div id="archivo-error" class="fac-field-error" role="alert"><ul><li>{{ error_archivo }}</li></ul></div>{% endif %}
             </div>
             <div class="form-group fac-field-full">
@@ -66,10 +71,14 @@
                 <textarea id="motivo" name="motivo" required maxlength="2000">{{ motivo }}</textarea>
             </div>
         </div>
+        {% if errores or error_archivo %}<p class="sc-notice" role="status">Si elegiste un archivo nuevo, volvé a seleccionarlo antes de reenviar.</p>{% endif %}
         <div class="fac-form-actions">
             <button class="btn btn-primary" type="submit">Actualizar vínculo</button>
         </div>
     </form>
 </div>
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}"></script>
+<script src="{% static 'js/selector_comprobante.js' %}"></script>
 <script src="{% static 'js/foco_errores.js' %}"></script>
 {% endblock %}

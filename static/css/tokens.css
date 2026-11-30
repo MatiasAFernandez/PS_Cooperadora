@@ -50,6 +50,7 @@
   --ink-on-accent: #ffffff;
   --ink-on-danger: #ffffff;
   --chart-bar-active: var(--brand-navy);
+  --chart-bar-secondary: #5d84ab;
   --media-canvas-bg: #ffffff;
 
   /* Alias retrocompatibles para módulos existentes (Facturación, Cuentas, Gestión, Avisos) */
@@ -205,6 +206,7 @@
     --brand-ring: #7fb2dc;
     --focus-ring-soft: rgb(127 178 220 / 0.24);
     --chart-bar-active: #7fb2dc;
+    --chart-bar-secondary: #9cb2c6;
 
     --st-success-bg: rgb(16 185 129 / 0.16);
     --st-success-fg: #6ee7b7;
@@ -286,6 +288,7 @@
   --brand-ring: #7fb2dc;
   --focus-ring-soft: rgb(127 178 220 / 0.24);
   --chart-bar-active: #7fb2dc;
+  --chart-bar-secondary: #9cb2c6;
 
   --st-success-bg: rgb(16 185 129 / 0.16);
   --st-success-fg: #6ee7b7;
@@ -365,6 +368,7 @@
     --brand-logo: #263251;
     --brand-soft: #edf3f8;
     --chart-bar-active: #263251;
+    --chart-bar-secondary: #5d84ab;
 
     --st-success-bg: #ecfdf5;
     --st-success-fg: #047857;

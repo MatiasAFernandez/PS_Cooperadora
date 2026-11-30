@@ -53,7 +53,9 @@ class ComprobanteExternoForm(EnvioForm):
         min_value=Decimal("0.01"),
     )
     archivo_pdf = forms.FileField(
-        label="PDF del comprobante", required=False,
+        label="PDF del comprobante",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "application/pdf,.pdf"}),
         help_text="Si ya está en Xubio, registrá sus datos sin volver a cargar el PDF. "
         "Para Otro origen, el archivo es obligatorio.",
     )

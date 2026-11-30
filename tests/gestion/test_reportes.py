@@ -112,7 +112,7 @@ def test_reporte_presenta_pestanas_filtros_y_limpieza(escenario):
     assert html.index('<h1 class="rep-title">') < html.index('class="gestion-tabs"')
     assert "Aplicar filtros" not in html
     assert "data-filtros-reporte" in html
-    assert f'href="{url}" class="btn ghost">Limpiar filtros' in html
+    assert f'href="{url}" class="btn btn-ghost">Limpiar filtros' in html
     assert 'name="trimestre" value="2"' in html
     assert 'name="cuatrimestre"' not in html
     assert '?anio=2024&amp;cuatrimestre=3&amp;orden=neto' in html

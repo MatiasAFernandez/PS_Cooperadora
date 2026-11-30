@@ -49,7 +49,11 @@ def test_reporte_gastos_sin_salto_de_url_tabs_segmentadas_y_eje_y(escenario):
     html = resp.content.decode()
 
     assert f'action="{url_gestion}"' in html
-    assert f'href="{url_gestion}" class="btn ghost" id="btnResetFiltros"' in html
+    assert f'href="{url_gestion}" class="btn btn-ghost" id="btnResetFiltros"' in html
+    assert 'class="btn ghost"' not in html
+    assert html.index('class="control-main"') < html.index('id="btnResetFiltros"') < html.index(
+        'class="rep-filters"'
+    )
     assert 'class="ui-tabs-segmented"' in html
     assert html.index('<h1 class="rep-title"') < html.index('class="gestion-tabs"')
     assert "Reporte directivo de gastos" in html
@@ -94,6 +98,8 @@ def test_reporte_facturacion_usa_tabs_segmentadas_ars_y_font_tabular(escenario, 
 
     assert 'class="gestion-tabs"' in html
     assert 'class="ui-tabs-segmented"' in html
+    assert 'class="btn ghost"' not in html
+    assert html.index('class="control-main"') < html.index("Limpiar filtros")
     assert html.index('<h1 class="rep-title">') < html.index('class="gestion-tabs"')
     assert 'class="fac-chevron"' in html
     assert "Reporte de facturación · PS Cooperadora" in html
@@ -113,3 +119,15 @@ def test_css_reportes_encapsulado_sin_fugas_ni_legacy():
         assert "#084298" not in contenido, rel
         assert "--ref-" not in contenido, rel
         assert "@media print" in contenido, rel
+
+    css_fact = (
+        Path(settings.BASE_DIR) / "static" / "gestion" / "reporte_facturacion.css"
+    ).read_text(encoding="utf-8")
+    assert "background: var(--chart-bar-secondary);" in css_fact
+    assert ".btn.ghost" not in css_fact
+
+    css_tokens = (Path(settings.BASE_DIR) / "static" / "css" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+    assert "--chart-bar-secondary: #5d84ab;" in css_tokens
+    assert "--chart-bar-secondary: #9cb2c6;" in css_tokens

@@ -39,6 +39,11 @@ def test_configuracion_gasto_badges_tabs_atp_y_details_cerrado_por_defecto(admin
     assert "aplicado por defecto" not in html
     # Encabezado Acciones alineado a la derecha
     assert 'class="catalog-th-actions"' in html
+    # Botones de Catálogos sin chevron de desplegable y con <dialog> compartido
+    assert "ui-details--btn" not in html
+    assert 'id="catalog-action-dialog"' in html
+    assert 'data-catalog-modal-source="editar"' in html
+    assert 'data-catalog-modal-source="desactivar"' in html
 
 
 def test_catalogos_desde_configuracion_guarda_con_seccion_y_reabre_details(administrador):
@@ -167,3 +172,12 @@ def test_css_gestion_y_catalogos_limpios_sin_legacy_ni_important():
         assert "#090979" not in contenido, rel
         assert "#084298" not in contenido, rel
         assert "Montserrat" not in contenido, rel
+
+    css_cat = (
+        Path(settings.BASE_DIR) / "static" / "gastos" / "css" / "gestion_catalogos.css"
+    ).read_text(encoding="utf-8")
+    assert ".catalog-actions > form" in css_cat
+    assert ".catalog-actions form" not in css_cat
+
+    css_base = (Path(settings.BASE_DIR) / "static" / "css" / "base.css").read_text(encoding="utf-8")
+    assert ".ui-details--btn" not in css_base

@@ -132,7 +132,7 @@
                     <summary>
                         <span>Archivos y versiones de la solicitud</span>
                         <span class="fd-details-right">
-                            <span>{% if puede_descargar %}{{ respaldos|length }} archivo{{ respaldos|length|pluralize:",s" }} · {% endif %}{{ versiones|length }} versión{{ versiones|length|pluralize:",es" }}</span>
+                            <span>{% if puede_descargar %}{{ respaldos|length }} archivo{{ respaldos|length|pluralize:",s" }} · {% endif %}{{ versiones|length }} versi{{ versiones|length|pluralize:"ón,ones" }}</span>
                             <svg class="fd-ic fd-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
                         </span>
                     </summary>
@@ -177,8 +177,8 @@
                             <h3 class="fd-h3">Versiones de la solicitud</h3>
                             <div class="fd-versions">
                                 {% for version in versiones %}
-                                <details class="fd-version-item">
-                                    <summary>{{ version.tipo_mostrado }} — <span class="font-tabular">{{ version.fecha|date:"d/m/Y H:i" }}</span></summary>
+                                <details class="ui-details fd-version-item">
+                                    <summary><span>{{ version.tipo_mostrado }} — <span class="font-tabular">{{ version.fecha|date:"d/m/Y H:i" }}</span></span></summary>
                                     <div class="fd-version-body">
                                         {% if version.antes %}
                                         <h4 class="fd-h4">Antes</h4>
