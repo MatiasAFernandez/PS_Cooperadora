@@ -37,6 +37,7 @@ from .consultas import filtrar_solicitudes
 from .forms import FiltroFacturacionForm, SolicitudFacturacionForm
 from .models import ComprobanteExterno
 from .models import EstadoSolicitudFacturacion as Estado
+from .mora import motivo_bloqueo_por_mora
 from .permissions import (
     ObjetoNoVisibleError,
     filtrar_solicitudes_visibles,
@@ -353,10 +354,15 @@ class PresentarSolicitudView(FacturacionView):
 
     def get(self, request):
         self._capacidad()
-        if presentacion_bloqueada(self.actor, Circuito.FACTURACION):
+        motivo = (
+            MENSAJE_PRESENTACION_BLOQUEADA
+            if presentacion_bloqueada(self.actor, Circuito.FACTURACION)
+            else motivo_bloqueo_por_mora(self.actor.subject_id)
+        )
+        if motivo:
             return render(request, "comunes/presentacion_bloqueada.html", {
                 "actor": self.actor,
-                "mensaje": MENSAJE_PRESENTACION_BLOQUEADA,
+                "mensaje": motivo,
                 "url_listado": "facturacion:lista",
                 "circuito": "Facturación",
             }, status=403)

@@ -1,10 +1,13 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
+from facturacion.forms import LimiteMoraFacturacionForm
+from facturacion.models import ConfiguracionMoraFacturacion
+from facturacion.mora import limite_mora_facturacion
 from facturacion.views import FacturacionView
 from identidad.services import has_capability
 
@@ -21,6 +24,22 @@ class ConfiguracionView(FacturacionView):
 
     def get(self, request, circuito="GASTO"):
         self.comprobar(circuito)
+        return self._mostrar(request, circuito)
+
+    def post(self, request, circuito="GASTO"):
+        self.comprobar(circuito)
+        if circuito != "FACTURACION":
+            return HttpResponseNotAllowed(["GET", "HEAD", "OPTIONS"])
+        form = LimiteMoraFacturacionForm(request.POST)
+        if not form.is_valid():
+            return self._mostrar(request, circuito, mora_form=form, status=400)
+        ConfiguracionMoraFacturacion.objects.update_or_create(
+            pk=1, defaults={"limite_solicitudes": form.cleaned_data["limite_solicitudes"]},
+        )
+        messages.success(request, "Guardaste el límite de solicitudes sin cobro.")
+        return redirect("gestion:configuracion", circuito=circuito)
+
+    def _mostrar(self, request, circuito, *, mora_form=None, status=200):
         revision, campos = esquema_editor(circuito)
         extra = {}
         if circuito == "GASTO":
@@ -32,6 +51,10 @@ class ConfiguracionView(FacturacionView):
             extra["catalogos_next_url"] = (
                 f"{reverse('gestion:configuracion', args=['GASTO'])}?seccion=catalogos"
             )
+        elif mora_form is None:
+            mora_form = LimiteMoraFacturacionForm(
+                initial={"limite_solicitudes": limite_mora_facturacion()},
+            )
         return render(
             request,
             "gestion/configuracion.html",
@@ -40,8 +63,10 @@ class ConfiguracionView(FacturacionView):
                 circuito=circuito,
                 revision=revision,
                 campos=campos,
+                mora_form=mora_form,
                 **extra,
             ),
+            status=status,
         )
 
 

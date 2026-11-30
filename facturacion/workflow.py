@@ -24,6 +24,7 @@ from identidad.services import Actor, has_capability
 from .forms import SolicitudFacturacionForm
 from .models import EstadoSolicitudFacturacion as Estado
 from .models import EventoFacturacion, SolicitudFacturacion
+from .mora import motivo_bloqueo_por_mora
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles, verificar_accion
 from .services import crear_solicitud_tecnica
 
@@ -209,6 +210,8 @@ def presentar_solicitud_facturacion(
     try:
         with operacion_documental() as escrituras:
             exigir_presentacion_habilitada(actor, Circuito.FACTURACION)
+            if motivo := motivo_bloqueo_por_mora(actor.subject_id):
+                raise ValidationError(motivo)
             solicitud = crear_solicitud_tecnica(actor=actor)
             solicitud.clave_idempotencia = clave
             solicitud.save(update_fields=["clave_idempotencia"])

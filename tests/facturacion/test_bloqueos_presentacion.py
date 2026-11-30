@@ -5,11 +5,12 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from facturacion.models import SolicitudFacturacion
-from facturacion.workflow import emitir_token
+from facturacion.models import ConfiguracionMoraFacturacion, SolicitudFacturacion
+from facturacion.workflow import emitir_token, presentar_solicitud_facturacion
 from gastos.models import SolicitudGasto
 from identidad.models import AlcanceBloqueoPresentacion, CambioBloqueoPresentacion, CuentaLocal
 from identidad.services import actor_para_usuario
+from tests.facturacion.test_cierre import aceptar, cobro, factura, resolver
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -114,3 +115,76 @@ def test_administracion_deniega_csrf_permisos_y_ediciones_obsoletas(cuentas):
     assert _guardar(admin, url, gastos, 0).status_code == 302
     assert _guardar(admin, url, ambas, 0).status_code == 409
     assert CambioBloqueoPresentacion.objects.get().alcance == gastos
+
+
+def _solicitudes_facturacion(escenario, datos, cantidad):
+    actor = escenario.actores["a"]
+    return [
+        presentar_solicitud_facturacion(
+            actor=actor, datos=datos, token_presentacion=emitir_token(actor),
+        )
+        for _ in range(cantidad)
+    ]
+
+
+def test_mora_bloquea_el_alta_y_permite_registrar_un_cobro(escenario, datos):
+    cliente, otra = Client(), Client()
+    cliente.force_login(escenario.usuarios["a"])
+    otra.force_login(escenario.usuarios["b"])
+    sin_factura, primera, segunda, tercera = _solicitudes_facturacion(escenario, datos, 4)
+    nueva_url = reverse("facturacion:presentar")
+    factura(escenario, primera, numero=1)
+    factura(escenario, segunda, numero=2)
+    factura(escenario, segunda, numero=4, tipo="NOTA_CREDITO", importe="1.00")
+    assert cliente.get(nueva_url).status_code == 200
+
+    factura(escenario, tercera, numero=3)
+    respuesta = cliente.get(nueva_url)
+    assert respuesta.status_code == 403
+    assert "con factura y sin cobros (3)" in respuesta.content.decode()
+    token = emitir_token(escenario.actores["a"])
+    respuesta = cliente.post(nueva_url, dict(datos, token_presentacion=token))
+    assert respuesta.status_code == 400
+    assert "con factura y sin cobros (3)" in respuesta.content.decode()
+    assert SolicitudFacturacion.objects.count() == 4
+    assert otra.get(nueva_url).status_code == 200
+    assert cliente.get(reverse("facturacion:detalle", args=[sin_factura.pk])).status_code == 200
+    assert cliente.get(reverse("facturacion:registrar_cobro", args=[primera.pk])).status_code == 200
+
+    registro = cobro(escenario, primera, confirmar=False)
+    assert registro.resultado == "PENDIENTE"
+    assert cliente.get(nueva_url).status_code == 200
+    assert cliente.post(nueva_url, dict(datos, token_presentacion=token)).status_code == 302
+
+
+def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenario, datos):
+    titular, admin = Client(), Client()
+    titular.force_login(escenario.usuarios["a"])
+    operador = escenario.usuarios["o"]
+    admin.force_login(operador)
+    config_url = reverse("gestion:configuracion", args=["FACTURACION"])
+    nueva_url = reverse("facturacion:presentar")
+    assert admin.post(config_url, {"limite_solicitudes": "2"}).status_code == 403
+    operador.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
+    pagina = admin.get(config_url)
+    assert pagina.context["mora_form"]["limite_solicitudes"].value() == 3
+    csrf = Client(enforce_csrf_checks=True)
+    csrf.force_login(operador)
+    assert csrf.post(config_url, {"limite_solicitudes": "2"}).status_code == 403
+    assert admin.post(config_url, {"limite_solicitudes": "0"}).status_code == 400
+    assert admin.post(config_url, {"limite_solicitudes": "2.5"}).status_code == 400
+    assert not ConfiguracionMoraFacturacion.objects.exists()
+
+    primera, segunda = _solicitudes_facturacion(escenario, datos, 2)
+    respaldo = factura(escenario, primera, numero=1).documento
+    factura(escenario, segunda, numero=2)
+    assert admin.post(config_url, {"limite_solicitudes": "2"}).url == config_url
+    assert titular.get(nueva_url).status_code == 403
+    assert admin.post(config_url, {"limite_solicitudes": "4"}).url == config_url
+    assert titular.get(nueva_url).status_code == 200
+    assert admin.post(config_url, {"limite_solicitudes": "2"}).url == config_url
+    assert ConfiguracionMoraFacturacion.objects.get().limite_solicitudes == 2
+
+    aceptar(escenario, respaldo)
+    resolver(escenario, primera, accion="anular")
+    assert titular.get(nueva_url).status_code == 200

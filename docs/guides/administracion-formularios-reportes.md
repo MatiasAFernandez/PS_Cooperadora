@@ -44,6 +44,14 @@ abierto antes de un cambio puede solicitar recarga para evitar enviar respuestas
 contra otra versión. Las respuestas adicionales se consultan en el detalle con
 su historial; sus archivos conservan descarga autorizada por trámite.
 
+## Bloqueo por facturas sin cobro
+
+En **Gestión → Configuración → Facturación**, ingresá un entero mayor que cero
+en **Límite de solicitudes con factura y sin cobro** y elegí **Guardar límite**.
+El valor inicial es 3. Al alcanzarlo, registrá cobros en los trámites existentes
+hasta quedar por debajo del límite para volver a presentar. El ajuste requiere
+`gestion.configurar` y la migración `facturacion.0025`.
+
 ## Reportes
 
 Gestión → Reporte ofrece Gastos y Facturación. Gastos conserva el reporte

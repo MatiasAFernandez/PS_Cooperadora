@@ -69,6 +69,10 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
 - `ADM-R05`: ambos servicios de presentación comprueban el estado en la misma
   transacción en la que crean el trámite. El bloqueo permite iniciar sesión,
   consultar y subsanar trámites existentes según los permisos de la cuenta.
+- `ADM-R06`: quien tiene `gestion.configurar` puede cambiar el límite de
+  solicitudes con factura y sin cobro de Facturación. El valor inicial es 3 y
+  acepta enteros positivos. El cálculo de la mora se define en
+  [SPEC-007](007-matias-seguimiento-cierre.md#bloqueo-de-nuevas-solicitudes-por-facturas-sin-cobro).
 
 ## Reglas de negocio
 
