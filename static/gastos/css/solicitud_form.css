@@ -28,59 +28,133 @@
   font-size: var(--text-sm);
 }
 
-/* Banners de deuda documental */
+/* Avisos de deuda documental y bloqueo (tarjeta neutra con barra lateral semántica) */
 .nueva-solicitud .ns-banner {
-  margin: 0 0 1.1rem;
+  margin: 0 0 1.15rem;
+  padding: 1.05rem 1.25rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--st-warning-dot);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink-primary);
+}
+
+.nueva-solicitud .ns-banner--danger {
+  border-left-color: var(--st-danger-dot);
+}
+
+.nueva-solicitud .ns-banner--warning {
+  border-left-color: var(--st-warning-dot);
+}
+
+.nueva-solicitud .ns-banner-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.nueva-solicitud .ns-banner-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--radius-md);
+  background: var(--st-warning-bg);
+  color: var(--st-warning-fg);
+}
+
+.nueva-solicitud .ns-banner--danger .ns-banner-icon-wrap {
+  background: var(--st-danger-bg);
+  color: var(--st-danger-fg);
 }
 
 .nueva-solicitud .ns-banner-icon {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
   flex: none;
-  margin-top: 0.1rem;
 }
 
-.nueva-solicitud .ns-banner-body {
+.nueva-solicitud .ns-banner-copy {
   flex: 1 1 0;
   min-width: 0;
 }
 
 .nueva-solicitud .ns-banner-title {
-  display: block;
-  margin-bottom: 0.25rem;
+  margin: 0 0 0.25rem;
+  font-family: var(--font-sans);
   font-size: var(--text-body);
   font-weight: var(--font-semibold);
+  color: var(--ink-strong);
+  line-height: 1.35;
 }
 
-.nueva-solicitud .ns-banner p {
-  margin: 0 0 0.4rem;
+.nueva-solicitud .ns-banner-copy p {
+  margin: 0 0 0.35rem;
+  font-size: var(--text-sm);
+  color: var(--ink-primary);
+  line-height: 1.48;
 }
 
-.nueva-solicitud .ns-banner p:last-child {
+.nueva-solicitud .ns-banner-copy p:last-child {
   margin-bottom: 0;
 }
 
-.nueva-solicitud .ns-banner ul {
-  margin: 0.35rem 0 0;
-  padding-left: 1.2rem;
+.nueva-solicitud .ns-banner-copy strong {
+  color: var(--ink-strong);
+  font-weight: var(--font-semibold);
 }
 
-.nueva-solicitud .ns-banner li {
-  margin-bottom: 0.2rem;
+.nueva-solicitud .ns-banner-list {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.nueva-solicitud .ns-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.nueva-solicitud .ns-banner-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.nueva-solicitud .ns-banner-row-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-primary);
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.nueva-solicitud .ns-banner a {
-  color: inherit;
+.nueva-solicitud .ns-banner-row-main strong {
+  color: var(--ink-strong);
   font-weight: var(--font-semibold);
-  text-decoration: underline;
 }
 
-.nueva-solicitud .ns-banner-strong {
-  color: var(--color-error);
-  font-weight: var(--font-semibold);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+.nueva-solicitud .ns-banner-row-sep {
+  margin: 0 0.2rem;
+  color: var(--ink-subtle);
+}
+
+.nueva-solicitud .ns-banner-row-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex: none;
 }
 
 /* Tarjetas y grillas de campos */
@@ -320,15 +394,23 @@
 }
 
 .nueva-solicitud .ns-actions-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.45rem;
   max-width: 38rem;
   margin: 0;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid var(--color-error-border);
-  border-radius: var(--radius-md);
-  background: var(--color-error-bg);
-  color: var(--color-error);
+  color: var(--ink-muted);
   font-size: var(--text-xs);
+  line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.nueva-solicitud .ns-actions-note-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink-muted);
 }
 
 /* Responsive */
@@ -345,10 +427,35 @@
     font-size: var(--text-xl);
   }
 
+  .nueva-solicitud .ns-banner,
   .nueva-solicitud .ns-section,
   .nueva-solicitud .ns-transfer-body,
   .nueva-solicitud .ns-actions-bar {
     padding: 1rem;
+  }
+
+  .nueva-solicitud .ns-banner-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .nueva-solicitud .ns-banner-row-main {
+    flex: none;
+  }
+
+  .nueva-solicitud .ns-banner-row-meta {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nueva-solicitud .ns-banner-row-meta .status-pill {
+    align-self: flex-start;
+  }
+
+  .nueva-solicitud .ns-banner-row-meta .btn {
+    width: 100%;
   }
 
   .nueva-solicitud .ns-transfer-summary {

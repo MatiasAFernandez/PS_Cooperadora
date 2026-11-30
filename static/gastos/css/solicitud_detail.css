@@ -212,11 +212,11 @@
   gap: 0.4rem;
 }
 
-.solicitud-detalle .sd-muted {
+:is(.solicitud-detalle, .nueva-solicitud) .sd-muted {
   color: var(--ink-muted);
 }
 
-.solicitud-detalle .sd-small {
+:is(.solicitud-detalle, .nueva-solicitud) .sd-small {
   font-size: var(--text-xs);
 }
 
@@ -346,58 +346,21 @@
   margin: 0;
 }
 
-/* Desplegables */
-.solicitud-detalle .sd-details summary,
-.solicitud-detalle .history-expand > summary,
-.solicitud-detalle .gestion-card > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: var(--ctrl-h);
-  padding: 0 0.25rem;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  list-style: none;
+/* Desplegables (chevron rotatorio y marcador unificados vía .ui-details en base.css) */
+.solicitud-detalle .sd-details:not(.sd-details-aporte) > summary,
+.solicitud-detalle .history-expand > summary {
+  padding: 0 0.35rem;
   color: var(--brand-link);
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
 }
 
-.solicitud-detalle .sd-details summary::-webkit-details-marker,
-.solicitud-detalle .history-expand > summary::-webkit-details-marker,
-.solicitud-detalle .gestion-card > summary::-webkit-details-marker {
-  display: none;
-}
-
-.solicitud-detalle .sd-details:not(.sd-details-aporte) > summary::after,
-.solicitud-detalle .history-expand > summary::after,
-.solicitud-detalle .gestion-card > summary::after {
-  content: "";
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 15px 15px;
-  transition: transform var(--transition-fast);
-}
-
-.solicitud-detalle .sd-details:not(.sd-details-aporte)[open] > summary::after,
-.solicitud-detalle .history-expand[open] > summary::after,
-.solicitud-detalle .gestion-card[open] > summary::after {
-  transform: rotate(180deg);
-}
-
-.solicitud-detalle .sd-details summary:hover,
-.solicitud-detalle .history-expand > summary:hover,
-.solicitud-detalle .gestion-card > summary:hover {
+.solicitud-detalle .sd-details:not(.sd-details-aporte) > summary:hover,
+.solicitud-detalle .history-expand > summary:hover {
   background: var(--bg-subtle);
 }
 
-.solicitud-detalle .sd-details-flush summary,
-.solicitud-detalle .gestion-card > summary {
+.solicitud-detalle .sd-details.sd-details-flush > summary {
   font-size: var(--text-base);
   color: var(--ink-strong);
 }
@@ -768,7 +731,7 @@
   color: var(--ink-primary);
 }
 
-.solicitud-detalle .sd-form-aporte [data-aporte-label] {
+:is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aporte-label] {
   display: inline-flex;
   margin: 0;
 }
@@ -938,7 +901,7 @@ html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aport
     align-items: flex-start;
   }
 
-  .solicitud-detalle .sd-form-aporte .sd-file-info {
+  :is(.solicitud-detalle, .nueva-solicitud) .sd-file-info {
     flex-basis: auto;
   }
 
@@ -952,9 +915,6 @@ html:not(.js) :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone [data-aport
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .solicitud-detalle .sd-details > summary::after,
-  .solicitud-detalle .history-expand > summary::after,
-  .solicitud-detalle .gestion-card > summary::after,
   :is(.solicitud-detalle, .nueva-solicitud) .sd-dropzone {
     transition: none;
   }

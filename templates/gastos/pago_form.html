@@ -31,7 +31,7 @@
         <span><strong>Respaldo comercial:</strong>
             {% if opciones_documentales %}{% if opciones_documentales|length == 1 %}1 opción vigente{% else %}{{ opciones_documentales|length }} opciones vigentes{% endif %}{% else %}Sin respaldo habilitado{% endif %}
         </span>
-        <details class="rp-details-destino">
+        <details class="ui-details rp-details-destino">
             <summary>Consultar destino y respaldo</summary>
             <div class="rp-details-content">
                 {% if datos_transferencia_actual %}
@@ -128,7 +128,7 @@
                         </div>
                     </div>
 
-                    <details id="rp-porcentaje" class="rp-details-calc">
+                    <details id="rp-porcentaje" class="ui-details rp-details-calc">
                         <summary>Calcular un importe a partir de un porcentaje</summary>
                         <div class="rp-details-content">
                             <div class="rp-fields rp-fields-spaced">

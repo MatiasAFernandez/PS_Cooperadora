@@ -1,5 +1,12 @@
-<ul>
+<ul class="bandeja-aviso-list">
     {% for item in items %}
-        <li><strong>Solicitud #{{ item.solicitud_id }}</strong> · {{ item.concepto }}</li>
+        <li class="bandeja-aviso-row">
+            <div class="bandeja-aviso-row-main">
+                <strong class="font-tabular">Solicitud #{{ item.solicitud_id }}</strong>
+                <span class="bandeja-aviso-sep" aria-hidden="true">·</span>
+                <span>{{ item.concepto }}</span>
+            </div>
+            <span class="status-pill {% if item.en_mora %}status-error{% else %}status-warning{% endif %} font-tabular">{% if item.en_mora %}Venció el{% else %}Vence el{% endif %} {{ item.fecha_vencimiento|date:"d/m/Y" }}</span>
+        </li>
     {% endfor %}
 </ul>

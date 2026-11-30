@@ -6,7 +6,7 @@
             </div>
         </header>
 
-        <details class="catalog-add"{% if centro_form.errors %} open{% endif %}>
+        <details class="ui-details ui-details--btn catalog-add"{% if centro_form.errors %} open{% endif %}>
             <summary class="btn btn-primary">
                 <svg class="catalog-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
                 Nuevo centro
@@ -78,7 +78,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="catalog-actions">
-                                    <details class="catalog-action"{% if centro_editado_id == centro.pk %} open{% endif %}>
+                                    <details class="ui-details ui-details--btn catalog-action"{% if centro_editado_id == centro.pk %} open{% endif %}>
                                         <summary class="btn btn-secondary btn-row" aria-label="Editar {{ centro.nombre }}">Editar</summary>
                                         <form class="catalog-box" method="post" action="{% url 'gastos:gestion_catalogos' %}" novalidate>
                                             {% csrf_token %}
@@ -97,7 +97,7 @@
                                         </form>
                                     </details>
                                     {% if centro.activo %}
-                                        <details class="catalog-action">
+                                        <details class="ui-details ui-details--btn catalog-action">
                                             <summary class="btn btn-secondary btn-row" aria-label="Desactivar {{ centro.nombre }}">Desactivar</summary>
                                             <form class="catalog-box" method="post" action="{% url 'gastos:centro_costo_toggle' pk=centro.pk %}">
                                                 {% csrf_token %}

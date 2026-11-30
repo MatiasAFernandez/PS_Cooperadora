@@ -219,7 +219,7 @@ def test_consulta_por_titular_ordena_y_distingue_homonimos(
     assert respuesta.context["total_pendientes"] == 3
     assert respuesta.context["total_vencidas"] == 1
     html = respuesta.content.decode()
-    assert html.count('<details class="sd-card sd-details sd-details-flush">') == 2
+    assert html.count('<details class="sd-card sd-details sd-details-flush ui-details">') == 2
     assert "Falta cargar" in html and "Para corregir" in html
     assert presentada.concepto not in html
     for solicitud in (vencida, corregir, otra):
@@ -657,18 +657,18 @@ def test_vista_alta_muestra_banner_warning_preventivo_dentro_de_gracia(
     assert response.status_code == 200
     html = response.content.decode()
 
-    assert "message-warning" in html
+    assert 'class="ns-banner ns-banner--warning" role="status"' in html
     assert "Aviso preventivo de rendición documental" in html
     assert "Compra en plazo de gracia" in html
     assert "Vence el 15/11/2026" in html
-    assert "message-error" not in html
+    assert "ns-banner--danger" not in html
     assert 'button type="submit" class="btn btn-primary">Enviar solicitud</button>' in html
 
 
 def test_vista_alta_muestra_banner_error_critico_y_bloquea_boton(
     create_actor: Any, auth_client: Any, monkeypatch: Any
 ) -> None:
-    """GET /gastos/presentar/ muestra banner rojo y bloquea botón al superar 2 moras."""
+    """GET /gastos/presentar/ muestra aviso de bloqueo y deshabilita el botón al superar 2 moras."""
     user, _ = create_actor("solic_ui_error", ["gastos.presentar"])
     client = auth_client(user)
 
@@ -686,7 +686,7 @@ def test_vista_alta_muestra_banner_error_critico_y_bloquea_boton(
     assert response.status_code == 200
     html = response.content.decode()
 
-    assert "message-error" in html
+    assert 'class="ns-banner ns-banner--danger" role="alert"' in html
     assert "Bloqueo de nuevas solicitudes por comprobantes adeudados" in html
     assert "Registrás <strong>3</strong> compras directas" in html
     assert "Venció el 15/11/2026" in html

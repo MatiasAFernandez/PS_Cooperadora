@@ -1,4 +1,4 @@
-import { enlaceResumenDeFila, iniciarDesplazamiento, sincronizarPestanas } from "../../js/bandejas.js";
+import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
 
 (() => {
     "use strict";
@@ -206,7 +206,6 @@ import { enlaceResumenDeFila, iniciarDesplazamiento, sincronizarPestanas } from 
     }
 
     function iniciarBusqueda(formulario, resultados, estado, panelDrawer) {
-        let observadorDesplazamiento = iniciarDesplazamiento(resultados);
         const buscador = formulario.elements.namedItem("q");
         const bandeja = formulario.closest(".bandeja");
         if (!buscador) return;
@@ -273,9 +272,7 @@ import { enlaceResumenDeFila, iniciarDesplazamiento, sincronizarPestanas } from 
                 }
 
                 window.history.replaceState(window.history.state, "", url);
-                observadorDesplazamiento?.disconnect();
                 resultados.replaceChildren(...resultadosOrigen.childNodes);
-                observadorDesplazamiento = iniciarDesplazamiento(resultados);
 
                 const limpiarActual = formulario.querySelector("[data-bandeja-limpiar]");
                 const limpiarOrigen = pagina.querySelector("[data-bandeja-limpiar]");

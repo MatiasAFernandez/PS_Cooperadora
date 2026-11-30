@@ -31,7 +31,7 @@
                 <span class="status-pill status-success">Vigente</span>
             </div>
             <p>Puede presentar solicitudes de Gastos hasta el <time datetime="{{ vigente.vence_en|date:'c' }}">{{ vigente.vence_en|date:"d/m/Y" }} a las {{ vigente.vence_en|date:"H:i" }}</time>. Las rendiciones pendientes siguen abiertas.</p>
-            <details class="sd-details excepciones-revocar"{% if form.errors %} open{% endif %}>
+            <details class="ui-details sd-details excepciones-revocar"{% if form.errors %} open{% endif %}>
                 <summary>Revocar excepción</summary>
                 <p>Con la revocación, la próxima solicitud vuelve a quedar sujeta a la mora del titular.</p>
                 {% include "gastos/_excepcion_form.html" with revocacion=True %}

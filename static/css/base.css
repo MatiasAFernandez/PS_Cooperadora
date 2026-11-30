@@ -180,13 +180,78 @@ dd { margin-bottom: 1rem; color: var(--ink-strong); }
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    padding: 0.65rem 1rem;
+    padding: 0.45rem 0.9rem;
+    min-height: var(--ctrl-h);
     font-weight: var(--font-medium);
     font-size: var(--text-sm);
 }
 .history-expand > summary:hover { background: var(--bg-subtle); }
 .history-hide, .history-expand[open] > summary .history-show { display: none; }
 .history-expand[open] > summary .history-hide { display: inline; }
+
+/* Supresión transversal del marcador nativo (▶) en todos los <details>/<summary> */
+:where(details > summary) {
+    list-style: none;
+}
+:where(details > summary)::marker,
+:where(details > summary)::-webkit-details-marker {
+    content: "";
+    display: none;
+}
+
+/* Primitivo reutilizable <details>/<summary> con chevron Lucide rotatorio */
+.ui-details > summary {
+    cursor: pointer;
+    list-style: none;
+    transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+.ui-details > summary::marker,
+.ui-details > summary::-webkit-details-marker {
+    content: "";
+    display: none;
+}
+.ui-details > summary:not(.btn) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: var(--ctrl-h);
+    border-radius: var(--radius-md);
+}
+.ui-details > summary:focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 2px;
+}
+.ui-details > summary::after {
+    content: "";
+    flex: none;
+    width: 15px;
+    height: 15px;
+    background-color: currentColor;
+    opacity: 0.72;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: 15px 15px;
+    mask-size: 15px 15px;
+    transition: transform var(--transition-fast), opacity var(--transition-fast);
+}
+.ui-details--btn > summary::after {
+    width: 14px;
+    height: 14px;
+    margin-left: 2px;
+    -webkit-mask-size: 14px 14px;
+    mask-size: 14px 14px;
+}
+.ui-details > summary:hover::after {
+    opacity: 1;
+}
+.ui-details[open] > summary::after {
+    transform: rotate(180deg);
+}
 
 .detail-grid {
     display: grid;
@@ -321,6 +386,10 @@ dd { margin-bottom: 1rem; color: var(--ink-strong); }
 @media (prefers-reduced-motion: reduce) {
     .page-back:hover .page-back-ic {
         transform: none;
+    }
+    .ui-details > summary,
+    .ui-details > summary::after {
+        transition: none;
     }
 }
 @media (max-width: 959px), (pointer: coarse) {

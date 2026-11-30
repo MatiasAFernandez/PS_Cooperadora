@@ -1,4 +1,4 @@
-import { enlaceResumenDeFila, iniciarDesplazamiento, sincronizarPestanas } from "../../js/bandejas.js";
+import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
 
 (() => {
     "use strict";
@@ -159,7 +159,6 @@ import { enlaceResumenDeFila, iniciarDesplazamiento, sincronizarPestanas } from 
         const filtroPendiente = formulario.elements.namedItem("pendiente");
         const bandeja = formulario.closest(".bandeja");
         const avisoError = "No se pudo actualizar la búsqueda. Se muestran los resultados anteriores. Podés reintentar con «Filtrar».";
-        let observadorDesplazamiento = iniciarDesplazamiento(resultados);
         let temporizador;
         let consulta;
         let componiendo = false;
@@ -217,9 +216,7 @@ import { enlaceResumenDeFila, iniciarDesplazamiento, sincronizarPestanas } from 
                 }
 
                 window.history.replaceState(window.history.state, "", url);
-                observadorDesplazamiento?.disconnect();
                 resultados.replaceChildren(...resultadosOrigen.childNodes);
-                observadorDesplazamiento = iniciarDesplazamiento(resultados);
                 inicializarVistasRapidas(resultados);
 
                 const limpiarActual = formulario.querySelector("[data-bandeja-limpiar]");

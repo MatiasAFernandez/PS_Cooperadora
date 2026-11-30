@@ -86,7 +86,7 @@
         <section class="sd-card" aria-labelledby="historial-datos-heading">
             <h2 id="historial-datos-heading" class="sd-h2">Revisiones anteriores</h2>
             {% for revision in historial_datos %}
-                <details class="sd-details">
+                <details class="ui-details sd-details">
                     <summary class="font-tabular">
                         Revisión {{ revision.numero_revision }} — Usuario #{{ revision.actor_id }} — {{ revision.fecha_hora|date:"d/m/Y H:i:s" }}
                     </summary>

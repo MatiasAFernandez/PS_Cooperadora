@@ -21,19 +21,42 @@
     </header>
 
     {% if resumen_deuda.tiene_deuda %}
-        <section class="bandeja-aviso {% if resumen_deuda.tiene_bloqueo %}bandeja-aviso-bloqueo{% endif %}" aria-labelledby="bandeja-deuda">
+        <section class="bandeja-aviso{% if resumen_deuda.tiene_bloqueo %} bandeja-aviso-bloqueo{% endif %}" role="{% if resumen_deuda.tiene_bloqueo %}alert{% else %}status{% endif %}" aria-labelledby="bandeja-deuda">
+            <div class="bandeja-aviso-head">
+                <span class="bandeja-aviso-icon-wrap" aria-hidden="true">
+                    {% if resumen_deuda.tiene_bloqueo %}
+                        <svg class="bandeja-aviso-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    {% else %}
+                        <svg class="bandeja-aviso-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" y1="8" x2="12" y2="12"/>
+                            <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                    {% endif %}
+                </span>
+                <div class="bandeja-aviso-copy">
+                    {% if resumen_deuda.tiene_bloqueo %}
+                        <h2 id="bandeja-deuda">Presentación de nuevas solicitudes bloqueada</h2>
+                        <p>Regularizá las facturas definitivas vencidas para volver a presentar solicitudes.</p>
+                    {% elif resumen_deuda.excepcion_urgencia_hasta %}
+                        <h2 id="bandeja-deuda">Excepción por urgencia vigente</h2>
+                        <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Las facturas pendientes siguen abiertas.</p>
+                    {% else %}
+                        <h2 id="bandeja-deuda">Rendición de comprobantes pendiente</h2>
+                        <p>Consultá el vencimiento de cada solicitud en la bandeja de pendientes.</p>
+                    {% endif %}
+                </div>
+                <div class="bandeja-aviso-action">
+                    <a class="btn btn-secondary btn-row" href="{% url 'gastos:lista' %}?atencion=1&amp;pendiente=deuda">Ver facturas pendientes</a>
+                </div>
+            </div>
             {% if resumen_deuda.tiene_bloqueo %}
-                <h2 id="bandeja-deuda">Presentación de nuevas solicitudes bloqueada</h2>
-                <p>Regularizá las facturas definitivas vencidas para volver a presentar solicitudes.</p>
                 {% include "gastos/_bandeja_deuda.html" with items=resumen_deuda.solicitudes_en_mora %}
-            {% elif resumen_deuda.excepcion_urgencia_hasta %}
-                <h2 id="bandeja-deuda">Excepción por urgencia vigente</h2>
-                <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Las facturas pendientes siguen abiertas.</p>
-            {% else %}
-                <h2 id="bandeja-deuda">Rendición de comprobantes pendiente</h2>
-                <p>Consultá el vencimiento de cada solicitud en la bandeja de pendientes.</p>
             {% endif %}
-            <p><a class="btn btn-secondary" href="{% url 'gastos:lista' %}?atencion=1&amp;pendiente=deuda">Ver facturas pendientes</a></p>
         </section>
     {% endif %}
 

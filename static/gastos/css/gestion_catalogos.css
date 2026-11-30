@@ -67,17 +67,12 @@
 }
 
 .catalog-add > summary.btn {
-  list-style: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: var(--ctrl-h);
   cursor: pointer;
   user-select: none;
-}
-
-.catalog-add > summary::-webkit-details-marker {
-  display: none;
 }
 
 .catalog-box {
@@ -285,13 +280,8 @@
 }
 
 .catalog-action > summary.btn {
-  list-style: none;
   cursor: pointer;
   user-select: none;
-}
-
-.catalog-action > summary::-webkit-details-marker {
-  display: none;
 }
 
 .catalog-action[open] > summary {

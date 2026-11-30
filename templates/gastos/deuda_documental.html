@@ -29,7 +29,7 @@
     </header>
 
     {% for titular in titulares %}
-        <details class="sd-card sd-details sd-details-flush">
+        <details class="sd-card sd-details sd-details-flush ui-details">
             <summary>
                 <strong class="sd-row-main sd-titular-nombre">{{ titular.nombre }}</strong>
                 {% with pendientes=titular.tramites|length vencidas=titular.total_vencidas %}
