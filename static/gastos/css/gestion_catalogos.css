@@ -92,7 +92,11 @@
 }
 
 .catalog-box-actions {
-  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .catalog-fields {
@@ -269,7 +273,7 @@
   flex-wrap: wrap;
 }
 
-.catalog-actions form {
+.catalog-actions > form {
   margin: 0;
   display: inline-flex;
 }
@@ -290,42 +294,210 @@
   color: var(--ink-strong);
 }
 
+/* Formularios internos (diálogo modal y degradación limpia sin JS) */
+.catalog-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.catalog-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.catalog-field-group label,
+.catalog-field-label {
+  display: block;
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+}
+
+.catalog-field-group input[type="text"] {
+  width: 100%;
+  margin: 0;
+}
+
+.catalog-readonly-code {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctrl-h);
+  padding: 6px 10px;
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.catalog-readonly-code code,
+.catalog-target-summary code {
+  font-family: var(--font-mono);
+  font-weight: var(--font-semibold);
+  color: var(--brand-navy);
+  background: var(--brand-soft);
+  border: 1px solid var(--color-info-border);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.catalog-field-note,
+.catalog-impact-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.catalog-impact-note {
+  font-size: var(--text-sm);
+  color: var(--ink-primary);
+}
+
+.catalog-target-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.catalog-target-summary strong {
+  color: var(--ink-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+  overflow-wrap: anywhere;
+}
+
+.catalog-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.catalog-modal-actions .btn {
+  min-height: var(--ctrl-h);
+  width: auto;
+}
+
 @media (min-width: 641px) {
   .catalog-action .catalog-box {
     position: absolute;
     right: 0;
     top: calc(100% + 6px);
     z-index: 30;
-    width: 310px;
+    width: 340px;
     max-width: 90vw;
     background: var(--bg-surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);
-    padding: 14px;
+    padding: 16px;
     text-align: left;
     margin: 0;
   }
 }
 
-.catalog-action .catalog-box label {
-  font-size: var(--text-xs);
-  margin-bottom: 4px;
+/* Diálogo modal nativo (<dialog>) alineado con visor_documentos.css */
+body:has(.catalog-dialog[open]) {
+  overflow: hidden;
 }
 
-.catalog-action .catalog-box input[type="text"] {
-  margin-bottom: 10px;
+.catalog-dialog {
+  box-sizing: border-box;
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  width: min(29rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
-.catalog-action .catalog-box p {
-  font-size: var(--text-xs);
-  color: var(--ink-muted);
-  line-height: 1.45;
-  margin: 0 0 10px;
+.catalog-dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 
-.catalog-action .catalog-box button[type="submit"] {
+.catalog-dialog::backdrop {
+  background: var(--backdrop-bg);
+  backdrop-filter: blur(2px);
+}
+
+.catalog-dialog-surface {
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  min-height: 0;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+
+.catalog-dialog-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.catalog-dialog-title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+  color: var(--ink-strong);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.catalog-dialog-close {
+  flex: 0 0 auto;
+}
+
+.catalog-dialog-ic {
+  display: block;
+}
+
+.catalog-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  background: var(--bg-surface);
+}
+
+.catalog-dialog-body .catalog-box {
+  position: static;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .catalog-atp-save {
@@ -348,10 +520,12 @@
   margin-bottom: 2px;
 }
 
-@media (max-width: 959px) {
+@media (max-width: 959px), (pointer: coarse) {
   .catalog-add > summary.btn,
   .catalog-action > summary.btn,
   .catalog-actions .btn,
+  .catalog-box-actions .btn,
+  .catalog-modal-actions .btn,
   .catalog-atp-save {
     min-height: 44px;
   }
@@ -427,9 +601,10 @@
   }
 
   .catalog-actions details.catalog-action,
-  .catalog-actions form,
+  .catalog-actions > form,
   .catalog-actions .btn,
   .catalog-add > summary.btn,
+  .catalog-box-actions .btn,
   .catalog-atp-save {
     width: 100%;
   }
@@ -438,5 +613,36 @@
     position: static;
     width: 100%;
     margin-top: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .catalog-dialog {
+    width: calc(100vw - 1.5rem);
+    max-width: calc(100vw - 1.5rem);
+    max-height: calc(100vh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+
+  .catalog-dialog-surface {
+    max-height: calc(100vh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+
+  .catalog-dialog-header {
+    padding: 12px 14px;
+  }
+
+  .catalog-dialog-body {
+    padding: 14px;
+  }
+
+  .catalog-modal-actions {
+    justify-content: stretch;
+  }
+
+  .catalog-modal-actions .btn {
+    flex: 1 1 100%;
+    width: 100%;
   }
 }

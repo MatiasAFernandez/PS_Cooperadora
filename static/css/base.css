@@ -239,13 +239,6 @@ dd { margin-bottom: 1rem; color: var(--ink-strong); }
     mask-size: 15px 15px;
     transition: transform var(--transition-fast), opacity var(--transition-fast);
 }
-.ui-details--btn > summary::after {
-    width: 14px;
-    height: 14px;
-    margin-left: 2px;
-    -webkit-mask-size: 14px 14px;
-    mask-size: 14px 14px;
-}
 .ui-details > summary:hover::after {
     opacity: 1;
 }

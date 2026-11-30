@@ -1,3 +1,4 @@
+from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import redirect, render
 
@@ -13,8 +14,32 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo,
 )
-from .views import FacturacionView, _mensaje_archivo
+from .views import FacturacionView, _limites_archivo, _mensaje_archivo
 from .workflow import ConflictoConcurrenciaError
+
+
+class _ArchivoRespaldoForm(forms.Form):
+    archivo = forms.FileField(
+        required=False,
+        widget=forms.FileInput(
+            attrs={
+                "accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png",
+                "aria-describedby": "ayuda-archivo",
+            }
+        ),
+    )
+
+
+def _campo_archivo_respaldo(*, invalido=False):
+    form = _ArchivoRespaldoForm(auto_id="%s")
+    if invalido:
+        form.fields["archivo"].widget.attrs.update(
+            {
+                "aria-describedby": "ayuda-archivo archivo-error",
+                "aria-invalid": "true",
+            }
+        )
+    return form["archivo"]
 
 
 class ResolverTramiteView(FacturacionView):
@@ -74,6 +99,8 @@ class ActualizarRespaldoView(FacturacionView):
             anterior=anterior,
             opciones=opciones,
             diagnostico=diagnostico(solicitud),
+            archivo_field=_campo_archivo_respaldo(),
+            **_limites_archivo(),
         )
 
     def get(self, request, numero, clase, objeto_id):
@@ -104,6 +131,7 @@ class ActualizarRespaldoView(FacturacionView):
         except (ValidationError, ArchivoInvalido, ConflictoConcurrenciaError) as exc:
             if isinstance(exc, ArchivoInvalido):
                 contexto["error_archivo"] = _mensaje_archivo(exc, solo_pdf=clase == "comprobante")
+                contexto["archivo_field"] = _campo_archivo_respaldo(invalido=True)
             else:
                 contexto["errores"] = (
                     exc.messages if isinstance(exc, ValidationError) else [str(exc)]

@@ -70,6 +70,9 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
     archivo_comprobante = forms.FileField(
         label="Comprobante de pago declarado",
         required=False,
+        widget=forms.FileInput(
+            attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
+        ),
         help_text="PDF, JPEG o PNG de hasta 10 MiB. El archivo anterior queda en el historial.",
     )
     retirar_comprobante = forms.BooleanField(

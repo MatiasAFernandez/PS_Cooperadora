@@ -391,3 +391,71 @@ def test_centro_costo_toggle_activo(
     assert resp_post2.status_code == 302
     centro.refresh_from_db()
     assert centro.activo is True
+
+
+@pytest.mark.django_db
+def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
+    client: Client,
+    demo_accounts: tuple[dict[str, Any], str],
+) -> None:
+    """Verifica modales <dialog>, ausencia de ui-details--btn, código solo lectura y ATP intacto."""
+    _, password = demo_accounts
+    client.login(username="demo_o", password=password)
+    centro = CentroCosto.objects.create(
+        codigo="lab-ux-162", nombre="Laboratorio UX 162", activo=True
+    )
+    url = reverse("gastos:gestion_catalogos")
+
+    html = client.get(url).content.decode("utf-8")
+    assert "ui-details--btn" not in html
+    assert "ui-details" not in html
+    assert 'id="catalog-action-dialog"' in html
+    assert "data-catalog-dialog" in html
+    assert 'data-catalog-modal-source="editar"' in html
+    assert 'data-modal-title="Editar centro de costo"' in html
+    assert (
+        "El código identifica al centro en trámites y reportes históricos y no se modifica."
+        in html
+    )
+    assert "Guardar cambios" in html
+    assert 'data-catalog-modal-source="desactivar"' in html
+    assert 'data-modal-title="Desactivar centro de costo"' in html
+    assert "El centro dejará de estar disponible en nuevas solicitudes." in html
+    assert "Confirmar baja" in html
+    assert "data-catalog-cancel-create" in html
+    assert "data-catalog-modal-cancel" in html
+    # Parámetros ATP intactos (sujetos a validación H1-H4 en demo)
+    assert "Parámetros de retención ATP" in html
+    assert 'name="base_imponible_atp"' in html
+    assert 'name="alicuota_atp"' in html
+
+    # Error de edición reabre el modal automáticamente y mantiene respaldo open sin JS
+    resp_err = client.post(
+        url,
+        {
+            "csrfmiddlewaretoken": issue_csrf_credentials(client),
+            "action": "editar_centro",
+            "centro_id": centro.pk,
+            "nombre": "",
+        },
+    )
+    assert resp_err.status_code == 400
+    html_err = resp_err.content.decode("utf-8")
+    assert 'data-modal-auto-open="1"' in html_err
+    assert f'id="catalog-error-{centro.pk}"' in html_err
+    assert 'aria-invalid="true"' in html_err
+
+    # Error de alta mantiene abierto el panel + Nuevo centro sin JS
+    resp_alta_err = client.post(
+        url,
+        {
+            "csrfmiddlewaretoken": issue_csrf_credentials(client),
+            "action": "crear_centro",
+            "codigo": "",
+            "nombre": "",
+        },
+    )
+    assert resp_alta_err.status_code == 400
+    assert '<details class="catalog-add" open data-catalog-create>' in resp_alta_err.content.decode(
+        "utf-8"
+    )

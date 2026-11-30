@@ -1,6 +1,11 @@
 {% extends "facturacion/base.html" %}
 {% load static %}
 {% block title %}{{ titulo }} — Facturación — PS Cooperadora{% endblock %}
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% if solicitud %}
@@ -29,7 +34,7 @@
         {% if token %}<input type="hidden" name="token_presentacion" value="{{ token }}">{% endif %}
         {% if solicitud %}<input type="hidden" name="version_esperada" value="{{ solicitud.version_concurrencia }}">{% endif %}
         {% include "facturacion/campos_formulario.html" %}
-        {% if form.errors %}<p class="fac-field-help" role="status">Si habías seleccionado un archivo nuevo, volvé a seleccionarlo antes de reenviar.</p>{% endif %}
+        {% if form.errors %}<p class="sc-notice" role="status">Si habías seleccionado un archivo nuevo, volvé a seleccionarlo antes de reenviar.</p>{% endif %}
         {% if solicitud %}
         <div class="form-group">
             <label for="nota_correccion">Nota de corrección <span class="field-optional">(Opcional)</span></label>
@@ -41,14 +46,25 @@
         </div>
     </form>
 </div>
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}"></script>
+<script src="{% static 'js/selector_comprobante.js' %}"></script>
 <script src="{% static 'js/foco_errores.js' %}"></script>
 <script>
 (function () {
     const selector = document.getElementById('id_presento_comprobante_pago');
     const grupos = document.querySelectorAll('[data-pago-declarado]');
     const archivo = document.getElementById('id_archivo_comprobante');
+    const selectorArchivo = document.getElementById('fac-pago-declarado-archivo-selector');
     const respaldo = document.querySelector('[data-respaldo-inicial]');
     const retirar = document.getElementById('id_retirar_comprobante');
+
+    function archivoSeleccionado() {
+        if (selectorArchivo && selectorArchivo._selectorComprobante) {
+            return selectorArchivo._selectorComprobante.getFile();
+        }
+        return archivo && archivo.files ? archivo.files[0] : null;
+    }
 
     function actualizarPago() {
         const visible = selector.value === 'True';
@@ -64,16 +80,27 @@
     selector.addEventListener('change', actualizarPago);
     actualizarPago();
 
+    if (archivo) {
+        archivo.addEventListener('invalid', function (evento) {
+            const api = selectorArchivo && selectorArchivo._selectorComprobante;
+            if (!api) return;
+            evento.preventDefault();
+            api.setError('Adjuntá el comprobante del pago declarado.');
+            if (!archivo.form || archivo.form.querySelector(':invalid') === archivo) {
+                api.focusControl();
+            }
+        });
+    }
+
     if (respaldo) {
         const nombre = respaldo.querySelector('[data-nombre-respaldo]');
         const estado = respaldo.querySelector('[data-estado-respaldo]');
         const original = nombre.textContent;
         const accion = respaldo.querySelector('[data-accion-respaldo]');
         const boton = accion.querySelector('button');
-        const seleccionado = () => archivo.files[0];
 
         function actualizarRespaldo() {
-            const nuevo = seleccionado();
+            const nuevo = archivoSeleccionado();
             nombre.textContent = nuevo ? nuevo.name : original;
             estado.textContent = nuevo ? 'Reemplazo pendiente de guardar' :
                 retirar.checked ? 'Se retirará al guardar' : 'Documento de respaldo guardado';
@@ -83,15 +110,36 @@
             actualizarPago();
         }
 
+        function alCambiarArchivo() {
+            if (archivoSeleccionado()) retirar.checked = false;
+            actualizarRespaldo();
+        }
+
         respaldo.querySelector('[data-retiro-respaldo]').hidden = true;
         accion.hidden = false;
-        archivo.addEventListener('change', () => {
-            if (archivo.files.length) retirar.checked = false;
-            actualizarRespaldo();
-        });
+        if (selectorArchivo) {
+            selectorArchivo.addEventListener('selector-comprobante:change', alCambiarArchivo);
+        }
+        if (archivo) {
+            archivo.addEventListener('change', alCambiarArchivo);
+        }
         boton.addEventListener('click', () => {
-            if (!seleccionado()) retirar.checked = !retirar.checked;
-            archivo.value = '';
+            if (archivoSeleccionado()) {
+                const quitarBtn = selectorArchivo && selectorArchivo.querySelector('[data-sc-quitar]');
+                if (quitarBtn) {
+                    quitarBtn.click();
+                    try {
+                        boton.focus({ preventScroll: true });
+                    } catch (e) {
+                        boton.focus();
+                    }
+                    return;
+                }
+                archivo.value = '';
+                actualizarRespaldo();
+                return;
+            }
+            retirar.checked = !retirar.checked;
             actualizarRespaldo();
         });
         actualizarRespaldo();

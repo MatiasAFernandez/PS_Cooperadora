@@ -1,6 +1,11 @@
 {% extends "facturacion/base.html" %}
 {% load static formato_ars %}
 {% block title %}{% if comprobante %}Modificar comprobante{% else %}Registrar comprobante{% endif %} — Solicitud {{ solicitud.numero_visible }} — PS Cooperadora{% endblock %}
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
@@ -51,12 +56,15 @@
     <form class="fac-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         {% include "facturacion/campos_formulario.html" %}
-        {% if form.errors %}<p class="fac-field-help" role="status">Los datos se conservaron. Si elegiste un PDF, volvé a seleccionarlo.</p>{% endif %}
+        {% if form.errors %}<p class="sc-notice" role="status">Los datos se conservaron. Si elegiste un PDF, volvé a seleccionarlo.</p>{% endif %}
         <div class="fac-form-actions">
             <button class="btn btn-primary" type="submit">{% if comprobante %}Guardar cambios{% else %}Registrar comprobante{% endif %}</button>
         </div>
     </form>
 </div>
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}"></script>
+<script src="{% static 'js/selector_comprobante.js' %}"></script>
 <script src="{% static 'js/foco_errores.js' %}"></script>
 <script>
 (() => {
@@ -64,6 +72,7 @@
     const aclaracion = document.getElementById('id_origen_aclaracion');
     const grupo = aclaracion.closest('[data-origen-comprobante]');
     const archivo = document.getElementById('id_archivo_pdf');
+    const selectorPdf = document.getElementById('fac-comprobante-pdf-selector');
     const enviado = document.getElementById("id_enviado");
     const destinatario = document.getElementById("id_destinatario");
     const fechaEnvio = document.getElementById("id_fecha_envio");
@@ -82,6 +91,13 @@
     }
     const aceptar = document.getElementById('id_aceptar_respaldo');
 
+    function tieneArchivoPdf() {
+        if (selectorPdf && selectorPdf._selectorComprobante) {
+            return Boolean(selectorPdf._selectorComprobante.getFile());
+        }
+        return Boolean(archivo && archivo.files && archivo.files.length > 0);
+    }
+
     function actualizarOrigen() {
         const esOtro = origen.value === 'EXTERNO_OTRO';
         grupo.hidden = !esOtro;
@@ -91,13 +107,27 @@
             archivo.required = esOtro && !{{ form.conserva_archivo|yesno:"true,false" }};
         }
         if (aceptar) {
-            aceptar.disabled = !archivo || archivo.files.length === 0;
+            aceptar.disabled = !tieneArchivoPdf();
             aceptar.closest('.form-group').hidden = aceptar.disabled;
         }
     }
 
     origen.addEventListener('change', actualizarOrigen);
-    if (archivo) archivo.addEventListener('change', actualizarOrigen);
+    if (selectorPdf) {
+        selectorPdf.addEventListener('selector-comprobante:change', actualizarOrigen);
+    }
+    if (archivo) {
+        archivo.addEventListener('change', actualizarOrigen);
+        archivo.addEventListener('invalid', (evento) => {
+            const api = selectorPdf && selectorPdf._selectorComprobante;
+            if (!api) return;
+            evento.preventDefault();
+            api.setError('Para Otro origen, adjuntá el PDF del comprobante.');
+            if (!archivo.form || archivo.form.querySelector(':invalid') === archivo) {
+                api.focusControl();
+            }
+        });
+    }
     window.addEventListener('pageshow', actualizarOrigen);
     actualizarOrigen();
 })();

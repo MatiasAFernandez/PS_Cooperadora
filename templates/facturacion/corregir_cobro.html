@@ -3,6 +3,8 @@
 {% block title %}Modificar cobro #{{ cobro.numero_en_solicitud }} — Solicitud {{ solicitud.numero_visible }} — PS Cooperadora{% endblock %}
 {% block extra_head %}
 {{ block.super }}
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
 <script src="{% static 'facturacion/js/modificar_cobro.js' %}" defer></script>
 {% endblock %}
 {% block facturacion_content %}
@@ -37,7 +39,7 @@
     <form class="fac-form" method="post" enctype="multipart/form-data" data-modificar-cobro>
         {% csrf_token %}
         {% include "facturacion/campos_formulario.html" %}
-        {% if form.errors %}<p class="fac-field-help" role="status">Si elegiste un archivo nuevo, volvé a seleccionarlo.</p>{% endif %}
+        {% if form.errors %}<p class="sc-notice" role="status">Si elegiste un archivo nuevo, volvé a seleccionarlo.</p>{% endif %}
         {% if cobro.resultado == "CONFIRMADO" and puede_corregir %}
         <p class="notice fac-warning" data-aviso-rectificacion role="status">Si modificás los datos del cobro, se rectificará la confirmación anterior y Cooperadora deberá verificar el ingreso corregido.</p>
         {% endif %}
@@ -46,5 +48,8 @@
         </div>
     </form>
 </div>
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}"></script>
+<script src="{% static 'js/selector_comprobante.js' %}"></script>
 <script src="{% static 'js/foco_errores.js' %}"></script>
 {% endblock %}

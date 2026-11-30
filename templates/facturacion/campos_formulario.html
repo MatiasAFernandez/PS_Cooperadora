@@ -10,6 +10,35 @@
             <div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>
         </div>
     {% endif %}
+{% elif field.name == "archivo_pdf" %}
+<div class="form-group fac-field-full">
+    <div class="fac-field-label">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+    </div>
+    {% with max_mib_str=max_upload_mib|default:10|stringformat:"s" %}
+    {% include "comunes/selector_comprobante.html" with field=field component_id="fac-comprobante-pdf" titulo_visor="PDF del comprobante" texto_arrastre="Arrastrá el PDF del comprobante acá o elegilo con el botón." etiqueta_boton="Seleccionar PDF" texto_tipos="PDF · hasta "|add:max_mib_str|add:" MiB" max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf" only %}
+    {% endwith %}
+    {% if field.help_text %}<p class="fac-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
+    {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
+</div>
+{% elif field.name == "archivo" %}
+<div class="form-group fac-field-full">
+    <div class="fac-field-label">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+    </div>
+    {% include "comunes/selector_comprobante.html" with field=field component_id="fac-cobro-correccion-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" only %}
+    {% if field.help_text %}<p class="fac-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
+    {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
+</div>
+{% elif field.name == "archivo_comprobante" %}
+<div class="form-group fac-field-full" data-pago-declarado>
+    <div class="fac-field-label">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+    </div>
+    {% include "comunes/selector_comprobante.html" with field=field component_id="fac-pago-declarado-archivo" titulo_visor="Comprobante de pago declarado" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" only %}
+    {% if field.help_text %}<p class="fac-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
+    {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
+</div>
 {% elif field.field.widget.input_type == "checkbox" %}
 <div class="form-group"{% if field.name == "fecha_operacion_declarada" or field.name == "numero_operacion_declarado" or field.name == "archivo_comprobante" %} data-pago-declarado{% endif %}{% if field.name == "procedencia" or field.name == "origen_aclaracion" %} data-origen-comprobante{% endif %}>
     <label class="fac-checkbox-card" for="{{ field.id_for_label }}">

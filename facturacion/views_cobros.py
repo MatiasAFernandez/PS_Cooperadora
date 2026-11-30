@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -30,14 +29,13 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo_cobro,
 )
-from .views import FacturacionView, _errores, _marcar_campos_invalidos
+from .views import FacturacionView, _errores, _limites_archivo, _marcar_campos_invalidos
 from .workflow import ConflictoConcurrenciaError
 
 
 class RegistrarCobroView(FacturacionView):
     def mostrar(self, request, solicitud, form, status=200):
         _marcar_campos_invalidos(form)
-        max_bytes = settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES
         return render(
             request,
             "facturacion/cobro_form.html",
@@ -45,8 +43,7 @@ class RegistrarCobroView(FacturacionView):
                 "actor": self.actor,
                 "solicitud": solicitud,
                 "form": form,
-                "max_upload_bytes": max_bytes,
-                "max_upload_mib": max(1, max_bytes // (1024 * 1024)),
+                **_limites_archivo(),
                 "tiene_respaldos_existentes": form.fields["documento"].queryset.exists(),
             },
             status=status,
@@ -129,6 +126,7 @@ class ModificarCobroView(FacturacionView):
             documento_actual=(
                 anterior if has_capability(self.actor, "documentos.consultar_metadatos") else None
             ),
+            **_limites_archivo(),
         )
 
     def get(self, request, numero, cobro_id):

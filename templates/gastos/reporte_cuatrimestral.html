@@ -50,6 +50,10 @@
           </div>
         </div>
       </div>
+      <div class="rep-filter-actions">
+        <a href="{{ request.path }}" class="btn btn-ghost" id="btnResetFiltros">Limpiar filtros</a>
+        <noscript><button type="submit" class="btn btn-primary">Actualizar reporte</button></noscript>
+      </div>
     </div>
 
     <details class="rep-filters"{% if modalidad or centro_costo_seleccionado %} open{% endif %}>
@@ -80,10 +84,6 @@
         </div>
       </div>
     </details>
-    <div class="rep-filter-actions">
-      <a href="{{ request.path }}" class="btn ghost" id="btnResetFiltros">Limpiar filtros</a>
-      <noscript><button type="submit" class="btn btn-primary">Actualizar reporte</button></noscript>
-    </div>
 
     <div class="control-meta">
       <span id="periodSummaryTxt">
@@ -311,7 +311,7 @@
       </div>
 
       <div class="chart-foot rep-chart-foot font-tabular">
-        <a href="#desglose-centros" class="btn ghost">Ver desglose por centro</a>
+        <a href="#desglose-centros" class="btn btn-ghost">Ver desglose por centro</a>
         <span>Total erogado del período: <b>{{ reporte.totales.monto_erogado_bruto|ars }}</b></span>
       </div>
     </div>
@@ -324,7 +324,7 @@
         <p id="tblCcSub">Consolidado de solicitudes, compromisos pendientes y gasto ejecutado por área para el período seleccionado.</p>
       </div>
       {% if not centro_costo_seleccionado %}
-        <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{% if modalidad %}&amp;modalidad={{ modalidad }}{% endif %}{% if not mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#desglose-centros" class="btn ghost">
+        <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{% if modalidad %}&amp;modalidad={{ modalidad }}{% endif %}{% if not mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#desglose-centros" class="btn btn-ghost">
           {% if mostrar_sin_actividad %}Ocultar centros sin actividad{% else %}Mostrar centros sin actividad{% endif %}
         </a>
       {% endif %}

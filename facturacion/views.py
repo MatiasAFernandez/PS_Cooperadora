@@ -66,6 +66,14 @@ _PROCEDENCIAS_COBRO = {
 }
 
 
+def _limites_archivo():
+    max_bytes = settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES
+    return {
+        "max_upload_bytes": max_bytes,
+        "max_upload_mib": max(1, max_bytes // (1024 * 1024)),
+    }
+
+
 def _marcar_campos_invalidos(form):
     """Agrega aria-invalid y aria-describedby en campos con errores de validación."""
     if form is None or not getattr(form, "errors", None):
@@ -360,6 +368,7 @@ class PresentarSolicitudView(FacturacionView):
                 "form": form,
                 "token": token,
                 "titulo": "Presentar solicitud de facturación",
+                **_limites_archivo(),
             },
             status=status,
         )
@@ -654,6 +663,7 @@ class CorregirSolicitudView(FacturacionView):
                 if solicitud.documento_comprobante_inicial_id
                 and has_capability(self.actor, "documentos.consultar_metadatos")
                 else "Documento de respaldo vigente",
+                **_limites_archivo(),
             },
             status=status,
         )

@@ -1,19 +1,27 @@
 /**
  * Gestión de Catálogos y Parámetros Operativos — PS_Cooperadora
- * Comportamiento nativo progresivo para la administración de Centros de Costo.
- * Funcionalidades:
- *  - Activación de herramientas de búsqueda y filtrado de centros.
- *  - Filtrado en tiempo real por texto (código / nombre descriptivo) insensible a acentos.
- *  - Filtrado por estado (Todos / Activos / Inactivos).
- *  - Estado vacío accesible (role="status") cuando no hay coincidencias.
- *  - Acordeón y control de detalles de edición y confirmación de baja.
- *  - Cierre intuitivo de detalles con tecla Escape o clic exterior.
- *  - Foco accesible en campos con error o al desplegar edición.
- *  - Conserva 100% de la funcionalidad de formularios sin JavaScript.
+ * Comportamiento nativo progresivo para la administración de Centros de Costo:
+ *  - Búsqueda y filtrado reactivo por código, nombre y estado.
+ *  - Panel «+ Nuevo centro» con botón Cancelar, cierre con Escape y retorno de foco.
+ *  - Diálogo modal <dialog> progresivo para Editar y Desactivar centros de costo
+ *    (con guarda pointerdown en backdrop, tecla Escape, retorno de foco y reapertura
+ *    automática ante errores de servidor).
+ *  - Conserva 100% de la funcionalidad mediante POST estándar sin JavaScript.
  */
 
 (function () {
   'use strict';
+
+  function focusSafe(el) {
+    if (!el || !el.isConnected || typeof el.focus !== 'function') {
+      return;
+    }
+    try {
+      el.focus({ preventScroll: true });
+    } catch (err) {
+      el.focus();
+    }
+  }
 
   function initCatalogos() {
     const toolsContainer = document.querySelector('[data-catalog-tools]');
@@ -29,7 +37,6 @@
       toolsContainer.removeAttribute('hidden');
     }
 
-    // Normalizador de cadenas de texto (minúsculas y remoción de tildes/diacríticos)
     function normalize(text) {
       return (text || '')
         .toLowerCase()
@@ -61,7 +68,6 @@
         } else {
           row.hidden = true;
           row.setAttribute('hidden', '');
-          // Cerrar detalles abiertos dentro de filas que pasan a estar ocultas
           const openDetails = row.querySelector('details[open]');
           if (openDetails) {
             openDetails.removeAttribute('open');
@@ -95,57 +101,211 @@
       statusSelect.addEventListener('change', filterRows);
     }
 
-    // 3. Manejo de detalles (Edición en línea y Confirmación de baja)
-    const actionDetails = Array.from(document.querySelectorAll('.catalog-action'));
+    // 3. Panel «+ Nuevo centro» con Cancelar, Escape y foco inicial
+    const createDetails = document.querySelector('[data-catalog-create]');
+    if (createDetails) {
+      const createSummary = createDetails.querySelector('summary');
+      const createForm = createDetails.querySelector('form');
+      const cancelCreateBtn = createDetails.querySelector('[data-catalog-cancel-create]');
 
-    actionDetails.forEach((details) => {
-      details.addEventListener('toggle', () => {
-        if (details.open) {
-          // Comportamiento de acordeón: cerrar otros detalles para no sobrecargar la tabla
-          actionDetails.forEach((other) => {
-            if (other !== details && other.open) {
-              other.removeAttribute('open');
-            }
-          });
+      function closeCreatePanel() {
+        if (createForm && !createForm.querySelector('.errorlist') && typeof createForm.reset === 'function') {
+          createForm.reset();
+        }
+        createDetails.removeAttribute('open');
+        focusSafe(createSummary);
+      }
 
-          // Foco accesible al campo de texto cuando se abre edición
-          const nameInput = details.querySelector('input[name="nombre"]');
-          if (nameInput) {
-            nameInput.focus();
-            nameInput.select();
-          }
+      if (cancelCreateBtn) {
+        cancelCreateBtn.hidden = false;
+        cancelCreateBtn.addEventListener('click', closeCreatePanel);
+      }
+
+      createDetails.addEventListener('toggle', () => {
+        if (!createDetails.open) {
+          return;
+        }
+        const invalid = createDetails.querySelector('[aria-invalid="true"]');
+        const firstInput = invalid || createDetails.querySelector('input[name="codigo"]');
+        focusSafe(firstInput);
+      });
+
+      createDetails.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && createDetails.open) {
+          event.preventDefault();
+          closeCreatePanel();
         }
       });
-    });
+    }
 
-    // Cierre accesible con tecla Escape
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        actionDetails.forEach((details) => {
-          if (details.open) {
-            details.removeAttribute('open');
-            const summary = details.querySelector('summary');
-            if (summary) {
-              summary.focus();
-            }
+    // 4. Diálogo modal nativo (<dialog>) para Editar y Desactivar centros
+    const dialog = document.querySelector('[data-catalog-dialog]');
+    const dialogTitle = dialog ? dialog.querySelector('[data-catalog-dialog-title]') : null;
+    const dialogBody = dialog ? dialog.querySelector('[data-catalog-dialog-body]') : null;
+    const dialogClose = dialog ? dialog.querySelector('[data-catalog-dialog-close]') : null;
+    const modalSources = Array.from(document.querySelectorAll('[data-catalog-modal-source]'));
+
+    if (dialog && dialogTitle && dialogBody && typeof dialog.showModal === 'function' && modalSources.length) {
+      let activeSource = null;
+      let activeForm = null;
+      let activeTrigger = null;
+      let startedOnBackdrop = false;
+
+      function restoreMountedForm() {
+        if (!activeForm || !activeSource) {
+          return;
+        }
+        if (!activeForm.querySelector('[aria-invalid="true"]') && typeof activeForm.reset === 'function') {
+          activeForm.reset();
+        }
+        const cancelBtn = activeForm.querySelector('[data-catalog-modal-cancel]');
+        if (cancelBtn) {
+          cancelBtn.hidden = true;
+        }
+        activeSource.appendChild(activeForm);
+        activeSource.removeAttribute('open');
+        activeForm = null;
+        activeSource = null;
+      }
+
+      function openModal(sourceDetails, triggerEl) {
+        const form = sourceDetails.querySelector('form.catalog-modal-form');
+        if (!form) {
+          return;
+        }
+        if (dialog.open) {
+          dialog.close();
+        }
+        restoreMountedForm();
+
+        sourceDetails.removeAttribute('open');
+        activeSource = sourceDetails;
+        activeForm = form;
+        activeTrigger = triggerEl || sourceDetails.querySelector('summary');
+        startedOnBackdrop = false;
+
+        dialogTitle.textContent = sourceDetails.dataset.modalTitle || 'Centro de costo';
+        const cancelBtn = form.querySelector('[data-catalog-modal-cancel]');
+        if (cancelBtn) {
+          cancelBtn.hidden = false;
+        }
+
+        dialogBody.appendChild(form);
+        dialog.showModal();
+
+        const invalidInput = form.querySelector('[aria-invalid="true"]');
+        if (invalidInput) {
+          focusSafe(invalidInput);
+          if (typeof invalidInput.select === 'function') {
+            invalidInput.select();
+          }
+          return;
+        }
+
+        if (sourceDetails.dataset.catalogModalSource === 'editar') {
+          const nameInput = form.querySelector('input[name="nombre"]');
+          focusSafe(nameInput);
+          if (nameInput && typeof nameInput.select === 'function') {
+            nameInput.select();
+          }
+        } else {
+          focusSafe(cancelBtn || dialogClose);
+        }
+      }
+
+      modalSources.forEach((sourceDetails) => {
+        const summary = sourceDetails.querySelector('summary');
+        if (!summary) {
+          return;
+        }
+        summary.addEventListener('click', (event) => {
+          event.preventDefault();
+          openModal(sourceDetails, summary);
+        });
+      });
+
+      if (dialogClose) {
+        dialogClose.addEventListener('click', () => {
+          if (dialog.open) {
+            dialog.close();
           }
         });
       }
-    });
 
-    // Cierre al hacer clic fuera del panel abierto
-    document.addEventListener('click', (event) => {
-      actionDetails.forEach((details) => {
-        if (details.open && !details.contains(event.target)) {
-          details.removeAttribute('open');
+      dialogBody.addEventListener('click', (event) => {
+        if (event.target.closest('[data-catalog-modal-cancel]') && dialog.open) {
+          dialog.close();
         }
       });
-    });
 
-    // 4. Preservación y accesibilidad de estados de error del servidor
+      dialog.addEventListener('pointerdown', (event) => {
+        startedOnBackdrop = event.target === dialog;
+      });
+
+      dialog.addEventListener('click', (event) => {
+        if (startedOnBackdrop && event.target === dialog && dialog.open) {
+          dialog.close();
+        }
+        startedOnBackdrop = false;
+      });
+
+      dialog.addEventListener('close', () => {
+        const returnFocusTo = activeTrigger;
+        activeTrigger = null;
+        startedOnBackdrop = false;
+        restoreMountedForm();
+        focusSafe(returnFocusTo);
+      });
+
+      // Reabrir automáticamente el modal correspondiente ante error de validación del servidor
+      const autoOpenSource = document.querySelector('[data-catalog-modal-source][data-modal-auto-open="1"]');
+      if (autoOpenSource) {
+        openModal(autoOpenSource, autoOpenSource.querySelector('summary'));
+        return;
+      }
+    } else {
+      // Respaldo progresivo si el navegador no soporta <dialog>.showModal()
+      modalSources.forEach((details) => {
+        details.addEventListener('toggle', () => {
+          if (details.open) {
+            modalSources.forEach((other) => {
+              if (other !== details && other.open) {
+                other.removeAttribute('open');
+              }
+            });
+            const nameInput = details.querySelector('input[name="nombre"]');
+            if (nameInput) {
+              focusSafe(nameInput);
+              nameInput.select();
+            }
+          }
+        });
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          modalSources.forEach((details) => {
+            if (details.open) {
+              details.removeAttribute('open');
+              focusSafe(details.querySelector('summary'));
+            }
+          });
+        }
+      });
+
+      document.addEventListener('click', (event) => {
+        modalSources.forEach((details) => {
+          if (details.open && !details.contains(event.target)) {
+            details.removeAttribute('open');
+          }
+        });
+      });
+    }
+
+    // 5. Foco accesible en errores del servidor fuera de modal (p. ej. alta o parámetros ATP)
     const firstInvalid = document.querySelector('[aria-invalid="true"]');
     if (firstInvalid) {
-      firstInvalid.focus();
+      focusSafe(firstInvalid);
     }
   }
 
