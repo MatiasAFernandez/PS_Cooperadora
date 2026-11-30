@@ -126,8 +126,22 @@
         window.addEventListener('hashchange', function () {
             if (window.location.hash === '#cargar-respaldo') {
                 abrirPanelRespaldo(raiz, false);
+            } else if (window.location.hash === '#respaldo-documental') {
+                enfocarSeccionRespaldo(raiz);
             }
         });
+    }
+
+    function enfocarSeccionRespaldo(raiz) {
+        var seccion = raiz.querySelector('#respaldo-documental');
+        if (!seccion || typeof seccion.focus !== 'function') {
+            return;
+        }
+        try {
+            seccion.focus({ preventScroll: true });
+        } catch (e) {
+            seccion.focus();
+        }
     }
 
     function init() {
@@ -204,6 +218,8 @@
 
         if (window.location.hash === '#cargar-respaldo') {
             abrirPanelRespaldo(raiz, false);
+        } else if (window.location.hash === '#respaldo-documental') {
+            enfocarSeccionRespaldo(raiz);
         }
     }
 

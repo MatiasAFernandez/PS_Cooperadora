@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load l10n %}
-{% load static %}
+{% load static formato_ars %}
 
 {% block title %}Solicitud #{{ solicitud.pk }} — PS Cooperadora{% endblock %}
 
@@ -12,7 +12,7 @@
 {% block content %}
 <div class="solicitud-detalle">
     {% url 'gastos:lista' as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver query=request.GET.bandeja texto="Volver al listado" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_actual texto="Volver al listado" only %}
 
     {% include "comunes/mensajes_flash.html" %}
 
@@ -103,31 +103,43 @@
                         <p><strong>Observación:</strong> {{ cierre_gasto.observacion }}</p>
                     {% endif %}
                     {% if puede_ver_revision_documental %}
-                        <dl class="kv-list sd-kv">
-                            <div>
-                                <dt>Factura definitiva respaldatoria</dt>
-                                <dd>
-                                    {{ cierre_gasto.documento_fiscal.nombre_original }} (v{{ cierre_gasto.documento_fiscal.version }})
-                                    · <a href="{% url 'documentos:revision' cierre_gasto.documento_fiscal_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">Ver revisión</a>
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Comprobante bancario</dt>
-                                <dd>
-                                    {{ cierre_gasto.documento_comprobante_pago.nombre_original }} (v{{ cierre_gasto.documento_comprobante_pago.version }})
-                                    · <a href="{% url 'documentos:revision' cierre_gasto.documento_comprobante_pago_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">Ver revisión</a>
-                                </dd>
-                            </div>
+                        <ul class="sd-list">
+                            <li class="sd-row">
+                                <div class="sd-row-main">
+                                    <div class="sd-doc-title-line">
+                                        <strong>Factura definitiva respaldatoria</strong> — {{ cierre_gasto.documento_fiscal.nombre_original }}
+                                    </div>
+                                    <p class="sd-muted sd-small font-tabular">Versión {{ cierre_gasto.documento_fiscal.version }}</p>
+                                </div>
+                                <div class="sd-row-actions">
+                                    <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' cierre_gasto.documento_fiscal_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Ver revisión</a>
+                                </div>
+                            </li>
+                            <li class="sd-row">
+                                <div class="sd-row-main">
+                                    <div class="sd-doc-title-line">
+                                        <strong>Comprobante bancario</strong> — {{ cierre_gasto.documento_comprobante_pago.nombre_original }}
+                                    </div>
+                                    <p class="sd-muted sd-small font-tabular">Versión {{ cierre_gasto.documento_comprobante_pago.version }}</p>
+                                </div>
+                                <div class="sd-row-actions">
+                                    <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' cierre_gasto.documento_comprobante_pago_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Ver revisión</a>
+                                </div>
+                            </li>
                             {% if cierre_gasto.documento_constancia_atp %}
-                            <div>
-                                <dt>Constancia ATP</dt>
-                                <dd>
-                                    {{ cierre_gasto.documento_constancia_atp.nombre_original }} (v{{ cierre_gasto.documento_constancia_atp.version }})
-                                    · <a href="{% url 'documentos:revision' cierre_gasto.documento_constancia_atp_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">Ver revisión</a>
-                                </dd>
-                            </div>
+                            <li class="sd-row">
+                                <div class="sd-row-main">
+                                    <div class="sd-doc-title-line">
+                                        <strong>Constancia ATP</strong> — {{ cierre_gasto.documento_constancia_atp.nombre_original }}
+                                    </div>
+                                    <p class="sd-muted sd-small font-tabular">Versión {{ cierre_gasto.documento_constancia_atp.version }}</p>
+                                </div>
+                                <div class="sd-row-actions">
+                                    <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' cierre_gasto.documento_constancia_atp_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Ver revisión</a>
+                                </div>
+                            </li>
                             {% endif %}
-                        </dl>
+                        </ul>
                     {% else %}
                         <p class="sd-muted sd-small">Documentación obligatoria verificada y aceptada.</p>
                     {% endif %}
@@ -255,9 +267,10 @@
             </div>
             {% endif %}
 
-            <!-- Documentos: respaldo, versiones y seguimiento -->
-            <section id="respaldo-documental" class="sd-card" aria-labelledby="respaldo-documental-heading">
-                <h2 id="respaldo-documental-heading" class="sd-h2">Documentos</h2>
+            <!-- Respaldo comercial: versiones y seguimiento -->
+            <section id="respaldo-documental" class="sd-card" tabindex="-1" aria-labelledby="respaldo-documental-heading">
+                <h2 id="respaldo-documental-heading" class="sd-h2">Respaldo comercial</h2>
+                <p class="sd-muted sd-small sd-card-lead">Presupuesto, factura o ticket comercial del gasto. El comprobante bancario y la constancia ATP se registran en Pago externo.</p>
 
                 {% if puede_ver_documentos %}
                 <div id="documentos-gasto">
@@ -294,7 +307,7 @@
                                             <p class="sd-muted sd-small">Motivo: {{ version.revision_actual.motivo }}</p>
                                         {% endif %}
                                     {% endif %}
-                                    <p class="sd-muted sd-small font-tabular">Versión {{ version.version }}{% if puede_ver_revision_documental %} · Usuario #{{ version.actor_id }}{% endif %} · {{ version.fecha_incorporacion|date:"d/m/Y H:i" }}</p>
+                                    <p class="sd-muted sd-small font-tabular">Versión {{ version.version }}{% if puede_ver_revision_documental %} · {{ version.actor_id|actor_visible:actores_visibles }}{% endif %} · {{ version.fecha_incorporacion|date:"d/m/Y H:i" }}</p>
                                 </div>
                                 <div class="sd-row-actions">
                                     {% if puede_descargar_documentos or version.documento_id in ids_adjuntos_lector %}
@@ -302,7 +315,7 @@
                                         {% include "comunes/visor_documento_acciones.html" with url=url_doc formatos="pdf-imagen" titulo=version.tipo_mostrado nombre=version.nombre ver_label="Ver archivo "|add:version.nombre descargar_label="Descargar "|add:version.nombre only %}
                                     {% endif %}
                                     {% if puede_ver_revision_documental %}
-                                        <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' version.documento_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">{% if not version.revision_actual and detalle_puede_revisar and not tiene_cierre %}Revisar{% else %}Ver revisión{% endif %}</a>
+                                        <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' version.documento_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">{% if not version.revision_actual and detalle_puede_revisar and not tiene_cierre %}Revisar{% else %}Ver revisión{% endif %}</a>
                                     {% endif %}
                                 </div>
                             </li>
@@ -347,9 +360,9 @@
                                 {% if respaldo.puede_reemplazar %}
                                     <div class="sd-row-actions">
                                         {% if detalle_aporte_form %}
-                                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}#cargar-respaldo" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
+                                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
                                         {% elif puede_incorporar_documentos %}
-                                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:documentos' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
+                                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:documentos' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
                                         {% endif %}
                                     </div>
                                 {% endif %}
@@ -369,24 +382,41 @@
                 <div id="seguimiento-factura-definitiva" class="sd-subsection">
                     <h3 id="seguimiento-factura" class="sd-h3">Seguimiento de factura definitiva</h3>
                     {% if factura_vigente %}
-                        <p class="sd-small">
-                            Factura vigente: <strong>{{ factura_vigente.nombre }}</strong> — versión {{ factura_vigente.version }}.
-                            {% if factura_vigente.revision_actual %}
-                                Estado: <strong>{{ factura_vigente.revision_actual.resultado_mostrado }}</strong>
-                            {% else %}
-                                Estado: <strong>Pendiente de revisión</strong>
-                            {% endif %}
-                            {% if puede_ver_revision_documental %}
-                                · <a href="{% url 'documentos:revision' factura_vigente.documento_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">Ver revisión</a>
-                            {% endif %}
-                        </p>
+                        {% with fres=factura_vigente.revision_actual.resultado_mostrado|default:""|lower %}
+                        <ul class="sd-list">
+                            <li class="sd-row">
+                                <div class="sd-row-main">
+                                    <div class="sd-doc-title-line">
+                                        <strong>Factura vigente:</strong> {{ factura_vigente.nombre }}
+                                        {% if not factura_vigente.revision_actual %}
+                                            <span class="status-pill status-warning">Pendiente de revisión</span>
+                                        {% elif 'rechaz' in fres %}
+                                            <span class="status-pill status-error">Rechazado</span>
+                                        {% elif 'observ' in fres %}
+                                            <span class="status-pill status-warning">Observado</span>
+                                        {% elif 'acept' in fres %}
+                                            <span class="status-pill status-success">Aceptado</span>
+                                        {% else %}
+                                            <span class="status-pill status-neutral">{{ factura_vigente.revision_actual.resultado_mostrado }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="sd-muted sd-small font-tabular">Versión {{ factura_vigente.version }}</p>
+                                </div>
+                                {% if puede_ver_revision_documental %}
+                                <div class="sd-row-actions">
+                                    <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' factura_vigente.documento_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">{% if not factura_vigente.revision_actual and detalle_puede_revisar and not tiene_cierre %}Revisar{% else %}Ver revisión{% endif %}</a>
+                                </div>
+                                {% endif %}
+                            </li>
+                        </ul>
+                        {% endwith %}
                     {% else %}
                         <p class="sd-small">Estado: <strong>Factura definitiva no incorporada.</strong></p>
                         {% if puede_incorporar_documentos and detalle_aporte_form %}
-                            <p class="sd-muted sd-small">Adjuntala desde «+ Cargar respaldo» a continuación.</p>
+                            <p class="sd-muted sd-small">Adjuntala desde «+ Cargar respaldo comercial» a continuación.</p>
                         {% elif puede_incorporar_documentos %}
                             <div class="sd-actions">
-                                <a class="btn btn-secondary btn-row" href="{% url 'gastos:documentos' pk=solicitud.pk %}">Cargar o reemplazar respaldo comercial</a>
+                                <a class="btn btn-secondary btn-row" href="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Cargar o reemplazar respaldo comercial</a>
                             </div>
                         {% else %}
                             <p class="sd-muted sd-small">Acción no disponible: falta permiso de incorporación documental.</p>
@@ -400,7 +430,7 @@
                 {% elif detalle_aporte_form %}
                 <div class="sd-subsection sd-aporte-section{% if not detalle_versiones_actuales and not detalle_respaldos_titular %} sd-aporte-section-flush{% endif %}">
                     <details id="cargar-respaldo" class="sd-details sd-details-aporte"{% if detalle_aporte_con_error or preseleccionar_reemplaza_id %} open{% endif %}>
-                        <summary class="sd-summary-compact" data-respaldo-focus>+ Cargar respaldo</summary>
+                        <summary class="sd-summary-compact" data-respaldo-focus>+ Cargar respaldo comercial</summary>
                         <div class="sd-details-content sd-aporte-panel">
                             <h3 class="sd-h3 sd-h3-flush">Cargar o reemplazar respaldo comercial</h3>
                             {% include "gastos/_documento_aporte_form.html" with form=detalle_aporte_form versiones_reemplazables=detalle_aporte_versiones aporte_inline=True %}
@@ -442,27 +472,42 @@
 
                 {% if pago_consulta %}
                     <p class="sd-small"><span class="badge badge-neutral">Versión {{ pago_consulta.version }}</span></p>
-                    <table class="sd-table">
-                        <caption class="visually-hidden-module-title">Datos informativos del pago</caption>
-                        <tbody>
-                            <tr><th scope="row">Monto bruto</th><td class="font-tabular">{{ detalle_importes.bruto }}</td></tr>
-                            <tr>
-                                <th scope="row">
-                                    Retención ATP Chaco
-                                    <span class="sd-tip-wrap">
-                                        <button type="button" class="sd-tip" aria-label="Qué es la retención ATP" aria-describedby="tip-retencion">?</button>
-                                        <span id="tip-retencion" role="tooltip" class="sd-tip-text">Importe retenido a favor de ATP Chaco; se descuenta del bruto.</span>
-                                    </span>
-                                </th>
-                                <td class="font-tabular">{{ detalle_importes.retencion }}{% if pago_consulta.referencia_atp %} <span class="badge badge-warning font-mono">Cert: {{ pago_consulta.referencia_atp }}</span>{% endif %}</td>
-                            </tr>
-                            <tr class="sd-total"><th scope="row">Neto transferido</th><td class="font-tabular"><strong>{{ detalle_importes.neto }}</strong></td></tr>
-                            <tr><th scope="row">Fecha del hecho</th><td class="font-tabular">{{ pago_consulta.fecha_pago|date:"d/m/Y" }}</td></tr>
-                            <tr><th scope="row">Referencia bancaria</th><td class="font-mono">{% if pago_consulta.referencia_externa %}{{ pago_consulta.referencia_externa }}{% else %}<span class="sd-muted">Sin referencia informada</span>{% endif %}</td></tr>
-                            <tr><th scope="row">Registrado el</th><td class="sd-small font-tabular">{% if pago_consulta.fecha_registro %}{{ pago_consulta.fecha_registro|date:"d/m/Y H:i:s" }}{% else %}No disponible{% endif %}</td></tr>
-                            <tr><th scope="row">Actor</th><td class="sd-small">{% if pago_consulta.actor_id != None %}Usuario #{{ pago_consulta.actor_id }}{% else %}No disponible{% endif %}</td></tr>
-                        </tbody>
-                    </table>
+                    <dl class="kv-list sd-kv sd-pago-kv">
+                        <div>
+                            <dt>Monto bruto</dt>
+                            <dd class="font-tabular">{{ detalle_importes.bruto }}</dd>
+                        </div>
+                        <div>
+                            <dt>
+                                Retención ATP Chaco
+                                <span class="sd-tip-wrap">
+                                    <button type="button" class="sd-tip" aria-label="Qué es la retención ATP" aria-describedby="tip-retencion">?</button>
+                                    <span id="tip-retencion" role="tooltip" class="sd-tip-text">Importe retenido a favor de ATP Chaco; se descuenta del bruto.</span>
+                                </span>
+                            </dt>
+                            <dd class="font-tabular">{{ detalle_importes.retencion }}{% if pago_consulta.referencia_atp %} <span class="badge badge-warning font-mono">Cert: {{ pago_consulta.referencia_atp }}</span>{% endif %}</dd>
+                        </div>
+                        <div class="sd-total">
+                            <dt>Neto transferido</dt>
+                            <dd class="font-tabular"><strong>{{ detalle_importes.neto }}</strong></dd>
+                        </div>
+                        <div>
+                            <dt>Fecha del hecho</dt>
+                            <dd class="font-tabular">{{ pago_consulta.fecha_pago|date:"d/m/Y" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Referencia bancaria</dt>
+                            <dd class="font-mono">{% if pago_consulta.referencia_externa %}{{ pago_consulta.referencia_externa }}{% else %}<span class="sd-muted">Sin referencia informada</span>{% endif %}</dd>
+                        </div>
+                        <div>
+                            <dt>Registrado el</dt>
+                            <dd class="sd-small font-tabular">{% if pago_consulta.fecha_registro %}{{ pago_consulta.fecha_registro|date:"d/m/Y H:i:s" }}{% else %}No disponible{% endif %}</dd>
+                        </div>
+                        <div>
+                            <dt>Actor</dt>
+                            <dd class="sd-small">{% if pago_consulta.actor_id != None %}{{ pago_consulta.actor_id|actor_visible:actores_visibles }}{% else %}No disponible{% endif %}</dd>
+                        </div>
+                    </dl>
 
                     <div class="sd-docs-pago">
                         <div class="sd-doc-pago-row">
@@ -517,7 +562,7 @@
                             <summary>Historial de rectificaciones ({{ cambios_pago|length }})</summary>
                             {% for cambio in cambios_pago %}
                                 <div class="record-card sd-record sd-small">
-                                    <p><strong>{{ cambio.tipo_mostrado }} · versión {{ cambio.numero_version }}</strong> — Usuario #{{ cambio.actor_id }} — <span class="font-tabular">{{ cambio.fecha_hora|date:"d/m/Y H:i:s" }}</span></p>
+                                    <p><strong>{{ cambio.tipo_mostrado }} · versión {{ cambio.numero_version }}</strong> — {{ cambio.actor_id|actor_visible:actores_visibles }} — <span class="font-tabular">{{ cambio.fecha_hora|date:"d/m/Y H:i:s" }}</span></p>
                                     <p><strong>Motivo:</strong> {{ cambio.motivo }}</p>
                                     <p><strong>Antes:</strong> {{ cambio.antes }}</p>
                                     <p><strong>Después:</strong> {{ cambio.despues }}</p>
@@ -557,7 +602,7 @@
                             </div>
                         {% elif puede_incorporar_documentos %}
                             <div class="sd-actions">
-                                <a class="btn btn-primary" href="{% url 'gastos:documentos' pk=solicitud.pk %}">Cargar o reemplazar respaldo comercial</a>
+                                <a class="btn btn-primary" href="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Cargar o reemplazar respaldo comercial</a>
                             </div>
                         {% else %}
                             <p class="sd-muted sd-small">Acción no disponible: falta permiso de incorporación documental.</p>
@@ -622,7 +667,7 @@
                             {% endif %}
                             <div>
                                 <dt>Registrada por</dt>
-                                <dd class="sd-muted sd-small font-tabular">Usuario #{{ datos_transferencia_actual.actor_id }} el {{ datos_transferencia_actual.fecha_hora|date:"d/m/Y H:i:s" }}</dd>
+                                <dd class="sd-muted sd-small font-tabular">{{ datos_transferencia_actual.actor_id|actor_visible:actores_visibles }} el {{ datos_transferencia_actual.fecha_hora|date:"d/m/Y H:i:s" }}</dd>
                             </div>
                         </dl>
 
@@ -655,7 +700,7 @@
                                 <summary>Ver revisiones anteriores ({{ datos_transferencia_historial|length }})</summary>
                                 {% for revision in datos_transferencia_historial %}
                                     <div class="record-card sd-record sd-small">
-                                        <p class="font-tabular"><strong>Revisión {{ revision.numero_revision }}</strong> — Usuario #{{ revision.actor_id }} — {{ revision.fecha_hora|date:"d/m/Y H:i:s" }}</p>
+                                        <p class="font-tabular"><strong>Revisión {{ revision.numero_revision }}</strong> — {{ revision.actor_id|actor_visible:actores_visibles }} — {{ revision.fecha_hora|date:"d/m/Y H:i:s" }}</p>
                                         <dl class="kv-list sd-kv">
                                             <div>
                                                 <dt>Titular o beneficiario</dt>

@@ -111,7 +111,8 @@ def test_detalle_muestra_pago_y_cronologia_sin_referencia_documental(
     assert b"Estado anterior: Presentada" in content
     assert b"Importe: 825,40 ARS" in content
     assert b"Fecha del hecho: 14/10/2026" in content
-    assert f"Usuario #{user.pk}".encode() in content
+    assert user.get_username().encode() in content
+    assert b"Usuario #" not in content
     assert response.context["versiones_documentales"] is None
     assert referencia_documental.encode() not in content
     assert b"huella_idempotencia" not in content

@@ -293,11 +293,30 @@ def _formulario_aporte_documental(
     return form, versiones_reemplazables
 
 
+def _bandeja_param(request: HttpRequest) -> str:
+    """Lee el parámetro de retorno de bandeja desde POST o GET."""
+    return (request.POST.get("bandeja") or request.GET.get("bandeja") or "").strip()
+
+
+def _url_detalle_gasto(
+    pk: int, *, bandeja: str = "", fragment: str = ""
+) -> str:
+    """Arma la URL del detalle preservando `bandeja` y el ancla opcional."""
+    url = reverse("gastos:detalle", kwargs={"pk": pk})
+    if bandeja:
+        url = f"{url}?{urlencode({'bandeja': bandeja})}"
+    if fragment:
+        url = f"{url}#{fragment}"
+    return url
+
+
 def _contexto_formulario_aporte(
     actor: Any,
     solicitud: Any,
     form: DocumentoGastoForm,
     versiones_reemplazables: tuple[Any, ...],
+    *,
+    bandeja: str = "",
 ) -> dict[str, Any]:
     _marcar_campos_invalidos(form)
     return {
@@ -306,6 +325,8 @@ def _contexto_formulario_aporte(
         "form": form,
         "versiones_reemplazables": versiones_reemplazables,
         "puede_ver_documentos": has_capability(actor, "documentos.consultar_metadatos"),
+        "bandeja_actual": bandeja,
+        "bandeja_detalle_query": urlencode({"bandeja": bandeja}) if bandeja else "",
     }
 
 
@@ -1024,6 +1045,7 @@ def _solicitud_detail_context(
     preseleccionar_reemplaza_id: Any = None,
     detalle_datos_transferencia_form: DatosTransferenciaForm | None = None,
     detalle_datos_transferencia_con_error: bool = False,
+    bandeja: str = "",
 ) -> dict[str, Any]:
     """Construye el contexto compartido por el detalle y sus errores de decisión."""
     decisiones = list(solicitud.decisiones.order_by("fecha", "id"))
@@ -1358,6 +1380,23 @@ def _solicitud_detail_context(
             )
         )
 
+    cambios_pago = consultar_cambios_pago(actor, solicitud.pk) if pago_consulta else ()
+    actor_ids: list[object] = [evento.actor_id for evento in cronologia]
+    if proyeccion_documental is not None:
+        actor_ids.extend(v.actor_id for v in proyeccion_documental.versiones)
+    if pago_consulta is not None and pago_consulta.actor_id is not None:
+        actor_ids.append(pago_consulta.actor_id)
+    actor_ids.extend(cambio.actor_id for cambio in cambios_pago)
+    if revisiones_datos_transferencia:
+        actor_ids.extend(rev.actor_id for rev in revisiones_datos_transferencia)
+    if cierre is not None:
+        actor_ids.append(cierre.actor_id)
+    actores_visibles = resolver_actores_visibles(
+        actor_ids,
+        puede_ver_internos=has_capability(actor, "gastos.consultar_todas"),
+        titular_actor_id=solicitud.solicitante_id,
+    )
+
     return {
         "solicitud": solicitud,
         "detalle_solicitante": detalle_solicitante,
@@ -1376,6 +1415,8 @@ def _solicitud_detail_context(
         "puede_ver_revision_documental": puede_ver_revision_documental,
         "detalle_puede_revisar": has_capability(actor, "documentos.revisar"),
         "actor": actor,
+        "actores_visibles": actores_visibles,
+        "bandeja_actual": bandeja,
         "tramite_id": f"gastos:{solicitud.pk}",
         "decisiones": decisiones,
         "ultima_decision": decisiones[-1] if decisiones else None,
@@ -1383,11 +1424,7 @@ def _solicitud_detail_context(
         "cronologia": cronologia,
         "cronologia_presentacion": presentar_historial(
             cronologia,
-            resolver_actores_visibles(
-                (evento.actor_id for evento in cronologia),
-                puede_ver_internos=has_capability(actor, "gastos.consultar_todas"),
-                titular_actor_id=solicitud.solicitante_id,
-            ),
+            actores_visibles,
         ),
         "can_decide": can_decide,
         "acciones_decision": acciones_decision,
@@ -1418,9 +1455,7 @@ def _solicitud_detail_context(
         "ids_adjuntos_lector": ids_adjuntos_lector,
         "puede_descargar_constancia_atp": puede_descargar_constancia_atp,
         "mostrar_visor_documental": mostrar_visor_documental,
-        "cambios_pago": (
-            consultar_cambios_pago(actor, solicitud.pk) if pago_consulta else ()
-        ),
+        "cambios_pago": cambios_pago,
         "respaldo_categoria": respaldo_categoria,
         "datos_transferencia": revisiones_datos_transferencia,
         "datos_transferencia_autorizado": revisiones_datos_transferencia is not None,
@@ -1456,7 +1491,10 @@ def _solicitud_detail_context(
         "cierre_gasto": cierre,
         "tiene_cierre": tiene_cierre,
         "cierre_actor_nombre": (
-            (cierre.actor.get_full_name().strip() or cierre.actor.get_username())
+            actores_visibles.get(
+                str(cierre.actor_id),
+                cierre.actor.get_full_name().strip() or cierre.actor.get_username(),
+            )
             if cierre is not None
             else ""
         ),
@@ -1486,6 +1524,7 @@ class SolicitudGastoDetailView(View):
                 actor,
                 solicitud,
                 preseleccionar_reemplaza_id=reemplaza_param,
+                bandeja=_bandeja_param(request),
             ),
         )
 
@@ -1825,9 +1864,15 @@ class SolicitudGastoDatosTransferenciaView(View):
         revisiones = (
             consultar_revisiones_datos_transferencia(actor, solicitud.pk) or ()
         )
+        actores_visibles = resolver_actores_visibles(
+            (rev.actor_id for rev in revisiones),
+            puede_ver_internos=has_capability(actor, "gastos.consultar_todas"),
+            titular_actor_id=solicitud.solicitante_id,
+        )
         _marcar_campos_invalidos(form)
         return {
             "actor": actor,
+            "actores_visibles": actores_visibles,
             "solicitud": solicitud,
             "form": form,
             "revision_actual": revisiones[-1] if revisiones else None,
@@ -1925,6 +1970,7 @@ class SolicitudGastoDatosTransferenciaView(View):
                 solicitud,
                 detalle_datos_transferencia_form=form,
                 detalle_datos_transferencia_con_error=True,
+                bandeja=_bandeja_param(request),
             )
             return render(
                 request,
@@ -1952,6 +1998,7 @@ class SolicitudGastoDocumentosView(View):
         solicitud = get_object_or_404(visible_expenses(actor), pk=pk)
         if not has_capability(actor, "documentos.incorporar"):
             raise PermissionDenied("No tenés permiso para incorporar documentos.")
+        bandeja = _bandeja_param(request)
         if CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists():
             if request.method == "POST":
                 return (
@@ -1965,10 +2012,14 @@ class SolicitudGastoDocumentosView(View):
                 request,
                 "El trámite fue cerrado y ya no admite nuevos respaldos en Gastos.",
             )
-            destino = reverse("gastos:detalle", kwargs={"pk": pk}) + "#respaldo-documental"
+            destino = _url_detalle_gasto(
+                pk, bandeja=bandeja, fragment="respaldo-documental"
+            )
             return redirect(destino), None
         if solicitud.estado == EstadoSolicitud.RECHAZADA:
-            destino = reverse("gastos:detalle", kwargs={"pk": pk}) + "#respaldo-documental"
+            destino = _url_detalle_gasto(
+                pk, bandeja=bandeja, fragment="respaldo-documental"
+            )
             return redirect(destino), None
         return actor, solicitud
 
@@ -1977,13 +2028,16 @@ class SolicitudGastoDocumentosView(View):
         if isinstance(result, HttpResponse):
             return result
         reemplaza_param = request.GET.get("reemplaza")
+        bandeja = _bandeja_param(request)
         form, versiones = _formulario_aporte_documental(
             result, solicitud, preseleccionar_reemplaza_id=reemplaza_param
         )
         return render(
             request,
             "gastos/documento_form.html",
-            _contexto_formulario_aporte(result, solicitud, form, versiones),
+            _contexto_formulario_aporte(
+                result, solicitud, form, versiones, bandeja=bandeja
+            ),
         )
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
@@ -1991,6 +2045,7 @@ class SolicitudGastoDocumentosView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
+        bandeja = _bandeja_param(request)
         es_detalle = (request.POST.get("origen_aporte") or "").strip() == "detalle"
         form, versiones = _formulario_aporte_documental(
             actor, solicitud, data=request.POST, files=request.FILES
@@ -2030,12 +2085,13 @@ class SolicitudGastoDocumentosView(View):
                         request,
                         "El documento se incorporó. Su revisión se mantiene separada del aporte.",
                     )
-                    if es_detalle:
-                        return redirect(
-                            reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
-                            + "#respaldo-documental"
+                    return redirect(
+                        _url_detalle_gasto(
+                            solicitud.pk,
+                            bandeja=bandeja,
+                            fragment="respaldo-documental" if es_detalle else "",
                         )
-                    return redirect("gastos:detalle", pk=solicitud.pk)
+                    )
 
         if es_detalle:
             context = _solicitud_detail_context(
@@ -2044,6 +2100,7 @@ class SolicitudGastoDocumentosView(View):
                 detalle_aporte_form=form,
                 detalle_aporte_versiones=versiones,
                 detalle_aporte_con_error=True,
+                bandeja=bandeja,
             )
             return render(
                 request,
@@ -2055,7 +2112,9 @@ class SolicitudGastoDocumentosView(View):
         return render(
             request,
             "gastos/documento_form.html",
-            _contexto_formulario_aporte(actor, solicitud, form, versiones),
+            _contexto_formulario_aporte(
+                actor, solicitud, form, versiones, bandeja=bandeja
+            ),
             status=status,
         )
 
@@ -2102,7 +2161,9 @@ class SolicitudGastoDecidirView(View):
                 form = DecisionGastoForm(data=request.POST)
                 form.is_valid()
                 form.add_error("motivo" if es_error_motivo else None, msg)
-                context = _solicitud_detail_context(actor, solicitud)
+                context = _solicitud_detail_context(
+                    actor, solicitud, bandeja=_bandeja_param(request)
+                )
                 context.update(
                     {
                         "decision_form": form,
@@ -2120,7 +2181,9 @@ class SolicitudGastoDecidirView(View):
             if action == "revertir":
                 return self._error_reversion(request, actor, pk)
             solicitud = get_object_or_404(visible_expenses(actor), pk=pk)
-            context = _solicitud_detail_context(actor, solicitud)
+            context = _solicitud_detail_context(
+                actor, solicitud, bandeja=_bandeja_param(request)
+            )
             context["error_decision"] = (
                 "No se registró la decisión. Revisá el estado actual de la solicitud "
                 "y las acciones disponibles."
@@ -2136,7 +2199,9 @@ class SolicitudGastoDecidirView(View):
         error_entrada: InvalidDecisionInputError | None = None,
     ) -> HttpResponse:
         solicitud = get_object_or_404(visible_expenses(actor), pk=pk)
-        context = _solicitud_detail_context(actor, solicitud)
+        context = _solicitud_detail_context(
+            actor, solicitud, bandeja=_bandeja_param(request)
+        )
         motivo = request.POST.get("motivo", "")
         form = context["reversion_form"]
 
@@ -2442,7 +2507,9 @@ class SolicitudGastoPagoView(View):
         except PaymentPermissionDeniedError as exc:
             raise PermissionDenied(str(exc)) from exc
         except PaymentInvalidInputError as exc:
-            context = _solicitud_detail_context(actor, solicitud)
+            context = _solicitud_detail_context(
+                actor, solicitud, bandeja=_bandeja_param(request)
+            )
             context["error_pago"] = str(exc)
             return render(
                 request,
@@ -2748,14 +2815,21 @@ class SolicitudGastoPagoRectificarView(View):
         form: RectificacionPagoForm,
     ) -> dict[str, Any]:
         revisiones = consultar_revisiones_datos_transferencia(actor, solicitud.pk) or ()
+        cambios_pago = consultar_cambios_pago(actor, solicitud.pk)
+        actores_visibles = resolver_actores_visibles(
+            (cambio.actor_id for cambio in cambios_pago),
+            puede_ver_internos=has_capability(actor, "gastos.consultar_todas"),
+            titular_actor_id=solicitud.solicitante_id,
+        )
         return {
             "solicitud": solicitud,
             "pago": pago,
             "pago_consulta": consultar_pago_externo(actor, solicitud.pk),
             "form": form,
             "actor": actor,
+            "actores_visibles": actores_visibles,
             "datos_transferencia_actual": revisiones[-1] if revisiones else None,
-            "cambios_pago": consultar_cambios_pago(actor, solicitud.pk),
+            "cambios_pago": cambios_pago,
             "puede_descargar_documentos": has_capability(
                 actor, "documentos.recuperar_contenido"
             ),
