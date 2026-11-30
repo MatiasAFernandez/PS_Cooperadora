@@ -14,9 +14,14 @@ from django.urls import reverse
 from django.views import View
 
 from comunes.actores import resolver_actores_visibles
+from comunes.models import Circuito
 from documentos.policy import ArchivoInvalido, TipoArchivoNoSoportado
 from documentos.revision import estado_revision_vigente
 from documentos.services import documentos_visibles
+from identidad.bloqueos_presentacion import (
+    MENSAJE_PRESENTACION_BLOQUEADA,
+    presentacion_bloqueada,
+)
 from identidad.services import has_capability, resolve_actor
 
 from .atencion import (
@@ -348,6 +353,13 @@ class PresentarSolicitudView(FacturacionView):
 
     def get(self, request):
         self._capacidad()
+        if presentacion_bloqueada(self.actor, Circuito.FACTURACION):
+            return render(request, "comunes/presentacion_bloqueada.html", {
+                "actor": self.actor,
+                "mensaje": MENSAJE_PRESENTACION_BLOQUEADA,
+                "url_listado": "facturacion:lista",
+                "circuito": "Facturación",
+            }, status=403)
         return self.mostrar(request, SolicitudFacturacionForm(), emitir_token(self.actor))
 
     def mostrar(self, request, form, token, status=200):

@@ -6,6 +6,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 
+from comunes.models import Circuito
+
 
 class CuentaLocal(models.Model):
     """Cuenta de usuario local para acceso sin proveedor externo."""
@@ -54,6 +56,32 @@ class CuentaLocal(models.Model):
 
     def __str__(self) -> str:
         return f"{self.email} ({self.get_estado_display()})"
+
+
+class AlcanceBloqueoPresentacion(models.TextChoices):
+    NINGUNO = "NINGUNO", "Ningún circuito"
+    GASTOS = Circuito.GASTO.value, "Solo Gastos"
+    FACTURACION = Circuito.FACTURACION.value, "Solo Facturación"
+    AMBOS = "AMBOS", "Gastos y Facturación"
+
+
+class CambioBloqueoPresentacion(models.Model):
+    """Cada cambio registra el nuevo alcance de bloqueo de una cuenta local."""
+
+    cuenta = models.ForeignKey(CuentaLocal, on_delete=models.PROTECT)
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    alcance = models.CharField(max_length=20, choices=AlcanceBloqueoPresentacion.choices)
+    motivo = models.TextField(max_length=2000)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(alcance__in=AlcanceBloqueoPresentacion.values),
+                name="identidad_alcance_bloqueo_valido",
+            ),
+        ]
 
 
 class LimiteAcceso(models.Model):

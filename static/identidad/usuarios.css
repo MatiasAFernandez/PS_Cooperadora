@@ -518,6 +518,49 @@
     color: var(--ink-strong);
 }
 
+.usuarios-bloqueos .usuarios-ficha-card + .usuarios-ficha-card {
+    margin-top: 16px;
+}
+
+.usuarios-bloqueos-form {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+}
+
+.usuarios-bloqueos-form .usuarios-field {
+    width: 100%;
+}
+
+.usuarios-bloqueos-form select,
+.usuarios-bloqueos-form textarea {
+    width: 100%;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+    color: var(--ink-strong);
+    line-height: 20px;
+    padding: 7px 12px;
+}
+
+.usuarios-bloqueos-form select {
+    min-height: var(--ctrl-h);
+    appearance: none;
+    padding-block: calc((var(--ctrl-h) - 22px) / 2);
+    padding-inline-end: 38px;
+    background: var(--bg-surface) var(--select-chevron) right 12px center / 16px no-repeat;
+}
+
+.usuarios-bloqueos-form select::picker-icon { display: none; }
+
+.usuarios-bloqueos-form textarea { resize: vertical; }
+
+.usuarios-bloqueos-form select:focus-visible,
+.usuarios-bloqueos-form textarea:focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 2px;
+}
+
 .usuarios-dato--ancho {
     grid-column: 1 / -1;
 }

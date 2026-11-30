@@ -124,6 +124,10 @@ from gastos.services import (
     puede_corregir_solicitud,
     verificar_deuda_documental_solicitante,
 )
+from identidad.bloqueos_presentacion import (
+    MENSAJE_PRESENTACION_BLOQUEADA,
+    presentacion_bloqueada,
+)
 
 
 def _enforce_actor(request: HttpRequest) -> Any:
@@ -380,6 +384,13 @@ class SolicitudGastoCreateView(View):
         if not has_capability(actor, "gastos.presentar"):
             raise PermissionDenied("No posee capacidad para presentar gastos.")
 
+        if presentacion_bloqueada(actor, Circuito.GASTO):
+            return render(request, "comunes/presentacion_bloqueada.html", {
+                "actor": actor,
+                "mensaje": MENSAJE_PRESENTACION_BLOQUEADA,
+                "url_listado": "gastos:lista",
+                "circuito": "Gastos",
+            }, status=403)
         resumen_deuda = verificar_deuda_documental_solicitante(actor)
         form = SolicitudGastoForm()
         datos_form = DatosTransferenciaForm()

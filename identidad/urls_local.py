@@ -56,6 +56,11 @@ urlpatterns = [
         name="usuario_actividad",
     ),
     path(
+        "administracion/usuarios/<int:pk>/bloqueos/",
+        views_usuarios.UsuarioBloqueoPresentacionView.as_view(),
+        name="usuario_bloqueo_presentacion",
+    ),
+    path(
         "administracion/usuarios/<int:pk>/perfiles/",
         views_usuarios.UsuarioPerfilesView.as_view(),
         name="usuario_perfiles",

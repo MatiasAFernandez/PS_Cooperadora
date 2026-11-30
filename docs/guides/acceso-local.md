@@ -9,6 +9,12 @@ Guía técnica para configuración y verificación reproducible del adaptador de
 - `/cuentas/verificar/`: confirmación de correo mediante enlace firmado temporal; la visita prepara la confirmación y el POST verifica el buzón.
 - `/cuentas/estado/`: consulta propia de estado de cuenta y visualización de mensajes neutros.
 - `/cuentas/administracion/altas/`: bandeja administrativa para evaluar solicitudes pendientes (requiere `identidad.administrar_cuentas`).
+- `/cuentas/administracion/usuarios/`: desde una ficha, **Gestionar bloqueos**
+  permite elegir Solo Gastos, Solo Facturación, Gastos y Facturación o Ningún
+  circuito. Ingresá un motivo y guardá. El historial muestra el nuevo alcance,
+  el motivo, el autor y la fecha. Los bloqueos afectan nuevas solicitudes y
+  conservan el acceso y las acciones permitidas sobre trámites existentes.
+  Requiere `identidad.administrar_cuentas` y la migración `identidad.0006`.
 - `/cuentas/recuperar/`: solicitud y confirmación de restablecimiento de contraseña (`TokenRecuperacionLocal`).
 - `/cuentas/clave/`: cambio voluntario de contraseña para usuarios autenticados.
 - `/cuentas/salida/`: cierre de sesión local por POST.

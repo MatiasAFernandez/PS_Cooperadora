@@ -15,14 +15,21 @@ from django.utils.cache import add_never_cache_headers
 from django.views.generic import View
 
 from identidad.actividad_usuarios import cambiar_actividad_cuenta
+from identidad.bloqueos_presentacion import (
+    BloqueoPresentacionDesactualizado,
+    cambiar_bloqueo_presentacion,
+)
 from identidad.datos_usuarios import editar_datos_cuenta
 from identidad.forms_usuarios import (
     ActividadCuentaForm,
+    BloqueoPresentacionForm,
     EdicionDatosCuentaForm,
     PerfilesCuentaForm,
 )
 from identidad.models import (
+    AlcanceBloqueoPresentacion,
     CambioActividadCuentaLocal,
+    CambioBloqueoPresentacion,
     CambioDatosCuentaLocal,
     CambioPerfilesCuentaLocal,
     CuentaLocal,
@@ -321,6 +328,7 @@ class UsuarioDetalleView(LocalOnlyMixin, View):
         )
         perfiles_actuales = _nombres_perfiles(perfiles_gestionados_usuario(cuenta.user))
         tiene_grupos_conservados = bool(grupos_ajenos_usuario(cuenta.user))
+        bloqueo_presentacion = CambioBloqueoPresentacion.objects.filter(cuenta=cuenta).first()
         invitacion = getattr(cuenta, "invitacion_administrativa", None)
         puede_reenviar_invitacion = bool(
             invitacion is not None
@@ -347,8 +355,66 @@ class UsuarioDetalleView(LocalOnlyMixin, View):
                 "tiene_grupos_conservados": tiene_grupos_conservados,
                 "perfiles_page": perfiles_page,
                 "perfiles_historial_items": _serializar_historial_perfiles(perfiles_page),
+                "bloqueo_presentacion": bloqueo_presentacion,
             },
         )
+        add_never_cache_headers(response)
+        return response
+
+
+class UsuarioBloqueoPresentacionView(LocalOnlyMixin, View):
+    http_method_names = ["get", "post"]
+
+    def get(self, request: HttpRequest, pk: int) -> HttpResponse:
+        return self._mostrar(request, pk)
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        return self._mostrar(request, pk, form=BloqueoPresentacionForm(request.POST))
+
+    def _mostrar(self, request, pk, *, form=None):
+        actor = _autorizar(request)
+        cuenta = get_object_or_404(_cuentas_base(), pk=pk)
+        listado_query = _extraer_listado_query(request)
+        ficha_url = reverse("cuentas:usuario_detalle", args=[pk])
+        if listado_query:
+            ficha_url = f"{ficha_url}?{listado_query}"
+
+        historial = CambioBloqueoPresentacion.objects.filter(cuenta=cuenta).select_related("autor")
+        actual = historial.first()
+        status = 200
+        if form is None:
+            form = BloqueoPresentacionForm(initial={
+                "alcance": actual.alcance if actual else AlcanceBloqueoPresentacion.NINGUNO,
+                "revision": actual.pk if actual else 0,
+            })
+        elif form.is_valid():
+            try:
+                cambio = cambiar_bloqueo_presentacion(
+                    actor=actor, cuenta_id=cuenta.pk, **form.cleaned_data,
+                )
+            except BloqueoPresentacionDesactualizado as exc:
+                form.add_error(None, exc)
+                actual = historial.first()
+                status = 409
+            except ValidationError as exc:
+                form.add_error(None, exc)
+                status = 400
+            else:
+                if cambio:
+                    messages.success(request, "Actualizaste el bloqueo de presentación.")
+                else:
+                    messages.info(request, "Sin cambios.")
+                return redirect(ficha_url)
+        else:
+            status = 400
+
+        historial_page = Paginator(historial, TAMANIO_HISTORIAL).get_page(
+            request.GET.get("bloqueos_page")
+        )
+        response = render(request, "cuentas/usuario_bloqueo_presentacion.html", {
+            "actor": actor, "cuenta": cuenta, "ficha_url": ficha_url, "form": form,
+            "bloqueo_actual": actual, "historial_page": historial_page, "conflicto": status == 409,
+        }, status=status)
         add_never_cache_headers(response)
         return response
 

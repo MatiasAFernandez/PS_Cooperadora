@@ -16,8 +16,8 @@ en datos y catálogos internos para no reescribir trámites previos. Una nueva
 presentación/corrección debe seleccionar otra opción válida. Este ajuste no
 implementa el editor de catálogos ni completa #77.
 
-- Estado: administración de formularios implementada en SPEC-021;
-  validación institucional y excepciones de #85 separadas.
+- Estado: administración de formularios en SPEC-021; alcance de bloqueos
+  administrativos por circuito definido para #85.
 - Issue: [#77](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/77), [#85](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/85).
 - Responsable principal: Matías Alejandro Fernández.
 - Rol del compañero: Franco Damián Sánchez revisa contratos compartidos y mantiene gastos/pagos.
@@ -31,7 +31,8 @@ Cooperadora necesita cambiar opciones del formulario y acceder a reportes desde 
 
 ### Incluye
 
-Administración autorizada de los catálogos acordados y definición del perfil administrador. Un tramo separado acuerda la interfaz común para excepciones temporales.
+Administración autorizada de los catálogos acordados y bloqueo administrativo
+de nuevas solicitudes por cuenta local y circuito.
 
 ### No incluye
 
@@ -51,7 +52,8 @@ Matriz técnica vigente de la demo (las facultades se combinan por capacidades):
 Los catálogos editables de facturación son producto/servicio, condición IVA y
 centro de costo; los códigos que gobiernan reglas financieras permanecen
 protegidos. Los centros y parámetros ATP de gastos conservan su productor y
-permisos existentes. La cuenta administradora no habilita excepciones de #85.
+permisos existentes. Configurar formularios y administrar cuentas son facultades
+independientes.
 La asignación de cargos institucionales no se deduce de los grupos de demo.
 El responsable del pedido confirmó este alcance de demo el 10/11/2026 y difirió
 la asignación de cargos institucionales a la puesta en marcha. Esta confirmación
@@ -60,18 +62,33 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
 - `ADM-R01`: un administrador con capacidad explícita mantiene las opciones acordadas sin modificar código.
 - `ADM-R02`: conservar referencias históricas al cambiar o retirar opciones; una opción no utilizable para nuevas altas no elimina trámites anteriores.
 - `ADM-R03`: separar mantenimiento y reportes de la operación diaria; denegar escrituras sin capacidad también por petición directa.
-- `ADM-R04`: antes de implementar excepciones, acordar con Franco sujeto, circuito, restricción, autoridad, motivo, inicio/fin, vencimiento y efecto sobre nuevas solicitudes y subsanaciones.
+- `ADM-R04`: una cuenta local con `identidad.administrar_cuentas` puede bloquear
+  nuevas solicitudes de una cuenta local en Gastos, Facturación o ambos, y
+  quitar el bloqueo de uno o ambos circuitos. Cada cambio registra autor, fecha,
+  motivo y alcance resultante. El bloqueo permanece hasta que se modifica.
+- `ADM-R05`: ambos servicios de presentación comprueban el estado en la misma
+  transacción en la que crean el trámite. El bloqueo permite iniciar sesión,
+  consultar y subsanar trámites existentes según los permisos de la cuenta.
 
 ## Reglas de negocio
 
-La necesidad de mantenimiento está confirmada; el catálogo exacto y su equivalencia con producto/servicio y centro de costo requieren precisar. Modelo de retiro y auditoría son propuesta técnica para preservar trazabilidad. La deuda documental pertenece a gastos/Franco: una capacidad de administración no define cuándo bloquear. Cinco/diez días y cantidades de avisos son ejemplos de la conversación.
+El catálogo exacto y su equivalencia con producto/servicio y centro de costo
+requieren precisar. El bloqueo administrativo expresa una decisión individual.
+La mora documental sigue aplicando la regla y la excepción por urgencia de
+[SPEC-020](020-franco-doble-flujo-atp-ux.md). Si coinciden los dos impedimentos
+en Gastos, deben estar levantados ambos para presentar una nueva solicitud.
 
 ## Criterios de aceptación
 
 1. El administrador autorizado cambia una opción y el formulario refleja el cambio; un operador sin esa facultad no puede hacerlo.
 2. Trámites anteriores mantienen significado y referencias después de retirar una opción de nuevas altas.
 3. La matriz explicita quién mantiene catálogos y consulta reportes, sin otorgar escritura por ser lector global.
-4. Para el tramo de excepciones existe contrato revisado con Franco y casos sintéticos de ventana vigente/vencida y denegación; no se declara implementación por documentarlo.
+4. Se verifican los cuatro alcances en ambos circuitos con datos sintéticos,
+   incluido el intento directo de presentación, la separación entre cuentas y
+   la conservación del historial al quitar o modificar un bloqueo.
+5. Las peticiones sin capacidad o sin CSRF se rechazan. Dos cambios simultáneos
+   sobre la misma cuenta se serializan y el formulario obsoleto no reemplaza
+   un alcance administrado posteriormente.
 
 ## Datos, permisos y sensibilidad
 
@@ -83,16 +100,21 @@ Matías mantiene catálogos de facturación, identidad y capacidades comunes. Fr
 
 ## Estrategia de prueba y evidencia
 
-Autorización de mantenimiento, entradas inválidas, preservación histórica y migración de opciones actuales; pruebas de contrato del tramo de excepciones una vez acordado. La entrega debe enlazar SHA, revisión y resultados realmente ejecutados; esta especificación no acredita nuevas pruebas ni implementación.
+Autorización de mantenimiento, entradas inválidas, preservación histórica y
+migración de opciones actuales. Para bloqueos, pruebas de administración y de
+los servicios de alta de ambos circuitos en PostgreSQL. La entrega identifica
+SHA, revisión y resultados ejecutados.
 
 ## Preguntas abiertas
 
-Catálogos editables exactos, campos y retiro; cargos y asignación del perfil; alcance por persona/área/correo; política de vencimiento, bloqueo y excepciones; si aplica a ambos circuitos y en qué condiciones.
+Catálogos editables exactos, campos y retiro, y asignación institucional de
+cargos administrativos.
 
 ## Decisiones
 
 | Fecha | Fuente | Decisión | Consecuencia |
 |---|---|---|---|
 | 2026-10-29 | Demo; síntesis en [acta](../evidence/demo-2026-10-29.md) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
+| 2026-11-29 | Pedido de implementación de #85 | El administrador decide qué circuitos bloquear por cuenta y puede retirar los bloqueos. | Se aplica a las nuevas solicitudes de Gastos y Facturación. |
 
 Fuente: demo de Cooperadora del 29/10/2026, audio y dos transcripciones locales en `docs/fuentes/Demo/`. Matías identificó el 31/10/2026 la versión demostrada: `09095a6d472bfcceeab21a4b371c7880f35e98c4`. Las transcripciones corresponden al mismo audio. No se publica el audio ni su contenido incidental. Registro operativo y síntesis de evidencia: #29.
