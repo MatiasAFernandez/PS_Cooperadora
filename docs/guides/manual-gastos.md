@@ -1,141 +1,171 @@
-# Manual de usuario del módulo de Gastos
+# Manual de usuario del módulo de Gastos — Cooperadora UTN FRRe
 
-> **Estado del documento:** borrador de trabajo sobre el comportamiento integrado de Gastos. El capítulo de cierre explícito se completará una vez integrado el corte correspondiente.
+Este manual describe cómo operar el circuito de **Gastos y Pagos** en la plataforma de la **Asociación Cooperadora de la UTN Facultad Regional Resistencia**, desde el ingreso único con Cuentas Locales hasta la presentación, evaluación, revisión documental, pago externo, envío optativo al proveedor, seguimiento de mora y cierre administrativo.
 
-Este manual describe cómo operar el circuito de **Gastos** en la plataforma de Cooperadora, desde la presentación de una solicitud hasta el registro del pago, la rendición documental y la consulta de reportes y avisos.
+---
+
+## Flujo general del trámite
+
+```mermaid
+flowchart LR
+    A["1. Presentada\n(Solicitante)"] --> B{"2. Evaluación\n(Cooperadora)"}
+    B -->|Aceptar| C["Aceptada"]
+    B -->|Observar| O["Observada\n(Corregir y reenviar)"]
+    O --> A
+    B -->|Postergar| P["Postergada"]
+    P --> B
+    B -->|Rechazar| R["Rechazada"]
+    C --> D["3. Pago externo registrado\n(Bruto · ATP · Neto · Comprobante)"]
+    D -.->|Opcional 1 clic| E["Envío al proveedor\n(Banco + ATP por correo)"]
+    D --> F["4. Rendición documental\n(Factura definitiva aceptada)"]
+    F --> G["5. Cierre administrativo\n(Trámite cerrado e inmutable)"]
+```
 
 ---
 
 ## 1. Acceso y roles en el circuito
 
-Para ingresar al sistema con tu usuario y contraseña o mediante el acceso de demostración, seguí los pasos de la [guía de acceso local](acceso-local.md). La asignación de perfiles y cuentas se detalla en la [guía de identidad y perfiles](identidad-demo-local.md).
+El ingreso a la plataforma se realiza desde la pantalla única de **Cuentas Locales** (`/cuentas/acceso/`) con correo electrónico y contraseña (ver [guía de acceso local](acceso-local.md)). Quienes todavía no tengan usuario pueden pedir alta desde **Solicitar cuenta** (con verificación por correo y aprobación administrativa) o recibir una invitación directa.
 
-Según las tareas habilitadas para tu perfil, podés participar en el circuito como:
+![Acceso único con Cuentas Locales de Cooperadora UTN FRRe](manual-img/01-acceso-cuentas-locales.png)
 
-- **Solicitante:** presenta nuevas solicitudes, corrige solicitudes observadas, informa o actualiza datos de transferencia antes del pago y adjunta o reemplaza respaldos documentales.
-- **Operación de evaluación:** revisa solicitudes presentadas o postergadas para aceptarlas, observarlas, postergarlas o rechazarlas.
-- **Registro de pagos:** carga el registro de pagos externos ya efectuados, incorpora comprobantes bancarios y constancias de retención ATP, y rectifica datos del pago cuando corresponde.
-- **Revisión documental:** evalúa los archivos adjuntos (facturas, presupuestos, comprobantes y constancias) registrando si quedan aceptados, observados o rechazados.
-- **Consulta o administración:** consulta bandejas, historial y reportes, o administra catálogos de centros de costo y parámetros de control.
+Según los perfiles asignados en **Administración → Usuarios**, podés operar como:
+
+- **Solicitante:** presenta solicitudes, elige proveedores frecuentes o informa datos de transferencia antes del pago, corrige solicitudes observadas y adjunta o reemplaza respaldos.
+- **Operación de gastos:** evalúa solicitudes (*Aceptar*, *Observar*, *Postergar*, *Rechazar*) y puede **revertir decisiones** con motivo antes del pago o cierre.
+- **Registro de pagos:** registra pagos externos, retenciones ATP y rectificaciones, administra catálogos y puede **enviar comprobantes al proveedor** por correo en 1 clic.
+- **Revisión documental:** revisa archivos con visor integrado y alerta de archivo repetido (`SHA-256`).
+- **Cierre de gastos y Excepciones:** ejecuta el **cierre administrativo** (`SPEC-033`) y otorga o revoca **excepciones temporales por urgencia** ante mora documental.
+- **Lectura global / Dirección:** consulta bandejas, reportes directivos y respaldos autorizados manteniendo reservados los datos bancarios (CBU/alias).
 
 ---
 
 ## 2. Modalidades: compra directa vs. reintegro
 
-Al presentar un gasto debés elegir una modalidad operativa que determina cómo se respalda y se rinde el trámite:
-
-- **Compra directa:** Cooperadora abona directamente al proveedor. Para iniciar o registrar el pago podés presentar un **presupuesto o proforma**, pero después del pago debés incorporar la **factura definitiva del proveedor** dentro del plazo de gracia para no generar mora documental.
-- **Reintegro:** abonás primero el gasto y Cooperadora te reintegra el importe. Para poder registrar el pago es obligatorio contar previamente con una **factura de proveedor** incorporada al trámite.
+- **Compra directa a proveedor:** Cooperadora abona directamente al proveedor. Podés presentar el gasto con un **presupuesto o proforma**, pero tras el pago debés subir la **factura definitiva del proveedor** dentro del plazo de gracia para evitar mora documental.
+- **Reintegro a solicitante:** abonás primero el gasto y Cooperadora te reintegra el importe. Exige contar con la **factura o ticket fiscal** antes de registrar el pago y no genera mora posterior.
 
 ---
 
-## 3. Presentar una solicitud y cargar respaldo
+## 3. Presentar una solicitud de gasto (`/gastos/presentar/`)
 
-1. En la barra de navegación, seleccioná **Presentar gasto** para abrir **Presentar solicitud de gasto**.
+1. En el menú lateral elegí **Solicitud de gasto** y hacé clic en **+ Nueva solicitud**.
 2. Completá los campos principales:
-   - **Concepto** del gasto.
-   - **Monto estimado** en pesos argentinos (formato `es-AR`, por ejemplo `1250,50`). Al salir del campo, un importe válido se formatea automáticamente; si el valor es inválido, el campo conserva el texto para que lo corrijas.
-   - **Modalidad** (*Compra directa* o *Reintegro*), **Centro de costo** (opcional, tomado del catálogo activo) y **Unidad requirente**.
-3. Si deseás adelantar los **Datos de transferencia** (CUIT/CUIL, CBU o alias y correo para el comprobante), podés completarlos en el bloque desplegable antes de enviar; también podrás editarlos más adelante mientras la solicitud no esté rechazada ni pagada.
-4. En la sección de respaldo podés adjuntar el archivo inicial (PDF o imagen permitida según el tipo de documento).
-5. Hacé clic en **Enviar Solicitud**.
+   - **Concepto / observaciones:** descripción clara del gasto y su destino.
+   - **Importe estimado · ARS:** monto en formato argentino (`es-AR`, por ejemplo `85400,00`; se formatea automáticamente al salir del campo).
+   - **Modalidad de gasto:** *Compra directa a proveedor* o *Reintegro a solicitante*.
+   - **Centro de costo:** seleccioná el área correspondiente del catálogo oficial de **34 centros de costo** activos.
+3. *(Opcional)* Desplegá **Respaldo del gasto** para adjuntar el presupuesto/proforma o la factura inicial (PDF, JPG o PNG).
+4. *(Opcional)* Desplegá **Datos de transferencia bancaria**:
+   - **Proveedor frecuente (recomendado):** seleccioná un proveedor habitual del catálogo de Cooperadora. Por privacidad (`SPEC-013`), el selector muestra exclusivamente **Nombre · CUIT** y nunca expone el CBU/alias en el navegador; al guardar, el servidor crea una instantánea inmutable para tesorería.
+   - **Carga manual:** si no es proveedor frecuente, dejá *"Cargar datos bancarios manualmente…"* y completá los cuatro campos obligatorios (*Titular o empresa de la cuenta*, *CUIT / CUIL*, *CBU o alias real* — sin escribir el literal `"frecuente"` — y *Correo para el comprobante*).
+5. Hacé clic en **Enviar solicitud**.
 
-> **Importante:** si tenés compras directas pagadas con factura definitiva pendiente, el sistema muestra el seguimiento documental. Cuando superás el límite de trámites en mora configurado, la presentación queda bloqueada hasta regularizar los comprobantes. La pantalla indica el plazo y el límite vigentes.
+![Formulario de presentación de gasto con Proveedor frecuente seleccionado](manual-img/03-gastos-presentar-proveedor.png)
+
+> **Importante:** si registrás compras directas pagadas con rendición vencida por encima del máximo permitido, o si tenés un bloqueo de presentación activo en Gastos, la pantalla muestra el detalle de trámites a regularizar y bloquea nuevas altas hasta regularizarlos o contar con una excepción vigente.
+
+![Bandeja de solicitudes del titular con aviso de rendiciones pendientes](manual-img/04-gastos-bandeja-bloqueo.png)
 
 ---
 
-## 4. Evaluación de solicitudes
+## 4. Bandeja, evaluación y reversión de decisiones
 
-Quien evalúa el trámite accede desde la bandeja **Solicitudes de gasto** (donde puede activar el filtro **Requieren atención** o **Filtrar pendientes**) y abre el detalle de la solicitud. Desde **Presentada** puede aceptar, observar, postergar o rechazar. Desde **Postergada** puede aceptar, observar o rechazar:
+En **Solicitudes de gasto** (`/gastos/`) podés usar la pestaña **Requieren atención**, buscar por concepto, número, nombre o correo del solicitante, filtrar por estado/pendiente/fecha y abrir la **vista rápida** sin perder tus filtros.
 
-- **Aceptar:** habilita el trámite para continuar hacia el registro del pago. El motivo es opcional.
-- **Observar:** devuelve el trámite al solicitante en estado **Observada** para que corrija datos principales y lo reenvíe. **Exige motivo obligatorio**. Mientras está observada, no se pueden registrar nuevas decisiones operadoras hasta que el titular subsane.
-- **Postergar:** deja el trámite en espera en estado **Postergada** por decisión operativa (por ejemplo, falta de disponibilidad o prioridad), sin devolverlo como observación editable al titular. **Exige motivo obligatorio**.
-- **Rechazar:** da por denegada la solicitud en forma definitiva y bloquea pagos, ediciones de datos de transferencia y nuevos aportes documentales desde las pantallas de Gastos. **Exige motivo obligatorio**.
+![Bandeja operativa de solicitudes de gasto](manual-img/05-gastos-bandeja-operadora.png)
+
+Al abrir una solicitud en estado **Presentada** (o **Postergada**), quien evalúa puede:
+
+- **Aceptar:** habilita la solicitud para el registro del pago externo (motivo opcional).
+- **Observar:** devuelve el trámite al solicitante en estado **Observada** para su corrección (**motivo obligatorio**).
+- **Postergar:** deja el trámite en espera (**motivo obligatorio**).
+- **Rechazar:** deniega definitivamente el trámite (**motivo obligatorio**).
+- **Revertir decisión:** si una solicitud fue **Aceptada** o **Rechazada** por error y todavía **no tiene pago externo ni cierre**, podés desplegar **Revertir decisión**, consignar el motivo obligatorio y devolverla a **Presentada** conservando la trazabilidad en el historial.
+
+![Detalle de solicitud con controles de evaluación y respaldos comerciales](manual-img/06-gastos-detalle-decision.png)
 
 ---
 
 ## 5. Corregir y reenviar una solicitud observada
 
-Si una solicitud tuya recibe el estado **Observada**:
-
-1. Abrí el detalle del trámite: verás el aviso con la fecha y el **Motivo** de la observación vigente.
-2. Hacé clic en **Corregir solicitud**.
-3. En la pantalla de corrección podrás revisar los datos fijos del trámite (número, modalidad, unidad requirente y estado actual) y modificar únicamente:
-   - **Concepto**
-   - **Monto estimado** (con validación y formato `es-AR` al salir del campo; ante un valor inválido muestra el aviso junto al campo sin borrar lo que escribiste)
-   - **Centro de costo** (se ofrecen los centros activos y, si el trámite ya tenía uno histórico desactivado, se mantiene seleccionable)
-4. Hacé clic en **Guardar y reenviar**. El trámite vuelve a estado **Presentada** para nueva evaluación y deja registro en la cronología como **Subsanación de solicitud**.
-5. Si necesitás corregir datos bancarios o archivos en lugar de esos tres campos, usá los enlaces a **Datos de transferencia** o **Documentos del trámite**. Si alguien modificó la solicitud mientras estabas editando, verás un aviso de conflicto de versión conservando tus datos en pantalla para que revises antes de reenviar.
+1. En el detalle del trámite observado, leé la fecha y el **Motivo** vigente y pulsá **Corregir solicitud**.
+2. Editá **Concepto / observaciones**, **Monto estimado** y/o **Centro de costo** y confirmá con **Guardar y reenviar**.
+3. El trámite vuelve a **Presentada** dejando el evento **Subsanación de solicitud** en la cronología. Si necesitás corregir datos bancarios o archivos, usá las secciones **Datos de transferencia** o **Respaldo comercial** del detalle.
 
 ---
 
-## 6. Documentos: incorporación, reemplazo y revisión
+## 6. Documentos: visor, reemplazo, revisión y aviso de archivo repetido
 
-En la sección documental del detalle (y en la vista dedicada **Documentos del trámite**) se listan todas las versiones de archivos asociadas al gasto:
+- **Incorporar o reemplazar:** desde **Respaldo comercial** podés subir un nuevo archivo o pulsar **Reemplazar** sobre una versión vigente. Cada versión anterior se conserva como historial inmutable.
+- **Visor y descarga:** los perfiles autorizados pueden previsualizar PDF e imágenes en línea mediante **Ver archivo** o bajar el archivo con **Descargar**.
+- **Revisión documental (`/documentos/<id>/revision/`):** registra el resultado **Aceptado**, **Observado** (motivo obligatorio) o **Rechazado** (motivo obligatorio).
+- **Detección de archivo repetido:** si la huella criptográfica (`SHA-256`) coincide con un archivo cargado en otra solicitud, la pantalla muestra el aviso **Archivo idéntico en otro gasto** con enlace directo al otro trámite.
 
-- **Incorporar o reemplazar:** desde **Cargar o reemplazar respaldo comercial** o desde el botón **Reemplazar** de una versión vigente podés subir una nueva versión en PDF o formato admitido. Cada versión anterior se conserva como historial inmutable y queda vinculada a la nueva.
-- **Descargar:** quienes tienen acceso de lectura pueden descargar cada archivo desde el ícono de descarga.
-- **Revisar:** quien cumple rol de revisión documental ingresa mediante **Revisar** (o **Ver detalle**) para registrar si la versión queda **Aceptado**, **Observado** (con motivo obligatorio) o **Rechazado** (con motivo obligatorio). La revisión documental es independiente del alta del archivo y del estado de pago.
-
----
-
-## 7. Registro de pago externo, retención ATP y rectificación
-
-El sistema **no ejecuta transferencias bancarias ni opera con home banking**: registra y audita pagos efectuados por fuera de la aplicación.
-
-1. Sobre una solicitud **Aceptada** sin pago previo, quien registra pagos hace clic en **Registrar pago externo** en el detalle.
-2. Si necesita copiar el CBU/alias informado por el solicitante, dispone del botón de copia rápida junto al dato.
-3. Completa la **fecha de pago** (puede usar **Hoy**), el **importe bruto**, la **retención ATP** (con apoyo de **Calcular sugerencia** y **Usar este importe** según parámetros vigentes, o ingresando el monto correspondiente), la **referencia bancaria externa** (si existe), el **comprobante bancario en PDF** (obligatorio) y selecciona el **respaldo comercial** vigente compatible con la modalidad.
-4. Si la retención ATP es mayor a cero, puede adjuntar la **constancia ATP** en PDF en el mismo acto o dejarla pendiente para cargarla después mediante **Incorporar constancia ATP** desde el detalle del pago.
-5. Si luego es necesario corregir importes, fecha, referencias o reemplazar el comprobante bancario, se utiliza **Rectificar pago** indicando un motivo obligatorio. Cada rectificación genera una nueva versión y conserva el detalle antes/después en el historial del pago.
+![Revisión documental con alerta de archivo idéntico en otro gasto](manual-img/07-documento-revision-repetido.png)
 
 ---
 
-## 8. Seguimiento de pendientes y mora documental
+## 7. Pago externo, retención ATP, rectificación y envío al proveedor
 
-Las **compras directas** ya pagadas que aún no cuentan con una **factura de proveedor** vigente (pendiente de revisión o aceptada) permanecen en seguimiento:
+El sistema **no ejecuta transferencias bancarias ni opera con home banking**: registra y audita pagos realizados por fuera de la aplicación.
 
-- La **fecha de vencimiento** se calcula desde el pago y aparece junto a cada trámite pendiente en la bandeja y en el aviso antes de presentar una solicitud.
-- **Aviso preventivo:** el solicitante ve el seguimiento de comprobantes pendientes al ingresar a **Presentar gasto**, con los plazos y el límite aplicables.
-- **Bloqueo de nuevas solicitudes:** si las compras directas en mora superan el máximo configurado, la presentación queda bloqueada hasta regularizar los comprobantes desde los enlaces del aviso.
-- Los **reintegros** no generan mora posterior porque exigen factura definitiva antes de registrar el pago.
+1. Sobre una solicitud **Aceptada** con respaldo compatible, hacé clic en **Registrar pago externo** (disponés del botón **Copiar** junto al CBU/alias en *Datos de transferencia*).
+2. Cargá la **fecha de pago**, el **monto bruto**, la **retención ATP Chaco** (con soporte de sugerencia según los parámetros vigentes), la **referencia bancaria externa** y el **comprobante bancario** (obligatorio).
+3. Si la retención ATP es mayor a `$ 0`, podés adjuntar la **constancia ATP** en el mismo acto o luego mediante **Incorporar constancia ATP**.
+4. Para corregir datos o comprobantes antes del cierre, utilizá **Rectificar pago** con motivo obligatorio (conserva historial de versiones *Antes / Después*).
+
+### Envío manual de comprobantes al proveedor (optativo)
+
+En la tarjeta **Pago externo** del detalle, quienes tienen permiso de registro de pagos y lectura documental disponen del bloque **Envío de comprobantes al proveedor**:
+
+1. Desplegá **Enviar comprobantes al proveedor**.
+2. Verificá o editá el **Correo electrónico del proveedor** (prellenado desde la última revisión de datos de transferencia).
+3. Seleccioná los archivos a adjuntar (**Comprobante bancario** y/o **Constancia de retención ATP**) y pulsá **Enviar al proveedor**.
+4. El sistema envía un correo institucional **Cooperadora UTN FRRe** con los adjuntos y registra fecha, destinatario, actor y estado (`Enviado` / `Fallido`). **Este envío es optativo y jamás bloquea ni condiciona el cierre administrativo.**
+
+![Bloque de Pago externo con visor documental y envío de comprobantes al proveedor](manual-img/08-gastos-detalle-pago-envio-proveedor.png)
 
 ---
 
-## 9. Bandeja, avisos, historial y reportes
+## 8. Mora documental, excepciones por urgencia y recordatorios
 
-- En la **bandeja** podés buscar por concepto, número o nombre del solicitante y abrir la vista rápida sin salir del listado. El correo se puede usar para buscar en las solicitudes que lo muestran en el detalle. Combiná la búsqueda con los filtros de estado, fecha y tipo de pendiente.
-- **Cronología del trámite:** reúne en orden cronológico las decisiones, subsanaciones, aportes documentales, revisiones y el registro del pago, según los alcances descriptos en la [guía de historial y navegación común](historial-y-navegacion-comunes.md).
-- En **Avisos** encontrás novedades de solicitudes, decisiones, pagos y facturas definitivas observadas de compras directas pagadas. En un aviso de factura observada, elegí **Ver documentos** para ir al motivo de revisión. El correo depende de la configuración del entorno. [Guía de avisos de Gastos](avisos-web-gastos.md)
-- **Reporte directivo y catálogos:** el **Reporte Directivo de Gastos** consolida solicitudes, compromisos y pagos con retención ATP por cuatrimestre y centro de costo. Su uso y la gestión de catálogos y parámetros se explican en la [guía de administración y reportes](administracion-formularios-reportes.md).
-- En **Pendientes hoy** del reporte, elegí **Ver por titular** para desplegar las rendiciones de cada solicitante. Cada trámite indica si falta cargar la factura o si requiere corrección, muestra el vencimiento y enlaza al detalle.
+- Las **compras directas** pagadas sin factura definitiva vigente (en revisión o aceptada) muestran su **fecha de vencimiento** (plazo ordinario + extensión de gracia hasta el día 15 del mes siguiente para pagos de fin de mes).
+- Desde **Reporte → Pendientes hoy → Ver por titular** (`/gastos/reportes/deuda-documental/`) se consulta el listado agrupado por solicitante.
+- Quienes cuentan con el perfil **Excepciones por urgencia de gastos** pueden otorgar (o revocar) una **excepción temporal** con fecha límite y motivo obligatorio desde la ficha del titular, levantando temporalmente el bloqueo de presentación sin cerrar los pendientes.
+- Para avisar por correo antes y al vencer el plazo, el sistema provee el comando idempotente `python manage.py enviar_recordatorios_deuda` (configurable vía `GASTOS_RENDICION_RECORDATORIO_DIAS` y testeable con `--dry-run`).
+
+![Tablero de rendiciones pendientes por titular y acceso a excepciones por urgencia](manual-img/09-gastos-deuda-y-excepcion.png)
 
 ---
 
-## 10. Cierre explícito del gasto
+## 9. Cierre administrativo explícito
 
-El cierre administrativo marca que el trámite pagado cuenta con toda su documentación obligatoria verificada y aceptada. El cierre se registra por separado del estado de decisión (**Aceptada** / **Pagada**) y muestra la etiqueta **Cerrada** en la cabecera, en la sección **Cierre administrativo** del detalle y junto a **Pagada** en la bandeja y el panel de vista rápida.
+El cierre administrativo certifica que un gasto pagado cuenta con toda su documentación obligatoria revisada y **Aceptada**:
 
-### Requisitos para habilitar el cierre
+- Solicitud **Aceptada** con **pago externo registrado**.
+- **Factura de proveedor definitiva** vigente y **Aceptada** (presupuestos, proformas o tickets no fiscales no habilitan el cierre).
+- **Comprobante bancario** vigente y **Aceptado**.
+- Si hubo retención ATP > 0: **Constancia ATP** vigente y **Aceptada**.
 
-Un trámite sólo puede cerrarse cuando reúne todas estas condiciones:
+Cuando se cumplen todos los requisitos, se habilita **Cerrar trámite** en el detalle. Al confirmar (con observación opcional), el trámite queda marcado como **Cerrada**, deja de computarse como deuda documental y bloquea modificaciones o nuevas cargas posteriores.
 
-- La solicitud está **Aceptada** y tiene un **pago externo registrado**.
-- Cuenta con una **factura de proveedor definitiva** vigente y revisada como **Aceptado** (tanto en *Compra directa* como en *Reintegro*; un presupuesto o proforma o un ticket no fiscal no habilitan el cierre).
-- El **comprobante bancario** del pago está vigente y revisado como **Aceptado**.
-- Si el pago tiene **retención ATP mayor a cero**, la **constancia ATP** está vigente y revisada como **Aceptado**.
+---
 
-### Seguimiento de pendientes y confirmación
+## 10. Avisos, reportes, catálogos y uso móvil
 
-1. Mientras falte algún requisito, la sección **Cierre administrativo** del detalle muestra los pendientes concretos con enlaces directos para resolver cada paso según tus permisos (registrar o rectificar el pago, incorporar constancia ATP, cargar respaldo o ir a **Revisar**). Si tu perfil no incluye consulta documental, verás únicamente el estado general (*Pendiente de verificación documental por Cooperadora*), sin nombres de archivos.
-2. Cuando todos los documentos obligatorios están aceptados, quien tiene autorización para cerrar y consultar metadatos documentales ve el botón **Cerrar trámite**.
-3. Al hacer clic, se abre **Confirmar cierre de solicitud** con el resumen del pago registrado (importes bruto, retención ATP y neto en formato `es-AR`) y los documentos aceptados que respaldarán el cierre.
-4. Podés agregar una **Observación de cierre (opcional)** y confirmar con **Confirmar cierre del trámite**, o volver sin cambios con **Cancelar**.
-5. Si el trámite, el pago o algún documento cambió mientras estabas en la pantalla de confirmación, el sistema impide el cierre y **conserva la observación que escribiste** para que revises los requisitos actualizados antes de volver a intentar.
+- **Avisos (`/avisos/`):** centraliza alertas de solicitudes, decisiones, pagos y facturas observadas (junto con el circuito de Facturación), con enlaces directos al motivo pendiente. Ver [guía de avisos](avisos-web-gastos.md).
 
-### Efectos del cierre
+![Bandeja unificada de avisos web](manual-img/12-avisos-unificados.png)
 
-- En la cronología del trámite queda registrado el evento **Cierre del trámite**, sin exponer nombres ni identificadores de archivos a perfiles sin permiso documental.
-- El trámite cerrado deja de contarse como pendiente o en mora documental.
-- Quedan bloqueadas las operaciones posteriores sobre el trámite: rectificación de pago, incorporación posterior de constancia ATP, carga o reemplazo de respaldos en Gastos y nuevas incorporaciones o revisiones también en las rutas directas de documentos.
+- **Catálogos y parámetros (`/gastos/administracion/catalogos/`):** administración de los **34 centros de costo**, el catálogo de **Proveedores frecuentes** y los **Parámetros de retención ATP** (ver [guía de administración y reportes](administracion-formularios-reportes.md)).
+
+![Gestión de Proveedores frecuentes y parámetros ATP en Catálogos](manual-img/13b-catalogos-proveedores-atp.png)
+
+- **Reporte directivo de Gastos (`/gestion/reportes/gastos/`):** KPIs de ejecución (bruto, retención ATP, neto), comprometido por pagar, pendientes globales, evolución cuatrimestral, desglose por centro de costo e impresión A4.
+
+![Reporte directivo de Gastos 2026](manual-img/14-reportes-gastos-2026.png)
+
+- **Uso en celular y modo oscuro:** todas las bandejas, formularios y detalles son responsivos (`390 px`) con tema claro y oscuro seleccionable desde el perfil del menú lateral.
+
+![Vista móvil de solicitudes de gasto](manual-img/16-vista-movil-gastos.png)
