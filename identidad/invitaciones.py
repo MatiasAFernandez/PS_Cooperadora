@@ -282,7 +282,8 @@ def validar_invitacion(token: str) -> CuentaLocal:
     user = cuenta.user if cuenta is not None else None
     invitacion = getattr(cuenta, "invitacion_administrativa", None) if cuenta is not None else None
     _validar_estado_invitacion(cuenta, user, invitacion, email, nonce, pwd_fp)
-    assert cuenta is not None
+    if cuenta is None:
+        raise ValidationError(_ERROR_ENLACE_GENERICO)
     return cuenta
 
 
@@ -303,7 +304,8 @@ def aceptar_invitacion(token: str, password: str) -> CuentaLocal:
         invitacion = InvitacionCuentaLocal.objects.select_for_update().filter(cuenta_id=pk).first()
 
         _validar_estado_invitacion(cuenta, user, invitacion, email, nonce, pwd_fp)
-        assert user is not None and cuenta is not None and invitacion is not None
+        if user is None or cuenta is None or invitacion is None:
+            raise ValidationError(_ERROR_ENLACE_GENERICO)
 
         validate_password(password, user=user)
 

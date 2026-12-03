@@ -362,3 +362,64 @@ def test_dos_concesiones_concurrentes_crean_una_sola_excepcion(administrador, ti
 
     assert sorted(resultados) == [False, True]
     assert ExcepcionDeudaDocumental.objects.filter(titular=usuario).count() == 1
+
+
+def test_excepciones_operativas_en_modo_local_puro(settings, instante):
+    settings.DEMO_IDENTITY_ENABLED = False
+    settings.LOCAL_IDENTITY_ENABLED = True
+    user_model = get_user_model()
+    now = timezone.now()
+
+    g_op, _ = Group.objects.get_or_create(name="demo_operadora")
+    g_exc, _ = Group.objects.get_or_create(name="demo_gastos_excepciones")
+    g_sol, _ = Group.objects.get_or_create(name="local_solicitante")
+
+    admin_user = user_model.objects.create_user(
+        username="local_exc_admin", email="local_exc_admin@example.invalid"
+    )
+    admin_user.groups.add(g_op, g_exc)
+    CuentaLocal.objects.create(
+        user=admin_user,
+        email=admin_user.email,
+        nombre_completo="Admin Local Excepciones",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=now,
+    )
+
+    titular_user = user_model.objects.create_user(
+        username="local_exc_titular", email="local_exc_titular@example.invalid"
+    )
+    titular_user.groups.add(g_sol)
+    CuentaLocal.objects.create(
+        user=titular_user,
+        email=titular_user.email,
+        nombre_completo="Titular Local",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=now,
+    )
+
+    pago = timezone.localdate() - timedelta(days=45)
+    for i in range(3):
+        _crear_compra_directa_pagada(titular_user, f"Deuda local {i}", pago)
+
+    actor_admin = actor_para_usuario(admin_user)
+    actor_titular = actor_para_usuario(titular_user)
+    assert verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo
+
+    excepcion = otorgar_excepcion_deuda(
+        actor=actor_admin,
+        titular_id=titular_user.pk,
+        motivo="Urgencia operativa en modo local",
+        vence_en=instante + timedelta(days=3),
+    )
+    assert excepcion_deuda_vigente(titular_user.pk, instante=instante) == excepcion
+    assert not verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo
+
+    revocar_excepcion_deuda(
+        actor=actor_admin,
+        titular_id=titular_user.pk,
+        excepcion_id=excepcion.pk,
+        motivo="Regularizado",
+    )
+    assert verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo
+

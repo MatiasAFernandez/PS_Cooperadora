@@ -19,7 +19,7 @@ MAX_CARACTERES_MOTIVO = ExcepcionDeudaDocumental._meta.get_field("motivo").max_l
 
 def puede_gestionar_excepciones_deuda(actor: Actor | None) -> bool:
     return (
-        settings.DEMO_IDENTITY_ENABLED
+        (settings.DEMO_IDENTITY_ENABLED or settings.LOCAL_IDENTITY_ENABLED)
         and has_capability(actor, "gastos.consultar_todas")
         and has_capability(actor, "gastos.gestionar_excepciones_deuda")
     )
@@ -37,7 +37,7 @@ def bloquear_titular_excepcion(titular_id: int) -> Any:
 def excepcion_deuda_vigente(
     titular_id: int, *, instante: datetime | None = None
 ) -> ExcepcionDeudaDocumental | None:
-    if not settings.DEMO_IDENTITY_ENABLED:
+    if not (settings.DEMO_IDENTITY_ENABLED or settings.LOCAL_IDENTITY_ENABLED):
         return None
     ahora = instante if instante is not None else timezone.now()
     return ExcepcionDeudaDocumental.objects.filter(
