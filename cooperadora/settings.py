@@ -140,6 +140,9 @@ GASTOS_RENDICION_ULTIMOS_DIAS_MES = env_positive_int(
 GASTOS_RENDICION_DIA_MES_SIGUIENTE = env_positive_int(
     "GASTOS_RENDICION_DIA_MES_SIGUIENTE", 15, max_value=28
 )
+GASTOS_RENDICION_RECORDATORIO_DIAS = env_positive_int(
+    "GASTOS_RENDICION_RECORDATORIO_DIAS", 3, max_value=30
+)
 
 LOGIN_URL = "cuentas:login" if LOCAL_IDENTITY_ENABLED else "identidad:login"
 LOGIN_REDIRECT_URL = "cuentas:inicio" if LOCAL_IDENTITY_ENABLED else "identidad:inicio"

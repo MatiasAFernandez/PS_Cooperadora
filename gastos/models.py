@@ -1453,3 +1453,85 @@ class CierreGasto(models.Model):
             estado_resultante="Cerrada",
             motivo_o_detalle=detalle,
         )
+
+
+class EnvioComprobanteProveedor(models.Model):
+    """Registro auditable de envíos manuales de comprobantes de pago al proveedor.
+
+    Es estrictamente optativo y jamás condiciona ni bloquea el cierre
+    administrativo del gasto (SPEC-033).
+    """
+
+    class Estado(models.TextChoices):
+        ENVIADO = "ENVIADO", "Enviado"
+        FALLIDO = "FALLIDO", "Fallido"
+
+    pago = models.ForeignKey(
+        PagoExterno,
+        on_delete=models.PROTECT,
+        related_name="envios_proveedor",
+        help_text="Pago externo cuyos comprobantes se remitieron al proveedor.",
+    )
+    correo_destino = models.EmailField(
+        max_length=254,
+        help_text="Correo del proveedor al que se intentó enviar la documentación.",
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        help_text="Resultado del intento de envío por correo electrónico.",
+    )
+    enviado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="envios_comprobantes_proveedor",
+        help_text="Actor que disparó manualmente el envío desde el detalle del gasto.",
+    )
+    enviado_en = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Fecha y hora de servidor del intento de envío.",
+    )
+    incluyo_comprobante_bancario = models.BooleanField(default=False)
+    incluyo_constancia_atp = models.BooleanField(default=False)
+    detalle_error = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Envío de comprobante al proveedor"
+        verbose_name_plural = "Envíos de comprobantes a proveedores"
+        ordering = ["-enviado_en", "-pk"]
+        indexes = [
+            models.Index(fields=["pago", "-enviado_en"], name="gasto_envio_prov_pago_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Envío #{self.pk} ({self.estado}) -> {self.correo_destino}"
+
+
+class RecordatorioDeudaEnviado(models.Model):
+    """Trazabilidad e idempotencia de recordatorios de rendición documental (GAST-R07)."""
+
+    solicitud = models.ForeignKey(
+        SolicitudGasto,
+        on_delete=models.PROTECT,
+        related_name="recordatorios_deuda",
+        help_text="Solicitud de compra directa con factura definitiva pendiente.",
+    )
+    dias_antes = models.IntegerField(
+        help_text="Hito de anticipación en días (0 representa vencido o vence hoy).",
+    )
+    correo_destino = models.EmailField(max_length=254)
+    enviado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Recordatorio de deuda enviado"
+        verbose_name_plural = "Recordatorios de deuda enviados"
+        ordering = ["-enviado_en", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["solicitud", "dias_antes"],
+                name="uniq_gasto_recordatorio_deuda_solicitud_hito",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Recordatorio #{self.pk} solicitud #{self.solicitud_id} (hito {self.dias_antes}d)"

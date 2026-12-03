@@ -1,0 +1,83 @@
+{% comment %}Correo HTML institucional UTN FRRe de recordatorio de rendición documental (GAST-R07).{% endcomment %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recordatorio de rendición documental — Solicitud #{{ numero }} — Cooperadora UTN FRRe</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f7f7f5; font-family: Arial, Helvetica, sans-serif; color: #374151; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f7f7f5; margin: 0; padding: 24px 12px;">
+    <tr>
+      <td align="center" style="padding: 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 620px; background-color: #ffffff; border: 1px solid #e3e3de; border-radius: 8px; overflow: hidden;">
+          <tr>
+            <td style="background-color: #263251; padding: 18px 24px; color: #ffffff; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #d8e4f0;">
+                Universidad Tecnológica Nacional &middot; Facultad Regional Resistencia
+              </p>
+              <p style="margin: 4px 0 0 0; font-size: 17px; font-weight: 700; color: #ffffff;">
+                Asociación Cooperadora
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 24px; font-family: Arial, Helvetica, sans-serif;">
+              <h1 style="margin: 0 0 12px 0; font-size: 20px; line-height: 1.3; font-weight: 700; color: #111827;">
+                {% if en_mora %}Factura definitiva vencida{% elif vence_hoy %}Hoy vence la rendición de factura{% else %}Recordatorio: falta factura definitiva{% endif %}
+              </h1>
+              <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+                La compra directa <strong>#{{ numero }}</strong> ({{ concepto }}), pagada el {{ fecha_pago }}, requiere {% if factura_para_corregir %}corregir la factura definitiva observada{% else %}adjuntar la factura definitiva del proveedor{% endif %}.
+              </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: {% if en_mora %}#fef2f2{% else %}#fafaf8{% endif %}; border: 1px solid {% if en_mora %}#fecaca{% else %}#e3e3de{% endif %}; border-radius: 6px; margin-bottom: 20px;">
+                <tr>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid {% if en_mora %}#fecaca{% else %}#e3e3de{% endif %}; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Fecha límite de rendición</span>
+                    <span style="display: block; margin-top: 3px; font-size: 16px; font-weight: 700; color: {% if en_mora %}#991b1b{% else %}#111827{% endif %};">{{ fecha_vencimiento }}</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 12px 16px; font-size: 14px; color: #374151;">
+                    {% if en_mora %}
+                      Esta rendición se encuentra vencida. Regularizala cuanto antes para evitar o levantar el bloqueo de nuevas solicitudes.
+                    {% elif vence_hoy %}
+                      El plazo de rendición vence hoy. Adjuntá la factura definitiva para mantener tu cuenta al día.
+                    {% else %}
+                      Faltan <strong>{{ dias_restantes }} día{% if dias_restantes != 1 %}s{% endif %}</strong> para el vencimiento de la rendición documental.
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0;">
+                <tr>
+                  <td align="center" style="border-radius: 6px; background-color: #184c7b;">
+                    <a href="{{ enlace }}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 22px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 20px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 6px;">
+                      Ir a la solicitud #{{ numero }}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
+                Si el botón no funciona, copiá y abrí este enlace en tu navegador:<br>
+                <a href="{{ enlace }}" target="_blank" rel="noopener noreferrer" style="color: #184c7b; text-decoration: underline; word-break: break-all; overflow-wrap: anywhere;">{{ enlace }}</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #fafaf8; border-top: 1px solid #e3e3de; padding: 14px 24px; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #4b5563; font-weight: 700;">
+                Asociación Cooperadora &middot; UTN Facultad Regional Resistencia
+              </p>
+              <p style="margin: 2px 0 0 0; font-size: 12px; line-height: 1.5; color: #6b7280;">
+                Notificación automática del sistema de gestión. Por favor, no respondas a este correo.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
