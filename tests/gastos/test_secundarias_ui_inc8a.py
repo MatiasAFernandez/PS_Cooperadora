@@ -285,7 +285,7 @@ def test_datos_transferencia_atp_y_documento_form_limpios(create_actor: Any) -> 
     html_doc = client.get(
         reverse("gastos:documentos", kwargs={"pk": gasto_sin_pago.pk})
     ).content.decode()
-    assert "— PS Cooperadora" in html_doc
+    assert "— Cooperadora UTN FRRe" in html_doc
     assert "<h1>" in html_doc
     assert 'class="page-back' in html_doc
     assert html_doc.count("PDF, JPG o PNG") == 1
