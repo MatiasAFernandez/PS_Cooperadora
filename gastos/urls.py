@@ -19,6 +19,7 @@ from gastos.views import (
     SolicitudGastoPagoRectificarView,
     SolicitudGastoPagoView,
 )
+from gastos.views_envio_proveedor import SolicitudGastoEnviarProveedorView
 from gastos.views_excepciones import ExcepcionTitularView, TitularesExcepcionView
 from gastos.views_proveedores import ProveedorFrecuenteGestionView, ProveedorFrecuenteToggleView
 
@@ -95,5 +96,10 @@ urlpatterns = [
         "<int:pk>/pagar/atp/",
         SolicitudGastoPagoATPView.as_view(),
         name="pago_atp",
+    ),
+    path(
+        "<int:pk>/pago/enviar-proveedor/",
+        SolicitudGastoEnviarProveedorView.as_view(),
+        name="pago_enviar_proveedor",
     ),
 ]
