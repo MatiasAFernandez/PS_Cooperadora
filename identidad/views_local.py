@@ -513,6 +513,7 @@ class LocalPasswordResetView(LocalOnlyMixin, PasswordResetView):
     token_generator = token_recuperacion_local
     success_url = reverse_lazy("cuentas:recuperar_enviado")
     email_template_name = "cuentas/email_reset.txt"
+    html_email_template_name = "cuentas/email/restablecer_clave.html"
     subject_template_name = "cuentas/asunto_reset.txt"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:

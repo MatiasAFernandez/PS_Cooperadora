@@ -1,0 +1,20 @@
+{% extends "cuentas/email/_base.html" %}
+{% block titulo_documento %}Invitación para activar tu cuenta — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_correo %}Invitación para activar tu cuenta{% endblock %}
+{% block cuerpo %}
+<p style="margin: 0 0 12px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Hola {{ nombre_completo }},
+</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  La administración de la Asociación Cooperadora creó una cuenta para tu correo electrónico. Para elegir tu contraseña y confirmar tu casilla, ingresá al siguiente enlace:
+</p>
+{% endblock %}
+{% block enlace_boton %}{{ enlace }}{% endblock %}
+{% block texto_boton %}Activar cuenta{% endblock %}
+{% block enlace_texto %}{{ enlace }}{% endblock %}
+{% block enlace_visible %}{{ enlace }}{% endblock %}
+{% block nota_seguridad %}
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
+  Si no esperabas esta invitación, podés ignorar este mensaje.
+</p>
+{% endblock %}

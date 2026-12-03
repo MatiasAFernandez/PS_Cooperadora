@@ -1748,7 +1748,8 @@ class SolicitudGastoCerrarView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        assert solicitud is not None
+        if solicitud is None:
+            raise Http404("Solicitud no encontrada.")
 
         evaluacion = evaluar_requisitos_cierre(solicitud)
         if evaluacion.ya_cerrada:
@@ -1780,7 +1781,8 @@ class SolicitudGastoCerrarView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        assert solicitud is not None
+        if solicitud is None:
+            raise Http404("Solicitud no encontrada.")
 
         form = CerrarSolicitudGastoForm(request.POST)
         if not form.is_valid():
