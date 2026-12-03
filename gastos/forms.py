@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Iterable
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django import forms
@@ -830,13 +830,14 @@ class PagoExternoForm(forms.Form):
             try:
                 bruto = Decimal(bruto_str)
                 retencion = Decimal(retencion_str)
-                if retencion >= bruto:
-                    self.add_error(
-                        "monto_retencion_atp",
-                        "La retención debe ser menor que el monto bruto.",
-                    )
-            except Exception:
-                pass
+            except (ValueError, InvalidOperation):
+                bruto = None
+                retencion = None
+            if bruto is not None and retencion is not None and retencion >= bruto:
+                self.add_error(
+                    "monto_retencion_atp",
+                    "La retención debe ser menor que el monto bruto.",
+                )
 
         atp_decision = cleaned_data.get("atp_decision")
         constancia_atp = cleaned_data.get("constancia_atp")
@@ -856,14 +857,13 @@ class PagoExternoForm(forms.Form):
         elif retencion_str:
             try:
                 retencion = Decimal(retencion_str)
-                if retencion == Decimal("0.00"):
-                    if constancia_atp:
-                        self.add_error(
-                            "constancia_atp",
-                            "Con retención cero no corresponde incorporar una constancia ATP.",
-                        )
-            except Exception:
-                pass
+            except (ValueError, InvalidOperation):
+                retencion = None
+            if retencion == Decimal("0.00") and constancia_atp:
+                self.add_error(
+                    "constancia_atp",
+                    "Con retención cero no corresponde incorporar una constancia ATP.",
+                )
         return cleaned_data
 
 
@@ -949,13 +949,14 @@ class RectificacionPagoForm(forms.Form):
             try:
                 bruto = Decimal(bruto_str)
                 retencion = Decimal(retencion_str)
-                if retencion >= bruto:
-                    self.add_error(
-                        "monto_retencion_atp",
-                        "La retención debe ser menor que el monto bruto.",
-                    )
-            except Exception:
-                pass
+            except (ValueError, InvalidOperation):
+                bruto = None
+                retencion = None
+            if bruto is not None and retencion is not None and retencion >= bruto:
+                self.add_error(
+                    "monto_retencion_atp",
+                    "La retención debe ser menor que el monto bruto.",
+                )
         return cleaned_data
 
 

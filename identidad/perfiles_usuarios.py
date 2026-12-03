@@ -66,6 +66,18 @@ PERFILES_CATALOGO: tuple[PerfilCatalogo, ...] = (
         grupo="demo_gastos_pago",
     ),
     PerfilCatalogo(
+        clave="cierre_gastos",
+        nombre="Cierre de gastos",
+        descripcion="Cierre administrativo de solicitudes de gasto con respaldo completo.",
+        grupo="demo_gastos_cierre",
+    ),
+    PerfilCatalogo(
+        clave="excepciones_gastos",
+        nombre="Excepciones por urgencia de gastos",
+        descripcion="Otorgamiento y revocación de excepciones temporales por mora documental.",
+        grupo="demo_gastos_excepciones",
+    ),
+    PerfilCatalogo(
         clave="lectura_gastos",
         nombre="Lectura global de gastos",
         descripcion="Consulta global de gastos y lectura de adjuntos autorizados.",
