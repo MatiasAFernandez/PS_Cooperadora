@@ -48,6 +48,10 @@ from gastos.datos_transferencia import (
     registrar_revision_datos_transferencia,
 )
 from gastos.document_provider import cargar_proveedor_documental
+from gastos.envio_proveedor import (
+    EnvioComprobanteProveedorForm,
+    correo_proveedor_sugerido,
+)
 from gastos.excepciones_deuda import puede_gestionar_excepciones_deuda
 from gastos.forms import (
     CentroCostoForm,
@@ -69,6 +73,7 @@ from gastos.models import (
     CentroCosto,
     CierreGasto,
     DecisionGasto,
+    EnvioComprobanteProveedor,
     EstadoSolicitud,
     EventoPagoExterno,
     PagoExterno,
@@ -1429,12 +1434,34 @@ def _solicitud_detail_context(
         )
 
     cambios_pago = consultar_cambios_pago(actor, solicitud.pk) if pago_consulta else ()
+    envios_proveedor: tuple[EnvioComprobanteProveedor, ...] = ()
+    envio_proveedor_form: EnvioComprobanteProveedorForm | None = None
+    puede_enviar_comprobante_proveedor = bool(
+        pago_consulta is not None
+        and detalle_actor_registra_pago
+        and (pago_consulta.comprobante_bancario_id or pago_consulta.constancia_atp_id)
+    )
+    if pago_consulta is not None and detalle_actor_registra_pago:
+        envios_proveedor = tuple(
+            EnvioComprobanteProveedor.objects.filter(pago__solicitud_id=solicitud.pk).order_by(
+                "-enviado_en", "-pk"
+            )
+        )
+        if puede_enviar_comprobante_proveedor and puede_descargar_documentos:
+            envio_proveedor_form = EnvioComprobanteProveedorForm(
+                initial={
+                    "correo_destino": correo_proveedor_sugerido(solicitud),
+                    "incluir_comprobante_bancario": bool(pago_consulta.comprobante_bancario_id),
+                    "incluir_constancia_atp": bool(pago_consulta.constancia_atp_id),
+                }
+            )
     actor_ids: list[object] = [evento.actor_id for evento in cronologia]
     if proyeccion_documental is not None:
         actor_ids.extend(v.actor_id for v in proyeccion_documental.versiones)
     if pago_consulta is not None and pago_consulta.actor_id is not None:
         actor_ids.append(pago_consulta.actor_id)
     actor_ids.extend(cambio.actor_id for cambio in cambios_pago)
+    actor_ids.extend(envio.enviado_por_id for envio in envios_proveedor)
     if revisiones_datos_transferencia:
         actor_ids.extend(rev.actor_id for rev in revisiones_datos_transferencia)
     if cierre is not None:
@@ -1504,6 +1531,10 @@ def _solicitud_detail_context(
         "puede_descargar_constancia_atp": puede_descargar_constancia_atp,
         "mostrar_visor_documental": mostrar_visor_documental,
         "cambios_pago": cambios_pago,
+        "envios_proveedor": envios_proveedor,
+        "ultimo_envio_proveedor": envios_proveedor[0] if envios_proveedor else None,
+        "puede_enviar_comprobante_proveedor": puede_enviar_comprobante_proveedor,
+        "envio_proveedor_form": envio_proveedor_form,
         "respaldo_categoria": respaldo_categoria,
         "datos_transferencia": revisiones_datos_transferencia,
         "datos_transferencia_autorizado": revisiones_datos_transferencia is not None,
