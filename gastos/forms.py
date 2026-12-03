@@ -23,7 +23,13 @@ from gastos.datos_transferencia import (
     es_cbu_alias_frecuente,
     validar_datos_transferencia,
 )
-from gastos.models import CentroCosto, EstadoSolicitud, SolicitudGasto, TipoFlujoGasto
+from gastos.models import (
+    CentroCosto,
+    EstadoSolicitud,
+    ProveedorFrecuente,
+    SolicitudGasto,
+    TipoFlujoGasto,
+)
 from gestion.formularios import FormularioConfigurableMixin
 
 
@@ -128,6 +134,13 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
         empty_label="Sin centro de costo",
         widget=forms.Select(attrs={"class": "form-control"}),
     )
+    proveedor_frecuente = forms.ModelChoiceField(
+        label="Proveedor frecuente",
+        queryset=ProveedorFrecuente.objects.filter(activo=True),
+        required=False,
+        empty_label="Cargar datos bancarios manualmente…",
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
 
     class Meta:
         model = SolicitudGasto
@@ -139,9 +152,9 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
             "centro_costo",
         ]
         labels = {
-            "concepto": "Concepto / justificación", "monto_estimado": "Importe estimado · ARS",
+            "concepto": "Concepto / observaciones",
+            "monto_estimado": "Importe estimado · ARS",
         }
-        help_texts = {"unidad_requirente": "Área o unidad que solicita el gasto."}
         field_classes = {"monto_estimado": MontoMonetarioField}
         widgets = {
             "concepto": forms.TextInput(
@@ -157,17 +170,16 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
                     "placeholder": "0,00",
                 }
             ),
-            "unidad_requirente": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "placeholder": "Ej: Laboratorio de Química",
-                }
-            ),
+            "unidad_requirente": forms.HiddenInput(),
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self.fields["unidad_requirente"].required = False
         self.fields["centro_costo"].queryset = CentroCosto.objects.filter(activo=True)
+        self.fields["proveedor_frecuente"].queryset = ProveedorFrecuente.objects.filter(
+            activo=True
+        )
         self.configurar("GASTO")
 
     def clean_tipo_flujo(self) -> str:
@@ -185,10 +197,7 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
         return concepto
 
     def clean_unidad_requirente(self) -> str:
-        unidad = self.cleaned_data.get("unidad_requirente", "").strip()
-        if not unidad:
-            raise ValidationError("La unidad requirente es obligatoria.")
-        return unidad
+        return (self.cleaned_data.get("unidad_requirente") or "").strip()
 
     def clean_monto_estimado(self) -> Decimal:
         monto = self.cleaned_data.get("monto_estimado")
@@ -246,6 +255,7 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
         label=ETIQUETAS_DATOS_TRANSFERENCIA["cbu_alias"],
         required=False,
         max_length=LONGITUDES_DATOS_TRANSFERENCIA["cbu_alias"],
+        help_text="Si es un proveedor habitual, seleccionalo en Proveedor frecuente.",
         widget=forms.TextInput(
             attrs={
                 "class": "form-control",
@@ -367,7 +377,7 @@ class CorregirSolicitudGastoForm(forms.Form):
 
     version = forms.CharField(widget=forms.HiddenInput())
     concepto = forms.CharField(
-        label="Concepto / justificación",
+        label="Concepto / observaciones",
         max_length=255,
         widget=forms.TextInput(
             attrs={

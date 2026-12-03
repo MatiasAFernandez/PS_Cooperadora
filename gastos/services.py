@@ -476,7 +476,7 @@ def crear_solicitud_gasto(
     actor: Any,
     concepto: str,
     monto_estimado: Any,
-    unidad_requirente: str,
+    unidad_requirente: str = "",
     tipo_flujo: str = TipoFlujoGasto.COMPRA_DIRECTA,
     centro_costo: Any = None,
     datos_transferencia: Mapping[str, Any] | None = None,
