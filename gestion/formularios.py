@@ -25,7 +25,12 @@ TIPOS = (
     ("seccion", "Título y leyenda"),
 )
 OPCIONES_LIBRES = {"producto_servicio", "centro_costo", "condicion_iva"}
-NO_EDITABLES = {"retirar_comprobante", "configuracion_revision"}
+NO_EDITABLES = {
+    "retirar_comprobante",
+    "configuracion_revision",
+    "unidad_requirente",
+    "proveedor_frecuente",
+}
 
 
 def clase_formulario(circuito):
