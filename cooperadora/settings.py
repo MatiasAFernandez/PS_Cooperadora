@@ -1,7 +1,9 @@
 """Base settings for the Cooperadora project."""
 
+import importlib.util
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -75,6 +77,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+_WHITENOISE_AVAILABLE = importlib.util.find_spec("whitenoise") is not None
+if _WHITENOISE_AVAILABLE:
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "cooperadora.urls"
 
@@ -96,16 +101,41 @@ TEMPLATES = [
 WSGI_APPLICATION = "cooperadora.wsgi.application"
 ASGI_APPLICATION = "cooperadora.asgi.application"
 
-DATABASES = {
-    "default": {
+def _database_from_url(raw_url: str) -> dict:
+    """Convierte DATABASE_URL (postgres:// o postgresql://) a configuración Django."""
+    parsed = urlsplit(raw_url)
+    if parsed.scheme not in {"postgres", "postgresql"}:
+        raise ImproperlyConfigured("DATABASE_URL debe usar esquema postgres:// o postgresql://.")
+    options = {k: v[0] for k, v in parse_qs(parsed.query).items() if v}
+    config: dict = {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("POSTGRES_DB", "cooperadora"),
-        "USER": os.getenv("POSTGRES_USER", "cooperadora"),
-        "PASSWORD": os.getenv("POSTGRES_PASSWORD", "cooperadora_local"),
-        "HOST": os.getenv("POSTGRES_HOST", "localhost"),
-        "PORT": os.getenv("POSTGRES_PORT", "5432"),
+        "NAME": unquote(parsed.path.lstrip("/")),
+        "USER": unquote(parsed.username or ""),
+        "PASSWORD": unquote(parsed.password or ""),
+        "HOST": parsed.hostname or "localhost",
+        "PORT": str(parsed.port or 5432),
+        "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0" if DEBUG else "60")),
     }
-}
+    if options:
+        config["OPTIONS"] = options
+    return config
+
+
+_DATABASE_URL = env_optional_str("DATABASE_URL")
+if _DATABASE_URL:
+    DATABASES = {"default": _database_from_url(_DATABASE_URL)}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.getenv("POSTGRES_DB", "cooperadora"),
+            "USER": os.getenv("POSTGRES_USER", "cooperadora"),
+            "PASSWORD": os.getenv("POSTGRES_PASSWORD", "cooperadora_local"),
+            "HOST": os.getenv("POSTGRES_HOST", "localhost"),
+            "PORT": os.getenv("POSTGRES_PORT", "5432"),
+            "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0" if DEBUG else "60")),
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -161,3 +191,27 @@ AVISOS_PUBLIC_BASE_URL = os.getenv(
     "AVISOS_PUBLIC_BASE_URL",
     "http://127.0.0.1:8000" if DEBUG else "",
 )
+
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+
+if not DEBUG:
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
+    SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", default=True)
+    CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", default=True)
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool(
+        "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=True
+    )
+    SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", default=True)
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+    if env_bool("DJANGO_BEHIND_PROXY", default=True):
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    if _WHITENOISE_AVAILABLE:
+        STORAGES = {
+            "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+            "staticfiles": {
+                "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+            },
+        }
