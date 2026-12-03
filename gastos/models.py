@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils.formats import date_format
 
 from comunes.contracts import EventoHistorialDTO
@@ -125,7 +126,9 @@ class SolicitudGasto(models.Model):
     )
     unidad_requirente = models.CharField(
         max_length=100,
-        help_text="Unidad sintética requirente de prueba.",
+        blank=True,
+        default="",
+        help_text="Campo histórico heredado; las nuevas solicitudes usan Centro de costo.",
     )
     solicitante = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1084,6 +1087,52 @@ class CentroCosto(models.Model):
 
     def __str__(self) -> str:
         return f"{self.nombre} ({self.codigo})"
+
+
+class ProveedorFrecuente(models.Model):
+    """Catálogo administrable de proveedores frecuentes de Cooperadora (SPEC-013 safe).
+
+    En el alta de solicitudes solo se expone nombre y CUIT/CUIL; el CBU/alias y el
+    correo bancario se resuelven del lado del servidor al crear la instantánea de
+    datos de transferencia.
+    """
+
+    nombre = models.CharField(
+        max_length=200,
+        help_text="Nombre o razón social del proveedor frecuente.",
+    )
+    identificacion = models.CharField(
+        max_length=100,
+        help_text="CUIT o CUIL del proveedor.",
+    )
+    cbu_alias = models.CharField(
+        max_length=128,
+        help_text="CBU o alias bancario vigente (no expuesto en HTML al solicitante).",
+    )
+    correo_comprobante = models.EmailField(
+        max_length=254,
+        help_text="Correo de destino del comprobante de transferencia.",
+    )
+    activo = models.BooleanField(
+        default=True,
+        help_text="Indica si está habilitado para seleccionarse en nuevas solicitudes.",
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Proveedor frecuente"
+        verbose_name_plural = "Proveedores frecuentes"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="uq_gasto_proveedor_frecuente_nombre",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.nombre} · CUIT {self.identificacion}"
 
 
 class ParametroOperativo(models.Model):

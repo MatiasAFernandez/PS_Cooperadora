@@ -20,6 +20,7 @@ from gastos.views import (
     SolicitudGastoPagoView,
 )
 from gastos.views_excepciones import ExcepcionTitularView, TitularesExcepcionView
+from gastos.views_proveedores import ProveedorFrecuenteGestionView, ProveedorFrecuenteToggleView
 
 app_name = "gastos"
 
@@ -59,6 +60,16 @@ urlpatterns = [
         "administracion/centros-costo/<int:pk>/toggle/",
         CentroCostoToggleActivoView.as_view(),
         name="centro_costo_toggle",
+    ),
+    path(
+        "administracion/proveedores-frecuentes/",
+        ProveedorFrecuenteGestionView.as_view(),
+        name="proveedores_frecuentes_gestion",
+    ),
+    path(
+        "administracion/proveedores-frecuentes/<int:pk>/toggle/",
+        ProveedorFrecuenteToggleView.as_view(),
+        name="proveedor_frecuente_toggle",
     ),
     path(
         "<int:pk>/datos-transferencia/",

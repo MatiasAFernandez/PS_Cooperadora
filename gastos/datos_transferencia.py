@@ -32,9 +32,9 @@ CAMPOS_DATOS_TRANSFERENCIA: tuple[str, ...] = (
 )
 
 ETIQUETAS_DATOS_TRANSFERENCIA: dict[str, str] = {
-    "titular_nombre": "Titular o beneficiario",
-    "identificacion": "CUIT / CUIL",
-    "cbu_alias": "CBU o alias",
+    "titular_nombre": "Titular o empresa de la cuenta",
+    "identificacion": "CUIT / CUIL del titular o empresa",
+    "cbu_alias": "CBU o alias de la cuenta",
     "correo_comprobante": "Correo para el comprobante",
     "centro_costo": "Centro de costo informado",
 }
@@ -48,7 +48,8 @@ LONGITUDES_DATOS_TRANSFERENCIA: dict[str, int] = {
 }
 
 MENSAJE_CBU_ALIAS_FRECUENTE = (
-    "«frecuente» no es un CBU ni un alias: ingresá el CBU o alias real informado."
+    "«frecuente» no es un CBU ni un alias: elegí un proveedor frecuente del listado "
+    "o ingresá el CBU o alias real informado."
 )
 MENSAJE_CORREO_COMPROBANTE_INVALIDO = (
     "Ingresá un correo de destino válido, por ejemplo nombre@dominio.test."
@@ -218,7 +219,11 @@ def centro_costo_transferencia_por_defecto(solicitud: SolicitudGasto) -> str:
     if solicitud.centro_costo_id:
         return solicitud.centro_costo.nombre
     anterior = solicitud.revisiones_datos_transferencia.order_by("-numero_revision").first()
-    return (anterior.centro_costo if anterior else "") or solicitud.unidad_requirente
+    return (
+        (anterior.centro_costo if anterior else "")
+        or (solicitud.centro_costo.nombre if solicitud.centro_costo_id else "")
+        or solicitud.unidad_requirente
+    )
 
 
 @transaction.atomic
