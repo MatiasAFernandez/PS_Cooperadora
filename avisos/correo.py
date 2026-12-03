@@ -241,7 +241,7 @@ def _construir_mensaje(
             raise ValueError("Observación de Facturación inconsistente.")
         numero = evento_facturacion.numero_visible
         fecha_evento = timezone.localtime(evento_facturacion.fecha_hora)
-        asunto = f"[PS_Cooperadora] Solicitud de facturación #{numero} observada"
+        asunto = f"[Cooperadora UTN FRRe] Solicitud de facturación #{numero} observada"
         contexto = {
             "numero": numero,
             "fecha_evento": fecha_evento.strftime("%d/%m/%Y %H:%M"),
@@ -256,7 +256,7 @@ def _construir_mensaje(
         fecha_local = timezone.localtime(decision.fecha)
         fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
         estado_resultante = decision.get_estado_resultante_display()
-        asunto = f"[PS_Cooperadora] Decisión sobre solicitud de gasto #{solicitud.pk}"
+        asunto = f"[Cooperadora UTN FRRe] Decisión sobre solicitud de gasto #{solicitud.pk}"
         contexto = {
             "numero": solicitud.pk,
             "resultado_evento": estado_resultante,
@@ -276,7 +276,7 @@ def _construir_mensaje(
         fecha_local = timezone.localtime(evento_pago.fecha_hora)
         fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
         asunto = (
-            f"[PS_Cooperadora] Registro de pago externo de solicitud de gasto #{solicitud.pk}"
+            f"[Cooperadora UTN FRRe] Registro de pago externo de solicitud de gasto #{solicitud.pk}"
         )
         contexto = {
             "numero": solicitud.pk,
@@ -287,7 +287,7 @@ def _construir_mensaje(
     elif tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
         if fecha_revision is None:
             raise ValueError("Falta la fecha de revisión de la factura observada.")
-        asunto = f"[PS_Cooperadora] Factura observada de solicitud de gasto #{solicitud.pk}"
+        asunto = f"[Cooperadora UTN FRRe] Factura observada de solicitud de gasto #{solicitud.pk}"
         contexto = {
             "numero": solicitud.pk,
             "fecha_revision": timezone.localtime(fecha_revision).strftime("%d/%m/%Y %H:%M"),
@@ -297,7 +297,7 @@ def _construir_mensaje(
     else:
         fecha_local = timezone.localtime(solicitud.fecha_creacion)
         fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
-        asunto = f"[PS_Cooperadora] Nueva solicitud de gasto #{solicitud.pk}"
+        asunto = f"[Cooperadora UTN FRRe] Nueva solicitud de gasto #{solicitud.pk}"
         contexto = {
             "numero": solicitud.pk,
             "fecha_presentacion": fecha_texto,

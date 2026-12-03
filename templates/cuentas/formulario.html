@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}{{ title }} — PS Cooperadora{% endblock %}
-{% block titulo_modulo %}{{ title }} — PS Cooperadora{% endblock %}
+{% block title %}{{ title }} — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}{{ title }} — Cooperadora UTN FRRe{% endblock %}
 
 {% block public_brand_url %}{% if request.resolver_match.url_name == 'login' or request.resolver_match.url_name == 'registro' %}{% url 'portada' %}{% else %}{{ block.super }}{% endif %}{% endblock %}
 

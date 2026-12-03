@@ -78,7 +78,7 @@ def test_correo_decision_usa_evento_historico_y_excluye_datos_sensibles():
         )
 
     assert isinstance(mensaje, EmailMultiAlternatives)
-    assert mensaje.subject == "[PS_Cooperadora] Decisión sobre solicitud de gasto #42"
+    assert mensaje.subject == "[Cooperadora UTN FRRe] Decisión sobre solicitud de gasto #42"
     assert mensaje.to == ["titular@sintetico.test"]
     assert mensaje.cc == []
     assert mensaje.bcc == []

@@ -1,10 +1,15 @@
-UTN FRRe - Cooperadora | PS_Cooperadora
+Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Pago externo registrado (solicitud #{{ numero }})
 
 El {{ fecha_registro }} se registró un pago externo para la solicitud #{{ numero }}.
+Ingresá a tu trámite para consultar los comprobantes del pago y verificar si queda documentación pendiente para el cierre.
 
 Número de solicitud: #{{ numero }}
 Fecha de registro: {{ fecha_registro }}
 
 Ver solicitud: {{ enlace }}
+
+---
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión.
