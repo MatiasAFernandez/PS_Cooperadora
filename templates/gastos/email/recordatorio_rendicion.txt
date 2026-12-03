@@ -1,0 +1,15 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+{% if en_mora %}Rendición de factura definitiva vencida{% elif vence_hoy %}Hoy vence la rendición de factura definitiva{% else %}Recordatorio de rendición documental{% endif %} — Solicitud #{{ numero }}
+
+La compra directa #{{ numero }} («{{ concepto }}»), pagada el {{ fecha_pago }}, tiene {% if factura_para_corregir %}una factura definitiva pendiente de corrección{% else %}pendiente la carga de la factura definitiva{% endif %}.
+
+- Fecha límite de rendición: {{ fecha_vencimiento }}
+{% if en_mora %}- Estado: vencida (regularizar para evitar bloqueo de nuevas solicitudes){% elif vence_hoy %}- Estado: vence hoy{% else %}- Plazo restante: {{ dias_restantes }} día(s){% endif %}
+
+Ingresá a tu solicitud para adjuntar o corregir el comprobante:
+{{ enlace }}
+
+--
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión. Por favor, no respondas a este correo.

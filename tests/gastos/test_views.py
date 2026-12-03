@@ -67,14 +67,6 @@ def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client:
     assert "concepto" in resp1.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
 
-    # Unidad vacía
-    resp2 = client.post(
-        url, {"concepto": "Insumos", "monto_estimado": "1000.00", "unidad_requirente": ""}
-    )
-    assert resp2.status_code == 200
-    assert "unidad_requirente" in resp2.context["form"].errors
-    assert SolicitudGasto.objects.count() == 0
-
     # Importe cero o negativo
     resp3 = client.post(
         url, {"concepto": "Insumos", "monto_estimado": "0.00", "unidad_requirente": "Lab"}
@@ -90,6 +82,13 @@ def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client:
     assert "monto_estimado" in resp4.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
     assert not TramiteBase.objects.exists()
+
+    # Sin unidad_requirente (campo retirado del formulario de alta) sí persiste
+    resp2 = client.post(url, {"concepto": "Insumos sin unidad", "monto_estimado": "1000.00"})
+    assert resp2.status_code == 302
+    assert SolicitudGasto.objects.filter(
+        concepto="Insumos sin unidad", unidad_requirente=""
+    ).exists()
 
 
 @pytest.mark.django_db

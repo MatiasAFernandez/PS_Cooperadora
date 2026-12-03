@@ -557,6 +557,75 @@
                         </div>
                     {% endif %}
 
+                    {% if puede_enviar_comprobante_proveedor %}
+                        <div class="sd-envio-prov" id="envio-comprobante-proveedor">
+                            <div class="sd-envio-prov-status">
+                                <strong>Envío de comprobantes al proveedor</strong>
+                                {% if ultimo_envio_proveedor %}
+                                    {% if ultimo_envio_proveedor.estado == "ENVIADO" %}
+                                        <span class="status-pill status-success font-tabular">Enviado el {{ ultimo_envio_proveedor.enviado_en|date:"d/m/Y H:i" }}</span>
+                                    {% else %}
+                                        <span class="status-pill status-error font-tabular">Último envío fallido · {{ ultimo_envio_proveedor.enviado_en|date:"d/m/Y H:i" }}</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="badge badge-neutral">Sin envío registrado</span>
+                                {% endif %}
+                            </div>
+                            {% if ultimo_envio_proveedor %}
+                                <p class="sd-muted sd-small sd-break">
+                                    Destino: <strong>{{ ultimo_envio_proveedor.correo_destino }}</strong> · por {{ ultimo_envio_proveedor.enviado_por_id|actor_visible:actores_visibles }}
+                                </p>
+                            {% endif %}
+
+                            {% if envio_proveedor_form %}
+                                <details class="ui-details sd-details">
+                                    <summary>{% if ultimo_envio_proveedor %}Reenviar comprobantes al proveedor{% else %}Enviar comprobantes al proveedor{% endif %}</summary>
+                                    <form method="post" action="{% url 'gastos:pago_enviar_proveedor' pk=solicitud.pk %}" class="sd-envio-prov-form">
+                                        {% csrf_token %}
+                                        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                                        <div class="sd-field">
+                                            <label for="{{ envio_proveedor_form.correo_destino.id_for_label }}">{{ envio_proveedor_form.correo_destino.label }}</label>
+                                            {{ envio_proveedor_form.correo_destino }}
+                                        </div>
+                                        <fieldset class="sd-envio-prov-checks">
+                                            <legend class="sd-small">Archivos a adjuntar</legend>
+                                            {% if pago_consulta.comprobante_bancario_id %}
+                                                <label class="sd-check-line" for="{{ envio_proveedor_form.incluir_comprobante_bancario.id_for_label }}">
+                                                    {{ envio_proveedor_form.incluir_comprobante_bancario }}
+                                                    <span>Comprobante bancario</span>
+                                                </label>
+                                            {% endif %}
+                                            {% if pago_consulta.constancia_atp_id %}
+                                                <label class="sd-check-line" for="{{ envio_proveedor_form.incluir_constancia_atp.id_for_label }}">
+                                                    {{ envio_proveedor_form.incluir_constancia_atp }}
+                                                    <span>Constancia de retención ATP</span>
+                                                </label>
+                                            {% endif %}
+                                        </fieldset>
+                                        <p class="sd-muted sd-small">Envío optativo por correo electrónico. No condiciona ni bloquea el cierre administrativo del gasto.</p>
+                                        <div class="sd-actions">
+                                            <button type="submit" class="btn btn-primary btn-row">Enviar al proveedor</button>
+                                        </div>
+                                    </form>
+                                </details>
+                            {% else %}
+                                <p class="sd-muted sd-small">Para adjuntar y enviar archivos al proveedor se requiere permiso de descarga documental.</p>
+                            {% endif %}
+
+                            {% if envios_proveedor|length > 1 %}
+                                <details class="ui-details sd-details">
+                                    <summary>Historial de envíos al proveedor ({{ envios_proveedor|length }})</summary>
+                                    {% for envio in envios_proveedor %}
+                                        <div class="record-card sd-record sd-small">
+                                            <p><strong>{{ envio.get_estado_display }}</strong> — {{ envio.correo_destino }} — <span class="font-tabular">{{ envio.enviado_en|date:"d/m/Y H:i" }}</span></p>
+                                            <p class="sd-muted">Actor: {{ envio.enviado_por_id|actor_visible:actores_visibles }}{% if envio.detalle_error %} · {{ envio.detalle_error }}{% endif %}</p>
+                                        </div>
+                                    {% endfor %}
+                                </details>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
                     {% if cambios_pago %}
                         <details class="ui-details sd-details">
                             <summary>Historial de rectificaciones ({{ cambios_pago|length }})</summary>

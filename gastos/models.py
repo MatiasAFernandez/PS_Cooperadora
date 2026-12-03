@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils.formats import date_format
 
 from comunes.contracts import EventoHistorialDTO
@@ -125,7 +126,9 @@ class SolicitudGasto(models.Model):
     )
     unidad_requirente = models.CharField(
         max_length=100,
-        help_text="Unidad sintética requirente de prueba.",
+        blank=True,
+        default="",
+        help_text="Campo histórico heredado; las nuevas solicitudes usan Centro de costo.",
     )
     solicitante = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1086,6 +1089,52 @@ class CentroCosto(models.Model):
         return f"{self.nombre} ({self.codigo})"
 
 
+class ProveedorFrecuente(models.Model):
+    """Catálogo administrable de proveedores frecuentes de Cooperadora (SPEC-013 safe).
+
+    En el alta de solicitudes solo se expone nombre y CUIT/CUIL; el CBU/alias y el
+    correo bancario se resuelven del lado del servidor al crear la instantánea de
+    datos de transferencia.
+    """
+
+    nombre = models.CharField(
+        max_length=200,
+        help_text="Nombre o razón social del proveedor frecuente.",
+    )
+    identificacion = models.CharField(
+        max_length=100,
+        help_text="CUIT o CUIL del proveedor.",
+    )
+    cbu_alias = models.CharField(
+        max_length=128,
+        help_text="CBU o alias bancario vigente (no expuesto en HTML al solicitante).",
+    )
+    correo_comprobante = models.EmailField(
+        max_length=254,
+        help_text="Correo de destino del comprobante de transferencia.",
+    )
+    activo = models.BooleanField(
+        default=True,
+        help_text="Indica si está habilitado para seleccionarse en nuevas solicitudes.",
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Proveedor frecuente"
+        verbose_name_plural = "Proveedores frecuentes"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="uq_gasto_proveedor_frecuente_nombre",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.nombre} · CUIT {self.identificacion}"
+
+
 class ParametroOperativo(models.Model):
     """Parámetro operativo configurable de la Asociación Cooperadora.
 
@@ -1404,3 +1453,85 @@ class CierreGasto(models.Model):
             estado_resultante="Cerrada",
             motivo_o_detalle=detalle,
         )
+
+
+class EnvioComprobanteProveedor(models.Model):
+    """Registro auditable de envíos manuales de comprobantes de pago al proveedor.
+
+    Es estrictamente optativo y jamás condiciona ni bloquea el cierre
+    administrativo del gasto (SPEC-033).
+    """
+
+    class Estado(models.TextChoices):
+        ENVIADO = "ENVIADO", "Enviado"
+        FALLIDO = "FALLIDO", "Fallido"
+
+    pago = models.ForeignKey(
+        PagoExterno,
+        on_delete=models.PROTECT,
+        related_name="envios_proveedor",
+        help_text="Pago externo cuyos comprobantes se remitieron al proveedor.",
+    )
+    correo_destino = models.EmailField(
+        max_length=254,
+        help_text="Correo del proveedor al que se intentó enviar la documentación.",
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        help_text="Resultado del intento de envío por correo electrónico.",
+    )
+    enviado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="envios_comprobantes_proveedor",
+        help_text="Actor que disparó manualmente el envío desde el detalle del gasto.",
+    )
+    enviado_en = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Fecha y hora de servidor del intento de envío.",
+    )
+    incluyo_comprobante_bancario = models.BooleanField(default=False)
+    incluyo_constancia_atp = models.BooleanField(default=False)
+    detalle_error = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Envío de comprobante al proveedor"
+        verbose_name_plural = "Envíos de comprobantes a proveedores"
+        ordering = ["-enviado_en", "-pk"]
+        indexes = [
+            models.Index(fields=["pago", "-enviado_en"], name="gasto_envio_prov_pago_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Envío #{self.pk} ({self.estado}) -> {self.correo_destino}"
+
+
+class RecordatorioDeudaEnviado(models.Model):
+    """Trazabilidad e idempotencia de recordatorios de rendición documental (GAST-R07)."""
+
+    solicitud = models.ForeignKey(
+        SolicitudGasto,
+        on_delete=models.PROTECT,
+        related_name="recordatorios_deuda",
+        help_text="Solicitud de compra directa con factura definitiva pendiente.",
+    )
+    dias_antes = models.IntegerField(
+        help_text="Hito de anticipación en días (0 representa vencido o vence hoy).",
+    )
+    correo_destino = models.EmailField(max_length=254)
+    enviado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Recordatorio de deuda enviado"
+        verbose_name_plural = "Recordatorios de deuda enviados"
+        ordering = ["-enviado_en", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["solicitud", "dias_antes"],
+                name="uniq_gasto_recordatorio_deuda_solicitud_hito",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Recordatorio #{self.pk} solicitud #{self.solicitud_id} (hito {self.dias_antes}d)"
