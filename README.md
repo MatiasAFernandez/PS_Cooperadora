@@ -47,6 +47,8 @@ Límites vigentes (fuera de alcance hasta la validación con Cooperadora y Siste
 
 Documentación de referencia:
 
+- [Manual de usuario de Gastos (ilustrado)](docs/guides/manual-gastos.md)
+- [Guía de acceso local](docs/guides/acceso-local.md)
 - [Guía de facturación #21/#23](docs/guides/recorrido-facturacion-i2.md)
 - [Guía de entrega y recuperación I2](docs/guides/entrega-y-recuperacion-i2.md) y
   [ficha de #29](docs/evidence/i2-29-verificacion-entrega.md)
