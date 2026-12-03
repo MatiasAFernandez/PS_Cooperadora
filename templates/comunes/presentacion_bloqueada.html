@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Presentación bloqueada — {{ circuito }}{% endblock %}
+{% block titulo_modulo %}{{ circuito }}{% endblock %}
+
+{% block content %}
+<section class="error-page" aria-labelledby="presentacion-bloqueada-titulo">
+    <div class="card error-page-card">
+        {% url url_listado as url_volver %}
+        {% include "comunes/_page_back.html" with url=url_volver texto="Volver a "|add:circuito only %}
+        <h1 class="error-page-title" id="presentacion-bloqueada-titulo">Presentación bloqueada</h1>
+        <p class="error-page-desc">{{ mensaje }} Podés seguir consultando y corrigiendo tus trámites.</p>
+    </div>
+</section>
+{% endblock %}

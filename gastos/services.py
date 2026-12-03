@@ -33,6 +33,7 @@ from gastos.models import (
     TipoFlujoGasto,
 )
 from gastos.queries import compras_directas_con_deuda_documental, visible_expenses
+from identidad.bloqueos_presentacion import exigir_presentacion_habilitada
 
 
 class ExpenseError(Exception):
@@ -509,8 +510,9 @@ def crear_solicitud_gasto(
         if not formulario.is_valid():
             raise ValidationError({k: list(v) for k, v in formulario.errors.items()})
 
-    # Revalúa GAST-R07 y la vigencia tras serializar con las acciones de excepción.
-    if settings.DEMO_IDENTITY_ENABLED:
+    exigir_presentacion_habilitada(actor, Circuito.GASTO)
+    # El control local ya tomó el mismo bloqueo cuando ambos adaptadores están activos.
+    if settings.DEMO_IDENTITY_ENABLED and not settings.LOCAL_IDENTITY_ENABLED:
         bloquear_titular_excepcion(actor.subject_id)
     resumen_deuda = verificar_deuda_documental_solicitante(actor, fecha_referencia=fecha_referencia)
     if resumen_deuda.tiene_bloqueo:

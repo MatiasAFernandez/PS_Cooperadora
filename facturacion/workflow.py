@@ -13,16 +13,18 @@ from django.core.validators import validate_email
 from django.db import IntegrityError
 from django.utils import timezone
 
-from comunes.models import TramiteBase
+from comunes.models import Circuito, TramiteBase
 from documentos import services as documentos
 from documentos.operaciones import operacion_documental
 from documentos.policy import validar_archivo
 from gestion.formularios import guardar_respuesta
+from identidad.bloqueos_presentacion import exigir_presentacion_habilitada
 from identidad.services import Actor, has_capability
 
 from .forms import SolicitudFacturacionForm
 from .models import EstadoSolicitudFacturacion as Estado
 from .models import EventoFacturacion, SolicitudFacturacion
+from .mora import motivo_bloqueo_por_mora
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles, verificar_accion
 from .services import crear_solicitud_tecnica
 
@@ -207,6 +209,9 @@ def presentar_solicitud_facturacion(
                              archivos_adicionales=archivos_adicionales)
     try:
         with operacion_documental() as escrituras:
+            exigir_presentacion_habilitada(actor, Circuito.FACTURACION)
+            if motivo := motivo_bloqueo_por_mora(actor.subject_id):
+                raise ValidationError(motivo)
             solicitud = crear_solicitud_tecnica(actor=actor)
             solicitud.clave_idempotencia = clave
             solicitud.save(update_fields=["clave_idempotencia"])

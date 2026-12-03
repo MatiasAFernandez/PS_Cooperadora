@@ -25,6 +25,23 @@ class EstadoSolicitudFacturacion(models.TextChoices):
     ANULADA = "ANULADA", "Anulada"
 
 
+class ConfiguracionMoraFacturacion(models.Model):
+    LIMITE_PREDETERMINADO = 3
+
+    limite_solicitudes = models.PositiveIntegerField(
+        default=LIMITE_PREDETERMINADO, validators=[MinValueValidator(1)],
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(pk=1), name="facturacion_mora_config_unica"),
+            models.CheckConstraint(
+                condition=models.Q(limite_solicitudes__gte=1),
+                name="facturacion_mora_limite_positivo",
+            ),
+        ]
+
+
 class SolicitudQuerySet(models.QuerySet):
     def operativas(self):
         return self.exclude(estado=EstadoSolicitudFacturacion.BORRADOR_TECNICO)

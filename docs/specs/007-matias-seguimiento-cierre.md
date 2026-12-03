@@ -1,5 +1,21 @@
 # SPEC-007 — Estados, historial, pendientes y cierre de facturación
 
+## Bloqueo de nuevas solicitudes por facturas sin cobro
+
+Se comprueban las solicitudes abiertas de la misma cuenta por su identificador
+de titular. Cuenta cada solicitud presentada u observada con factura vigente y
+sin cobro vigente registrado. Basta con registrar un cobro en una de ellas para
+que esa solicitud deje de contar, con independencia de su verificación. Las
+solicitudes cerradas o anuladas quedan fuera del cálculo.
+
+Al alcanzar el límite, el sistema impide crear nuevas solicitudes de facturación
+y muestra cómo regularizar. El límite inicial es tres y la administración puede
+cambiarlo desde Gestión → Configuración → Facturación. Se comprueba al abrir el
+formulario y al presentar, sin un plazo de espera adicional. Los trámites previos
+admiten consulta, corrección y registro de cobros según los permisos vigentes.
+El bloqueo se levanta al quedar por debajo del límite, siempre que la cuenta
+pueda presentar también según los bloqueos administrativos de [SPEC-014](014-matias-administracion-catalogos-capacidades.md).
+
 ## Ajuste de interfaz integrado el 26/11/2026 — Convergencia UX/UI (`D-5`)
 
 Con conformidad de Matías dentro de la convergencia al sistema visual común (`docs/visual-guide/README.md`), «Cerrar trámite» en `/facturacion/<n>/` se muestra deshabilitado con explicación cuando subsisten pendientes y solicita una confirmación explícita en dos pasos (`<details>` «Confirmar cierre del trámite») cuando el trámite está listo, manteniendo sin cambios la regla de no exigir motivo de cierre ni modificar los controles SQL o de concurrencia. En la presentación del historial (Facturación, Gastos y Documentos) se conservan intactos los `actor_id` del contrato `EventoHistorialDTO` y se muestran nombres visibles para perfiles con consulta general o revisión, o rótulos neutros (`Titular` / `Cooperadora`) para solicitantes.
