@@ -10,6 +10,25 @@ from django.urls import reverse
 from identidad.models import CuentaLocal
 
 
+@pytest.mark.parametrize(
+    ("vista", "destino"),
+    [
+        ("cuentas:login", "portada"),
+        ("cuentas:registro", "portada"),
+        ("cuentas:recuperar", "cuentas:inicio"),
+    ],
+)
+def test_destino_del_logo_en_los_formularios_publicos(
+    client: Client, settings: Any, vista: str, destino: str
+) -> None:
+    settings.LOCAL_IDENTITY_ENABLED = True
+
+    response = client.get(reverse(vista))
+
+    assert response.status_code == 200
+    assert f'href="{reverse(destino)}" class="app-brand"' in response.content.decode()
+
+
 @pytest.mark.parametrize("vista", ["portada", "cuentas:login", "cuentas:registro"])
 def test_portada_y_formularios_comparten_el_selector_de_tema(
     client: Client, settings: Any, vista: str

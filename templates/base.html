@@ -39,7 +39,7 @@
     {% block public_header %}
     <header class="app-topbar">
         <div class="app-topbar-inner">
-            <a href="{% if acceso_local or request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
+            <a href="{% block public_brand_url %}{% if acceso_local or request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}{% endblock %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
                 {% include "comunes/_logo_utn.html" %}
                 <span class="brand-copy">
                     <span class="brand-title">Cooperadora</span>
