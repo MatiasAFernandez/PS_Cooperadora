@@ -51,6 +51,14 @@ La [guía de administración](docs/guides/administracion-formularios-reportes.md
 describe la cuenta administradora local, los formularios configurables con campos
 esenciales protegidos y las pestañas de Reporte/Configuración por circuito.
 
+## Manuales de usuario
+
+| Rol | Qué podés hacer |
+| --- | --- |
+| [Solicitante](docs/guides/manual-solicitante.md) | Crear tu cuenta, presentar gastos y pedidos de facturación, informar cobros y resolver pendientes. |
+| [Operario](docs/guides/manual-operario.md) | Evaluar, revisar, registrar pagos y cobros, cerrar trámites y consultar reportes. |
+| [Administrador](docs/guides/manual-administrador.md) | Aprobar e invitar cuentas, gestionar perfiles y bloqueos, y configurar formularios. |
+
 ## Puesta en marcha local en Windows
 
 La [guía de avisos de Gastos](docs/guides/avisos-web-gastos.md) describe
