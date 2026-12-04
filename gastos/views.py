@@ -1,5 +1,6 @@
 """Vistas para el circuito de gastos."""
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -11,7 +12,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce, Concat, NullIf, Trim
+from django.db.models.functions import Coalesce, Concat, NullIf, Replace, Trim
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -79,6 +80,7 @@ from gastos.models import (
     EventoPagoExterno,
     PagoExterno,
     ProveedorFrecuente,
+    RevisionDatosTransferencia,
     SolicitudGasto,
     TipoFlujoGasto,
     formatear_importe_es_ar,
@@ -704,6 +706,14 @@ def _numero_de_solicitud_buscado(texto: str) -> int | None:
     return numero
 
 
+def _digitos_identificacion_buscados(texto: str) -> str | None:
+    """Normaliza una consulta tipo CUIT/CUIL quitando guiones, puntos y espacios."""
+    limpio = re.sub(r"[\s.\-/]", "", texto)
+    if len(limpio) >= 3 and limpio.isascii() and limpio.isdigit():
+        return limpio
+    return None
+
+
 def _construir_query_bandeja(
     parametros: QueryDict,
     *,
@@ -817,9 +827,16 @@ class SolicitudGastoListView(View):
         motivo = DecisionGasto.objects.filter(
             solicitud_id=OuterRef("pk"), estado_resultante=OuterRef("estado")
         ).order_by("-fecha", "-pk").values("motivo")[:1]
+        ultima_transferencia = RevisionDatosTransferencia.objects.filter(
+            solicitud_id=OuterRef("pk")
+        ).order_by("-numero_revision", "-pk")
         solicitudes = base_solicitudes.select_related(
             "centro_costo", "pago_externo", "cierre", "solicitante"
-        ).annotate(motivo_bandeja=Subquery(motivo))
+        ).annotate(
+            motivo_bandeja=Subquery(motivo),
+            proveedor_titular_vigente=Subquery(ultima_transferencia.values("titular_nombre")[:1]),
+            proveedor_cuit_vigente=Subquery(ultima_transferencia.values("identificacion")[:1]),
+        )
         solo_atencion = request.GET.get("atencion") == "1"
         if solo_atencion:
             solicitudes = solicitudes.filter(atencion)
@@ -834,7 +851,11 @@ class SolicitudGastoListView(View):
             )
             if clave in condiciones_pendiente
         ]
-        filtro_form = FiltroEstadoGastoForm(request.GET, pendientes=opciones_pendiente)
+        filtro_form = FiltroEstadoGastoForm(
+            request.GET,
+            pendientes=opciones_pendiente,
+            incluir_proveedor=puede_registrar_pago or puede_presentar,
+        )
         if filtro_form.is_valid():
             solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
             estado = filtro_form.cleaned_data["estado"]
@@ -866,7 +887,37 @@ class SolicitudGastoListView(View):
                     if puede_decidir:
                         correo_visible |= condiciones_pendiente["decision"]
                     correo &= correo_visible
-                solicitudes = solicitudes.filter(criterio | correo)
+
+                # SPEC-013: buscar por proveedor/CUIT solo sobre revisiones visibles
+                # (titular propio o gastos.registrar_pago), nunca por CBU ni correo bancario.
+                criterio_proveedor = Q(proveedor_titular_vigente__icontains=texto) | Q(
+                    proveedor_cuit_vigente__icontains=texto
+                )
+                digitos_cuit = _digitos_identificacion_buscados(texto)
+                if digitos_cuit:
+                    solicitudes = solicitudes.alias(
+                        proveedor_cuit_limpio=Replace(
+                            Replace(
+                                Replace(
+                                    Coalesce(
+                                        Subquery(ultima_transferencia.values("identificacion")[:1]),
+                                        Value(""),
+                                    ),
+                                    Value("-"),
+                                    Value(""),
+                                ),
+                                Value("."),
+                                Value(""),
+                            ),
+                            Value(" "),
+                            Value(""),
+                        )
+                    )
+                    criterio_proveedor |= Q(proveedor_cuit_limpio__icontains=digitos_cuit)
+                if not puede_registrar_pago:
+                    criterio_proveedor &= Q(solicitante_id=actor.subject_id)
+
+                solicitudes = solicitudes.filter(criterio | correo | criterio_proveedor)
             pendiente = filtro_form.cleaned_data["pendiente"]
             if pendiente:
                 solicitudes = solicitudes.filter(condiciones_pendiente[pendiente])
@@ -878,6 +929,19 @@ class SolicitudGastoListView(View):
         page_obj = paginator.get_page(page_number)
 
         for s in page_obj:
+            puede_ver_proveedor_fila = (
+                puede_registrar_pago or s.solicitante_id == actor.subject_id
+            )
+            s.proveedor_visible_bandeja = (
+                s.proveedor_titular_vigente
+                if puede_ver_proveedor_fila and s.proveedor_titular_vigente
+                else ""
+            )
+            s.proveedor_cuit_visible_bandeja = (
+                s.proveedor_cuit_vigente
+                if puede_ver_proveedor_fila and s.proveedor_cuit_vigente
+                else ""
+            )
             s.accion_bandeja = "Ver detalle"
             s.ancla_bandeja = ""
             s.pendiente_bandeja = ""
