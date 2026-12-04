@@ -28,7 +28,8 @@ def test_configuracion_gasto_badges_tabs_atp_y_details_cerrado_por_defecto(admin
     # Badges migrados a status-pill (sin badge crudo invisible)
     assert '<span class="badge">' not in html
     assert "status-pill status-info" in html
-    assert "status-pill status-success" in html
+    assert 'role="switch"' in html
+    assert 'aria-checked="true"' in html
     assert "Esencial · protegido" in html
     # <details> de Catálogos cerrado por defecto al entrar sin query ni error
     assert '<details class="card gestion-card gestion-catalogos-details">' in html
@@ -39,11 +40,11 @@ def test_configuracion_gasto_badges_tabs_atp_y_details_cerrado_por_defecto(admin
     assert "aplicado por defecto" not in html
     # Encabezado Acciones alineado a la derecha
     assert 'class="catalog-th-actions"' in html
-    # Botones de Catálogos sin chevron de desplegable y con <dialog> compartido
+    # Botones de Catálogos sin chevron de desplegable, con switch accesible y <dialog> compartido
     assert "ui-details--btn" not in html
     assert 'id="catalog-action-dialog"' in html
     assert 'data-catalog-modal-source="editar"' in html
-    assert 'data-catalog-modal-source="desactivar"' in html
+    assert '<th scope="col">Código</th>' not in html
 
 
 def test_catalogos_desde_configuracion_guarda_con_seccion_y_reabre_details(administrador):

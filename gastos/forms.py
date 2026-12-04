@@ -29,6 +29,7 @@ from gastos.models import (
     ProveedorFrecuente,
     SolicitudGasto,
     TipoFlujoGasto,
+    generar_codigo_centro_costo,
 )
 from gestion.formularios import FormularioConfigurableMixin
 
@@ -71,9 +72,17 @@ class FiltroEstadoGastoForm(FiltroFechaForm):
         self,
         *args: Any,
         pendientes: Iterable[tuple[str, str]] = (),
+        incluir_proveedor: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
+        if incluir_proveedor:
+            self.fields["q"].label = (
+                "Buscar por concepto, número de solicitud, solicitante, proveedor o CUIT"
+            )
+            self.fields["q"].widget.attrs["placeholder"] = (
+                "Concepto, #, solicitante, proveedor o CUIT"
+            )
         opciones = list(pendientes)
         if opciones:
             self.fields["pendiente"].choices = [
@@ -1001,15 +1010,17 @@ class ConstanciaATPForm(forms.Form):
 
 
 class CentroCostoForm(forms.ModelForm):
-    """Formulario para la administración de centros de costo."""
+    """Formulario para la administración de centros de costo.
+
+    El código identificador interno se genera automáticamente a partir del
+    nombre cuando no se envía explícitamente.
+    """
 
     codigo = forms.SlugField(
-        max_length=64,
+        max_length=50,
+        required=False,
         strip=True,
-        widget=forms.TextInput(
-            attrs={"class": "form-control", "placeholder": "ej: lab-quimica"}
-        ),
-        help_text="Identificador único en minúsculas, números y guiones.",
+        widget=forms.HiddenInput(),
     )
 
     class Meta:
@@ -1017,22 +1028,32 @@ class CentroCostoForm(forms.ModelForm):
         fields = ["codigo", "nombre", "activo"]
         widgets = {
             "nombre": forms.TextInput(
-                attrs={"class": "form-control", "placeholder": "ej: Laboratorio de Química"}
+                attrs={"class": "form-control", "placeholder": "Ej. Laboratorio de Química"}
             ),
             "activo": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
+        error_messages = {
+            "nombre": {
+                "required": "Ingresá el nombre del centro de costo.",
+            }
+        }
 
     def clean_codigo(self) -> str:
-        codigo = self.cleaned_data.get("codigo", "").strip().lower()
-        if not codigo:
-            raise ValidationError("El código del centro de costo es obligatorio.")
-        return codigo
+        return (self.cleaned_data.get("codigo") or "").strip().lower()
 
     def clean_nombre(self) -> str:
         nombre = self.cleaned_data.get("nombre", "").strip()
         if not nombre:
-            raise ValidationError("El nombre del centro de costo es obligatorio.")
+            raise ValidationError("Ingresá el nombre del centro de costo.")
         return nombre
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        nombre = cleaned_data.get("nombre")
+        codigo = cleaned_data.get("codigo")
+        if nombre and not codigo:
+            cleaned_data["codigo"] = generar_codigo_centro_costo(nombre)
+        return cleaned_data
 
 
 class ParametrosATPForm(forms.Form):

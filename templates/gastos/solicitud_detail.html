@@ -45,7 +45,7 @@
             </p>
             <p class="sd-meta">
                 <span><span class="sd-label">Presentada</span> <span class="font-tabular">{{ solicitud.fecha_creacion|date:"d/m/Y H:i" }}</span></span>
-                {% if solicitud.centro_costo %}<span><span class="sd-label">Centro de costo</span> {{ solicitud.centro_costo.nombre }} ({{ solicitud.centro_costo.codigo }})</span>{% endif %}
+                {% if solicitud.centro_costo %}<span><span class="sd-label">Centro de costo</span> {{ solicitud.centro_costo.nombre }}</span>{% endif %}
             </p>
         </div>
         <div class="sd-amount">
