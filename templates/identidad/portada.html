@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Asociación Cooperadora · UTN FRRe{% endblock %}
+{% block public_header %}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'identidad/portada.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="portada">
+    <header class="portada-marca">
+        {% include "comunes/_logo_utn.html" with logo_class="portada-isotipo" %}
+        <div class="portada-marca-texto">
+            <strong>Universidad<br>Tecnológica Nacional</strong>
+            <span>Facultad Regional<br>Resistencia</span>
+        </div>
+    </header>
+
+    <div class="portada-columnas">
+        <section class="portada-intro" aria-labelledby="portada-titulo">
+            <h1 id="portada-titulo">Asociación Cooperadora</h1>
+            <p class="portada-descripcion">
+                Presentá solicitudes y consultá su estado, sus comprobantes y los avisos de Cooperadora.
+            </p>
+            {% if acceso_local or acceso_demo %}
+            <div class="portada-acciones">
+                {% if acceso_local %}
+                <a class="btn btn-primary" href="{% url 'cuentas:login' %}">Iniciar sesión</a>
+                <a class="btn btn-secondary" href="{% url 'cuentas:registro' %}">Solicitar cuenta</a>
+                {% else %}
+                <a class="btn btn-primary" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
+                {% endif %}
+            </div>
+            {% if acceso_local and acceso_demo %}
+            <a class="portada-demo" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
+            {% endif %}
+            {% else %}
+            <p class="portada-estado">El acceso al sistema todavía no está habilitado.</p>
+            {% endif %}
+        </section>
+
+        <section class="portada-tramites" aria-labelledby="portada-tramites-titulo">
+            <h2 id="portada-tramites-titulo">Trámites en línea</h2>
+            <ul class="portada-circuitos">
+                <li>
+                    <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                    </svg>
+                    <div>
+                        <h3>Gastos y reintegros</h3>
+                        <p>Solicitá compras o reintegros y seguí la revisión, el pago y la rendición.</p>
+                    </div>
+                </li>
+                <li>
+                    <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                        <path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>
+                    </svg>
+                    <div>
+                        <h3>Facturación y cobros</h3>
+                        <p>Pedí la emisión de facturas y consultá los comprobantes y cobros asociados.</p>
+                    </div>
+                </li>
+            </ul>
+        </section>
+    </div>
+</div>
+{% endblock %}

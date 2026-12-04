@@ -8,7 +8,7 @@
 
 ## Problema y valor
 
-Se ofrece un endpoint docente y se pide aislar el login para sustituir su origen, manteniendo usuarios locales para no docentes mientras se resuelve su cobertura (01:45–03:43).
+Se ofreció un endpoint docente en la demo (01:45–03:43). La solicitud de entrega identifica a Sysadmin como la fuente prevista de identidad y datos de solicitantes y operadores pertenecientes a la universidad. El recorrido institucional deberá evitarles el formulario local de alta. Se mantiene la opción local para las personas cuya cobertura institucional esté pendiente.
 
 ## Alcance
 
@@ -25,6 +25,7 @@ Implementar o activar SSO/integración de producción sin contrato; registro pú
 - `IDP-R01`: acordar proveedor, sujeto estable, atributos, garantías de autenticación, errores y cobertura de docentes/no docentes.
 - `IDP-R02`: los consumidores mantienen el contrato de actor y autorización por objeto; el cambio de origen no reasigna trámites históricos.
 - `IDP-R03`: conservar el origen local de demo y documentar la convivencia/transición propuesta sin confundir cuentas sintéticas con identidad institucional.
+- `IDP-R04`: una persona cuya identidad y pertenencia verifique el mecanismo acordado con Sistemas puede iniciar el recorrido institucional sin completar el registro local. Cooperadora conserva la autorización de cuentas, la asignación explícita de perfiles, la suspensión y el bloqueo de nuevas presentaciones por circuito. El origen de identidad no concede facultades operativas.
 
 ## Reglas de negocio
 
@@ -51,7 +52,7 @@ Revisión del contrato con casos sintéticos; pruebas de adaptador sólo cuando 
 
 ## Preguntas abiertas
 
-Proveedor y protocolo exactos; atributo de sujeto estable/correo; verificación de pertenencia; cuentas no docentes; disponibilidad y autorización de entorno de prueba.
+Los datos, decisiones pendientes y pruebas de aceptación para Sistemas se detallan en el [contrato preparatorio de identidad Sysadmin](../contracts/identidad-sysadmin.md).
 
 ## Decisiones
 

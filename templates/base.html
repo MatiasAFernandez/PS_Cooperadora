@@ -35,6 +35,7 @@
         </div>
     </header>
     {% else %}
+    {% block public_header %}
     <header class="app-topbar">
         <div class="app-topbar-inner">
             <a href="{% if acceso_local or request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
@@ -47,6 +48,7 @@
             <h2 class="visually-hidden-module-title">PS Cooperadora</h2>
         </div>
     </header>
+    {% endblock %}
     {% endif %}
 
     <div class="app-shell">
