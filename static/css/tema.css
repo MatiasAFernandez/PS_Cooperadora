@@ -1,0 +1,33 @@
+.theme-public {
+    position: relative;
+    flex: none;
+    margin-inline-start: auto;
+}
+
+.theme-public[open] > summary {
+    background: var(--bg-subtle);
+    color: var(--ink-strong);
+}
+
+.theme-public-panel {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: calc(100% + 0.375rem);
+    inset-inline-end: 0;
+    width: min(15rem, calc(100vw - 2rem));
+    padding: 0.5rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-md);
+}
+
+.theme-public-panel .app-theme-btn {
+    min-height: var(--ctrl-h);
+    padding-block: 2px;
+}
+
+.theme-public-panel .app-theme-label,
+.theme-public-panel .app-theme-btn[aria-pressed="false"] {
+    color: var(--ink-primary);
+}

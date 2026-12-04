@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     <link rel="stylesheet" href="{% static 'css/navegacion.css' %}">
+    <link rel="stylesheet" href="{% static 'css/tema.css' %}">
     <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('navRail')==='1'){document.documentElement.setAttribute('data-nav-rail','true');}var t=localStorage.getItem('theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}</script>
     {% block extra_css %}{% endblock %}
     {% block extra_head %}{% endblock %}
@@ -46,6 +47,7 @@
                 </span>
             </a>
             <h2 class="visually-hidden-module-title">PS Cooperadora</h2>
+            {% block public_header_actions %}{% endblock %}
         </div>
     </header>
     {% endblock %}
@@ -76,6 +78,7 @@
         updatePeriod();
     });
     </script>
+    <script src="{% static 'js/tema.js' %}" defer></script>
     {% if actor %}
     <script src="{% static 'js/navegacion.js' %}" defer></script>
     {% with caps=actor.capabilities %}

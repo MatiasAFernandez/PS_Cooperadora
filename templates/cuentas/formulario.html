@@ -4,6 +4,12 @@
 {% block title %}{{ title }} — PS Cooperadora{% endblock %}
 {% block titulo_modulo %}{{ title }} — PS Cooperadora{% endblock %}
 
+{% block public_header_actions %}
+{% if request.resolver_match.url_name == 'login' or request.resolver_match.url_name == 'registro' %}
+{% include "comunes/_tema_publico.html" %}
+{% endif %}
+{% endblock %}
+
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'identidad/cuentas.css' %}">
 {% endblock %}

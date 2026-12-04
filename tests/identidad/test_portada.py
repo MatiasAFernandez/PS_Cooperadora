@@ -10,6 +10,22 @@ from django.urls import reverse
 from identidad.models import CuentaLocal
 
 
+@pytest.mark.parametrize("vista", ["portada", "cuentas:login", "cuentas:registro"])
+def test_portada_y_formularios_comparten_el_selector_de_tema(
+    client: Client, settings: Any, vista: str
+) -> None:
+    settings.LOCAL_IDENTITY_ENABLED = True
+
+    response = client.get(reverse(vista))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert html.count("data-theme-panel hidden") == 1
+    for opcion in ("light", "dark", "system"):
+        assert f'data-theme-choice="{opcion}"' in html
+    assert '/static/js/tema.js' in html
+
+
 @pytest.mark.parametrize(
     ("local", "demo"), [(True, False), (False, True), (True, True), (False, False)]
 )

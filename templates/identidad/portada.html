@@ -9,12 +9,15 @@
 
 {% block content %}
 <div class="portada">
-    <header class="portada-marca">
-        {% include "comunes/_logo_utn.html" with logo_class="portada-isotipo" %}
-        <div class="portada-marca-texto">
-            <strong>Universidad<br>Tecnológica Nacional</strong>
-            <span>Facultad Regional<br>Resistencia</span>
+    <header class="portada-cabecera">
+        <div class="portada-marca">
+            {% include "comunes/_logo_utn.html" with logo_class="portada-isotipo" %}
+            <div class="portada-marca-texto">
+                <strong>Universidad<br>Tecnológica Nacional</strong>
+                <span>Facultad Regional<br>Resistencia</span>
+            </div>
         </div>
+        {% include "comunes/_tema_publico.html" %}
     </header>
 
     <div class="portada-columnas">
