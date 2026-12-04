@@ -2,7 +2,7 @@
         <header class="catalog-section-head">
             <div>
                 <h2 id="catalog-centros">Centros de costo</h2>
-                <p>Administrá las áreas disponibles al presentar un gasto.</p>
+                <p>Administrá las áreas disponibles al presentar un gasto. Desactivar un centro es reversible y conserva los trámites anteriores.</p>
             </div>
         </header>
 
@@ -16,14 +16,10 @@
                 <input type="hidden" name="action" value="crear_centro">
                 {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
                 {{ centro_form.non_field_errors }}
-                <div class="catalog-fields">
+                {{ centro_form.codigo.errors }}
+                <div class="catalog-fields catalog-fields--single">
                     <div>
-                        <label for="{{ centro_form.codigo.id_for_label }}">Código</label>
-                        {{ centro_form.codigo }}
-                        {{ centro_form.codigo.errors }}
-                    </div>
-                    <div>
-                        <label for="{{ centro_form.nombre.id_for_label }}">Nombre descriptivo</label>
+                        <label for="{{ centro_form.nombre.id_for_label }}">Nombre del centro de costo</label>
                         {{ centro_form.nombre }}
                         {{ centro_form.nombre.errors }}
                     </div>
@@ -43,8 +39,8 @@
         {% if centros_costo %}
             <div class="catalog-tools" data-catalog-tools hidden>
                 <div class="catalog-search">
-                    <label for="catalog-search">Buscar por código o nombre</label>
-                    <input type="search" id="catalog-search" autocomplete="off" placeholder="Ej. Extensión">
+                    <label for="catalog-search">Buscar centro de costo</label>
+                    <input type="search" id="catalog-search" autocomplete="off" placeholder="Ej. Lab Química o Extensión">
                 </div>
                 <div class="catalog-status-wrap">
                     <label for="catalog-status">Estado</label>
@@ -55,44 +51,54 @@
                     </select>
                 </div>
             </div>
+            <p class="catalog-count font-tabular" data-catalog-count>{{ centros_costo|length }} centro{{ centros_costo|length|pluralize }}</p>
             <p class="catalog-filter-empty" data-catalog-empty role="status" hidden>No hay centros que coincidan con la búsqueda.</p>
             <div class="catalog-table-wrap">
                 <table class="catalog-table" data-catalog-centros-table aria-labelledby="catalog-centros">
                     <thead>
                         <tr>
-                            <th scope="col">Código</th>
-                            <th scope="col">Nombre descriptivo</th>
-                            <th scope="col">Estado</th>
+                            <th scope="col">Nombre</th>
+                            <th scope="col" class="catalog-th-state">Estado</th>
                             <th scope="col" class="catalog-th-actions">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for centro in centros_costo %}
-                            <tr data-catalog-row data-status="{% if centro.activo %}activo{% else %}inactivo{% endif %}">
-                                <td class="catalog-code"><code data-catalog-code>{{ centro.codigo }}</code></td>
+                            <tr data-catalog-row data-catalog-code="{{ centro.codigo }}" data-status="{% if centro.activo %}activo{% else %}inactivo{% endif %}">
                                 <td class="catalog-name"><strong data-catalog-name>{{ centro.nombre }}</strong></td>
                                 <td class="catalog-state">
-                                    {% if centro.activo %}
-                                        <span class="status-pill status-success">Activo</span>
-                                    {% else %}
-                                        <span class="status-pill status-neutral">Inactivo</span>
-                                    {% endif %}
+                                    <form method="post" action="{% url 'gastos:centro_costo_toggle' pk=centro.pk %}" class="catalog-switch-form">
+                                        {% csrf_token %}
+                                        {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
+                                        <button
+                                            type="submit"
+                                            class="catalog-switch"
+                                            role="switch"
+                                            aria-checked="{% if centro.activo %}true{% else %}false{% endif %}"
+                                            aria-label="{% if centro.activo %}Desactivar {{ centro.nombre }}{% else %}Activar {{ centro.nombre }}{% endif %}"
+                                            title="{% if centro.activo %}Desactivar centro{% else %}Activar centro{% endif %}"
+                                        >
+                                            <span class="catalog-switch-track" aria-hidden="true"><span class="catalog-switch-thumb"></span></span>
+                                            <span class="catalog-switch-label">{% if centro.activo %}Activo{% else %}Inactivo{% endif %}</span>
+                                        </button>
+                                    </form>
                                 </td>
                                 <td class="catalog-actions">
                                     <details class="catalog-action" data-catalog-modal-source="editar" data-modal-title="Editar centro de costo" data-centro-id="{{ centro.pk }}"{% if centro_editado_id == centro.pk %} open data-modal-auto-open="1"{% endif %}>
-                                        <summary class="btn btn-secondary btn-row" aria-label="Editar {{ centro.nombre }}">Editar</summary>
+                                        <summary class="btn-icon catalog-icon-btn" aria-label="Editar {{ centro.nombre }}" title="Editar">
+                                            <svg class="catalog-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>
+                                                <path d="m15 5 4 4"/>
+                                            </svg>
+                                            <span class="catalog-icon-text">Editar</span>
+                                        </summary>
                                         <form class="catalog-box catalog-modal-form" method="post" action="{% url 'gastos:gestion_catalogos' %}" novalidate>
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="editar_centro">
                                             <input type="hidden" name="centro_id" value="{{ centro.pk }}">
                                             {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
                                             <div class="catalog-field-group">
-                                                <span class="catalog-field-label">Código</span>
-                                                <div class="catalog-readonly-code"><code>{{ centro.codigo }}</code></div>
-                                                <p class="catalog-field-note">El código identifica al centro en trámites y reportes históricos y no se modifica.</p>
-                                            </div>
-                                            <div class="catalog-field-group">
-                                                <label for="catalog-name-{{ centro.pk }}">Nombre descriptivo</label>
+                                                <label for="catalog-name-{{ centro.pk }}">Nombre del centro de costo</label>
                                                 <input type="text" id="catalog-name-{{ centro.pk }}" name="nombre" value="{% if centro_editado_id == centro.pk %}{{ centro_edicion_form.nombre.value|default_if_none:'' }}{% else %}{{ centro.nombre }}{% endif %}" maxlength="150" required{% if centro_editado_id == centro.pk %} aria-invalid="true" aria-describedby="catalog-error-{{ centro.pk }}"{% endif %}>
                                                 {% if centro_editado_id == centro.pk %}
                                                     <div id="catalog-error-{{ centro.pk }}" class="catalog-field-error" role="alert">
@@ -100,6 +106,7 @@
                                                         {{ centro_edicion_form.non_field_errors }}
                                                     </div>
                                                 {% endif %}
+                                                <p class="catalog-field-note">El cambio se aplica en nuevas solicitudes y reportes; el historial del área se conserva.</p>
                                             </div>
                                             <div class="catalog-modal-actions">
                                                 <button type="button" class="btn btn-secondary" data-catalog-modal-cancel hidden>Cancelar</button>
@@ -107,30 +114,6 @@
                                             </div>
                                         </form>
                                     </details>
-                                    {% if centro.activo %}
-                                        <details class="catalog-action" data-catalog-modal-source="desactivar" data-modal-title="Desactivar centro de costo" data-centro-id="{{ centro.pk }}">
-                                            <summary class="btn btn-secondary btn-row" aria-label="Desactivar {{ centro.nombre }}">Desactivar</summary>
-                                            <form class="catalog-box catalog-modal-form" method="post" action="{% url 'gastos:centro_costo_toggle' pk=centro.pk %}">
-                                                {% csrf_token %}
-                                                {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
-                                                <div class="catalog-target-summary">
-                                                    <code>{{ centro.codigo }}</code>
-                                                    <strong>{{ centro.nombre }}</strong>
-                                                </div>
-                                                <p class="catalog-impact-note">El centro dejará de estar disponible en nuevas solicitudes. Sus trámites anteriores se conservan.</p>
-                                                <div class="catalog-modal-actions">
-                                                    <button type="button" class="btn btn-secondary" data-catalog-modal-cancel hidden>Cancelar</button>
-                                                    <button type="submit" class="btn btn-danger-solid">Confirmar baja</button>
-                                                </div>
-                                            </form>
-                                        </details>
-                                    {% else %}
-                                        <form method="post" action="{% url 'gastos:centro_costo_toggle' pk=centro.pk %}">
-                                            {% csrf_token %}
-                                            {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
-                                            <button type="submit" class="btn btn-secondary btn-row" aria-label="Reactivar {{ centro.nombre }}">Reactivar</button>
-                                        </form>
-                                    {% endif %}
                                 </td>
                             </tr>
                         {% endfor %}
@@ -203,7 +186,7 @@
                             <th scope="col">Proveedor</th>
                             <th scope="col">CUIT / CUIL</th>
                             <th scope="col">Cuenta y comprobante</th>
-                            <th scope="col">Estado</th>
+                            <th scope="col" class="catalog-th-state">Estado</th>
                             <th scope="col" class="catalog-th-actions">Acciones</th>
                         </tr>
                     </thead>
@@ -211,21 +194,37 @@
                         {% for prov in proveedores_frecuentes %}
                             <tr data-proveedor-row data-status="{% if prov.activo %}activo{% else %}inactivo{% endif %}">
                                 <td class="catalog-name"><strong>{{ prov.nombre }}</strong></td>
-                                <td class="catalog-code"><code>{{ prov.identificacion }}</code></td>
+                                <td class="catalog-cuit"><span class="font-tabular">{{ prov.identificacion }}</span></td>
                                 <td class="catalog-meta">
                                     <div><strong>CBU/Alias:</strong> <span class="font-tabular">{{ prov.cbu_alias }}</span></div>
                                     <div>{{ prov.correo_comprobante }}</div>
                                 </td>
                                 <td class="catalog-state">
-                                    {% if prov.activo %}
-                                        <span class="status-pill status-success">Activo</span>
-                                    {% else %}
-                                        <span class="status-pill status-neutral">Inactivo</span>
-                                    {% endif %}
+                                    <form method="post" action="{% url 'gastos:proveedor_frecuente_toggle' pk=prov.pk %}" class="catalog-switch-form">
+                                        {% csrf_token %}
+                                        {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
+                                        <button
+                                            type="submit"
+                                            class="catalog-switch"
+                                            role="switch"
+                                            aria-checked="{% if prov.activo %}true{% else %}false{% endif %}"
+                                            aria-label="{% if prov.activo %}Desactivar {{ prov.nombre }}{% else %}Activar {{ prov.nombre }}{% endif %}"
+                                            title="{% if prov.activo %}Desactivar proveedor{% else %}Activar proveedor{% endif %}"
+                                        >
+                                            <span class="catalog-switch-track" aria-hidden="true"><span class="catalog-switch-thumb"></span></span>
+                                            <span class="catalog-switch-label">{% if prov.activo %}Activo{% else %}Inactivo{% endif %}</span>
+                                        </button>
+                                    </form>
                                 </td>
                                 <td class="catalog-actions">
                                     <details class="catalog-action" data-catalog-modal-source="editar" data-modal-title="Editar proveedor frecuente" data-proveedor-id="{{ prov.pk }}"{% if proveedor_editado_id == prov.pk %} open data-modal-auto-open="1"{% endif %}>
-                                        <summary class="btn btn-secondary btn-row" aria-label="Editar {{ prov.nombre }}">Editar</summary>
+                                        <summary class="btn-icon catalog-icon-btn" aria-label="Editar {{ prov.nombre }}" title="Editar">
+                                            <svg class="catalog-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>
+                                                <path d="m15 5 4 4"/>
+                                            </svg>
+                                            <span class="catalog-icon-text">Editar</span>
+                                        </summary>
                                         <form class="catalog-box catalog-modal-form" method="post" action="{% url 'gastos:proveedores_frecuentes_gestion' %}" novalidate>
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="editar_proveedor">
@@ -269,30 +268,6 @@
                                             </div>
                                         </form>
                                     </details>
-                                    {% if prov.activo %}
-                                        <details class="catalog-action" data-catalog-modal-source="desactivar" data-modal-title="Desactivar proveedor frecuente" data-proveedor-id="{{ prov.pk }}">
-                                            <summary class="btn btn-secondary btn-row" aria-label="Desactivar {{ prov.nombre }}">Desactivar</summary>
-                                            <form class="catalog-box catalog-modal-form" method="post" action="{% url 'gastos:proveedor_frecuente_toggle' pk=prov.pk %}">
-                                                {% csrf_token %}
-                                                {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
-                                                <div class="catalog-target-summary">
-                                                    <code>{{ prov.identificacion }}</code>
-                                                    <strong>{{ prov.nombre }}</strong>
-                                                </div>
-                                                <p class="catalog-impact-note">El proveedor dejará de ofrecerse en nuevas solicitudes. Los trámites anteriores conservan los datos ya registrados.</p>
-                                                <div class="catalog-modal-actions">
-                                                    <button type="button" class="btn btn-secondary" data-catalog-modal-cancel hidden>Cancelar</button>
-                                                    <button type="submit" class="btn btn-danger-solid">Confirmar baja</button>
-                                                </div>
-                                            </form>
-                                        </details>
-                                    {% else %}
-                                        <form method="post" action="{% url 'gastos:proveedor_frecuente_toggle' pk=prov.pk %}">
-                                            {% csrf_token %}
-                                            {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
-                                            <button type="submit" class="btn btn-secondary btn-row" aria-label="Reactivar {{ prov.nombre }}">Reactivar</button>
-                                        </form>
-                                    {% endif %}
                                 </td>
                             </tr>
                         {% endfor %}

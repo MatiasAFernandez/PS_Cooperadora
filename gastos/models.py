@@ -10,6 +10,7 @@ from django.db import IntegrityError, models
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils.formats import date_format
+from django.utils.text import slugify
 
 from comunes.contracts import EventoHistorialDTO
 from comunes.models import Circuito, TramiteBase
@@ -1094,7 +1095,20 @@ class CentroCosto(models.Model):
         ordering = ["nombre"]
 
     def __str__(self) -> str:
-        return f"{self.nombre} ({self.codigo})"
+        return self.nombre
+
+
+def generar_codigo_centro_costo(nombre: str) -> str:
+    """Genera un código slug interno único a partir del nombre descriptivo."""
+    base = (slugify(nombre) or "centro")[:50].strip("-") or "centro"
+    candidato = base
+    sufijo = 2
+    while CentroCosto.objects.filter(codigo=candidato).exists():
+        marca = f"-{sufijo}"
+        prefijo = base[: 50 - len(marca)].rstrip("-") or "centro"
+        candidato = f"{prefijo}{marca}"
+        sufijo += 1
+    return candidato
 
 
 class ProveedorFrecuente(models.Model):
