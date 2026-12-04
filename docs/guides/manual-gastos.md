@@ -71,7 +71,7 @@ Según los perfiles asignados en **Administración → Usuarios**, podés operar
 
 ## 4. Bandeja, evaluación y reversión de decisiones
 
-En **Solicitudes de gasto** (`/gastos/`) podés usar la pestaña **Requieren atención**, buscar por concepto, número, nombre o correo del solicitante, filtrar por estado/pendiente/fecha y abrir la **vista rápida** sin perder tus filtros.
+En **Solicitudes de gasto** (`/gastos/`) podés usar la pestaña **Requieren atención**, buscar por concepto, número, solicitante, **proveedor o CUIT** (con o sin guiones, sobre trámites visibles según `SPEC-013`), filtrar por estado/pendiente/fecha y abrir la **vista rápida** sin perder tus filtros.
 
 ![Bandeja operativa de solicitudes de gasto](manual-img/05-gastos-bandeja-operadora.png)
 
@@ -158,7 +158,7 @@ Cuando se cumplen todos los requisitos, se habilita **Cerrar trámite** en el de
 
 ![Bandeja unificada de avisos web](manual-img/12-avisos-unificados.png)
 
-- **Catálogos y parámetros (`/gastos/administracion/catalogos/`):** administración de los **34 centros de costo**, el catálogo de **Proveedores frecuentes** y los **Parámetros de retención ATP** (ver [guía de administración y reportes](administracion-formularios-reportes.md)).
+- **Catálogos y parámetros (`/gastos/administracion/catalogos/`):** administración de los **34 centros de costo** (alta solo con nombre y código interno automático), el catálogo de **Proveedores frecuentes** —ambos con switch reversible *Activo / Inactivo* y edición modal desde el ícono lápiz— y los **Parámetros de retención ATP** (ver [guía de administración y reportes](administracion-formularios-reportes.md)).
 
 ![Gestión de Proveedores frecuentes y parámetros ATP en Catálogos](manual-img/13b-catalogos-proveedores-atp.png)
 
