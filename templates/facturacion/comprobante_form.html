@@ -13,11 +13,17 @@
 
     <header class="fac-page-head">
         {% if comprobante %}
-        <h1>Modificar comprobante externo</h1>
-        <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }} · Corregí los datos transcritos o actualizá el PDF. La versión anterior queda en el historial y un PDF nuevo requiere revisión documental.</p>
+        <div class="ayuda-contextual-titulo">
+            <h1>Modificar comprobante externo</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-modificar-comprobante" etiqueta="cómo modificar un comprobante externo" texto="Podés corregir los datos transcritos o actualizar el PDF. La versión anterior se conserva y un PDF nuevo requiere revisión documental." only %}
+        </div>
+        <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }}</p>
         {% else %}
-        <h1>Registrar comprobante externo</h1>
-        <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }} · {{ solicitud.correo_solicitante }}. Copiá los datos del comprobante emitido. Registrá primero la factura y después sus notas, con el mismo emisor y letra.</p>
+        <div class="ayuda-contextual-titulo">
+            <h1>Registrar comprobante externo</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-registrar-comprobante" etiqueta="cómo registrar un comprobante externo" texto="Copiá los datos del comprobante emitido. Registrá primero la factura y después sus notas, con el mismo emisor y letra." only %}
+        </div>
+        <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }} · {{ solicitud.correo_solicitante }}</p>
         {% endif %}
     </header>
 

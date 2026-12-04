@@ -12,8 +12,10 @@
     {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
-        <h1>Actualizar vínculo documental</h1>
-        <p class="fac-page-subtitle">Vinculá una versión vigente o adjuntá una nueva. El archivo anterior queda en el historial y la nueva versión requiere revisión.</p>
+        <div class="ayuda-contextual-titulo">
+            <h1>Actualizar vínculo documental</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-vinculo-documental" etiqueta="cómo actualizar el vínculo documental" texto="Vinculá una versión vigente o adjuntá una nueva. El archivo anterior queda en el historial y la nueva versión requiere revisión." only %}
+        </div>
     </header>
 
     <section class="card fac-context-card">
@@ -41,6 +43,7 @@
             <div class="form-group fac-field-full">
                 <div class="fac-field-label">
                     <label for="nuevo">Versión sucesora vigente existente <span class="field-optional">(Opcional)</span></label>
+                    {% include "comunes/_ayuda_contextual.html" with id="ayuda-version-sucesora" etiqueta="la versión sucesora" texto="Si el trámite sigue vinculado a la versión 1 y ya se cargó la versión 2 como reemplazo, elegí la versión 2. Si la lista está vacía, adjuntá un archivo nuevo." only %}
                 </div>
                 <select id="nuevo" name="nuevo_id" aria-describedby="ayuda-version-sucesora">
                     <option value="">Seleccioná una versión o adjuntá un archivo nuevo</option>
@@ -48,20 +51,14 @@
                     <option value="{{ documento.pk }}"{% if nuevo_id == documento.pk|stringformat:"s" %} selected{% endif %}>{{ documento.nombre_original }} — versión {{ documento.version }}</option>
                     {% endfor %}
                 </select>
-                <p class="fac-field-help" id="ayuda-version-sucesora">
-                    {% if anterior.tipo == "COMPROBANTE_COBRO" %}
-                    Si el cobro sigue vinculado a la versión 1 y ya se subió la versión 2 como reemplazo, elegí la versión 2. Si la lista está vacía, adjuntá un documento de respaldo nuevo.
-                    {% else %}
-                    Si la factura o nota externa sigue vinculada a la versión 1 de su PDF y ya se subió la versión 2 como reemplazo, elegí la versión 2. Si la lista está vacía, adjuntá un PDF nuevo.
-                    {% endif %}
-                </p>
             </div>
             <div class="form-group fac-field-full">
                 <div class="fac-field-label">
                     <label for="archivo">O adjuntá un documento de respaldo nuevo <span class="field-optional">(Opcional)</span></label>
+                    {% include "comunes/_ayuda_contextual.html" with id="ayuda-archivo" etiqueta="el documento de respaldo nuevo" texto="Si el formulario devuelve un error, volvé a seleccionar el archivo antes de reenviarlo." only %}
                 </div>
                 {% include "comunes/selector_comprobante.html" with field=archivo_field component_id="fac-respaldo-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el documento de respaldo acá o elegilo con el botón." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" only %}
-                <p class="fac-field-help" id="ayuda-archivo">Adjuntá un PDF para comprobantes externos o un PDF, JPEG o PNG para cobros. Máximo {{ max_upload_mib|default:10 }} MiB. Volvé a seleccionar el archivo si el formulario devuelve un error.</p>
+                <p class="fac-field-help">Adjuntá un PDF para facturas o notas externas. Para cobros, también podés adjuntar un JPEG o PNG.</p>
                 {% if error_archivo %}<div id="archivo-error" class="fac-field-error" role="alert"><ul><li>{{ error_archivo }}</li></ul></div>{% endif %}
             </div>
             <div class="form-group fac-field-full">

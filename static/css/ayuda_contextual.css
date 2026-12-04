@@ -1,0 +1,84 @@
+.ayuda-contextual-titulo {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.ayuda-contextual {
+    display: inline-flex;
+    flex: none;
+    vertical-align: middle;
+}
+
+.ayuda-contextual-boton {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ayuda-contextual-boton .app-ic {
+    width: 16px;
+    height: 16px;
+}
+
+.ayuda-contextual:has(.ayuda-contextual-globo:popover-open) > .ayuda-contextual-boton {
+    background-color: var(--bg-subtle);
+    color: var(--brand-primary);
+}
+
+.ayuda-contextual-boton:focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 1px;
+}
+
+.ayuda-contextual-globo {
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(19rem, calc(100vw - 2rem));
+    max-height: min(16rem, calc(100dvh - 2rem));
+    overflow: auto;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--tooltip-border);
+    border-radius: var(--radius-md);
+    background: var(--tooltip-bg);
+    color: var(--tooltip-fg);
+    box-shadow: var(--shadow-md);
+    font: var(--font-normal) var(--text-body)/1.45 var(--font-sans);
+    text-align: start;
+    text-transform: none;
+    letter-spacing: normal;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+@supports (position-area: bottom span-right) and (position-try-fallbacks: flip-inline) {
+    .ayuda-contextual-globo {
+        inset: auto;
+        margin: 0.25rem 0;
+        position-area: bottom span-right;
+        position-try-fallbacks: bottom span-left, top span-right, top span-left, bottom span-all, top span-all;
+    }
+}
+
+@supports not selector(:popover-open) {
+    .ayuda-contextual-titulo {
+        flex-wrap: wrap;
+    }
+
+    .ayuda-contextual-boton {
+        display: none;
+    }
+
+    .ayuda-contextual {
+        display: inline;
+        flex: 0 1 100%;
+    }
+
+    .ayuda-contextual-globo {
+        position: static;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--ink-primary);
+        box-shadow: none;
+    }
+}

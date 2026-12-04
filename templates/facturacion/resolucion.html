@@ -1,6 +1,9 @@
 <section class="card" id="resolucion" aria-labelledby="titulo-resolucion">
     <div class="fd-card-head">
-        <h2 id="titulo-resolucion" class="fd-h2">Pendientes y resolución</h2>
+        <div class="ayuda-contextual-titulo">
+            <h2 id="titulo-resolucion" class="fd-h2">Pendientes y resolución</h2>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-resolucion-facturacion" etiqueta="los pendientes y la resolución" texto="Consultá qué falta para cerrar o anular la solicitud. Ambas acciones son definitivas y quedan registradas en el historial." only %}
+        </div>
     </div>
 
     {% if diagnostico.terminal %}

@@ -17,8 +17,10 @@
     {% endif %}
 
     <header class="fac-page-head">
-        <h1>{{ titulo }}</h1>
-        <p class="fac-page-subtitle">Completá los datos que Cooperadora necesita para registrar y enviar la factura. Un pago declarado queda pendiente de verificación.</p>
+        <div class="ayuda-contextual-titulo">
+            <h1>{{ titulo }}</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-formulario-facturacion" etiqueta="la solicitud de facturación" texto="Estos datos se usan para registrar y enviar la factura. Si declarás un pago, quedará pendiente de verificación por Cooperadora." only %}
+        </div>
     </header>
 
     {% if solicitud %}

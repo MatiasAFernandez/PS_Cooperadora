@@ -1,9 +1,9 @@
 {% load formato_ars %}
 <section class="card fac-pendiente-destino" id="comprobantes-externos" tabindex="-1" aria-labelledby="titulo-comprobantes">
     <div class="fd-card-head">
-        <div>
+        <div class="ayuda-contextual-titulo">
             <h2 id="titulo-comprobantes" class="fd-h2">Comprobantes externos</h2>
-            <p class="fd-sub">Factura emitida y notas asociadas. El neto suma débitos y resta créditos.</p>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-comprobantes-externos" etiqueta="los comprobantes externos" texto="Acá figuran la factura emitida y sus notas asociadas, con el PDF y el registro de envío cuando están disponibles." only %}
         </div>
         {% if puede_registrar_comprobante and not diagnostico.terminal %}
         <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar factura o nota externa</a>
