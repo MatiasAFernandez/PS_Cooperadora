@@ -1,13 +1,35 @@
-"""Acceso local de demostración mediante las vistas de Django."""
+"""Portada pública y acceso de demostración mediante las vistas de Django."""
 
 from django.conf import settings
 from django.contrib.auth.views import LoginView, LogoutView, redirect_to_login
 from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views import View
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 
 from identidad.inicio import contexto_inicio
 from identidad.services import resolve_actor
+
+
+@require_safe
+@never_cache
+def portada(request: HttpRequest) -> HttpResponse:
+    acceso_local = settings.LOCAL_IDENTITY_ENABLED
+    cuenta_local = request.user.is_authenticated and hasattr(request.user, "cuenta_local")
+    acceso_demo = settings.DEMO_IDENTITY_ENABLED and not cuenta_local
+
+    if request.user.is_authenticated:
+        if cuenta_local and acceso_local:
+            return redirect("cuentas:inicio")
+        if acceso_demo:
+            return redirect("identidad:inicio")
+
+    return render(
+        request,
+        "identidad/portada.html",
+        {"acceso_local": acceso_local, "acceso_demo": acceso_demo},
+    )
 
 
 class DemoOnlyMixin:

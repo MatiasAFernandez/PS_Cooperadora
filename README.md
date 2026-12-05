@@ -139,8 +139,8 @@ se asignan por separado desde las fichas de usuario.
 python manage.py runserver 127.0.0.1:8000
 ```
 
-1. Abrí [Cuentas locales](http://127.0.0.1:8000/cuentas/acceso/) e ingresá con
-   el correo y la contraseña del administrador.
+1. Abrí la [portada](http://127.0.0.1:8000/), seleccioná **Ingresar** e ingresá
+   con el correo y la contraseña del administrador.
 2. Desde **Usuarios** podés invitar a otra cuenta de prueba. También podés abrir
    **Solicitar cuenta** desde el ingreso. Para completar el alta, confirmá el
    correo desde Mailpit y aprobá la solicitud en **Solicitudes de cuenta**.
@@ -168,7 +168,7 @@ ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva
 
 | Tema | Estado y decisión pendiente |
 | --- | --- |
-| **Acceso institucional** | Las cuentas locales están disponibles. Para conectar Sysadmin, Sistemas debe confirmar el contrato de la API, la prueba de identidad, el identificador estable y el entorno autorizado. Seguimiento en [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79). La [PR #174](https://github.com/MatiasAFernandez/PS_Cooperadora/pull/174) contiene la portada y el contrato preparatorio en revisión. |
+| **Acceso institucional** | Las cuentas locales están disponibles desde la portada. El [contrato preparatorio de identidad Sysadmin](docs/contracts/identidad-sysadmin.md) reúne las definiciones que Sistemas debe confirmar antes de conectar el acceso. Seguimiento en [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79). |
 | **Despliegue** | El arranque documentado es de desarrollo. La elección del servidor de aplicación, HTTPS y proxy, variables de producción, publicación de estáticos y monitoreo se sigue en [#164](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). La [PR #171](https://github.com/MatiasAFernandez/PS_Cooperadora/pull/171) propone un empaquetado para staging. |
 | **Correo** | El correo de cuentas y el de avisos requieren SMTP configurado. `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` determinan los enlaces. Los avisos web siguen disponibles según el perfil aunque `AVISOS_EMAIL_ENABLED` esté desactivado. Consultá la [guía de avisos y operación del correo](docs/guides/avisos-web-gastos.md). |
 | **Resguardo** | Definí almacenamiento persistente y privado para `DOCUMENT_STORAGE_ROOT`. Conservá y restaurá juntos la base y los archivos. La [guía de recuperación](docs/guides/entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra) contiene el ensayo con una muestra sintética. |
