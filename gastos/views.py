@@ -124,10 +124,7 @@ from gastos.services import (
     puede_corregir_solicitud,
     verificar_deuda_documental_solicitante,
 )
-from identidad.bloqueos_presentacion import (
-    MENSAJE_PRESENTACION_BLOQUEADA,
-    presentacion_bloqueada,
-)
+from identidad.bloqueos_presentacion import permiso_para_actor
 
 
 def _enforce_actor(request: HttpRequest) -> Any:
@@ -405,14 +402,17 @@ class SolicitudGastoCreateView(View):
         if not has_capability(actor, "gastos.presentar"):
             raise PermissionDenied("No posee capacidad para presentar gastos.")
 
-        if presentacion_bloqueada(actor, Circuito.GASTO):
+        permiso = permiso_para_actor(actor, Circuito.GASTO)
+        resumen_deuda = verificar_deuda_documental_solicitante(
+            actor, permiso=permiso, registrar=True,
+        )
+        if mensaje := permiso.mensaje_bloqueo_manual:
             return render(request, "comunes/presentacion_bloqueada.html", {
                 "actor": actor,
-                "mensaje": MENSAJE_PRESENTACION_BLOQUEADA,
+                "mensaje": mensaje,
                 "url_listado": "gastos:lista",
                 "circuito": "Gastos",
             }, status=403)
-        resumen_deuda = verificar_deuda_documental_solicitante(actor)
         form = SolicitudGastoForm()
         datos_form = DatosTransferenciaForm()
         respaldo_form = RespaldoSolicitudForm()
@@ -434,7 +434,10 @@ class SolicitudGastoCreateView(View):
         if request.FILES and not _puede_adjuntar_respaldo(actor):
             raise PermissionDenied("No posee permiso para adjuntar el respaldo.")
 
-        resumen_deuda = verificar_deuda_documental_solicitante(actor)
+        permiso = permiso_para_actor(actor, Circuito.GASTO)
+        resumen_deuda = verificar_deuda_documental_solicitante(
+            actor, permiso=permiso, registrar=True,
+        )
 
         cc_list = request.POST.getlist("centro_costo")
         cc_catalog_raw = ""
@@ -504,10 +507,12 @@ class SolicitudGastoCreateView(View):
         if error_carga:
             respaldo_form.add_error("respaldo_archivo", error_carga)
 
-        if resumen_deuda.tiene_bloqueo:
+        if permiso.manual_impide_presentar or resumen_deuda.tiene_bloqueo:
+            total = len(resumen_deuda.en_mora_para_bloqueo)
             form.add_error(
                 None,
-                f"Presentación bloqueada: Registrás {resumen_deuda.total_en_mora} compras directas "
+                permiso.mensaje_bloqueo_manual or
+                f"Presentación bloqueada: Registrás {total} compras directas "
                 "con rendición de factura definitiva vencida. "
                 "Debés regularizar los comprobantes pendientes antes de presentar nuevas.",
             )
@@ -601,7 +606,8 @@ class SolicitudGastoCreateView(View):
                           status=400)
         except DeudaDocumentalBloqueoError as exc:
             form.add_error(None, str(exc))
-            resumen_deuda = verificar_deuda_documental_solicitante(actor)
+            # Si había adjuntos, la operación exterior pudo revertir la observación.
+            resumen_deuda = verificar_deuda_documental_solicitante(actor, registrar=True)
             return render(
                 request,
                 "gastos/solicitud_form.html",

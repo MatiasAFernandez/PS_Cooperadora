@@ -65,12 +65,29 @@ class AlcanceBloqueoPresentacion(models.TextChoices):
     AMBOS = "AMBOS", "Gastos y Facturación"
 
 
-class CambioBloqueoPresentacion(models.Model):
-    """Cada cambio registra el nuevo alcance de bloqueo de una cuenta local."""
+class TipoCambioPermiso(models.TextChoices):
+    ALCANCE = "ALCANCE", "Cambio de bloqueo manual"
+    BLOQUEO = "BLOQUEO", "Bloqueo manual aplicado"
+    RETIRO = "RETIRO", "Bloqueo manual retirado"
+    CUPO = "CUPO", "Cupo concedido"
+    FIN_CUPO = "FIN_CUPO", "Cupo agotado"
+    PERDON = "PERDON", "Permiso indefinido concedido"
+    MORA = "MORA", "Bloqueo automático aplicado"
+    FIN_MORA = "FIN_MORA", "Bloqueo automático levantado"
 
-    cuenta = models.ForeignKey(CuentaLocal, on_delete=models.PROTECT)
-    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+class CambioBloqueoPresentacion(models.Model):
+    """Historial de permisos de presentación de una cuenta local."""
+
+    titular = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cambios_de_presentacion",
+    )
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
     alcance = models.CharField(max_length=20, choices=AlcanceBloqueoPresentacion.choices)
+    tipo = models.CharField(
+        max_length=12, choices=TipoCambioPermiso.choices, default=TipoCambioPermiso.ALCANCE,
+    )
+    cupo = models.PositiveIntegerField(null=True)
     motivo = models.TextField(max_length=2000)
     fecha = models.DateTimeField(auto_now_add=True)
 
@@ -80,6 +97,30 @@ class CambioBloqueoPresentacion(models.Model):
             models.CheckConstraint(
                 condition=models.Q(alcance__in=AlcanceBloqueoPresentacion.values),
                 name="identidad_alcance_bloqueo_valido",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(tipo="ALCANCE")
+                    | models.Q(alcance__in=Circuito.values, tipo__in=TipoCambioPermiso.values)
+                ),
+                name="identidad_permiso_circuito_valido",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(tipo="CUPO", cupo__isnull=False, cupo__gt=0)
+                    | (~models.Q(tipo="CUPO") & models.Q(cupo__isnull=True))
+                ),
+                name="identidad_permiso_cupo_valido",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(tipo__in=["MORA", "FIN_MORA", "FIN_CUPO"], autor__isnull=True)
+                    | (
+                        ~models.Q(tipo__in=["MORA", "FIN_MORA", "FIN_CUPO"])
+                        & models.Q(autor__isnull=False)
+                    )
+                ),
+                name="identidad_permiso_autor_valido",
             ),
         ]
 

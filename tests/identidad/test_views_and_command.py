@@ -6,6 +6,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import Client
 from django.urls import reverse
+from pytest_django.asserts import assertContains, assertRedirects
 
 from identidad.management.commands.preparar_identidad_demo import DEMO_USERS
 
@@ -52,6 +53,38 @@ def test_login_logout_y_cuenta_inactiva(demo_accounts) -> None:
     )
     assert response.status_code == 200
     assert client.get(home_url).status_code == 302
+
+
+@pytest.mark.django_db
+def test_inicio_demo_con_ambos_adaptadores(demo_accounts, settings) -> None:
+    _, _, password = demo_accounts
+    settings.LOCAL_IDENTITY_ENABLED = True
+    settings.LOGIN_URL = "cuentas:login"
+    settings.LOGIN_REDIRECT_URL = "cuentas:inicio"
+    client = Client()
+    login_url = reverse("identidad:login")
+    inicio_demo = reverse("identidad:inicio")
+    inicio_local = reverse("cuentas:inicio")
+    credenciales = {"username": "demo_a", "password": password}
+
+    respuesta = client.post(login_url, credenciales, follow=True)
+    assert respuesta.redirect_chain == [(inicio_demo, 302)]
+    assert respuesta.status_code == 200
+    assertRedirects(client.get(login_url), inicio_demo)
+    assertRedirects(client.get(inicio_local), inicio_demo)
+    denegado = client.get(reverse("cuentas:altas"))
+    assertContains(
+        denegado, f'href="{inicio_demo}" class="btn btn-primary">Volver al inicio', status_code=403,
+    )
+
+    anonimo = Client()
+    assertRedirects(anonimo.get(inicio_demo), f"{login_url}?next={inicio_demo}")
+    destino = reverse("gastos:lista")
+    respuesta = anonimo.post(login_url, {**credenciales, "next": destino})
+    assertRedirects(respuesta, destino)
+    respuesta = Client().post(login_url, {**credenciales, "next": inicio_local}, follow=True)
+    assert respuesta.redirect_chain == [(inicio_local, 302), (inicio_demo, 302)]
+    assert respuesta.status_code == 200
 
 
 @pytest.mark.django_db

@@ -24,26 +24,6 @@
 </details>
 {% endif %}
 
-{% if mora_form %}
-<section class="card gestion-card" aria-labelledby="config-mora-titulo">
-  <header class="gestion-section-head">
-    <div>
-      <h2 id="config-mora-titulo">Bloqueo por facturas sin cobro</h2>
-      <p class="gestion-section-sub">Al alcanzar este límite, la cuenta debe registrar cobros antes de presentar otra solicitud.</p>
-    </div>
-  </header>
-  <form method="post" class="gestion-form gestion-form-card">
-    {% csrf_token %}
-    <div class="form-group gestion-form-group">
-      {{ mora_form.limite_solicitudes.as_field_group }}
-    </div>
-    <div class="gestion-actions">
-      <button class="btn btn-primary" type="submit">Guardar límite</button>
-    </div>
-  </form>
-</section>
-{% endif %}
-
 <section class="card gestion-card" aria-labelledby="config-formulario-titulo">
   <header class="gestion-section-head">
     <div>

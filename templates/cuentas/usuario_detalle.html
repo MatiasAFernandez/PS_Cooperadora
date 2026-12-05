@@ -63,11 +63,12 @@
                     </div>
                 </dl>
 
-                <section class="usuarios-ficha-seccion" aria-labelledby="bloqueo-presentacion">
-                    <h2 class="usuarios-ficha-titulo" id="bloqueo-presentacion">Bloqueo de nuevas solicitudes</h2>
-                    <p class="cuentas-intro">{% if bloqueo_presentacion %}{{ bloqueo_presentacion.get_alcance_display }}{% else %}Ningún circuito{% endif %}</p>
-                    <a class="btn btn-secondary" href="{% url 'cuentas:usuario_bloqueo_presentacion' cuenta.pk %}{% if listado_query %}?{{ listado_query }}{% endif %}">Gestionar bloqueos</a>
+                {% if tiene_permisos_presentacion %}
+                <section class="usuarios-ficha-seccion" aria-labelledby="permisos-presentacion">
+                    <h2 class="usuarios-ficha-titulo" id="permisos-presentacion">Permisos de presentación</h2>
+                    <a class="btn btn-secondary" href="{% url 'gestion:permisos_solicitante' cuenta.pk %}">Gestionar permisos</a>
                 </section>
+                {% endif %}
 
                 <section class="usuarios-ficha-seccion" aria-labelledby="decision-cuenta">
                     <h2 class="usuarios-ficha-titulo" id="decision-cuenta">Decisión administrativa</h2>

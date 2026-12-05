@@ -18,13 +18,13 @@ from documentos import services as documentos
 from documentos.operaciones import operacion_documental
 from documentos.policy import validar_archivo
 from gestion.formularios import guardar_respuesta
-from identidad.bloqueos_presentacion import exigir_presentacion_habilitada
+from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, registrar_cupo_agotado
 from identidad.services import Actor, has_capability
 
 from .forms import SolicitudFacturacionForm
 from .models import EstadoSolicitudFacturacion as Estado
 from .models import EventoFacturacion, SolicitudFacturacion
-from .mora import motivo_bloqueo_por_mora
+from .mora import motivo_bloqueo_por_mora, observar_mora_facturacion
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles, verificar_accion
 from .services import crear_solicitud_tecnica
 
@@ -51,6 +51,10 @@ class ConflictoConcurrenciaError(Exception):
 
 
 class PresentacionDuplicadaError(ConflictoConcurrenciaError):
+    pass
+
+
+class MoraFacturacionError(ValidationError):
     pass
 
 
@@ -209,9 +213,9 @@ def presentar_solicitud_facturacion(
                              archivos_adicionales=archivos_adicionales)
     try:
         with operacion_documental() as escrituras:
-            exigir_presentacion_habilitada(actor, Circuito.FACTURACION)
-            if motivo := motivo_bloqueo_por_mora(actor.subject_id):
-                raise ValidationError(motivo)
+            permiso = exigir_presentacion_habilitada(actor, Circuito.FACTURACION)
+            if motivo := motivo_bloqueo_por_mora(actor.subject_id, permiso):
+                raise MoraFacturacionError(permiso.mensaje_bloqueo_automatico(motivo))
             solicitud = crear_solicitud_tecnica(actor=actor)
             solicitud.clave_idempotencia = clave
             solicitud.save(update_fields=["clave_idempotencia"])
@@ -226,6 +230,13 @@ def presentar_solicitud_facturacion(
             guardar_respuesta(actor=actor, tramite=solicitud.tramite_base,
                               form=formulario, escrituras=escrituras)
             _evento(solicitud, actor, "PRESENTACION")
+            if permiso.cupo_restante == 1:
+                registrar_cupo_agotado(actor, solicitud.tramite_base, permiso)
+            if permiso.cupo_restante == 1 or permiso.mora_observada:
+                observar_mora_facturacion(actor)
+    except MoraFacturacionError:
+        observar_mora_facturacion(actor)
+        raise
     except IntegrityError as exc:
         causa = exc.__cause__
         if (

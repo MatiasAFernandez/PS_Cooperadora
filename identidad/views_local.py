@@ -323,6 +323,8 @@ class InicioView(LocalOnlyMixin, View):
 
         cuenta = CuentaLocal.objects.filter(user_id=request.user.pk).first()
         if cuenta is None:
+            if resolve_actor(request) is not None:
+                return redirect("identidad:inicio")
             raise PermissionDenied("No posee una cuenta local registrada.")
 
         actor = resolve_actor(request)

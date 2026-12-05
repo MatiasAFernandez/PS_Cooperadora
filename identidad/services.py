@@ -9,8 +9,12 @@ from django.contrib.auth import get_user, get_user_model
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest
 
+CAPACIDAD_PERMISOS_SOLICITANTES = "gestion.administrar_permisos"
+GRUPO_PERMISOS_SOLICITANTES = "demo_administracion_permisos"
+
 GROUP_CAPABILITIES: dict[str, frozenset[str]] = {
     "demo_administracion": frozenset({"gestion.configurar"}),
+    GRUPO_PERMISOS_SOLICITANTES: frozenset({CAPACIDAD_PERMISOS_SOLICITANTES}),
     "demo_solicitante": frozenset({"gastos.presentar", "gastos.consultar_propias"}),
     "demo_operadora": frozenset({"gastos.consultar_todas", "gastos.decidir"}),
     "demo_lectura": frozenset({"gastos.consultar_todas", "gastos.consultar_adjuntos"}),
@@ -128,7 +132,8 @@ def actor_para_usuario(
         )
         return Actor(
             subject_id=user.pk,
-            capabilities=capabilities,
+            # La gestión de solicitantes de demo se concede por el adaptador de demo.
+            capabilities=capabilities - {CAPACIDAD_PERMISOS_SOLICITANTES},
             email_registrado=cuenta.email.strip() or None,
         )
 
@@ -200,7 +205,10 @@ def usuarios_con_capacidad(capacidad: str) -> QuerySet:
     ]
     elegibles = Q(pk__in=[])
     # Refleja las ramas por adaptador de actor_para_usuario en la consulta SQL.
-    if getattr(settings, "LOCAL_IDENTITY_ENABLED", False):
+    if (
+        getattr(settings, "LOCAL_IDENTITY_ENABLED", False)
+        and capacidad != CAPACIDAD_PERMISOS_SOLICITANTES
+    ):
         elegibles |= Q(
             cuenta_local__estado=CuentaLocal.Estado.APROBADA,
             cuenta_local__email_verificado_en__isnull=False,

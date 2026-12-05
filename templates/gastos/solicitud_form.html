@@ -33,15 +33,18 @@
                 <div class="ns-banner-copy">
                     <h2 id="ns-bloqueo-titulo" class="ns-banner-title">Bloqueo de nuevas solicitudes por comprobantes adeudados</h2>
                     <p>
-                        Registrás <strong>{{ resumen_deuda.total_en_mora }}</strong> compras directas con rendición vencida. Podés volver a presentar cuando te queden como máximo {{ resumen_deuda.max_mora_permitida }} trámites en mora.
+                        Registrás <strong>{{ resumen_deuda.en_mora_para_bloqueo|length }}</strong> compras directas con rendición vencida que cuentan para el bloqueo. Podés volver a presentar cuando te queden como máximo {{ resumen_deuda.max_mora_permitida }} trámites en mora computables.
                     </p>
+                    {% if resumen_deuda.motivo_habilitacion_anterior %}
+                        <p>Motivo de la última habilitación temporal «{{ resumen_deuda.motivo_habilitacion_anterior }}».</p>
+                    {% endif %}
                     <p>
                         Revisá qué facturas necesitás cargar o corregir.
                     </p>
                 </div>
             </div>
             <ul class="ns-banner-list">
-                {% for item in resumen_deuda.solicitudes_en_mora %}
+                {% for item in resumen_deuda.en_mora_para_bloqueo %}
                     <li class="ns-banner-row">
                         <div class="ns-banner-row-main">
                             <strong class="font-tabular">Solicitud #{{ item.solicitud_id }}</strong>
@@ -56,7 +59,7 @@
                 {% endfor %}
             </ul>
         </section>
-    {% elif resumen_deuda and resumen_deuda.tiene_deuda %}
+    {% elif resumen_deuda.tiene_deuda or resumen_deuda.cupo_restante %}
         <section class="ns-banner ns-banner--warning" role="status" aria-labelledby="ns-aviso-titulo">
             <div class="ns-banner-head">
                 <span class="ns-banner-icon-wrap" aria-hidden="true">
@@ -70,12 +73,18 @@
                     {% if resumen_deuda.excepcion_urgencia_hasta %}
                         <h2 id="ns-aviso-titulo" class="ns-banner-title">Excepción por urgencia vigente</h2>
                         <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Revisá las facturas pendientes.</p>
-                    {% else %}
+                    {% elif resumen_deuda.tiene_deuda %}
                         <h2 id="ns-aviso-titulo" class="ns-banner-title">Aviso preventivo de rendición documental</h2>
                         <p>Revisá el vencimiento de cada factura definitiva pendiente.</p>
+                    {% else %}
+                        <h2 id="ns-aviso-titulo" class="ns-banner-title">Cupo temporal de presentación</h2>
+                    {% endif %}
+                    {% if resumen_deuda.cupo_restante %}
+                        {% include "gastos/_cupo_temporal.html" with cupo=resumen_deuda.cupo_restante only %}
                     {% endif %}
                 </div>
             </div>
+            {% if resumen_deuda.tiene_deuda %}
             <ul class="ns-banner-list">
                 {% for item in resumen_deuda.solicitudes_pendientes %}
                     <li class="ns-banner-row">
@@ -91,6 +100,7 @@
                     </li>
                 {% endfor %}
             </ul>
+            {% endif %}
         </section>
     {% endif %}
 

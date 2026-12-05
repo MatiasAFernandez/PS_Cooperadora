@@ -19,6 +19,9 @@ Se preservan estrictamente las firmas vigentes de `identidad/services.py`:
 - `Actor(subject_id: int, capabilities: frozenset[str], email_registrado: str | None = None)`: inmutable (`dataclass(frozen=True)`). `subject_id` corresponde al `user.pk` local inmutable, garantizando trazabilidad y titularidad histórica en Gastos y Facturación.
 - `resolve_actor(request: HttpRequest) -> Actor | None`: consulta la base en cada petición; la revocación de capacidades o la suspensión de cuentas es inmediata, sin persistir permisos en la sesión ni en cachés.
 - `has_capability(actor: Actor | None, code: str) -> bool`: verificación estricta sobre capacidades conocidas. `is_staff` e `is_superuser` no confieren capacidades de negocio implícitas.
+- El adaptador de demo concede `gestion.administrar_permisos` mediante
+  `demo_administracion_permisos`. El adaptador local reserva la gestión de permisos
+  de presentación a `identidad.administrar_cuentas`, conforme a [SPEC-014](../specs/014-matias-administracion-catalogos-capacidades.md).
 
 ## 3. Modelo de estados y resolución
 

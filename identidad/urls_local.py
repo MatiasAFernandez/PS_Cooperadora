@@ -1,6 +1,7 @@
 """Configuración de rutas HTTP para el espacio de nombres 'cuentas'."""
 
 from django.urls import path
+from django.views.generic import RedirectView
 
 from identidad import views_invitaciones, views_local, views_usuarios
 
@@ -57,7 +58,10 @@ urlpatterns = [
     ),
     path(
         "administracion/usuarios/<int:pk>/bloqueos/",
-        views_usuarios.UsuarioBloqueoPresentacionView.as_view(),
+        RedirectView.as_view(
+            pattern_name="gestion:permisos_solicitante",
+            http_method_names=["get", "head", "options"],
+        ),
         name="usuario_bloqueo_presentacion",
     ),
     path(

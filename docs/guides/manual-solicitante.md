@@ -89,6 +89,7 @@ datos.
 | **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y usá **Reemplazar** cuando esté disponible. La versión anterior queda en el historial. Si no aparece la acción, pedí ayuda a Cooperadora. |
 | **Falta la factura definitiva de un gasto pagado** | En una compra directa, abrí el gasto y usá **Adjuntar factura** o la sección **Respaldo comercial**. Tomá como referencia el vencimiento que muestra el trámite. |
 | **Bloqueo por rendición vencida** | Regularizá las facturas que indica el aviso. Si hay una urgencia, contactá a Cooperadora. La excepción temporal, cuando está disponible en el entorno, conserva tus rendiciones pendientes. |
+| **Cupo temporal en Gastos** | Si Administración te habilitó un cupo, el formulario muestra cuántas solicitudes te quedan. Si la mora sigue pendiente al agotarlo, vuelve el bloqueo. |
 | **Bloqueo por facturas sin cobro** | Revisá las solicitudes de facturación anteriores e informá los ingresos que correspondan. Podés seguir la verificación de cada cobro en su detalle. |
 | **Bloqueo administrativo de presentación** | Contactá a Administración para revisar el bloqueo del circuito. Podés seguir usando las acciones habilitadas en tus trámites existentes. |
 

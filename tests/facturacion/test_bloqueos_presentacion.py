@@ -1,16 +1,40 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+from types import SimpleNamespace
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
+from django.db import connections
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from facturacion.models import ConfiguracionMoraFacturacion, SolicitudFacturacion
+from comunes.models import Circuito
+from facturacion.models import (
+    CambioLimiteMoraFacturacion,
+    ConfiguracionMoraFacturacion,
+    SolicitudFacturacion,
+)
 from facturacion.workflow import emitir_token, presentar_solicitud_facturacion
+from gastos.excepciones_deuda import otorgar_excepcion_deuda, revocar_excepcion_deuda
 from gastos.models import SolicitudGasto
+from gastos.services import DeudaDocumentalBloqueoError, crear_solicitud_gasto
+from gestion.permisos import AccionPermiso, CambioPermiso, cambiar_permiso
 from identidad.models import AlcanceBloqueoPresentacion, CambioBloqueoPresentacion, CuentaLocal
-from identidad.services import actor_para_usuario
+from identidad.models import TipoCambioPermiso as Tipo
+from identidad.services import (
+    CAPACIDAD_PERMISOS_SOLICITANTES,
+    GRUPO_PERMISOS_SOLICITANTES,
+    Actor,
+    actor_para_usuario,
+    usuarios_con_capacidad,
+)
 from tests.facturacion.test_cierre import aceptar, cobro, factura, resolver
+from tests.gastos.test_alertas_deuda_documental import _crear_compra_directa_pagada
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -21,7 +45,7 @@ def cuentas(settings, tmp_path):
     settings.DEMO_IDENTITY_ENABLED = False
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
     grupos = {
-        nombre: Group.objects.create(name=f"local_{nombre}")
+        nombre: Group.objects.get_or_create(name=f"local_{nombre}")[0]
         for nombre in ("administracion", "solicitante")
     }
     resultado = {}
@@ -43,8 +67,26 @@ def _cliente(cuenta, **opciones):
     return client
 
 
-def _guardar(client, url, alcance, revision, motivo="Motivo sintético"):
-    return client.post(url, dict(alcance=alcance, motivo=motivo, revision=revision))
+def _guardar(
+    client, url, alcance, revision, motivo="Motivo sintético", accion=AccionPermiso.BLOQUEAR,
+    cupo=None,
+):
+    circuitos = Circuito.values if alcance == "AMBOS" else [alcance]
+    datos = {"revision": revision}
+    for circuito in circuitos:
+        prefijo = circuito.lower()
+        datos[f"{prefijo}-accion"] = accion
+        datos[f"{prefijo}-motivo"] = motivo
+        if cupo is not None:
+            datos[f"{prefijo}-cupo"] = cupo
+    return client.post(url, datos)
+
+
+def _revision(cuenta):
+    evento = CambioBloqueoPresentacion.objects.filter(
+        titular=cuenta.user, autor__isnull=False,
+    ).first()
+    return evento.pk if evento else 0
 
 
 def test_bloqueo_por_circuito_se_aplica_en_ambas_altas(cuentas, datos):
@@ -52,8 +94,7 @@ def test_bloqueo_por_circuito_se_aplica_en_ambas_altas(cuentas, datos):
     admin = _cliente(cuentas["admin"])
     client = _cliente(titular)
     otra = _cliente(cuentas["otra"])
-    gestion_url = reverse("cuentas:usuario_bloqueo_presentacion", args=[titular.pk])
-    ficha_url = reverse("cuentas:usuario_detalle", args=[titular.pk])
+    gestion_url = reverse("gestion:permisos_solicitante", args=[titular.pk])
     gasto_url = reverse("gastos:presentar")
     fac_url = reverse("facturacion:presentar")
     gasto = dict(concepto="Gasto sintético", monto_estimado="123.45",
@@ -63,29 +104,34 @@ def test_bloqueo_por_circuito_se_aplica_en_ambas_altas(cuentas, datos):
     ).url
     detalle_gasto = client.post(gasto_url, gasto).url
     revisar = (
-        (AlcanceBloqueoPresentacion.FACTURACION, False, True),
-        (AlcanceBloqueoPresentacion.AMBOS, True, True),
-        (AlcanceBloqueoPresentacion.GASTOS, True, False),
-        (AlcanceBloqueoPresentacion.NINGUNO, False, False),
+        (Circuito.FACTURACION, AccionPermiso.BLOQUEAR, False, True),
+        (Circuito.GASTO, AccionPermiso.BLOQUEAR, True, True),
+        (Circuito.FACTURACION, AccionPermiso.HABILITAR, True, False),
+        (Circuito.GASTO, AccionPermiso.HABILITAR, False, False),
     )
     revision = 0
-    for alcance, bloquea_gasto, bloquea_fac in revisar:
+    for alcance, accion, bloquea_gasto, bloquea_fac in revisar:
         token = emitir_token(actor_para_usuario(titular.user))
-        assert _guardar(admin, gestion_url, alcance, revision).url == ficha_url
+        assert _guardar(admin, gestion_url, alcance, revision, accion=accion).url == gestion_url
         cambio = CambioBloqueoPresentacion.objects.first()
         assert cambio.autor_id == cuentas["admin"].user_id
         revision = cambio.pk
-        assert client.get(gasto_url).status_code == (403 if bloquea_gasto else 200)
-        assert client.get(fac_url).status_code == (403 if bloquea_fac else 200)
+        alta_gasto = client.get(gasto_url)
+        alta_fac = client.get(fac_url)
+        assert alta_gasto.status_code == (403 if bloquea_gasto else 200)
+        assert alta_fac.status_code == (403 if bloquea_fac else 200)
         assert client.get(detalle_gasto).status_code == client.get(detalle_fac).status_code == 200
         respuesta_gasto = client.post(gasto_url, gasto)
         respuesta_fac = client.post(fac_url, dict(datos, token_presentacion=token))
         assert respuesta_gasto.status_code == (400 if bloquea_gasto else 302)
         assert respuesta_fac.status_code == (400 if bloquea_fac else 302)
-        for respuesta, bloqueada in ((respuesta_gasto, bloquea_gasto),
-                                    (respuesta_fac, bloquea_fac)):
+        for respuesta, bloqueada in (
+            (respuesta_gasto, bloquea_gasto), (alta_gasto, bloquea_gasto),
+            (respuesta_fac, bloquea_fac), (alta_fac, bloquea_fac),
+        ):
             if bloqueada:
                 assert "La administración bloqueó" in respuesta.content.decode()
+                assert "Motivo sintético" in respuesta.content.decode()
         assert otra.get(gasto_url).status_code == otra.get(fac_url).status_code == 200
 
     assert SolicitudGasto.objects.count() == SolicitudFacturacion.objects.operativas().count() == 3
@@ -95,26 +141,27 @@ def test_bloqueo_por_circuito_se_aplica_en_ambas_altas(cuentas, datos):
 
 def test_administracion_deniega_csrf_permisos_y_ediciones_obsoletas(cuentas):
     titular = cuentas["titular"]
-    url = reverse("cuentas:usuario_bloqueo_presentacion", args=[titular.pk])
+    url = reverse("gestion:permisos_solicitante", args=[titular.pk])
     admin = _cliente(cuentas["admin"])
     solicitante = _cliente(titular)
     csrf = _cliente(cuentas["admin"], enforce_csrf_checks=True)
     gastos = AlcanceBloqueoPresentacion.GASTOS
     ambas = AlcanceBloqueoPresentacion.AMBOS
 
-    assert "Gestionar bloqueos" in admin.get(reverse("cuentas:usuario_detalle",
+    assert "Gestionar permisos" in admin.get(reverse("cuentas:usuario_detalle",
                                                     args=[titular.pk])).content.decode()
     assert solicitante.get(url).status_code == 403
     assert _guardar(solicitante, url, gastos, 0).status_code == 403
     assert _guardar(csrf, url, gastos, 0).status_code == 403
-    assert _guardar(admin, url, "INVALIDO", 0).status_code == 400
-    assert _guardar(admin, url, gastos, 0, motivo="  ").status_code == 400
+    assert _guardar(admin, url, gastos, 0, accion="invalida").status_code == 400
+    assert _guardar(admin, url, gastos, 0, accion=AccionPermiso.HABILITAR).status_code == 409
     assert not CambioBloqueoPresentacion.objects.exists()
 
-    assert _guardar(admin, url, gastos, 0).status_code == 302
-    assert _guardar(admin, url, gastos, 0).status_code == 302
+    assert _guardar(admin, url, gastos, 0, motivo="  ").status_code == 302
+    assert _guardar(admin, url, gastos, 0).status_code == 409
     assert _guardar(admin, url, ambas, 0).status_code == 409
-    assert CambioBloqueoPresentacion.objects.get().alcance == gastos
+    evento = CambioBloqueoPresentacion.objects.get()
+    assert evento.alcance == gastos and evento.motivo == ""
 
 
 def _solicitudes_facturacion(escenario, datos, cantidad):
@@ -162,29 +209,484 @@ def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenari
     titular.force_login(escenario.usuarios["a"])
     operador = escenario.usuarios["o"]
     admin.force_login(operador)
-    config_url = reverse("gestion:configuracion", args=["FACTURACION"])
+    config_url = reverse("gestion:permisos")
     nueva_url = reverse("facturacion:presentar")
     assert admin.post(config_url, {"limite_solicitudes": "2"}).status_code == 403
     operador.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
     pagina = admin.get(config_url)
     assert pagina.context["mora_form"]["limite_solicitudes"].value() == 3
+    assert not pagina.context["abrir_bloqueos"]
+    gastos = admin.get(config_url, {"bloqueos": "gastos"})
+    assert gastos.context["abrir_bloqueos"] and "mora_form" not in gastos.context
+    assert "más adelante" in gastos.content.decode()
     csrf = Client(enforce_csrf_checks=True)
     csrf.force_login(operador)
     assert csrf.post(config_url, {"limite_solicitudes": "2"}).status_code == 403
-    assert admin.post(config_url, {"limite_solicitudes": "0"}).status_code == 400
+    invalida = admin.post(config_url, {"limite_solicitudes": "0"})
+    assert invalida.status_code == 400 and invalida.context["abrir_bloqueos"]
     assert admin.post(config_url, {"limite_solicitudes": "2.5"}).status_code == 400
     assert not ConfiguracionMoraFacturacion.objects.exists()
 
     primera, segunda = _solicitudes_facturacion(escenario, datos, 2)
     respaldo = factura(escenario, primera, numero=1).documento
     factura(escenario, segunda, numero=2)
-    assert admin.post(config_url, {"limite_solicitudes": "2"}).url == config_url
+    assert admin.post(config_url, {"limite_solicitudes": "2"}).url == (
+        f"{config_url}?bloqueos=facturacion#configuraciones-bloqueo"
+    )
     assert titular.get(nueva_url).status_code == 403
-    assert admin.post(config_url, {"limite_solicitudes": "4"}).url == config_url
+    assert admin.post(config_url, {"limite_solicitudes": "4"}).status_code == 302
     assert titular.get(nueva_url).status_code == 200
-    assert admin.post(config_url, {"limite_solicitudes": "2"}).url == config_url
+    assert admin.post(config_url, {"limite_solicitudes": "2"}).status_code == 302
     assert ConfiguracionMoraFacturacion.objects.get().limite_solicitudes == 2
+    assert list(CambioLimiteMoraFacturacion.objects.values_list("anterior", "nuevo")) == [
+        (4, 2), (2, 4), (3, 2),
+    ]
+    assert "Bloqueo por facturas sin cobro" not in admin.get(
+        reverse("gestion:configuracion", args=["FACTURACION"]),
+    ).content.decode()
 
     aceptar(escenario, respaldo)
     resolver(escenario, primera, accion="anular")
     assert titular.get(nueva_url).status_code == 200
+
+
+def test_listado_filtra_por_nombre_correo_y_circuito(cuentas):
+    otra = cuentas["otra"]
+    otra.user.groups.set([Group.objects.create(name="demo_solicitante")])
+    titular = cuentas["titular"]
+    titular.user.groups.set([Group.objects.create(name="demo_facturacion_solicitante")])
+    client = _cliente(cuentas["admin"])
+    url = reverse("gestion:permisos")
+
+    def ids(**filtros):
+        respuesta = client.get(url, filtros)
+        assert respuesta.status_code == 200
+        return {cuenta.pk for cuenta, _ in respuesta.context["filas"]}
+
+    assert ids() == {otra.user_id, titular.user_id}
+    assert ids(circuito=Circuito.GASTO) == {otra.user_id}
+    assert ids(circuito=Circuito.FACTURACION) == {titular.user_id}
+    assert ids(q="OTRA@EXAMPLE") == {otra.user_id}
+    assert ids(q="TITULAR") == {titular.user_id}
+    assert ids(q="titular", circuito=Circuito.GASTO) == set()
+    titular.estado = CuentaLocal.Estado.PENDIENTE
+    titular.save(update_fields=["estado"])
+    pendiente = client.get(url, {"q": "titular"}).content.decode()
+    assert "Cuenta pendiente" in pendiente and "Habilitado" in pendiente
+    titular.estado = CuentaLocal.Estado.APROBADA
+    titular.save(update_fields=["estado"])
+    assert _cliente(titular).get(url).status_code == 403
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    assert _guardar(client, detalle, Circuito.GASTO, 0).status_code == 400
+
+
+def test_conserva_bloqueo_y_autor_anteriores(cuentas):
+    titular, admin = cuentas["titular"], cuentas["admin"]
+    anterior = CambioBloqueoPresentacion.objects.create(
+        titular=titular.user, autor=admin.user, alcance=Circuito.GASTO, motivo="Decisión anterior",
+    )
+    solicitante, administrador = _cliente(titular), _cliente(admin)
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    assert solicitante.get(reverse("gastos:presentar")).status_code == 403
+    assert solicitante.get(reverse("facturacion:presentar")).status_code == 200
+    assert "Decisión anterior" in administrador.get(detalle).content.decode()
+    assert _guardar(
+        administrador, detalle, Circuito.GASTO, anterior.pk, accion=AccionPermiso.HABILITAR,
+    ).status_code == 302
+    assert solicitante.get(reverse("gastos:presentar")).status_code == 200
+    assert CambioBloqueoPresentacion.objects.filter(titular=titular.user).count() == 2
+
+
+def test_guardado_simultaneo_revalida_los_dos_circuitos_en_una_transaccion(cuentas):
+    titular, admin = cuentas["titular"], _cliente(cuentas["admin"])
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+
+    def acciones():
+        pagina = admin.get(detalle)
+        resultado = []
+        for estado, form in pagina.context["paneles"]:
+            accion = form["accion"]
+            html = accion.as_widget()
+            assert 'type="checkbox"' in html and "checked" not in html
+            assert "cupo" not in form.fields
+            resultado.append((estado.circuito, accion.label, form.fields["accion"].widget.accion))
+        return resultado
+
+    assert acciones() == [
+        (circuito, "Bloquear", AccionPermiso.BLOQUEAR) for circuito in Circuito.values
+    ]
+    assert admin.post(detalle, {"revision": 0}).status_code == 302
+    assert not CambioBloqueoPresentacion.objects.filter(titular=titular.user).exists()
+    assert _guardar(admin, detalle, Circuito.GASTO, 0).status_code == 302
+    assert acciones() == [
+        (Circuito.GASTO, "Habilitar", AccionPermiso.HABILITAR),
+        (Circuito.FACTURACION, "Bloquear", AccionPermiso.BLOQUEAR),
+    ]
+    edicion = {
+        "revision": _revision(titular),
+        "gasto-accion": AccionPermiso.HABILITAR,
+        "gasto-motivo": "Se resolvió la revisión",
+        "facturacion-accion": AccionPermiso.HABILITAR,
+    }
+    assert admin.post(detalle, edicion).status_code == 409
+    assert _cliente(titular).get(reverse("gastos:presentar")).status_code == 403
+    edicion["facturacion-accion"] = AccionPermiso.BLOQUEAR
+    assert admin.post(detalle, edicion).status_code == 302
+    assert acciones() == [
+        (Circuito.GASTO, "Bloquear", AccionPermiso.BLOQUEAR),
+        (Circuito.FACTURACION, "Habilitar", AccionPermiso.HABILITAR),
+    ]
+    assert CambioBloqueoPresentacion.objects.filter(
+        titular=titular.user, tipo=Tipo.RETIRO, motivo="Se resolvió la revisión",
+    ).count() == 1
+
+
+def test_lista_desplazable_incluye_solicitantes_mas_alla_de_las_cinco_filas(cuentas):
+    grupo = cuentas["titular"].user.groups.get()
+    for numero in range(6):
+        usuario = get_user_model().objects.create_user(username=f"solicitante_{numero}")
+        usuario.groups.add(grupo)
+        CuentaLocal.objects.create(
+            user=usuario, email=f"persona-{numero}@example.invalid",
+            nombre_completo=f"Sintético {numero}",
+        )
+    respuesta = _cliente(cuentas["admin"]).get(reverse("gestion:permisos"))
+    assert len(respuesta.context["filas"]) == 8
+    assert 'aria-label="Lista desplazable de solicitantes"' in respuesta.content.decode()
+
+
+def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, datos):
+    titular, admin = cuentas["titular"], _cliente(cuentas["admin"])
+    gestion = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    actor = actor_para_usuario(titular.user)
+    anterior = presentar_solicitud_facturacion(
+        actor=actor, datos=datos, token_presentacion=emitir_token(actor),
+    )
+    assert _guardar(admin, gestion, "AMBOS", 0).status_code == 302
+    ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=1)
+    factura(escenario, anterior, numero=1)
+    for numero in range(3):
+        _crear_compra_directa_pagada(
+            titular.user, f"Compra vencida {numero}", timezone.localdate() - timedelta(days=60),
+        )
+    for cupo in ("0", "1.5"):
+        assert _guardar(
+            admin, gestion, "AMBOS", _revision(titular), accion=AccionPermiso.HABILITAR, cupo=cupo,
+        ).status_code == 400
+    assert _guardar(
+        admin, gestion, "AMBOS", _revision(titular), accion=AccionPermiso.HABILITAR,
+    ).status_code == 302
+    fac_url = reverse("facturacion:presentar")
+    post_valido = dict(datos, token_presentacion=emitir_token(actor))
+    client = _cliente(titular)
+    assert client.post(fac_url, {**post_valido, "importe_factura": "-1"}).status_code == 400
+    assert client.get(fac_url).status_code == 200
+    clientes = [_cliente(titular) for _ in range(2)]
+    turno = Barrier(2, timeout=10)
+
+    def enviar(cliente):
+        try:
+            token = emitir_token(actor)
+            turno.wait()
+            return cliente.post(fac_url, dict(datos, token_presentacion=token)).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(enviar, clientes)) == [302, 400]
+    assert SolicitudFacturacion.objects.operativas().count() == 2
+    assert client.get(fac_url).status_code == 403
+    assert "última habilitación temporal" in client.get(fac_url).content.decode()
+    gastos = reverse("gastos:presentar")
+    bandeja_gastos = reverse("gastos:lista")
+    assert not client.get(bandeja_gastos).context["resumen_deuda"].tiene_bloqueo
+    assert client.get(gastos).status_code == 200
+    assert client.post(gastos, {
+        "concepto": "Compra sintética", "monto_estimado": "25.00",
+        "unidad_requirente": "Laboratorio", "tipo_flujo": "COMPRA_DIRECTA",
+    }).status_code == 302
+    respuesta = client.get(gastos)
+    assert respuesta.context["resumen_deuda"].tiene_bloqueo
+    assert "última habilitación temporal" in respuesta.content.decode()
+    assert client.get(bandeja_gastos).context["resumen_deuda"].tiene_bloqueo
+    cobro(SimpleNamespace(actores={"a": actor}), anterior, confirmar=False)
+    assert client.get(fac_url).status_code == 200
+    assert set(CambioBloqueoPresentacion.objects.filter(
+        titular=titular.user, tipo=Tipo.FIN_CUPO,
+    ).values_list("alcance", flat=True)) == set(Circuito.values)
+
+
+def test_servicio_de_gastos_audita_el_rechazo_y_muestra_el_cupo(cuentas):
+    titular = cuentas["titular"]
+    actor = actor_para_usuario(titular.user)
+    admin = _cliente(cuentas["admin"])
+    client = _cliente(titular)
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    alta = reverse("gastos:presentar")
+    bandeja = reverse("gastos:lista")
+    fecha_pago = timezone.localdate() - timedelta(days=60)
+    for numero in range(3):
+        _crear_compra_directa_pagada(titular.user, f"Compra vencida {numero}", fecha_pago)
+
+    datos = dict(actor=actor, concepto="Gasto sintético", monto_estimado="25.00",
+                 unidad_requirente="Laboratorio")
+    eventos = CambioBloqueoPresentacion.objects.filter(titular=titular.user, alcance=Circuito.GASTO)
+    for _ in range(2):
+        with pytest.raises(DeudaDocumentalBloqueoError) as error:
+            crear_solicitud_gasto(**datos)
+        assert len(error.value.solicitudes_en_mora) == 3
+    assert eventos.filter(tipo=Tipo.MORA).count() == 1
+    assert SolicitudGasto.objects.filter(solicitante=titular.user).count() == 3
+
+    motivo = "Concesión sintética para dos altas"
+    respuesta = _guardar(admin, detalle, Circuito.GASTO, _revision(titular), motivo=motivo,
+                         accion=AccionPermiso.HABILITAR, cupo=2)
+    assert respuesta.status_code == 302
+    for url in (alta, bandeja):
+        assert "Te quedan 2 solicitudes en el cupo temporal." in client.get(url).content.decode()
+
+    crear_solicitud_gasto(**datos)
+    assert "Te queda 1 solicitud en el cupo temporal." in client.get(alta).content.decode()
+    crear_solicitud_gasto(**datos)
+    with pytest.raises(DeudaDocumentalBloqueoError, match=motivo):
+        crear_solicitud_gasto(**datos)
+    assert eventos.filter(tipo=Tipo.FIN_CUPO).count() == 1
+    assert eventos.filter(tipo=Tipo.MORA).count() == 2
+    assert SolicitudGasto.objects.filter(solicitante=titular.user).count() == 5
+
+
+def test_gestion_distingue_la_excepcion_por_urgencia_vigente(cuentas, settings):
+    settings.DEMO_IDENTITY_ENABLED = True
+    titular = cuentas["titular"]
+    admin = _cliente(cuentas["admin"])
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    lista = reverse("gestion:permisos")
+    gestor = Actor(cuentas["admin"].user_id, frozenset({
+        "gastos.consultar_todas", "gastos.gestionar_excepciones_deuda",
+    }))
+    fecha_pago = timezone.localdate() - timedelta(days=60)
+    for numero in range(3):
+        _crear_compra_directa_pagada(titular.user, f"Compra vencida {numero}", fecha_pago)
+
+    excepcion = otorgar_excepcion_deuda(
+        actor=gestor, titular_id=titular.user_id, motivo="Urgencia sintética",
+        vence_en=timezone.now() + timedelta(days=2),
+    )
+    assert "Habilitado por excepción" in admin.get(lista).content.decode()
+    assert "Excepción por urgencia vigente hasta el" in admin.get(detalle).content.decode()
+    assert _guardar(admin, detalle, Circuito.GASTO, _revision(titular)).status_code == 302
+    assert "Habilitado por excepción" not in admin.get(lista).content.decode()
+    assert "Excepción por urgencia vigente hasta el" in admin.get(detalle).content.decode()
+
+    revocar_excepcion_deuda(actor=gestor, titular_id=titular.user_id, excepcion_id=excepcion.pk,
+                           motivo="Revocación sintética")
+    respuesta = admin.get(detalle).content.decode()
+    assert "Excepción por urgencia vigente hasta el" not in respuesta
+    assert "rendición de factura definitiva vencida" in respuesta
+
+
+def test_perdon_historico_de_gastos_preserva_pendientes(cuentas):
+    titular, admin = cuentas["titular"], _cliente(cuentas["admin"])
+    client = _cliente(titular)
+    gestion = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    nueva = reverse("gastos:presentar")
+    fecha_pago = timezone.localdate() - timedelta(days=60)
+
+    for numero in range(3):
+        _crear_compra_directa_pagada(titular.user, f"Compra anterior {numero}", fecha_pago)
+    respuesta = admin.get(reverse("gestion:permisos"))
+    assert "Bloqueado" in respuesta.content.decode()
+    assert admin.get(gestion).context["estados"][0].bloqueado
+    eventos_mora = CambioBloqueoPresentacion.objects.filter(titular=titular.user, tipo=Tipo.MORA)
+    assert eventos_mora.count() == 1
+
+    CambioBloqueoPresentacion.objects.create(
+        titular=titular.user, autor=cuentas["admin"].user, alcance=Circuito.GASTO,
+        tipo=Tipo.PERDON, motivo="Permiso anterior al cambio de interfaz",
+    )
+    resumen = client.get(nueva).context["resumen_deuda"]
+    assert resumen.total_en_mora == 3
+    assert not resumen.tiene_bloqueo
+
+    for numero in range(3):
+        _crear_compra_directa_pagada(titular.user, f"Compra posterior {numero}", fecha_pago)
+        resumen = client.get(nueva).context["resumen_deuda"]
+        assert resumen.tiene_bloqueo == (numero == 2)
+    assert len(resumen.en_mora_para_bloqueo) == 3
+    assert resumen.total_en_mora == 6
+    assert eventos_mora.count() == 2
+
+
+def test_cupo_por_mora_facturacion_deja_de_bloquear_si_se_regulariza(escenario, cuentas, datos):
+    titular, admin = cuentas["titular"], _cliente(cuentas["admin"])
+    actor = actor_para_usuario(titular.user)
+    client = _cliente(titular)
+    gestion = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    nueva = reverse("facturacion:presentar")
+    solicitudes = [
+        presentar_solicitud_facturacion(
+            actor=actor, datos=datos, token_presentacion=emitir_token(actor),
+        )
+        for _ in range(3)
+    ]
+    for numero, solicitud in enumerate(solicitudes, 1):
+        factura(escenario, solicitud, numero=numero)
+    respuesta_solicitante = client.get(nueva)
+    assert respuesta_solicitante.status_code == 403
+    assert "Registrá los cobros en tus trámites para volver a presentar." in (
+        respuesta_solicitante.content.decode()
+    )
+    respuesta_admin = admin.get(gestion)
+    assert respuesta_admin.status_code == 200
+    aviso_admin = (
+        "La cuenta alcanzó el límite de solicitudes abiertas con factura y sin cobros (3)."
+    )
+    assert f'<p class="gestion-section-sub">{aviso_admin}</p>' in respuesta_admin.content.decode()
+    por_circuito = {estado.circuito: form for estado, form in respuesta_admin.context["paneles"]}
+    assert "cupo" not in por_circuito[Circuito.GASTO].fields
+    assert por_circuito[Circuito.FACTURACION]["cupo"].value() == 1
+    assert _guardar(
+        admin, gestion, Circuito.FACTURACION, 0, accion=AccionPermiso.HABILITAR, cupo=2,
+    ).status_code == 302
+    assert all(
+        "cupo" not in form.fields for _, form in admin.get(gestion).context["paneles"]
+    )
+    for _ in range(2):
+        assert client.get(nueva).status_code == 200
+        assert client.post(
+            nueva, dict(datos, token_presentacion=emitir_token(actor)),
+        ).status_code == 302
+    respuesta = client.get(nueva)
+    assert respuesta.status_code == 403
+    assert "Motivo sintético" in respuesta.content.decode()
+    respuesta_post = client.post(nueva, dict(datos, token_presentacion=emitir_token(actor)))
+    assert respuesta_post.status_code == 400
+    assert "Motivo sintético" in respuesta_post.content.decode()
+    eventos = CambioBloqueoPresentacion.objects.filter(titular=titular.user)
+    assert eventos.filter(tipo=Tipo.MORA).count() == 2
+    cobro(SimpleNamespace(actores={"a": actor}), solicitudes[0], confirmar=False)
+    assert client.get(nueva).status_code == 200
+    assert eventos.filter(tipo=Tipo.FIN_MORA).count() == 2
+
+
+def test_perdon_historico_facturacion_excluye_solicitudes_anteriores(escenario, cuentas, datos):
+    titular = cuentas["titular"]
+    actor = actor_para_usuario(titular.user)
+    nueva = reverse("facturacion:presentar")
+    client = _cliente(titular)
+    ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=2)
+
+    def presentar_con_factura(numero):
+        solicitud = presentar_solicitud_facturacion(
+            actor=actor, datos=datos, token_presentacion=emitir_token(actor),
+        )
+        return factura(escenario, solicitud, numero=numero)
+
+    presentar_con_factura(1)
+    presentar_con_factura(2)
+    assert client.get(nueva).status_code == 403
+    CambioBloqueoPresentacion.objects.create(
+        titular=titular.user, autor=cuentas["admin"].user, alcance=Circuito.FACTURACION,
+        tipo=Tipo.PERDON, motivo="Permiso anterior al cambio de interfaz",
+    )
+    assert client.get(nueva).status_code == 200
+    presentar_con_factura(3)
+    assert client.get(nueva).status_code == 200
+    presentar_con_factura(4)
+    assert client.get(nueva).status_code == 403
+    assert SolicitudFacturacion.objects.operativas().count() == 4
+
+
+def test_administrador_demo_lista_y_gestiona_solicitantes_demo(escenario, settings, datos):
+    settings.LOCAL_IDENTITY_ENABLED = False
+    call_command("preparar_administrador", username="admin_demo_sintetico")
+    admin = Client()
+    usuario_admin = get_user_model().objects.get(username="admin_demo_sintetico")
+    admin.force_login(usuario_admin)
+
+    titular = escenario.usuarios["a"]
+    titular.first_name = "Ana de demo"
+    titular.save(update_fields=["first_name"])
+    otra = escenario.usuarios["b"]
+    otra.groups.remove(Group.objects.get(name="demo_facturacion_solicitante"))
+    url = reverse("gestion:permisos")
+    detalle = reverse("gestion:permisos_solicitante_demo", args=[titular.pk])
+
+    pagina = admin.get(url)
+    assert pagina.status_code == 200
+    assert {cuenta.pk for cuenta, _ in pagina.context["filas"]} == {titular.pk, otra.pk}
+    html = pagina.content.decode()
+    assert all(texto in html for texto in ("Nombre", "Correo", "Permisos de cuenta", detalle))
+    for filtro in ({"q": "ANA DE DEMO"}, {"q": titular.email.upper()},
+                   {"circuito": Circuito.FACTURACION}):
+        respuesta = admin.get(url, filtro)
+        assert [cuenta.pk for cuenta, _ in respuesta.context["filas"]] == [titular.pk]
+    assert len(admin.get(url, {"circuito": Circuito.GASTO}).context["filas"]) == 2
+
+    operador = escenario.usuarios["o"]
+    operador.groups.add(Group.objects.get(name="demo_administracion"))
+    config = Client()
+    config.force_login(operador)
+    assert "filas" not in config.get(url).context
+    assert config.get(detalle).status_code == 403
+    assert _guardar(config, detalle, "AMBOS", 0).status_code == 403
+
+    client = Client()
+    client.force_login(titular)
+    gasto_url = reverse("gastos:presentar")
+    facturacion_url = reverse("facturacion:presentar")
+    assert _guardar(admin, detalle, "AMBOS", 0).status_code == 302
+    assert client.get(gasto_url).status_code == client.get(facturacion_url).status_code == 403
+
+    revision = CambioBloqueoPresentacion.objects.filter(titular=titular).first().pk
+    assert _guardar(
+        admin, detalle, Circuito.FACTURACION, revision, accion=AccionPermiso.HABILITAR,
+    ).status_code == 302
+    datos = dict(datos, token_presentacion=emitir_token(escenario.actores["a"]))
+    assert client.post(facturacion_url, datos).status_code == 302
+    assert client.get(facturacion_url).status_code == 200
+    assert client.get(gasto_url).status_code == 403
+    assert "Bloqueo manual retirado" in admin.get(detalle).content.decode()
+    decisiones = CambioBloqueoPresentacion.objects.filter(titular=titular, autor=usuario_admin)
+    assert decisiones.count() == 3
+
+
+@pytest.mark.parametrize("origen", ["local", "demo"])
+def test_permisos_aisla_los_dos_adaptadores(escenario, cuentas, settings, origen):
+    settings.DEMO_IDENTITY_ENABLED = True
+    call_command("preparar_administrador", username="admin_de_demo")
+    admin_demo = get_user_model().objects.get(username="admin_de_demo")
+    admin_local = cuentas["admin"].user
+    admin_local.groups.add(Group.objects.get(name=GRUPO_PERMISOS_SOLICITANTES))
+    assert CAPACIDAD_PERMISOS_SOLICITANTES not in actor_para_usuario(admin_local).capabilities
+    assert set(usuarios_con_capacidad(CAPACIDAD_PERMISOS_SOLICITANTES)) == {admin_demo}
+
+    demo = escenario.usuarios["a"]
+    local = cuentas["titular"]
+    ambitos = {
+        "local": (admin_local, {local.user_id, cuentas["otra"].user_id}, demo, demo.email),
+        "demo": (admin_demo, {demo.pk, escenario.usuarios["b"].pk}, local.user, local.email),
+    }
+    administrador, esperados, ajeno, correo = ambitos[origen]
+    detalle_demo = reverse("gestion:permisos_solicitante_demo", args=[demo.pk])
+    detalle_local = reverse("gestion:permisos_solicitante", args=[local.pk])
+    accesible, restringido = (
+        (detalle_local, detalle_demo) if origen == "local" else (detalle_demo, detalle_local)
+    )
+    client = Client()
+    client.force_login(administrador)
+    url = reverse("gestion:permisos")
+    for circuito in ("", *Circuito.values):
+        pagina = client.get(url, {"circuito": circuito})
+        assert pagina.status_code == 200
+        assert {cuenta.pk for cuenta, _ in pagina.context["filas"]} == esperados
+    assert client.get(url, {"q": correo}).context["filas"] == []
+    assert client.get(accesible).status_code == 200
+    assert client.get(restringido).status_code == 404
+    assert _guardar(client, restringido, Circuito.GASTO, 0).status_code == 404
+    with pytest.raises(PermissionDenied):
+        cambiar_permiso(
+            actor=actor_para_usuario(administrador), titular_id=ajeno.pk, revision=0,
+            cambios_por_circuito={Circuito.GASTO: CambioPermiso(AccionPermiso.BLOQUEAR)},
+        )
+    assert not CambioBloqueoPresentacion.objects.filter(titular=ajeno).exists()

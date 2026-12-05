@@ -62,37 +62,79 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
 - `ADM-R01`: un administrador con capacidad explícita mantiene las opciones acordadas sin modificar código.
 - `ADM-R02`: conservar referencias históricas al cambiar o retirar opciones; una opción no utilizable para nuevas altas no elimina trámites anteriores.
 - `ADM-R03`: separar mantenimiento y reportes de la operación diaria; denegar escrituras sin capacidad también por petición directa.
-- `ADM-R04`: una cuenta local con `identidad.administrar_cuentas` puede bloquear
-  nuevas solicitudes de una cuenta local en Gastos, Facturación o ambos, y
-  quitar el bloqueo de uno o ambos circuitos. Cada cambio registra autor, fecha,
-  motivo y alcance resultante. El bloqueo permanece hasta que se modifica.
+- `ADM-R04`: un administrador autenticado por el adaptador de demo, con
+  `gestion.administrar_permisos`, puede gestionar bloqueos y concesiones de
+  solicitantes de demo. Un administrador del adaptador local, con
+  `identidad.administrar_cuentas`, puede gestionarlos para solicitantes locales.
+  El comando `preparar_administrador` asigna el grupo que concede la capacidad
+  específica de Permisos en demo.
+  Cada cambio registra autor, fecha, circuito y el motivo cuando se informa.
 - `ADM-R05`: ambos servicios de presentación comprueban el estado en la misma
   transacción en la que crean el trámite. El bloqueo permite iniciar sesión,
   consultar y subsanar trámites existentes según los permisos de la cuenta.
 - `ADM-R06`: quien tiene `gestion.configurar` puede cambiar el límite de
-  solicitudes con factura y sin cobro de Facturación. El valor inicial es 3 y
-  acepta enteros positivos. El cálculo de la mora se define en
+  solicitudes con factura y sin cobro en la pestaña Facturación de
+  Configuraciones de bloqueo, un panel plegado por defecto sobre el listado.
+  La pestaña Gastos queda disponible para futuras configuraciones. El valor
+  inicial es 3 y acepta enteros positivos. Cada modificación registra autor, fecha y
+  valor anterior y nuevo. El cálculo de la mora se define en
   [SPEC-007](007-matias-seguimiento-cierre.md#bloqueo-de-nuevas-solicitudes-por-facturas-sin-cobro).
+- `ADM-R07`: Gestión → Permisos muestra exclusivamente solicitantes del
+  adaptador del administrador, incluidas cuentas inactivas con perfil
+  solicitante, con nombre, correo y estado por circuito. La misma restricción se
+  aplica a búsqueda, filtros, detalles, historial y modificaciones. Una cuenta
+  con ambos circuitos aparece en cualquiera de esos filtros. El listado muestra
+  hasta cinco filas simultáneas y permite acceder al resto mediante desplazamiento.
+- `ADM-R08`: cada circuito se muestra como Habilitado o Bloqueado. El formulario
+  ofrece Bloquear para un circuito habilitado y Habilitar para uno bloqueado.
+  Cuando una excepción por urgencia habilita Gastos ante la mora, Gestión
+  identifica la excepción e informa su vencimiento en el detalle.
+  Los cambios de Gastos y Facturación se seleccionan por separado y se guardan
+  en una misma transacción.
+- `ADM-R09`: Habilitar retira el bloqueo manual, si existe, y concede un cupo
+  cuando la mora automática sigue vigente. El cupo es independiente por
+  circuito, empieza en una solicitud por defecto y sólo se descuenta con altas
+  exitosas. Al agotarse, vuelve el bloqueo automático mientras persista la
+  mora. Los permisos indefinidos históricos conservan el corte que excluye del
+  cálculo las solicitudes presentadas antes de la concesión.
+  En Gastos, el formulario de alta informa cuántas solicitudes quedan en el cupo.
+  La bandeja también muestra el saldo cuando evalúa el umbral de bloqueo.
+- `ADM-R10`: el historial individual identifica al titular por el usuario Django y registra decisión, circuito, autor,
+  fecha, motivo y cantidad concedida cuando corresponde. Conserva los alcances
+  manuales previos. El sistema registra el agotamiento del cupo en la misma
+  transacción que el alta y las transiciones de mora automática al evaluarlas
+  durante una presentación o una consulta de permisos. La fecha del evento
+  automático representa su observación, incluso para mora anterior al cambio.
+  Cuando hay un motivo informado para la decisión, el mensaje al solicitante lo
+  muestra en el bloqueo manual vigente o al volver el bloqueo tras agotar el cupo.
 
 ## Reglas de negocio
 
 El catálogo exacto y su equivalencia con producto/servicio y centro de costo
 requieren precisar. El bloqueo administrativo expresa una decisión individual.
 La mora documental sigue aplicando la regla y la excepción por urgencia de
-[SPEC-020](020-franco-doble-flujo-atp-ux.md). Si coinciden los dos impedimentos
-en Gastos, deben estar levantados ambos para presentar una nueva solicitud.
+[SPEC-020](020-franco-doble-flujo-atp-ux.md). Si coinciden un impedimento manual
+y uno automático, Habilitar retira el manual y concede el cupo en el mismo
+guardado. Bloquear manualmente cancela un cupo previo en ese circuito. La concesión de permisos
+de presentación opera dentro de las capacidades del perfil y del estado de la
+cuenta.
 
 ## Criterios de aceptación
 
 1. El administrador autorizado cambia una opción y el formulario refleja el cambio; un operador sin esa facultad no puede hacerlo.
 2. Trámites anteriores mantienen significado y referencias después de retirar una opción de nuevas altas.
 3. La matriz explicita quién mantiene catálogos y consulta reportes, sin otorgar escritura por ser lector global.
-4. Se verifican los cuatro alcances en ambos circuitos con datos sintéticos,
+4. Se verifican ambos estados y el guardado conjunto con datos sintéticos,
    incluido el intento directo de presentación, la separación entre cuentas y
    la conservación del historial al quitar o modificar un bloqueo.
 5. Las peticiones sin capacidad o sin CSRF se rechazan. Dos cambios simultáneos
    sobre la misma cuenta se serializan y el formulario obsoleto no reemplaza
    un alcance administrado posteriormente.
+6. Con un lugar disponible y dos altas concurrentes se confirma a lo sumo una
+   si persiste el bloqueo. La regularización de la mora puede habilitar más
+   altas al agotarse el cupo de una cuenta sin bloqueo manual.
+7. Un perdón histórico conserva las obligaciones anteriores visibles y cuenta
+   únicamente la mora de solicitudes nuevas.
 
 ## Datos, permisos y sensibilidad
 

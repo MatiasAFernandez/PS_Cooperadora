@@ -1,0 +1,100 @@
+{% extends "gestion/permisos.html" %}
+{% block title %}Permisos de presentación — {{ cuenta.nombre_visible }}{% endblock %}
+{% block gestion_content %}
+{% include "comunes/_page_back.html" with url=listado texto="Volver a permisos" only %}
+<header class="gestion-heading">
+  <h1 class="gestion-title">Permisos de presentación</h1>
+  <p class="gestion-intro gestion-permisos-identidad">
+    {{ cuenta.nombre_visible }}{% if cuenta.correo_visible %} · {{ cuenta.correo_visible }}{% endif %}
+    {% include "gestion/_estado_acceso_solicitante.html" with cuenta=cuenta only %}
+  </p>
+</header>
+{% include "comunes/mensajes_flash.html" %}
+
+<section class="card gestion-card" aria-labelledby="cambiar-permisos">
+  <header class="gestion-section-head">
+    <h2 id="cambiar-permisos">Cambiar permisos</h2>
+  </header>
+  {% if form.non_field_errors or form.revision.errors %}
+    <div class="form-error-summary" role="alert">
+      {{ form.non_field_errors }}
+      {{ form.revision.errors }}
+      {% if conflicto %}
+        <a class="btn btn-secondary" href="{{ request.get_full_path }}">Recargar permisos</a>
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if not conflicto %}
+    <form method="post" class="gestion-form gestion-permisos-form">
+      {% csrf_token %}
+      {{ form.revision }}
+      <div class="gestion-permisos-campos">
+        {% for estado, edicion in paneles %}
+          <fieldset class="gestion-permisos-circuito">
+            <legend>{{ estado.circuito.label }}</legend>
+            <div class="gestion-permisos-contexto">
+              {% include "gestion/_estado_permiso.html" with estado=estado only %}
+              {% if estado.mora %}
+                <p class="gestion-section-sub">{{ estado.mora }}</p>
+              {% elif estado.permiso.cupo_restante %}
+                <p class="gestion-section-sub">Queda{{ estado.permiso.cupo_restante|pluralize:"n" }} {{ estado.permiso.cupo_restante }} solicitud{{ estado.permiso.cupo_restante|pluralize:"es" }} en el cupo temporal.</p>
+              {% endif %}
+              {% if estado.excepcion_urgencia_hasta %}
+                <p class="gestion-section-sub">Excepción por urgencia vigente hasta el {{ estado.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ estado.excepcion_urgencia_hasta|date:"H:i" }}.</p>
+              {% endif %}
+            </div>
+            {% for campo in edicion %}
+              <div class="form-group gestion-form-group">
+                {% if campo.name == "accion" %}
+                  <label class="gestion-check-label" for="{{ campo.id_for_label }}">
+                    {{ campo }}
+                    <span>{{ campo.label }}</span>
+                  </label>
+                  {{ campo.errors }}
+                {% else %}
+                  {{ campo.as_field_group }}
+                {% endif %}
+              </div>
+            {% endfor %}
+          </fieldset>
+        {% endfor %}
+      </div>
+      <div class="gestion-actions">
+        <button class="btn btn-primary" type="submit">Guardar permisos</button>
+      </div>
+    </form>
+  {% else %}
+    {% include "gestion/_estados_permisos.html" with estados=estados only %}
+  {% endif %}
+</section>
+
+<section class="card gestion-card" aria-labelledby="historial-permisos" id="historial">
+  <header class="gestion-section-head"><h2 id="historial-permisos">Historial de permisos</h2></header>
+  {% if historial %}
+  <ul class="usuarios-historial-lista gestion-permisos-eventos">
+    {% for cambio in historial %}
+      <li class="usuarios-historial-item">
+        <div class="usuarios-historial-meta">
+          <strong>{{ cambio.get_tipo_display }}</strong>
+          <span>
+            {% if cambio.tipo == "ALCANCE" %}{{ cambio.get_alcance_display }}
+            {% elif cambio.alcance == "GASTO" %}Gastos
+            {% elif cambio.alcance == "FACTURACION" %}Facturación
+            {% else %}{{ cambio.get_alcance_display }}{% endif %}
+            {% if cambio.cupo %} · {{ cambio.cupo }} solicitud{{ cambio.cupo|pluralize:"es" }}{% endif %}
+          </span>
+          <time datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
+          {% if cambio.autor %}
+            <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
+          {% else %}<span>Sistema</span>{% endif %}
+        </div>
+        {% if cambio.motivo %}<p>{{ cambio.motivo|linebreaksbr }}</p>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "gestion/_paginacion_permisos.html" with pagina=historial enlaces=enlaces_historial etiqueta="Páginas del historial de permisos" ancla="#historial" %}
+  {% else %}
+    <p class="gestion-note">Todavía no hay cambios registrados.</p>
+  {% endif %}
+</section>
+{% endblock %}

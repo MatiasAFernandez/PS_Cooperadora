@@ -18,10 +18,7 @@ from comunes.models import Circuito
 from documentos.policy import ArchivoInvalido, TipoArchivoNoSoportado
 from documentos.revision import estado_revision_vigente
 from documentos.services import documentos_visibles
-from identidad.bloqueos_presentacion import (
-    MENSAJE_PRESENTACION_BLOQUEADA,
-    presentacion_bloqueada,
-)
+from identidad.bloqueos_presentacion import permiso_para_actor
 from identidad.services import has_capability, resolve_actor
 
 from .atencion import (
@@ -37,7 +34,7 @@ from .consultas import filtrar_solicitudes
 from .forms import FiltroFacturacionForm, SolicitudFacturacionForm
 from .models import ComprobanteExterno
 from .models import EstadoSolicitudFacturacion as Estado
-from .mora import motivo_bloqueo_por_mora
+from .mora import evaluar_mora_facturacion
 from .permissions import (
     ObjetoNoVisibleError,
     filtrar_solicitudes_visibles,
@@ -362,11 +359,9 @@ class PresentarSolicitudView(FacturacionView):
 
     def get(self, request):
         self._capacidad()
-        motivo = (
-            MENSAJE_PRESENTACION_BLOQUEADA
-            if presentacion_bloqueada(self.actor, Circuito.FACTURACION)
-            else motivo_bloqueo_por_mora(self.actor.subject_id)
-        )
+        permiso = permiso_para_actor(self.actor, Circuito.FACTURACION)
+        mora = evaluar_mora_facturacion(self.actor, permiso)
+        motivo = permiso.mensaje_bloqueo_manual or permiso.mensaje_bloqueo_automatico(mora)
         if motivo:
             return render(request, "comunes/presentacion_bloqueada.html", {
                 "actor": self.actor,

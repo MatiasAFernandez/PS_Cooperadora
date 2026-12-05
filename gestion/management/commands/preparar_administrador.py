@@ -4,6 +4,8 @@ from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from identidad.services import GRUPO_PERMISOS_SOLICITANTES
+
 GRUPOS = (
     "demo_operadora",
     "demo_gastos_pago",
@@ -15,6 +17,7 @@ GRUPOS = (
     "demo_documentos_metadatos",
     "demo_documentos_descarga",
     "demo_administracion",
+    GRUPO_PERMISOS_SOLICITANTES,
 )
 
 

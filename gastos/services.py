@@ -19,7 +19,7 @@ from documentos.models import Documento, RevisionDocumento
 from documentos.services import bloquear_serie
 from gastos.auth import has_capability
 from gastos.datos_transferencia import validar_datos_transferencia
-from gastos.excepciones_deuda import bloquear_titular_excepcion, excepcion_deuda_vigente
+from gastos.excepciones_deuda import excepcion_deuda_vigente
 from gastos.models import (
     CentroCosto,
     CierreGasto,
@@ -33,7 +33,14 @@ from gastos.models import (
     TipoFlujoGasto,
 )
 from gastos.queries import compras_directas_con_deuda_documental, visible_expenses
-from identidad.bloqueos_presentacion import exigir_presentacion_habilitada
+from identidad.bloqueos_presentacion import (
+    PermisoPresentacion,
+    exigir_presentacion_habilitada,
+    observar_mora,
+    permiso_para_actor,
+    registrar_cupo_agotado,
+)
+from identidad.services import Actor
 
 
 class ExpenseError(Exception):
@@ -338,6 +345,9 @@ class ResumenDeudaDocumentalDTO:
     solicitudes_en_mora: tuple[TramiteDeudaDocumentalDTO, ...] = ()
     max_mora_permitida: int = MAX_TRAMITES_MORA_PERMITIDOS
     excepcion_urgencia_hasta: datetime | None = None
+    mora_computable: tuple[TramiteDeudaDocumentalDTO, ...] | None = None
+    cupo_restante: int = 0
+    motivo_habilitacion_anterior: str = ""
 
     @property
     def total_pendientes(self) -> int:
@@ -352,10 +362,27 @@ class ResumenDeudaDocumentalDTO:
         return len(self.solicitudes_pendientes) > 0
 
     @property
+    def en_mora_para_bloqueo(self) -> tuple[TramiteDeudaDocumentalDTO, ...]:
+        if self.mora_computable is None:
+            return self.solicitudes_en_mora
+        return self.mora_computable
+
+    @property
     def tiene_bloqueo(self) -> bool:
         return (
-            self.total_en_mora > self.max_mora_permitida
+            len(self.en_mora_para_bloqueo) > self.max_mora_permitida
             and self.excepcion_urgencia_hasta is None
+            and not self.cupo_restante
+        )
+
+    @property
+    def motivo_bloqueo(self) -> str | None:
+        if not self.tiene_bloqueo:
+            return None
+        return (
+            f"El solicitante registra {len(self.en_mora_para_bloqueo)} trámites con rendición de "
+            f"factura definitiva vencida (límite permitido: {self.max_mora_permitida}). "
+            "Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes."
         )
 
 
@@ -403,6 +430,8 @@ def verificar_deuda_documental_solicitante(
     actor: Any,
     *,
     fecha_referencia: date | None = None,
+    permiso: PermisoPresentacion | None = None,
+    registrar: bool = False,
 ) -> ResumenDeudaDocumentalDTO:
     """Evalúa los vencimientos de rendición del titular según GAST-R07."""
     user_id = (
@@ -418,7 +447,7 @@ def verificar_deuda_documental_solicitante(
     solicitudes = (
         compras_directas_con_deuda_documental()
         .filter(solicitante_id=user_id)
-        .select_related("pago_externo")
+        .select_related("pago_externo", "tramite_base")
         .order_by("pago_externo__fecha_pago", "pk")
     )
 
@@ -431,14 +460,35 @@ def verificar_deuda_documental_solicitante(
         if item.en_mora:
             en_mora.append(item)
 
-    excepcion = (
-        excepcion_deuda_vigente(user_id) if len(en_mora) > MAX_TRAMITES_MORA_PERMITIDOS else None
+    supera_limite = len(en_mora) > MAX_TRAMITES_MORA_PERMITIDOS
+    if permiso is None and not registrar and not supera_limite:
+        return ResumenDeudaDocumentalDTO(
+            solicitudes_pendientes=tuple(pendientes), solicitudes_en_mora=tuple(en_mora),
+        )
+    if permiso is None:
+        permiso = permiso_para_actor(Actor(user_id, frozenset()), Circuito.GASTO)
+    excepcion = excepcion_deuda_vigente(user_id) if supera_limite else None
+    computables = tuple(
+        item for item in en_mora
+        if permiso.perdon_desde is None
+        or item.solicitud.tramite_base.creado_en > permiso.perdon_desde
     )
-    return ResumenDeudaDocumentalDTO(
+    resumen = ResumenDeudaDocumentalDTO(
         solicitudes_pendientes=tuple(pendientes),
         solicitudes_en_mora=tuple(en_mora),
         excepcion_urgencia_hasta=excepcion.vence_en if excepcion else None,
+        mora_computable=computables,
+        cupo_restante=permiso.cupo_restante,
+        motivo_habilitacion_anterior=permiso.motivo_habilitacion_anterior,
     )
+    if registrar:
+        observar_mora(
+            actor, Circuito.GASTO, permiso, resumen.motivo_bloqueo,
+            lambda vigente: verificar_deuda_documental_solicitante(
+                actor, fecha_referencia=fecha_referencia, permiso=vigente,
+            ).motivo_bloqueo,
+        )
+    return resumen
 
 
 def obtener_deuda_documental_por_titular(
@@ -470,7 +520,6 @@ def obtener_deuda_documental_por_titular(
     return tuple(titulares)
 
 
-@transaction.atomic
 def crear_solicitud_gasto(
     *,
     actor: Any,
@@ -499,7 +548,6 @@ def crear_solicitud_gasto(
     from django.core.exceptions import ValidationError
 
     from gastos.forms import SolicitudGastoForm
-    from gestion.formularios import guardar_respuesta
 
     entrada = datos_formulario.copy() if datos_formulario is not None else {}
     entrada.update(concepto=concepto, monto_estimado=monto_estimado,
@@ -510,18 +558,37 @@ def crear_solicitud_gasto(
         if not formulario.is_valid():
             raise ValidationError({k: list(v) for k, v in formulario.errors.items()})
 
-    exigir_presentacion_habilitada(actor, Circuito.GASTO)
-    # El control local ya tomó el mismo bloqueo cuando ambos adaptadores están activos.
-    if settings.DEMO_IDENTITY_ENABLED and not settings.LOCAL_IDENTITY_ENABLED:
-        bloquear_titular_excepcion(actor.subject_id)
-    resumen_deuda = verificar_deuda_documental_solicitante(actor, fecha_referencia=fecha_referencia)
-    if resumen_deuda.tiene_bloqueo:
-        raise DeudaDocumentalBloqueoError(
-            f"El solicitante registra {resumen_deuda.total_en_mora} trámites con rendición de "
-            f"factura definitiva vencida (límite permitido: {resumen_deuda.max_mora_permitida}). "
-            f"Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes.",
-            solicitudes_en_mora=resumen_deuda.solicitudes_en_mora,
+    with transaction.atomic():
+        permiso = exigir_presentacion_habilitada(actor, Circuito.GASTO)
+        resumen_deuda = verificar_deuda_documental_solicitante(
+            actor, fecha_referencia=fecha_referencia, permiso=permiso, registrar=True,
         )
+        motivo = permiso.mensaje_bloqueo_automatico(resumen_deuda.motivo_bloqueo)
+        if motivo is None:
+            solicitud = _guardar_solicitud_gasto(
+                actor=actor, concepto=concepto, monto_estimado=monto_estimado,
+                unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
+                centro_costo=centro_costo, datos_transferencia=datos_transferencia,
+                formulario=formulario, escrituras=_escrituras,
+            )
+            if permiso.cupo_restante == 1:
+                registrar_cupo_agotado(actor, solicitud.tramite_base, permiso)
+                verificar_deuda_documental_solicitante(
+                    actor, fecha_referencia=fecha_referencia, registrar=True,
+                )
+            return solicitud
+
+    # El rechazo no revierte la observación cuando el servicio se llama directamente.
+    raise DeudaDocumentalBloqueoError(
+        motivo, solicitudes_en_mora=resumen_deuda.en_mora_para_bloqueo,
+    )
+
+
+def _guardar_solicitud_gasto(
+    *, actor, concepto, monto_estimado, unidad_requirente, tipo_flujo,
+    centro_costo, datos_transferencia, formulario, escrituras,
+) -> SolicitudGasto:
+    from gestion.formularios import guardar_respuesta
 
     if tipo_flujo not in TipoFlujoGasto.values:
         tipo_flujo = TipoFlujoGasto.COMPRA_DIRECTA
@@ -576,7 +643,7 @@ def crear_solicitud_gasto(
             actor_id=actor.subject_id,
             **datos_validos,
         )
-    guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=_escrituras)
+    guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=escrituras)
 
     from avisos.services import programar_aviso_nueva_solicitud
 

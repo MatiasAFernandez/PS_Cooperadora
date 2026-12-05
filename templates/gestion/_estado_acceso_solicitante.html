@@ -1,0 +1,7 @@
+{% if not cuenta.is_active %}
+  <span class="status-pill status-neutral">Cuenta inactiva</span>
+{% elif cuenta.cuenta_local and cuenta.cuenta_local.estado != "APROBADA" %}
+  <span class="status-pill status-neutral">Cuenta {{ cuenta.cuenta_local.get_estado_display|lower }}</span>
+{% elif cuenta.cuenta_local and not cuenta.cuenta_local.email_verificado_en %}
+  <span class="status-pill status-warning">Correo pendiente de verificación</span>
+{% endif %}
