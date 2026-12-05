@@ -606,6 +606,7 @@ class SolicitudGastoCreateView(View):
                           status=400)
         except DeudaDocumentalBloqueoError as exc:
             form.add_error(None, str(exc))
+            # Si había adjuntos, la operación exterior pudo revertir la observación.
             resumen_deuda = verificar_deuda_documental_solicitante(actor, registrar=True)
             return render(
                 request,

@@ -52,6 +52,9 @@
                         <h2 id="bandeja-deuda">Rendición de comprobantes pendiente</h2>
                         <p>Consultá el vencimiento de cada solicitud en la bandeja de pendientes.</p>
                     {% endif %}
+                    {% if resumen_deuda.cupo_restante %}
+                        {% include "gastos/_cupo_temporal.html" with cupo=resumen_deuda.cupo_restante only %}
+                    {% endif %}
                 </div>
                 <div class="bandeja-aviso-action">
                     <a class="btn btn-secondary btn-row" href="{% url 'gastos:lista' %}?atencion=1&amp;pendiente=deuda">Ver facturas pendientes</a>

@@ -59,7 +59,7 @@
                 {% endfor %}
             </ul>
         </section>
-    {% elif resumen_deuda and resumen_deuda.tiene_deuda %}
+    {% elif resumen_deuda.tiene_deuda or resumen_deuda.cupo_restante %}
         <section class="ns-banner ns-banner--warning" role="status" aria-labelledby="ns-aviso-titulo">
             <div class="ns-banner-head">
                 <span class="ns-banner-icon-wrap" aria-hidden="true">
@@ -73,12 +73,18 @@
                     {% if resumen_deuda.excepcion_urgencia_hasta %}
                         <h2 id="ns-aviso-titulo" class="ns-banner-title">Excepción por urgencia vigente</h2>
                         <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Revisá las facturas pendientes.</p>
-                    {% else %}
+                    {% elif resumen_deuda.tiene_deuda %}
                         <h2 id="ns-aviso-titulo" class="ns-banner-title">Aviso preventivo de rendición documental</h2>
                         <p>Revisá el vencimiento de cada factura definitiva pendiente.</p>
+                    {% else %}
+                        <h2 id="ns-aviso-titulo" class="ns-banner-title">Cupo temporal de presentación</h2>
+                    {% endif %}
+                    {% if resumen_deuda.cupo_restante %}
+                        {% include "gastos/_cupo_temporal.html" with cupo=resumen_deuda.cupo_restante only %}
                     {% endif %}
                 </div>
             </div>
+            {% if resumen_deuda.tiene_deuda %}
             <ul class="ns-banner-list">
                 {% for item in resumen_deuda.solicitudes_pendientes %}
                     <li class="ns-banner-row">
@@ -94,6 +100,7 @@
                     </li>
                 {% endfor %}
             </ul>
+            {% endif %}
         </section>
     {% endif %}
 

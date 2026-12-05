@@ -520,7 +520,6 @@ def obtener_deuda_documental_por_titular(
     return tuple(titulares)
 
 
-@transaction.atomic
 def crear_solicitud_gasto(
     *,
     actor: Any,
@@ -549,7 +548,6 @@ def crear_solicitud_gasto(
     from django.core.exceptions import ValidationError
 
     from gastos.forms import SolicitudGastoForm
-    from gestion.formularios import guardar_respuesta
 
     entrada = datos_formulario.copy() if datos_formulario is not None else {}
     entrada.update(concepto=concepto, monto_estimado=monto_estimado,
@@ -560,14 +558,37 @@ def crear_solicitud_gasto(
         if not formulario.is_valid():
             raise ValidationError({k: list(v) for k, v in formulario.errors.items()})
 
-    permiso = exigir_presentacion_habilitada(actor, Circuito.GASTO)
-    resumen_deuda = verificar_deuda_documental_solicitante(
-        actor, fecha_referencia=fecha_referencia, permiso=permiso,
-    )
-    if motivo := resumen_deuda.motivo_bloqueo:
-        raise DeudaDocumentalBloqueoError(
-            motivo, solicitudes_en_mora=resumen_deuda.en_mora_para_bloqueo,
+    with transaction.atomic():
+        permiso = exigir_presentacion_habilitada(actor, Circuito.GASTO)
+        resumen_deuda = verificar_deuda_documental_solicitante(
+            actor, fecha_referencia=fecha_referencia, permiso=permiso, registrar=True,
         )
+        motivo = permiso.mensaje_bloqueo_automatico(resumen_deuda.motivo_bloqueo)
+        if motivo is None:
+            solicitud = _guardar_solicitud_gasto(
+                actor=actor, concepto=concepto, monto_estimado=monto_estimado,
+                unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
+                centro_costo=centro_costo, datos_transferencia=datos_transferencia,
+                formulario=formulario, escrituras=_escrituras,
+            )
+            if permiso.cupo_restante == 1:
+                registrar_cupo_agotado(actor, solicitud.tramite_base, permiso)
+                verificar_deuda_documental_solicitante(
+                    actor, fecha_referencia=fecha_referencia, registrar=True,
+                )
+            return solicitud
+
+    # El rechazo no revierte la observación cuando el servicio se llama directamente.
+    raise DeudaDocumentalBloqueoError(
+        motivo, solicitudes_en_mora=resumen_deuda.en_mora_para_bloqueo,
+    )
+
+
+def _guardar_solicitud_gasto(
+    *, actor, concepto, monto_estimado, unidad_requirente, tipo_flujo,
+    centro_costo, datos_transferencia, formulario, escrituras,
+) -> SolicitudGasto:
+    from gestion.formularios import guardar_respuesta
 
     if tipo_flujo not in TipoFlujoGasto.values:
         tipo_flujo = TipoFlujoGasto.COMPRA_DIRECTA
@@ -622,12 +643,7 @@ def crear_solicitud_gasto(
             actor_id=actor.subject_id,
             **datos_validos,
         )
-    guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=_escrituras)
-    if permiso.cupo_restante == 1:
-        registrar_cupo_agotado(actor, base, permiso)
-        verificar_deuda_documental_solicitante(
-            actor, fecha_referencia=fecha_referencia, registrar=True,
-        )
+    guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=escrituras)
 
     from avisos.services import programar_aviso_nueva_solicitud
 

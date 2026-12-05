@@ -20,13 +20,16 @@ from facturacion.models import (
     SolicitudFacturacion,
 )
 from facturacion.workflow import emitir_token, presentar_solicitud_facturacion
+from gastos.excepciones_deuda import otorgar_excepcion_deuda, revocar_excepcion_deuda
 from gastos.models import SolicitudGasto
+from gastos.services import DeudaDocumentalBloqueoError, crear_solicitud_gasto
 from gestion.permisos import AccionPermiso, CambioPermiso, cambiar_permiso
 from identidad.models import AlcanceBloqueoPresentacion, CambioBloqueoPresentacion, CuentaLocal
 from identidad.models import TipoCambioPermiso as Tipo
 from identidad.services import (
     CAPACIDAD_PERMISOS_SOLICITANTES,
     GRUPO_PERMISOS_SOLICITANTES,
+    Actor,
     actor_para_usuario,
     usuarios_con_capacidad,
 )
@@ -411,6 +414,75 @@ def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, d
     assert set(CambioBloqueoPresentacion.objects.filter(
         titular=titular.user, tipo=Tipo.FIN_CUPO,
     ).values_list("alcance", flat=True)) == set(Circuito.values)
+
+
+def test_servicio_de_gastos_audita_el_rechazo_y_muestra_el_cupo(cuentas):
+    titular = cuentas["titular"]
+    actor = actor_para_usuario(titular.user)
+    admin = _cliente(cuentas["admin"])
+    client = _cliente(titular)
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    alta = reverse("gastos:presentar")
+    bandeja = reverse("gastos:lista")
+    fecha_pago = timezone.localdate() - timedelta(days=60)
+    for numero in range(3):
+        _crear_compra_directa_pagada(titular.user, f"Compra vencida {numero}", fecha_pago)
+
+    datos = dict(actor=actor, concepto="Gasto sintético", monto_estimado="25.00",
+                 unidad_requirente="Laboratorio")
+    eventos = CambioBloqueoPresentacion.objects.filter(titular=titular.user, alcance=Circuito.GASTO)
+    for _ in range(2):
+        with pytest.raises(DeudaDocumentalBloqueoError) as error:
+            crear_solicitud_gasto(**datos)
+        assert len(error.value.solicitudes_en_mora) == 3
+    assert eventos.filter(tipo=Tipo.MORA).count() == 1
+    assert SolicitudGasto.objects.filter(solicitante=titular.user).count() == 3
+
+    motivo = "Concesión sintética para dos altas"
+    respuesta = _guardar(admin, detalle, Circuito.GASTO, _revision(titular), motivo=motivo,
+                         accion=AccionPermiso.HABILITAR, cupo=2)
+    assert respuesta.status_code == 302
+    for url in (alta, bandeja):
+        assert "Te quedan 2 solicitudes en el cupo temporal." in client.get(url).content.decode()
+
+    crear_solicitud_gasto(**datos)
+    assert "Te queda 1 solicitud en el cupo temporal." in client.get(alta).content.decode()
+    crear_solicitud_gasto(**datos)
+    with pytest.raises(DeudaDocumentalBloqueoError, match=motivo):
+        crear_solicitud_gasto(**datos)
+    assert eventos.filter(tipo=Tipo.FIN_CUPO).count() == 1
+    assert eventos.filter(tipo=Tipo.MORA).count() == 2
+    assert SolicitudGasto.objects.filter(solicitante=titular.user).count() == 5
+
+
+def test_gestion_distingue_la_excepcion_por_urgencia_vigente(cuentas, settings):
+    settings.DEMO_IDENTITY_ENABLED = True
+    titular = cuentas["titular"]
+    admin = _cliente(cuentas["admin"])
+    detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    lista = reverse("gestion:permisos")
+    gestor = Actor(cuentas["admin"].user_id, frozenset({
+        "gastos.consultar_todas", "gastos.gestionar_excepciones_deuda",
+    }))
+    fecha_pago = timezone.localdate() - timedelta(days=60)
+    for numero in range(3):
+        _crear_compra_directa_pagada(titular.user, f"Compra vencida {numero}", fecha_pago)
+
+    excepcion = otorgar_excepcion_deuda(
+        actor=gestor, titular_id=titular.user_id, motivo="Urgencia sintética",
+        vence_en=timezone.now() + timedelta(days=2),
+    )
+    assert "Habilitado por excepción" in admin.get(lista).content.decode()
+    assert "Excepción por urgencia vigente hasta el" in admin.get(detalle).content.decode()
+    assert _guardar(admin, detalle, Circuito.GASTO, _revision(titular)).status_code == 302
+    assert "Habilitado por excepción" not in admin.get(lista).content.decode()
+    assert "Excepción por urgencia vigente hasta el" in admin.get(detalle).content.decode()
+
+    revocar_excepcion_deuda(actor=gestor, titular_id=titular.user_id, excepcion_id=excepcion.pk,
+                           motivo="Revocación sintética")
+    respuesta = admin.get(detalle).content.decode()
+    assert "Excepción por urgencia vigente hasta el" not in respuesta
+    assert "rendición de factura definitiva vencida" in respuesta
 
 
 def test_perdon_historico_de_gastos_preserva_pendientes(cuentas):

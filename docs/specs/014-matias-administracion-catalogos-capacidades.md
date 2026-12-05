@@ -87,6 +87,8 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
   hasta cinco filas simultáneas y permite acceder al resto mediante desplazamiento.
 - `ADM-R08`: cada circuito se muestra como Habilitado o Bloqueado. El formulario
   ofrece Bloquear para un circuito habilitado y Habilitar para uno bloqueado.
+  Cuando una excepción por urgencia habilita Gastos ante la mora, Gestión
+  identifica la excepción e informa su vencimiento en el detalle.
   Los cambios de Gastos y Facturación se seleccionan por separado y se guardan
   en una misma transacción.
 - `ADM-R09`: Habilitar retira el bloqueo manual, si existe, y concede un cupo
@@ -95,6 +97,8 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
   exitosas. Al agotarse, vuelve el bloqueo automático mientras persista la
   mora. Los permisos indefinidos históricos conservan el corte que excluye del
   cálculo las solicitudes presentadas antes de la concesión.
+  En Gastos, el formulario de alta informa cuántas solicitudes quedan en el cupo.
+  La bandeja también muestra el saldo cuando evalúa el umbral de bloqueo.
 - `ADM-R10`: el historial individual identifica al titular por el usuario Django y registra decisión, circuito, autor,
   fecha, motivo y cantidad concedida cuando corresponde. Conserva los alcances
   manuales previos. El sistema registra el agotamiento del cupo en la misma

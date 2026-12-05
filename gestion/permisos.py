@@ -1,6 +1,7 @@
 """Consulta y edición de permisos por solicitante para Gestión."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 from django.conf import settings
@@ -90,6 +91,7 @@ class EstadoCircuito:
     circuito: Circuito
     permiso: PermisoPresentacion
     mora: str | None
+    excepcion_urgencia_hasta: datetime | None = None
 
     @property
     def bloqueado(self):
@@ -108,18 +110,22 @@ class CambioPermiso:
     cupo: int | None = None
 
 
-def motivo_mora_circuito(titular_id, circuito, permiso):
+def _evaluar_circuito(titular_id, circuito, permiso):
     if circuito == Circuito.GASTO:
         resumen = verificar_deuda_documental_solicitante(
             Actor(titular_id, frozenset()), permiso=permiso,
         )
-        return resumen.motivo_bloqueo
-    return motivo_bloqueo_por_mora(titular_id, permiso, para_administracion=True)
+        return EstadoCircuito(
+            circuito, permiso, resumen.motivo_bloqueo, resumen.excepcion_urgencia_hasta,
+        )
+    return EstadoCircuito(
+        circuito, permiso, motivo_bloqueo_por_mora(titular_id, permiso, para_administracion=True),
+    )
 
 
 def estado_circuito(titular_id, circuito, cambios):
     permiso = calcular_permiso(titular_id, circuito, cambios)
-    return EstadoCircuito(circuito, permiso, motivo_mora_circuito(titular_id, circuito, permiso))
+    return _evaluar_circuito(titular_id, circuito, permiso)
 
 
 def estados_cuenta(cuenta, cambios, *, registrar=False):
@@ -132,9 +138,9 @@ def estados_cuenta(cuenta, cambios, *, registrar=False):
         for estado in estados:
             observar_mora(
                 titular, estado.circuito, estado.permiso, estado.mora,
-                lambda permiso, circuito=estado.circuito: motivo_mora_circuito(
+                lambda permiso, circuito=estado.circuito: _evaluar_circuito(
                     titular.subject_id, circuito, permiso,
-                ),
+                ).mora,
             )
     return estados
 

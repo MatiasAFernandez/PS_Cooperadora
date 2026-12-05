@@ -56,6 +56,9 @@ de cada circuito que quieras cambiar y guardá los cambios juntos.
   altas, podés ajustar el cupo temporal de una solicitud que aparece por
   defecto. Al agotar el cupo, vuelve el bloqueo si la mora sigue pendiente.
 
+Para Gastos, el listado identifica las cuentas habilitadas por una excepción
+por urgencia ante la mora. El detalle muestra hasta cuándo está vigente.
+
 Escribir el motivo es opcional. El solicitante lo ve en el mensaje de bloqueo
 manual o cuando vuelve el bloqueo automático tras agotar su cupo.
 

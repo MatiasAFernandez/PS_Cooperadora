@@ -39,6 +39,9 @@
               {% elif estado.permiso.cupo_restante %}
                 <p class="gestion-section-sub">Queda{{ estado.permiso.cupo_restante|pluralize:"n" }} {{ estado.permiso.cupo_restante }} solicitud{{ estado.permiso.cupo_restante|pluralize:"es" }} en el cupo temporal.</p>
               {% endif %}
+              {% if estado.excepcion_urgencia_hasta %}
+                <p class="gestion-section-sub">Excepción por urgencia vigente hasta el {{ estado.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ estado.excepcion_urgencia_hasta|date:"H:i" }}.</p>
+              {% endif %}
             </div>
             {% for campo in edicion %}
               <div class="form-group gestion-form-group">
