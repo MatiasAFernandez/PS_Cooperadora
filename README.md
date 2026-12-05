@@ -1,130 +1,194 @@
 # PS Cooperadora
 
-Sistema web para la gestión y el seguimiento de solicitudes de facturación,
-gastos y pagos de la Asociación Cooperadora de la UTN Facultad Regional
-Resistencia.
+Aplicación web de la Asociación Cooperadora de la UTN Facultad Regional
+Resistencia. Permite presentar y seguir solicitudes de **Gastos y pagos** y
+de **Facturación y cobros**. Conserva en cada trámite los respaldos, las
+decisiones, las operaciones registradas y su historial.
 
-## Estado
+[Funciones vigentes](#funciones-vigentes) · [Arranque local](#arranque-local) ·
+[Manuales de usuario](#manuales-de-usuario) · [Entrega a Sistemas](#entrega-a-sistemas)
 
-Demostración local con los recorridos de gastos y de presentación, observación
-y corrección de solicitudes de facturación. Franco mantiene gastos/pagos;
-Matías mantiene facturación/cobros y los componentes comunes acordados.
-La [guía de facturación #21/#23](docs/guides/recorrido-facturacion-i2.md)
-describe cuentas, permisos, documentos y recuperación con datos sintéticos.
-Los perfiles provisionales de demo no constituyen reglas institucionales.
+## Funciones vigentes
 
-La [guía de entrega y recuperación I2](docs/guides/entrega-y-recuperacion-i2.md)
-reúne la verificación integrada, preparación de muestra y ensayo de copia y
-restauración de base y archivos. La [ficha de #29](docs/evidence/i2-29-verificacion-entrega.md)
-separa resultados técnicos de demostración, validación y horas reales pendientes.
+La versión integrada está disponible para desarrollo y demostraciones con datos
+sintéticos. La validación operativa y el despliegue institucional se coordinan
+con Cooperadora y Sistemas. Las hipótesis H1–H4 siguen en la
+[especificación de demostración](docs/specs/001-demostracion-gastos.md).
 
-La [especificación de I1](docs/specs/001-demostracion-gastos.md) define el recorrido
-propuesto, sus hipótesis de demostración y las consultas pendientes. El reparto
-inicial de componentes comunes requiere revisión breve con Matías. El uso
-productivo se prevé para 2027, con terminación deseada durante 2026, según Franco.
-H1–H4 siguen pendientes de validación con la operadora de Cooperadora; conservar
-esta preparación en Git no las convierte en reglas definitivas ni inicia I1.
+| Circuito | Qué permite hacer |
+| --- | --- |
+| **Gastos y pagos** | Presentar compras directas y reintegros, evaluar y subsanar solicitudes, registrar pagos externos y retención ATP, rendir facturas y cerrar trámites. |
+| **Facturación y cobros** | Pedir facturas, observar y corregir solicitudes, registrar facturas y notas emitidas por fuera del sistema, informar y verificar cobros, y cerrar o anular trámites. |
+| **Cuentas y permisos** | Registrar, verificar, invitar y aprobar cuentas locales, gestionar perfiles y actividad, y bloquear nuevas presentaciones por circuito. |
+| **Documentos, avisos y gestión** | Incorporar, versionar y revisar archivos privados, consultar avisos, configurar formularios y catálogos, y consultar reportes según los permisos asignados. |
 
-La base propuesta usa:
+Las transferencias, la emisión fiscal y la operatoria bancaria se realizan por
+los canales de Cooperadora. El sistema registra esos hechos. También admite
+cargar manualmente las referencias de comprobantes de Xubio.
 
-- Python 3.11;
-- Django 5.2 LTS;
-- PostgreSQL 17 para desarrollo local;
-- pytest y Ruff;
-- GitHub Actions para validación continua.
+## Arquitectura y requisitos
 
-La interfaz se mantiene, por ahora, dentro de Django. Incorporar un framework de
-frontend separado requiere una necesidad concreta y una decisión del equipo.
+- **Python 3.11 y Django 5.2 LTS**, con las dependencias fijadas en
+  [`requirements/base.txt`](requirements/base.txt) y las herramientas de prueba
+  en [`requirements/dev.txt`](requirements/dev.txt).
+- **PostgreSQL 17** en el entorno de referencia y en CI. El
+  [`compose.yaml`](compose.yaml) inicia PostgreSQL y, si se habilita el perfil
+  `correo`, Mailpit para pruebas. La aplicación se ejecuta en el host.
+- **Plantillas Django, CSS y JavaScript nativo**. Los estáticos se sirven desde
+  `static/` en desarrollo y se recolectan en `staticfiles/`. Los documentos de
+  trámites se almacenan aparte y el servidor comprueba los permisos al acceder.
 
-La [guía de consultas y exportación](docs/guides/mejoras-demo-consultas.md)
-describe los ajustes aprobados tras el ensayo local: estilos comunes, filtros de
-presentación, respaldos por revisar, diferencia financiera, origen alternativo y
-PDF de solicitud (sin emisión fiscal ni integración con Xubio).
+| Código | Responsabilidad |
+| --- | --- |
+| `gastos/` · `facturacion/` | Reglas y recorridos de cada circuito. |
+| `identidad/` · `documentos/` | Sesiones, permisos, perfiles, archivos protegidos y revisiones. |
+| `avisos/` · `gestion/` · `comunes/` | Notificaciones, formularios, catálogos, reportes y datos compartidos. |
+| `cooperadora/` · `templates/` · `static/` | Configuración Django, rutas e interfaz web. |
 
-La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne
-las fuentes, mapeos y puntos de extensión para una conexión futura fuera del
-alcance del proyecto. Incluye el contrato propuesto de referencias sin duplicar
-PDF. El registro manual de Xubio admite PDF opcional desde la migración 0023;
-la conexión API continúa fuera del alcance.
+## Arranque local
 
-La [guía de administración](docs/guides/administracion-formularios-reportes.md)
-describe la cuenta administradora local, los formularios configurables con campos
-esenciales protegidos y las pestañas de Reporte/Configuración por circuito.
+Ejecutá los comandos desde la raíz del repositorio. Para probar registro y
+recuperación de contraseña con correo capturado localmente, usá Docker con
+Compose v2 y los servicios de PostgreSQL y Mailpit. Con un PostgreSQL existente,
+configurá la conexión y omití el servicio `db` de Compose.
 
-## Puesta en marcha local en Windows
+### 1. Preparar Python y la configuración
 
-La [guía de avisos de Gastos](docs/guides/avisos-web-gastos.md) describe
-destinatarios, bandeja, lectura y recuperación de avisos web y por correo de
-solicitudes nuevas. El correo requiere activación explícita y no reemplaza los
-pendientes operativos.
-
-Requisitos: Python 3.11 y Docker Desktop iniciado con el motor de contenedores
-Linux disponible. Ejecutar desde la raíz de este repositorio. Crear el entorno
-virtual sólo si todavía no existe.
+**Windows (PowerShell)**
 
 ```powershell
 if (-not (Test-Path -LiteralPath .venv)) { py -3.11 -m venv .venv }
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements/dev.txt
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
-Revisar `.env` antes de continuar. Django carga exclusivamente el archivo `.env`
-de la raíz del proyecto mediante `python-dotenv`; Docker Compose lo usa para
-resolver su configuración. En ambos casos las variables del proceso tienen
-prioridad. Para mantener la misma interpretación, usar valores literales simples
-en este archivo. No se necesita `.env` cuando todas las variables se proporcionan
-desde el proceso, como en CI.
+**Linux (shell)**
 
-```powershell
+```sh
+test -d .venv || python3.11 -m venv .venv
+. .venv/bin/activate
+test -f .env || cp .env.example .env
+```
+
+En la misma terminal, instalá las dependencias.
+
+```sh
+python -m pip install -r requirements/dev.txt
+```
+
+Django lee `.env` desde la raíz y las variables del proceso tienen prioridad.
+Revisá la configuración antes de migrar, especialmente si ya existe una base
+local. Guardá las credenciales fuera del repositorio.
+
+| Configuración | Qué revisar |
+| --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | Deben coincidir con la base de prueba. Compose publica PostgreSQL sólo en `127.0.0.1` y conserva los datos en un volumen. Si el puerto 5432 está ocupado, elegí otro en `POSTGRES_PORT` antes de iniciar Compose. Cambiar las variables del archivo no cambia las credenciales de un volumen ya inicializado. |
+| `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | El ejemplo está preparado para desarrollo local. Sistemas debe definir los valores del entorno de destino. |
+| `DOCUMENT_STORAGE_ROOT`, `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` | Usá un directorio privado con permiso de escritura. El valor predeterminado es `private_documents/` y el límite es 10 MiB por archivo. |
+
+Para probar **cuentas locales y pagos** con datos sintéticos, descomentá el
+bloque de Mailpit de [`.env.example`](.env.example) en tu `.env` local. Conservá
+`DEMO_IDENTITY_ENABLED=false` y confirmá estos valores.
+
+```dotenv
+LOCAL_IDENTITY_ENABLED=true
+LOCAL_PUBLIC_BASE_URL=http://127.0.0.1:8000
+GASTOS_PAYMENT_DOCUMENT_PROVIDER=documentos.c01.ProveedorDocumentalGastos
+```
+
+El proveedor documental es necesario para registrar pagos de Gastos. La
+[guía de acceso local](docs/guides/acceso-local.md#2-configuración-de-entorno)
+detalla el correo y la verificación. Para el recorrido alternativo con cuentas
+sintéticas de demostración, seguí la
+[guía de identidad de demo](docs/guides/identidad-demo-local.md).
+
+### 2. Iniciar los servicios y aplicar migraciones
+
+```sh
 docker compose config --quiet
-docker compose up -d --wait db
+docker compose --profile correo up -d --wait db mailpit
 python manage.py migrate
+```
+
+Si vas a probar sin correo, podés iniciar sólo la base con
+`docker compose up -d --wait db`. Con PostgreSQL configurado fuera de Compose,
+podés iniciar sólo el capturador con `docker compose --profile correo up -d mailpit`.
+La bandeja de Mailpit se abre en
+[127.0.0.1:8026](http://127.0.0.1:8026) cuando ese servicio está activo.
+
+### 3. Preparar el primer administrador local
+
+En una base de prueba nueva, creá una cuenta sintética y definí su contraseña
+en el diálogo de Django. Ingresá con el **correo** de la cuenta. El nombre de
+usuario se usa en los comandos de administración.
+
+```sh
+python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.create_user(username='admin_local', email='admin@example.test')"
+python manage.py changepassword admin_local
+python manage.py preparar_cuenta_local --username admin_local --correo-verificado --administrador
+```
+
+Usá `--correo-verificado` para una casilla sintética controlada en esta prueba
+o para un buzón cuya titularidad se haya comprobado. El comando habilita la
+administración de cuentas. Los permisos de operación, reportes y configuración
+se asignan por separado desde las fichas de usuario.
+
+### 4. Abrir la aplicación y probar el recorrido
+
+```sh
 python manage.py runserver 127.0.0.1:8000
 ```
 
-La entrada al sistema es `http://127.0.0.1:8000/`. Para usar cuentas locales,
-seguí la [guía de acceso local](docs/guides/acceso-local.md). La integración
-institucional se prepara con el [contrato de identidad Sysadmin](docs/contracts/identidad-sysadmin.md).
+1. Abrí la [portada](http://127.0.0.1:8000/), seleccioná **Ingresar** e ingresá
+   con el correo y la contraseña del administrador.
+2. Desde **Usuarios** podés invitar a otra cuenta de prueba. También podés abrir
+   **Solicitar cuenta** desde el ingreso. Para completar el alta, confirmá el
+   correo desde Mailpit y aprobá la solicitud en **Solicitudes de cuenta**.
+3. Ingresá con la cuenta solicitante y presentá un gasto o un pedido de factura.
+   Usá otra cuenta con el perfil operativo pertinente para revisarlo y resolverlo.
+   Los avisos y el historial ayudan a seguir qué acción falta y quién la realizó.
 
-PostgreSQL se publica sólo en `127.0.0.1`; el puerto local se define con
-`POSTGRES_PORT`. Si ese puerto está ocupado, elegir otro en `.env` antes de iniciar
-el servicio. El volumen `postgres_data` conserva la base: modificar sus variables
-de inicialización no cambia las credenciales de una base ya creada. No borrar el
-volumen para resolver un problema de conexión sin revisar primero su contenido.
+Si el navegador muestra «El acceso local no se encuentra habilitado», revisá
+`LOCAL_IDENTITY_ENABLED` y reiniciá Django después de cambiarlo.
 
-Los valores de ejemplo y la configuración con depuración son para desarrollo
-local con datos sintéticos. Las condiciones de despliegue y uso real se
-definirán con Sistemas antes de habilitarlos.
+Para una muestra reproducible de los dos circuitos y un ensayo de recuperación,
+seguí la [guía de entrega y recuperación](docs/guides/entrega-y-recuperacion-i2.md).
+Al terminar, detené Django con `Ctrl+C` y, si levantaste los servicios de Compose,
+ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva.
 
-La identidad sintética de I1 se habilita sólo de forma explícita. La
-[guía local de identidad de demo](docs/guides/identidad-demo-local.md) explica
-cómo preparar las cuentas A, B, O y L sin publicar contraseñas.
+## Manuales de usuario
 
-Para validar el proyecto:
+| Rol | Recorrido |
+| --- | --- |
+| [Solicitante](docs/guides/manual-solicitante.md) | Crear una cuenta, presentar solicitudes, informar cobros y resolver pendientes. |
+| [Operario](docs/guides/manual-operario.md) | Evaluar, revisar documentos, registrar pagos y cobros, cerrar trámites y consultar reportes. |
+| [Administrador](docs/guides/manual-administrador.md) | Aprobar e invitar cuentas, asignar perfiles, gestionar bloqueos y configurar formularios. |
 
-```powershell
+## Entrega a Sistemas
+
+| Tema | Estado y decisión pendiente |
+| --- | --- |
+| **Acceso institucional** | Las cuentas locales están disponibles desde la portada. El [contrato preparatorio de identidad Sysadmin](docs/contracts/identidad-sysadmin.md) reúne las definiciones que Sistemas debe confirmar antes de conectar el acceso. Seguimiento en [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79). |
+| **Despliegue** | El arranque documentado es de desarrollo. La elección del servidor de aplicación, HTTPS y proxy, variables de producción, publicación de estáticos y monitoreo se sigue en [#164](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). La [PR #171](https://github.com/MatiasAFernandez/PS_Cooperadora/pull/171) propone un empaquetado para staging. |
+| **Correo** | El correo de cuentas y el de avisos requieren SMTP configurado. `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` determinan los enlaces. Los avisos web siguen disponibles según el perfil aunque `AVISOS_EMAIL_ENABLED` esté desactivado. Consultá la [guía de avisos y operación del correo](docs/guides/avisos-web-gastos.md). |
+| **Resguardo** | Definí almacenamiento persistente y privado para `DOCUMENT_STORAGE_ROOT`. Conservá y restaurá juntos la base y los archivos. La [guía de recuperación](docs/guides/entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra) contiene el ensayo con una muestra sintética. |
+| **Xubio** | La carga de referencias y respaldos es manual. La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne los datos a validar para una integración futura. |
+
+Franco mantiene Gastos y pagos. Matías mantiene Facturación y cobros, e identidad
+y documentos según las especificaciones. La división y el seguimiento se
+documentan en [CONTRIBUTING.md](CONTRIBUTING.md) y el
+[flujo de coordinación](docs/WORKFLOW.md).
+
+## Verificación técnica
+
+Con el entorno virtual activo y PostgreSQL de prueba disponible, ejecutá los
+mismos controles de [GitHub Actions](.github/workflows/ci.yml). `pytest` necesita
+poder crear una base de prueba en el servidor configurado. Usá una instancia
+aislada de los datos reales.
+
+```sh
 ruff check .
 python manage.py check
 python manage.py makemigrations --check --dry-run
 pytest
 ```
-
-Al terminar, detener el servidor con `Ctrl+C` y PostgreSQL con
-`docker compose stop db`. Esto conserva los datos del volumen.
-
-El contrato de configuración sigue la documentación de
-[python-dotenv](https://pypi.org/project/python-dotenv/) y la
-[precedencia de Docker Compose](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/).
-
-## Forma de trabajo
-
-- El acuerdo de ramas, Issues y Pull Requests está en
-  [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- Las decisiones técnicas se registran en [`docs/decisions`](docs/decisions).
-- Las funcionalidades que lo justifiquen parten de una especificación breve en
-  [`docs/specs`](docs/specs).
-
-No se deben versionar credenciales, archivos `.env`, datos reales de la
-Cooperadora ni documentos con información personal o financiera.

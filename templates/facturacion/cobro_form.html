@@ -12,8 +12,11 @@
     {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
-        <h1>Informar cobro externo</h1>
-        <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }} · {{ solicitud.correo_solicitante }}. Ingresá el importe efectivamente recibido en ARS. Se admiten anticipos y pagos parciales; Cooperadora verifica el ingreso informado.</p>
+        <div class="ayuda-contextual-titulo">
+            <h1>Informar cobro externo</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-informar-cobro" etiqueta="cómo informar un cobro externo" texto="Ingresá el importe recibido en pesos. Podés registrar anticipos y pagos parciales. Cooperadora verifica el ingreso informado." only %}
+        </div>
+        <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }} · {{ solicitud.correo_solicitante }}</p>
     </header>
 
     {% include "facturacion/errores_formulario.html" %}
@@ -28,9 +31,9 @@
             <div class="form-group fac-field-full">
                 <div class="fac-field-label">
                     <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+                    {% include "comunes/_ayuda_campo.html" with field=field only %}
                 </div>
                 {{ field }}
-                {% if field.help_text %}<p class="fac-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
                 {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
             </div>
             {% endif %}
@@ -39,6 +42,7 @@
                 <div class="fac-field-label">
                     <label for="{{ field.id_for_label }}">{{ field.label }}{% if tiene_respaldos_existentes %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
                 </div>
+                {% if field.help_text %}<span hidden id="{{ field.auto_id }}_helptext">PDF, JPG o PNG de hasta {{ max_upload_mib|default:10 }} MiB.</span>{% endif %}
                 {% include "comunes/selector_comprobante.html" with field=field component_id="fac-cobro-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" only %}
                 {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
             </div>
@@ -48,7 +52,7 @@
                     {{ field }}
                     <span class="fac-checkbox-copy">
                         <span class="fac-checkbox-title">{{ field.label }}</span>
-                        {% if field.help_text %}<span class="fac-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</span>{% endif %}
+                        {% if field.help_text %}<span class="fac-field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
                     </span>
                 </label>
                 {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
@@ -57,9 +61,9 @@
             <div class="form-group">
                 <div class="fac-field-label">
                     <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+                    {% include "comunes/_ayuda_campo.html" with field=field only %}
                 </div>
                 {{ field }}
-                {% if field.help_text %}<p class="fac-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>{% endif %}
                 {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
             </div>
         {% endif %}

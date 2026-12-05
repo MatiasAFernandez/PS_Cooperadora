@@ -480,10 +480,7 @@
                         <div>
                             <dt>
                                 Retención ATP Chaco
-                                <span class="sd-tip-wrap">
-                                    <button type="button" class="sd-tip" aria-label="Qué es la retención ATP" aria-describedby="tip-retencion">?</button>
-                                    <span id="tip-retencion" role="tooltip" class="sd-tip-text">Importe retenido a favor de ATP Chaco; se descuenta del bruto.</span>
-                                </span>
+                                {% include "comunes/_ayuda_contextual.html" with id="ayuda-retencion-atp" etiqueta="la retención ATP" texto="Importe retenido a favor de ATP Chaco. Se descuenta del monto bruto." only %}
                             </dt>
                             <dd class="font-tabular">{{ detalle_importes.retencion }}{% if pago_consulta.referencia_atp %} <span class="badge badge-warning font-mono">Cert: {{ pago_consulta.referencia_atp }}</span>{% endif %}</dd>
                         </div>

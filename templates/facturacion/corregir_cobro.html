@@ -13,14 +13,14 @@
     {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
-        <h1>Modificar cobro #{{ cobro.numero_en_solicitud }}</h1>
-        {% if cobro.resultado == "RECHAZADO" and puede_corregir or cobro.resultado == "PENDIENTE" and not puede_solo_documento %}
-        <p class="fac-page-subtitle">Podés corregir los datos o adjuntar otro documento de respaldo. Cooperadora revisará el documento y verificará la nueva versión.</p>
-        {% elif puede_solo_documento %}
-        <p class="fac-page-subtitle">Podés cambiar el documento de respaldo. Si el ingreso ya está confirmado, conserva su confirmación mientras se revisa el documento. Si corregís los datos, se verificará la nueva versión.</p>
-        {% else %}
-        <p class="fac-page-subtitle">Corregí los datos del cobro y, si hace falta, cambiá el documento de respaldo en la misma operación. Cooperadora revisará el documento y verificará la nueva versión.</p>
-        {% endif %}
+        <div class="ayuda-contextual-titulo">
+            <h1>Modificar cobro #{{ cobro.numero_en_solicitud }}</h1>
+            {% if puede_solo_documento %}
+                {% include "comunes/_ayuda_contextual.html" with id="ayuda-modificar-cobro" etiqueta="cómo modificar un cobro" texto="Si solo cambiás el respaldo, el ingreso confirmado conserva su confirmación mientras se revisa el documento. Al corregir los datos, se verifica la nueva versión." only %}
+            {% else %}
+                {% include "comunes/_ayuda_contextual.html" with id="ayuda-modificar-cobro" etiqueta="cómo modificar un cobro" texto="Podés corregir los datos del cobro y cambiar el respaldo en la misma operación. Cooperadora revisará el documento y verificará la nueva versión." only %}
+            {% endif %}
+        </div>
     </header>
 
     {% if documento_actual %}
