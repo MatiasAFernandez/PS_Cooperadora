@@ -63,20 +63,25 @@ reactiva una cuenta.
 
 ## Bloqueos y suspensión
 
-![Ficha de una cuenta sintética con acciones para editar datos, gestionar perfiles, desactivar y gestionar bloqueos de presentación.](manuales-img/administrador.png)
+![Listado de Permisos con una cuenta de ejemplo habilitada en Facturación y con excepción por urgencia en Gastos.](manuales-img/administrador.png)
 
-*Ejemplo con datos ficticios. Revisá que estés en la ficha correcta antes de guardar una
-medida.*
+*Ejemplo con datos ficticios. Revisá el nombre y el correo antes de guardar una medida.*
 
 | Si necesitás… | Usá… | Qué efecto tiene |
 | --- | --- | --- |
-| Impedir nuevas altas en uno o ambos circuitos | **Gestionar bloqueos** | Impide presentar en los circuitos seleccionados. La cuenta conserva el acceso y las acciones permitidas sobre trámites existentes. |
+| Impedir nuevas altas en uno o ambos circuitos | **Permisos → Gestionar** | Impide presentar en los circuitos seleccionados. La cuenta conserva el acceso y las acciones permitidas sobre trámites existentes. |
 | Suspender el acceso de la persona al sistema | **Desactivar cuenta** | La cuenta deja de estar activa. Su historia y trámites se conservan. |
 | Resolver una urgencia frente a la mora documental de Gastos | **Excepción por urgencia**, en entornos con identidad de demostración habilitada y con el permiso específico | Suspende temporalmente el bloqueo automático por mora. Administración sigue gestionando por separado los bloqueos de presentación. |
 
-**Bloquear o desbloquear por circuito.** En la ficha, abrí **Gestionar bloqueos**, elegí **Solo
-Gastos**, **Solo Facturación**, **Gastos y Facturación** o **Ningún circuito**, indicá el motivo
-y guardá. Confirmá el alcance en la ficha y en **Historial de bloqueos**.
+**Bloquear o habilitar por circuito.** En **Gestión → Permisos**, buscá a la persona por nombre o
+correo y elegí **Gestionar**. Marcá **Bloquear** o **Habilitar** en los circuitos que corresponda.
+Si la mora impide presentar, podés habilitar un cupo temporal de una solicitud por defecto y
+ajustar la cantidad. Completá el motivo si corresponde, guardá los permisos y verificá el
+historial. Si Gastos está habilitado por una excepción ante la mora, el detalle muestra su
+vencimiento.
+
+**Ajustar el límite de Facturación.** Con permiso de configuración, abrí **Configuraciones de
+bloqueo** en **Permisos**, elegí **Facturación** y guardá el límite de solicitudes sin cobro.
 
 **Desactivar o reactivar.** Abrí la acción en la ficha, verificá la cuenta e indicá el motivo.
 Al reactivarse, la persona debe volver a ingresar. La reactivación conserva el estado de

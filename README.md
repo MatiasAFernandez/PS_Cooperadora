@@ -139,7 +139,7 @@ se asignan por separado desde las fichas de usuario.
 python manage.py runserver 127.0.0.1:8000
 ```
 
-1. Abrí la [portada](http://127.0.0.1:8000/), seleccioná **Ingresar** e ingresá
+1. Abrí la [portada](http://127.0.0.1:8000/), elegí **Iniciar sesión** e ingresá
    con el correo y la contraseña del administrador.
 2. Desde **Usuarios** podés invitar a otra cuenta de prueba. También podés abrir
    **Solicitar cuenta** desde el ingreso. Para completar el alta, confirmá el
