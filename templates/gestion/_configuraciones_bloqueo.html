@@ -1,0 +1,45 @@
+<details class="card gestion-card ui-details gestion-permisos-configuracion" id="configuraciones-bloqueo"{% if abrir_bloqueos %} open{% endif %}>
+  <summary>Configuraciones de bloqueo</summary>
+  <div class="gestion-permisos-configuracion-cuerpo">
+    <nav class="ui-tabs-segmented gestion-permisos-pestanas" aria-label="Configuraciones de bloqueo por circuito">
+      <a href="{% querystring bloqueos='gastos' limite_page=None %}#configuraciones-bloqueo"{% if pestana_bloqueos == "gastos" %} aria-current="page"{% endif %}>Gastos</a>
+      <a href="{% querystring bloqueos='facturacion' limite_page=None %}#configuraciones-bloqueo"{% if pestana_bloqueos == "facturacion" %} aria-current="page"{% endif %}>Facturación</a>
+    </nav>
+    {% if pestana_bloqueos == "gastos" %}
+      <p class="gestion-note">Las configuraciones de bloqueo de Gastos se agregarán más adelante.</p>
+    {% else %}
+      <section aria-labelledby="titulo-limite-facturacion">
+        <header class="gestion-section-head">
+          <div>
+            <h2 id="titulo-limite-facturacion">Bloqueo por facturas sin cobro</h2>
+            <p class="gestion-section-sub">Al alcanzar este límite, la cuenta debe registrar cobros para volver a presentar. Una habilitación temporal permite presentar hasta agotar el cupo.</p>
+          </div>
+        </header>
+        <form method="post" action="{% querystring bloqueos='facturacion' %}#configuraciones-bloqueo" class="gestion-form gestion-form-card">
+          {% csrf_token %}
+          <div class="form-group gestion-form-group gestion-permisos-cupo">{{ mora_form.limite_solicitudes.as_field_group }}</div>
+          <div class="gestion-actions">
+            <button class="btn btn-primary" type="submit">Guardar límite</button>
+          </div>
+        </form>
+        {% if historial_limite %}
+          <details class="ui-details gestion-permisos-historial"{% if request.GET.limite_page %} open{% endif %}>
+            <summary>Historial del límite</summary>
+            <ul class="usuarios-historial-lista">
+              {% for cambio in historial_limite %}
+                <li class="usuarios-historial-item">
+                  <div class="usuarios-historial-meta">
+                    <strong>De {{ cambio.anterior }} a {{ cambio.nuevo }} solicitudes</strong>
+                    <time datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
+                    <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+            {% include "gestion/_paginacion_permisos.html" with pagina=historial_limite enlaces=enlaces_limite etiqueta="Páginas de cambios del límite" ancla="#configuraciones-bloqueo" %}
+          </details>
+        {% endif %}
+      </section>
+    {% endif %}
+  </div>
+</details>

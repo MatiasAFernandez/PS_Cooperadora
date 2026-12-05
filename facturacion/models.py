@@ -42,6 +42,16 @@ class ConfiguracionMoraFacturacion(models.Model):
         ]
 
 
+class CambioLimiteMoraFacturacion(models.Model):
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    anterior = models.PositiveIntegerField()
+    nuevo = models.PositiveIntegerField()
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]
+
+
 class SolicitudQuerySet(models.QuerySet):
     def operativas(self):
         return self.exclude(estado=EstadoSolicitudFacturacion.BORRADOR_TECNICO)

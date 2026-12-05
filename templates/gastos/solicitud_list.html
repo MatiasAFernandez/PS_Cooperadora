@@ -42,6 +42,9 @@
                     {% if resumen_deuda.tiene_bloqueo %}
                         <h2 id="bandeja-deuda">Presentación de nuevas solicitudes bloqueada</h2>
                         <p>Regularizá las facturas definitivas vencidas para volver a presentar solicitudes.</p>
+                        {% if resumen_deuda.motivo_habilitacion_anterior %}
+                            <p>Motivo de la última habilitación temporal «{{ resumen_deuda.motivo_habilitacion_anterior }}».</p>
+                        {% endif %}
                     {% elif resumen_deuda.excepcion_urgencia_hasta %}
                         <h2 id="bandeja-deuda">Excepción por urgencia vigente</h2>
                         <p>Podés presentar solicitudes hasta el {{ resumen_deuda.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ resumen_deuda.excepcion_urgencia_hasta|date:"H:i" }}. Las facturas pendientes siguen abiertas.</p>
@@ -55,7 +58,7 @@
                 </div>
             </div>
             {% if resumen_deuda.tiene_bloqueo %}
-                {% include "gastos/_bandeja_deuda.html" with items=resumen_deuda.solicitudes_en_mora %}
+                {% include "gastos/_bandeja_deuda.html" with items=resumen_deuda.en_mora_para_bloqueo %}
             {% endif %}
         </section>
     {% endif %}

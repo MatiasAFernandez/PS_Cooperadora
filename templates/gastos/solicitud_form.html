@@ -33,15 +33,18 @@
                 <div class="ns-banner-copy">
                     <h2 id="ns-bloqueo-titulo" class="ns-banner-title">Bloqueo de nuevas solicitudes por comprobantes adeudados</h2>
                     <p>
-                        Registrás <strong>{{ resumen_deuda.total_en_mora }}</strong> compras directas con rendición vencida. Podés volver a presentar cuando te queden como máximo {{ resumen_deuda.max_mora_permitida }} trámites en mora.
+                        Registrás <strong>{{ resumen_deuda.en_mora_para_bloqueo|length }}</strong> compras directas con rendición vencida que cuentan para el bloqueo. Podés volver a presentar cuando te queden como máximo {{ resumen_deuda.max_mora_permitida }} trámites en mora computables.
                     </p>
+                    {% if resumen_deuda.motivo_habilitacion_anterior %}
+                        <p>Motivo de la última habilitación temporal «{{ resumen_deuda.motivo_habilitacion_anterior }}».</p>
+                    {% endif %}
                     <p>
                         Revisá qué facturas necesitás cargar o corregir.
                     </p>
                 </div>
             </div>
             <ul class="ns-banner-list">
-                {% for item in resumen_deuda.solicitudes_en_mora %}
+                {% for item in resumen_deuda.en_mora_para_bloqueo %}
                     <li class="ns-banner-row">
                         <div class="ns-banner-row-main">
                             <strong class="font-tabular">Solicitud #{{ item.solicitud_id }}</strong>

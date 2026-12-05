@@ -44,13 +44,37 @@ abierto antes de un cambio puede solicitar recarga para evitar enviar respuestas
 contra otra versión. Las respuestas adicionales se consultan en el detalle con
 su historial; sus archivos conservan descarga autorizada por trámite.
 
-## Bloqueo por facturas sin cobro
+## Permisos de solicitantes
 
-En **Gestión → Configuración → Facturación**, ingresá un entero mayor que cero
+En **Gestión → Permisos**, buscá por nombre o correo y elegí **Gastos**,
+**Facturación** o **Todos**. Desplazá el listado para ver más de cinco cuentas.
+**Gestionar** abre los permisos y el historial de la cuenta. Marcá la acción
+de cada circuito que quieras cambiar y guardá los cambios juntos.
+
+- **Bloquear** impide las nuevas solicitudes de un circuito habilitado.
+- **Habilitar** retira el bloqueo manual. Si la mora automática bloquea las
+  altas, podés ajustar el cupo temporal de una solicitud que aparece por
+  defecto. Al agotar el cupo, vuelve el bloqueo si la mora sigue pendiente.
+
+Escribir el motivo es opcional. El solicitante lo ve en el mensaje de bloqueo
+manual o cuando vuelve el bloqueo automático tras agotar su cupo.
+
+El historial muestra el motivo, la fecha, el responsable y el circuito.
+El administrador de demo preparado con `preparar_administrador` gestiona
+exclusivamente solicitantes de demo. El administrador local con el perfil
+`identidad.administrar_cuentas` gestiona exclusivamente solicitantes locales.
+Para preparar una cuenta con este último perfil, ver la
+[guía de acceso local](acceso-local.md#4-comando-de-inicialización-preparar_cuenta_local).
+
+### Bloqueo por facturas sin cobro
+
+En **Gestión → Permisos**, desplegá **Configuraciones de bloqueo** y abrí
+**Facturación**. Ingresá un entero mayor que cero
 en **Límite de solicitudes con factura y sin cobro** y elegí **Guardar límite**.
 El valor inicial es 3. Al alcanzarlo, registrá cobros en los trámites existentes
 hasta quedar por debajo del límite para volver a presentar. El ajuste requiere
-`gestion.configurar` y la migración `facturacion.0025`.
+`gestion.configurar`. **Historial del límite** muestra quién cambió el valor y
+cuál era el límite anterior.
 
 ## Reportes
 

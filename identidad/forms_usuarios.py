@@ -4,9 +4,8 @@ from typing import Any
 
 from django import forms
 
-from identidad.administracion_cuentas import MAX_LEN_MOTIVO
 from identidad.datos_usuarios import CAMPOS_EDITABLES, generar_referencia_edicion
-from identidad.models import AlcanceBloqueoPresentacion, CuentaLocal
+from identidad.models import CuentaLocal
 from identidad.perfiles_usuarios import (
     PERFILES_CATALOGO,
     generar_referencia_perfiles,
@@ -85,16 +84,6 @@ class ActividadCuentaForm(forms.Form):
         max_length=2000,
         widget=forms.Textarea(attrs={"rows": 4, "maxlength": 2000}),
     )
-
-
-class BloqueoPresentacionForm(forms.Form):
-    alcance = forms.ChoiceField(
-        label="Circuitos bloqueados", choices=AlcanceBloqueoPresentacion.choices,
-    )
-    motivo = forms.CharField(
-        label="Motivo", max_length=MAX_LEN_MOTIVO, widget=forms.Textarea(attrs={"rows": 3}),
-    )
-    revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput())
 
 
 OPCIONES_PERFILES_CATALOGO = tuple((p.clave, p.nombre) for p in PERFILES_CATALOGO)

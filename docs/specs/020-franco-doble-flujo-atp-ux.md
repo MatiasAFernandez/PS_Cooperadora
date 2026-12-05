@@ -107,6 +107,12 @@ El plazo ordinario de la demo es de 15 días corridos a partir del pago original
 
 El entorno permite cambiar el plazo ordinario con `GASTOS_RENDICION_DIAS_GRACIA`. La ventana `GASTOS_RENDICION_ULTIMOS_DIAS_MES` y el día `GASTOS_RENDICION_DIA_MES_SIGUIENTE` admiten enteros de 1 a 28. La gracia de fin de mes y el umbral de dos compras vencidas siguen como hipótesis de demo pendientes de validación institucional.
 
+Las concesiones administrativas por circuito se definen en
+[SPEC-014](014-matias-administracion-catalogos-capacidades.md). Las rendiciones
+siguen visibles durante un cupo o después de un perdón histórico. Para estas
+concesiones anteriores,
+el umbral se calcula sobre las solicitudes presentadas después de la concesión.
+
 La bandeja y el aviso de presentación muestran la fecha de vencimiento por trámite. El reporte cuenta las rendiciones pendientes según la misma regla documental, incluidas las facturas observadas o rechazadas que todavía requieren corrección.
 
 #### Excepción individual por urgencia (hipótesis de demo)

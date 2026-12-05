@@ -1,67 +1,200 @@
-"""Bloqueos administrativos de nuevas solicitudes por cuenta y circuito."""
+"""Reglas administrativas compartidas de presentación por circuito."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from comunes.models import Circuito
-from identidad.administracion_cuentas import (
-    CAPACIDAD_ADMINISTRAR,
-    bloquear_y_revalidar_administracion,
-    validar_motivo_administrativo,
-)
+from comunes.models import Circuito, TramiteBase
 from identidad.models import AlcanceBloqueoPresentacion, CambioBloqueoPresentacion
-from identidad.services import Actor, has_capability
+from identidad.models import TipoCambioPermiso as Tipo
+from identidad.services import GROUP_CAPABILITIES, Actor
 
 MENSAJE_PRESENTACION_BLOQUEADA = (
     "La administración bloqueó las nuevas solicitudes de tu cuenta en este circuito."
 )
+
+GRUPOS_POR_CIRCUITO = {
+    circuito: tuple(
+        grupo for grupo, capacidades in GROUP_CAPABILITIES.items()
+        if capacidad in capacidades
+    )
+    for circuito, capacidad in (
+        (Circuito.GASTO, "gastos.presentar"),
+        (Circuito.FACTURACION, "facturacion.presentar"),
+    )
+}
 
 
 class BloqueoPresentacionDesactualizado(ValidationError):
     pass
 
 
-def presentacion_bloqueada(actor: Actor, circuito: Circuito) -> bool:
-    if not settings.LOCAL_IDENTITY_ENABLED:
-        return False
-    alcance = (
-        CambioBloqueoPresentacion.objects.filter(cuenta__user_id=actor.subject_id)
-        .values_list("alcance", flat=True)
-        .first()
+@dataclass(frozen=True)
+class PermisoPresentacion:
+    bloqueo_manual: bool = False
+    cupo_restante: int = 0
+    perdon_desde: datetime | None = None
+    mora_observada: bool = False
+    motivo_manual: str = ""
+    motivo_habilitacion_anterior: str = ""
+
+    @property
+    def manual_impide_presentar(self) -> bool:
+        return self.bloqueo_manual and not self.cupo_restante
+
+    @property
+    def mensaje_bloqueo_manual(self) -> str | None:
+        if not self.manual_impide_presentar:
+            return None
+        if self.motivo_manual:
+            return (
+                f"{MENSAJE_PRESENTACION_BLOQUEADA} "
+                f"Motivo informado por la administración «{self.motivo_manual}»."
+            )
+        return MENSAJE_PRESENTACION_BLOQUEADA
+
+    def mensaje_bloqueo_automatico(self, mensaje: str | None) -> str | None:
+        if mensaje and self.motivo_habilitacion_anterior:
+            return (
+                f"{mensaje} Motivo de la última habilitación temporal "
+                f"«{self.motivo_habilitacion_anterior}»."
+            )
+        return mensaje
+
+
+def circuitos_solicitante(grupos) -> tuple[Circuito, ...]:
+    grupos = set(grupos)
+    return tuple(
+        circuito for circuito, habilitados in GRUPOS_POR_CIRCUITO.items()
+        if grupos.intersection(habilitados)
     )
-    return alcance in (circuito, AlcanceBloqueoPresentacion.AMBOS)
 
 
-def exigir_presentacion_habilitada(actor: Actor, circuito: Circuito) -> None:
-    """Serializa el alta con cambios administrativos dentro de la transacción del circuito."""
-    if not settings.LOCAL_IDENTITY_ENABLED:
-        return
-    get_user_model().objects.select_for_update(no_key=True).get(pk=actor.subject_id)
-    if presentacion_bloqueada(actor, circuito):
-        raise ValidationError(MENSAJE_PRESENTACION_BLOQUEADA)
+def ultimos_cambios(titulares_ids):
+    """Recupera sólo el último evento de cada tipo y alcance por cuenta."""
+    resultado = defaultdict(dict)
+    eventos = (
+        CambioBloqueoPresentacion.objects.filter(titular_id__in=titulares_ids)
+        .order_by("titular_id", "alcance", "tipo", "-pk")
+        .distinct("titular_id", "alcance", "tipo")
+    )
+    for evento in eventos:
+        resultado[evento.titular_id][(evento.alcance, evento.tipo)] = evento
+    return resultado
 
 
-@transaction.atomic
-def cambiar_bloqueo_presentacion(
-    *, actor: Actor, cuenta_id: int, alcance: str, motivo: str, revision: int
-) -> bool:
-    if not settings.LOCAL_IDENTITY_ENABLED or not has_capability(actor, CAPACIDAD_ADMINISTRAR):
-        raise PermissionDenied("No tenés permiso para gestionar bloqueos de presentación.")
-    if alcance not in AlcanceBloqueoPresentacion.values:
-        raise ValidationError("Seleccioná un alcance válido.")
-    motivo = validar_motivo_administrativo(motivo)
-    contexto = bloquear_y_revalidar_administracion(actor, cuenta_id)
-    anterior = CambioBloqueoPresentacion.objects.filter(cuenta=contexto.target_cuenta).first()
-    alcance_anterior = anterior.alcance if anterior else AlcanceBloqueoPresentacion.NINGUNO
-    if alcance == alcance_anterior:
-        return False
-    if revision != (anterior.pk if anterior else 0):
-        raise BloqueoPresentacionDesactualizado(
-            "El bloqueo cambió mientras editabas. Recargá la pantalla antes de guardar."
+def revision_administrativa(cambios) -> int:
+    return max((e.pk for e in cambios.values() if e.autor_id is not None), default=0)
+
+
+def calcular_permiso(titular_id, circuito: Circuito, cambios) -> PermisoPresentacion:
+    def ultimo(*tipos):
+        return max(
+            (cambios[(circuito, tipo)] for tipo in tipos if (circuito, tipo) in cambios),
+            key=lambda e: e.pk,
+            default=None,
         )
-    CambioBloqueoPresentacion.objects.create(
-        cuenta=contexto.target_cuenta, autor=contexto.actor_user, alcance=alcance, motivo=motivo
+
+    alcance = max(
+        (evento for evento in cambios.values() if evento.tipo == Tipo.ALCANCE),
+        key=lambda e: e.pk,
+        default=None,
     )
-    return True
+    manual = ultimo(Tipo.BLOQUEO, Tipo.RETIRO, Tipo.PERDON)
+    manual_vigente = manual and (alcance is None or manual.pk > alcance.pk)
+    motivo_manual = ""
+    if manual_vigente:
+        bloqueo = manual.tipo == Tipo.BLOQUEO
+        if bloqueo:
+            motivo_manual = manual.motivo
+    else:
+        bloqueo = alcance is not None and alcance.alcance in (
+            circuito, AlcanceBloqueoPresentacion.AMBOS,
+        )
+        if bloqueo:
+            motivo_manual = alcance.motivo
+    perdon = ultimo(Tipo.PERDON)
+    automatico = ultimo(Tipo.MORA, Tipo.FIN_MORA)
+    cambio = ultimo(Tipo.BLOQUEO, Tipo.CUPO, Tipo.PERDON)
+    restantes = 0
+    motivo_habilitacion_anterior = ""
+    if cambio and cambio.tipo == Tipo.CUPO and (alcance is None or cambio.pk > alcance.pk):
+        solicitudes = TramiteBase.objects.filter(
+            circuito=circuito, solicitante_actor_id=str(titular_id),
+        ).order_by()
+        if circuito == Circuito.FACTURACION:
+            solicitudes = solicitudes.filter(
+                solicitud_facturacion__fecha_presentacion__gt=cambio.fecha,
+            )
+        else:
+            solicitudes = solicitudes.filter(creado_en__gt=cambio.fecha)
+        restantes = cambio.cupo - solicitudes[:cambio.cupo].count()
+        if not restantes:
+            motivo_habilitacion_anterior = cambio.motivo
+    return PermisoPresentacion(
+        bloqueo_manual=bloqueo,
+        cupo_restante=restantes,
+        perdon_desde=perdon.fecha if perdon else None,
+        mora_observada=bool(automatico and automatico.tipo == Tipo.MORA),
+        motivo_manual=motivo_manual,
+        motivo_habilitacion_anterior=motivo_habilitacion_anterior,
+    )
+
+
+def permiso_para_actor(actor: Actor, circuito: Circuito) -> PermisoPresentacion:
+    if not (settings.LOCAL_IDENTITY_ENABLED or settings.DEMO_IDENTITY_ENABLED):
+        return PermisoPresentacion()
+    titular_id = actor.subject_id
+    return calcular_permiso(titular_id, circuito, ultimos_cambios([titular_id])[titular_id])
+
+
+def exigir_presentacion_habilitada(actor: Actor, circuito: Circuito) -> PermisoPresentacion:
+    """Debe ejecutarse en la transacción de alta, bajo el mismo bloqueo que la edición."""
+    if settings.LOCAL_IDENTITY_ENABLED or settings.DEMO_IDENTITY_ENABLED:
+        get_user_model().objects.select_for_update(no_key=True).get(pk=actor.subject_id)
+    permiso = permiso_para_actor(actor, circuito)
+    if mensaje := permiso.mensaje_bloqueo_manual:
+        raise ValidationError(mensaje)
+    return permiso
+
+
+def guardar_observacion_mora(titular_id, circuito, permiso, motivo):
+    """Registra transiciones evaluadas bajo el bloqueo del titular."""
+    if permiso.mora_observada == bool(motivo):
+        return
+    CambioBloqueoPresentacion.objects.create(
+        titular_id=titular_id,
+        alcance=circuito,
+        tipo=Tipo.MORA if motivo else Tipo.FIN_MORA,
+        motivo=motivo or "La mora automática ya no impide presentar.",
+    )
+
+
+def registrar_cupo_agotado(actor, tramite, permiso):
+    resultado = (
+        "Vuelve a regir el bloqueo manual."
+        if permiso.bloqueo_manual else "Vuelve a regir la regla de mora del circuito."
+    )
+    CambioBloqueoPresentacion.objects.create(
+        titular_id=actor.subject_id, alcance=tramite.circuito, tipo=Tipo.FIN_CUPO,
+        motivo=f"La solicitud #{tramite.numero_publico} agotó el cupo. {resultado}",
+    )
+
+
+def observar_mora(actor, circuito, permiso, motivo, evaluar):
+    """Audita el bloqueo observado en una entrada de presentación, sin duplicarlo."""
+    if permiso.mora_observada == bool(motivo):
+        return
+    if not (settings.LOCAL_IDENTITY_ENABLED or settings.DEMO_IDENTITY_ENABLED):
+        return
+    titular_id = actor.subject_id
+    with transaction.atomic():
+        get_user_model().objects.select_for_update(no_key=True).get(pk=titular_id)
+        cambios = ultimos_cambios([titular_id])[titular_id]
+        vigente = calcular_permiso(titular_id, circuito, cambios)
+        guardar_observacion_mora(titular_id, circuito, vigente, evaluar(vigente))

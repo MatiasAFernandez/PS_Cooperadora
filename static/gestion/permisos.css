@@ -1,0 +1,198 @@
+.gestion-permisos-listado {
+  margin-bottom: 24px;
+}
+
+.gestion-permisos-configuracion {
+  padding: 0;
+}
+
+.gestion-permisos-configuracion > summary {
+  padding-inline: 20px;
+  color: var(--ink-strong);
+  font-weight: var(--font-semibold);
+}
+
+.gestion-permisos-configuracion > summary:hover {
+  background: var(--bg-subtle);
+}
+
+.gestion-permisos-configuracion-cuerpo {
+  border-top: 1px solid var(--border-hairline);
+  padding: 16px 20px;
+}
+
+.gestion-permisos-pestanas {
+  margin-bottom: 16px;
+}
+
+.gestion-permisos-filtros {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(12rem, 2fr) minmax(9rem, 1fr) auto;
+}
+
+.gestion-permisos-filtros input[type="search"],
+.gestion-permisos-filtros select {
+  width: 100%;
+  min-width: 0;
+}
+
+.gestion-permisos-tabla {
+  table-layout: fixed;
+}
+
+.gestion-permisos-tabla th:nth-child(1) { width: 25%; }
+.gestion-permisos-tabla th:nth-child(2) { width: 33%; }
+.gestion-permisos-tabla th:nth-child(3) { width: 28%; }
+.gestion-permisos-tabla th:nth-child(4) { width: 14%; }
+
+.gestion-permisos-tabla-scroll {
+  --gestion-permisos-alto-fila: 4.75rem;
+  --gestion-permisos-alto-cabecera: 2.5rem;
+  max-block-size: calc(
+    5 * var(--gestion-permisos-alto-fila) + var(--gestion-permisos-alto-cabecera) + 7px
+  );
+  overflow-y: auto;
+}
+
+.gestion-permisos-tabla-scroll:focus-visible {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+}
+
+.gestion-permisos-tabla .usuarios-td-accion .btn {
+  white-space: normal;
+}
+
+.gestion-permisos-tabla td,
+.gestion-permisos-identidad,
+.gestion-permisos-eventos {
+  overflow-wrap: anywhere;
+}
+
+.gestion-permisos-estados {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.gestion-permisos-estados li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.gestion-permisos-form > .gestion-actions {
+  justify-content: flex-start;
+  margin-block-start: 18px;
+}
+
+.gestion-permisos-campos {
+  --gestion-permisos-separacion: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: var(--gestion-permisos-separacion);
+}
+
+.gestion-permisos-circuito {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem);
+  justify-content: center;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0 clamp(24px, 4vw, 48px);
+}
+
+.gestion-permisos-circuito:only-child {
+  grid-column: 1 / -1;
+}
+
+.gestion-permisos-circuito + .gestion-permisos-circuito {
+  position: relative;
+}
+
+.gestion-permisos-circuito + .gestion-permisos-circuito::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  background: var(--border-subtle);
+}
+
+.gestion-permisos-circuito legend {
+  padding: 0;
+  margin-inline: auto;
+  margin-bottom: 8px;
+  color: var(--ink-strong);
+  font-weight: var(--font-semibold);
+}
+
+.gestion-permisos-contexto {
+  text-align: center;
+}
+
+.gestion-permisos-cupo {
+  max-width: 21rem;
+}
+
+.gestion-permisos-historial {
+  margin-top: 14px;
+}
+
+@media (min-width: 960px) {
+  .gestion-permisos-tabla-scroll thead th {
+    position: sticky;
+    top: 0;
+    height: var(--gestion-permisos-alto-cabecera);
+    z-index: 1;
+  }
+
+  .gestion-permisos-tabla-scroll td {
+    height: var(--gestion-permisos-alto-fila);
+  }
+}
+
+@media (max-width: 959px) {
+  .gestion-permisos-tabla-scroll {
+    --gestion-permisos-alto-fila: 14.5rem;
+    max-block-size: calc(5 * var(--gestion-permisos-alto-fila) + 40px);
+  }
+
+  .gestion-permisos-tabla-scroll tbody tr {
+    min-height: var(--gestion-permisos-alto-fila);
+  }
+}
+
+@media (max-width: 680px) {
+  .gestion-permisos-campos,
+  .gestion-permisos-filtros {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gestion-permisos-circuito {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+  }
+
+  .gestion-permisos-circuito + .gestion-permisos-circuito::before {
+    inset-block: calc(var(--gestion-permisos-separacion) / -2) auto;
+    inset-inline: 0;
+    inline-size: auto;
+    block-size: 1px;
+  }
+
+  .gestion-permisos-configuracion > summary {
+    padding-inline: 16px;
+  }
+
+  .gestion-permisos-configuracion-cuerpo {
+    padding-inline: 16px;
+  }
+}
