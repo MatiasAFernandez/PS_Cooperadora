@@ -395,6 +395,8 @@ def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, d
     assert client.get(fac_url).status_code == 403
     assert "última habilitación temporal" in client.get(fac_url).content.decode()
     gastos = reverse("gastos:presentar")
+    bandeja_gastos = reverse("gastos:lista")
+    assert not client.get(bandeja_gastos).context["resumen_deuda"].tiene_bloqueo
     assert client.get(gastos).status_code == 200
     assert client.post(gastos, {
         "concepto": "Compra sintética", "monto_estimado": "25.00",
@@ -403,6 +405,7 @@ def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, d
     respuesta = client.get(gastos)
     assert respuesta.context["resumen_deuda"].tiene_bloqueo
     assert "última habilitación temporal" in respuesta.content.decode()
+    assert client.get(bandeja_gastos).context["resumen_deuda"].tiene_bloqueo
     cobro(SimpleNamespace(actores={"a": actor}), anterior, confirmar=False)
     assert client.get(fac_url).status_code == 200
     assert set(CambioBloqueoPresentacion.objects.filter(

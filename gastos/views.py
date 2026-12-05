@@ -729,11 +729,7 @@ class SolicitudGastoListView(View):
         puede_incorporar = has_capability(actor, "documentos.incorporar")
         ofrece_atencion = puede_decidir or puede_pagar or puede_presentar
 
-        permiso = permiso_para_actor(actor, Circuito.GASTO) if puede_presentar else None
-        resumen_deuda = (
-            verificar_deuda_documental_solicitante(actor, permiso=permiso, registrar=True)
-            if puede_presentar else None
-        )
+        resumen_deuda = verificar_deuda_documental_solicitante(actor) if puede_presentar else None
         deuda_por_solicitud = (
             {item.solicitud_id: item for item in resumen_deuda.solicitudes_pendientes}
             if resumen_deuda else {}

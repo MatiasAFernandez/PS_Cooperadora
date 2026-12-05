@@ -441,8 +441,6 @@ def verificar_deuda_documental_solicitante(
     )
     if user_id is None:
         return ResumenDeudaDocumentalDTO()
-    if permiso is None:
-        permiso = permiso_para_actor(Actor(user_id, frozenset()), Circuito.GASTO)
 
     fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
 
@@ -462,9 +460,14 @@ def verificar_deuda_documental_solicitante(
         if item.en_mora:
             en_mora.append(item)
 
-    excepcion = (
-        excepcion_deuda_vigente(user_id) if len(en_mora) > MAX_TRAMITES_MORA_PERMITIDOS else None
-    )
+    supera_limite = len(en_mora) > MAX_TRAMITES_MORA_PERMITIDOS
+    if permiso is None and not registrar and not supera_limite:
+        return ResumenDeudaDocumentalDTO(
+            solicitudes_pendientes=tuple(pendientes), solicitudes_en_mora=tuple(en_mora),
+        )
+    if permiso is None:
+        permiso = permiso_para_actor(Actor(user_id, frozenset()), Circuito.GASTO)
+    excepcion = excepcion_deuda_vigente(user_id) if supera_limite else None
     computables = tuple(
         item for item in en_mora
         if permiso.perdon_desde is None
