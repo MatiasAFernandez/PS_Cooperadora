@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
     <link rel="stylesheet" href="{% static 'css/navegacion.css' %}">
+    <link rel="stylesheet" href="{% static 'css/tema.css' %}">
     <link rel="stylesheet" href="{% static 'css/ayuda_contextual.css' %}">
     <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('navRail')==='1'){document.documentElement.setAttribute('data-nav-rail','true');}var t=localStorage.getItem('theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}</script>
     {% block extra_css %}{% endblock %}
@@ -36,9 +37,10 @@
         </div>
     </header>
     {% else %}
+    {% block public_header %}
     <header class="app-topbar">
         <div class="app-topbar-inner">
-            <a href="{% if acceso_local or request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
+            <a href="{% block public_brand_url %}{% if acceso_local or request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}{% endblock %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
                 {% include "comunes/_logo_utn.html" %}
                 <span class="brand-copy">
                     <span class="brand-title">Cooperadora</span>
@@ -46,8 +48,10 @@
                 </span>
             </a>
             <h2 class="visually-hidden-module-title">PS Cooperadora</h2>
+            {% block public_header_actions %}{% endblock %}
         </div>
     </header>
+    {% endblock %}
     {% endif %}
 
     <div class="app-shell">
@@ -75,6 +79,7 @@
         updatePeriod();
     });
     </script>
+    <script src="{% static 'js/tema.js' %}" defer></script>
     {% if actor %}
     <script src="{% static 'js/navegacion.js' %}" defer></script>
     {% with caps=actor.capabilities %}
