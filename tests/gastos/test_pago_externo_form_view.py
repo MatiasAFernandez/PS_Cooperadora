@@ -1590,7 +1590,9 @@ def test_cierre_ux_elementos_formulario_y_post_con_errores(
     assert 'data-has-server-errors' not in html_get
     assert 'id="rp-bruto-inline-error"' in html_get
     assert 'id="rp-retencion-inline-error"' in html_get
-    assert 'class="rp-tooltip-trigger"' in html_get
+    assert 'popovertarget="id_monto_retencion_atp_helptext"' in html_get
+    assert 'id="id_monto_retencion_atp_helptext" popover="auto"' in html_get
+    assert 'popovertarget="id_referencia_documental_helptext"' in html_get
     assert "Se calcula automáticamente" not in html_get
 
     # 2. POST con error: renderiza data-has-server-errors y aviso submit visible

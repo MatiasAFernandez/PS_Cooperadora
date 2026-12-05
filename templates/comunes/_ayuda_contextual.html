@@ -1,0 +1,8 @@
+{% if texto %}
+<span class="ayuda-contextual">
+    <button type="button" class="ayuda-contextual-boton btn-icon" popovertarget="{{ id }}" aria-label="Ayuda sobre {{ etiqueta }}">
+        <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
+    </button>
+    <span class="ayuda-contextual-globo" id="{{ id }}" popover="auto">{{ texto }}</span>
+</span>
+{% endif %}

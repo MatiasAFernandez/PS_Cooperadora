@@ -45,6 +45,12 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
     assert resp_alta.status_code == 200
     html_alta = resp_alta.content.decode()
     _assert_selector_assets(html_alta)
+    assert 'popovertarget="ayuda-formulario-facturacion"' in html_alta
+    assert 'aria-describedby="id_email_envio_factura_helptext"' in html_alta
+    assert 'popovertarget="id_email_envio_factura_helptext"' in html_alta
+    assert html_alta.count('id="id_email_envio_factura_helptext" popover="auto"') == 1
+    assert 'popovertarget="id_presento_comprobante_pago_helptext"' not in html_alta
+    assert "Si elegís Sí, completá la fecha y el número de operación" in html_alta
     assert 'id="fac-pago-declarado-archivo-selector"' in html_alta
     assert 'data-formatos="pdf-imagen"' in html_alta
     assert 'id="id_archivo_comprobante"' in html_alta
@@ -213,6 +219,13 @@ def test_detalle_facturacion_corrige_typo_versiones_y_agrega_chevron_ui_details(
 
     # Con 1 versión: singular «1 versión» y <details class="ui-details fd-version-item">
     html_1 = cliente.get(url).content.decode()
+    for ayuda in (
+        "ayuda-acciones-facturacion",
+        "ayuda-estado-cobro",
+        "ayuda-versiones-facturacion",
+    ):
+        assert f'popovertarget="{ayuda}"' in html_1
+        assert html_1.count(f'id="{ayuda}" popover="auto"') == 1
     assert "1 versión" in html_1
     assert "versiónes" not in html_1
     assert '<details class="ui-details fd-version-item">' in html_1

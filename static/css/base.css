@@ -73,7 +73,7 @@ input, select, textarea, button { font: inherit; }
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; padding: 0; }
 
 /* Botón nativo por defecto (compatibilidad con formularios sin clase .btn, ej. Facturación;
-   especificidad 0 vía :where() para no interferir con botones de ícono como .fac-help-icon) */
+   especificidad 0 vía :where() para respetar los estilos de botones de ícono */
 :where(button) {
     min-height: var(--ctrl-h);
     padding: 0 13px;

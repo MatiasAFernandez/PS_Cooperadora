@@ -1,0 +1,3 @@
+{% if field.help_text %}
+    {% include "comunes/_ayuda_contextual.html" with id=field.auto_id|add:"_helptext" etiqueta=field.label texto=field.help_text only %}
+{% endif %}

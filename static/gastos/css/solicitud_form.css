@@ -217,11 +217,9 @@
   font-weight: var(--font-medium);
 }
 
-.nueva-solicitud .ns-field-help {
-  margin: 0.3rem 0 0;
-  color: var(--ink-muted);
-  font-size: var(--text-xs);
-  line-height: 1.4;
+.nueva-solicitud .ns-label-row:has(.ayuda-contextual) {
+  justify-content: flex-start;
+  gap: 0.25rem;
 }
 
 /* Ayuda compacta de modalidad */

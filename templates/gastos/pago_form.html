@@ -97,20 +97,18 @@
                             {% if form.fecha_pago.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.fecha_pago.errors|join:", " }}</div>{% endif %}
                         </div>
                         <div>
-                            <label for="{{ form.monto_bruto.id_for_label }}">{{ form.monto_bruto.label }}</label>
+                            <div class="ayuda-contextual-titulo">
+                                <label for="{{ form.monto_bruto.id_for_label }}">{{ form.monto_bruto.label }}</label>
+                                {% include "comunes/_ayuda_campo.html" with field=form.monto_bruto only %}
+                            </div>
                             {{ form.monto_bruto }}
                             <div id="rp-bruto-inline-error" class="rp-error rp-field-error" role="alert" hidden></div>
                             {% if form.monto_bruto.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.monto_bruto.errors|join:", " }}</div>{% endif %}
                         </div>
                         <div>
-                            <div class="rp-label-row">
-                                <label for="{{ form.monto_retencion_atp.id_for_label }}">
-                                    {{ form.monto_retencion_atp.label }}
-                                    <span class="rp-tooltip-wrap">
-                                        <button type="button" class="rp-tooltip-trigger" aria-label="Ayuda sobre retención registrada" aria-describedby="tt-retencion">?</button>
-                                        <span class="rp-tooltip-bubble" id="tt-retencion" role="tooltip">Monto de la constancia emitida por ATP. No aplica una alícuota automáticamente.</span>
-                                    </span>
-                                </label>
+                            <div class="ayuda-contextual-titulo">
+                                <label for="{{ form.monto_retencion_atp.id_for_label }}">{{ form.monto_retencion_atp.label }}</label>
+                                {% include "comunes/_ayuda_campo.html" with field=form.monto_retencion_atp only %}
                             </div>
                             {{ form.monto_retencion_atp }}
                             <div id="rp-retencion-inline-error" class="rp-error rp-field-error" role="alert" hidden></div>
@@ -190,13 +188,12 @@
                 </section>
 
                 <section class="card rp-section" aria-labelledby="rp-respaldo-title">
-                    <h2 id="rp-respaldo-title">
-                        Respaldo comercial
-                        <span class="rp-tooltip-wrap">
-                            <button type="button" class="rp-tooltip-trigger" aria-label="Ayuda sobre respaldo comercial" aria-describedby="tt-respaldo">?</button>
-                            <span class="rp-tooltip-bubble" id="tt-respaldo" role="tooltip">Factura, presupuesto o proforma vigente del gasto. Es independiente del comprobante bancario.</span>
-                        </span>
-                    </h2>
+                    <div class="ayuda-contextual-titulo">
+                        <h2 id="rp-respaldo-title">Respaldo comercial</h2>
+                        {% if opciones_documentales %}
+                            {% include "comunes/_ayuda_campo.html" with field=form.referencia_documental only %}
+                        {% endif %}
+                    </div>
                     {% if opciones_documentales %}
                         <label for="{{ form.referencia_documental.id_for_label }}">
                             {{ form.referencia_documental.label }}

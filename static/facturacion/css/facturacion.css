@@ -238,6 +238,10 @@
     font-weight: var(--font-semibold);
 }
 
+.facturacion .ayuda-contextual-titulo > .fd-h3 {
+    margin-bottom: 0;
+}
+
 .facturacion .fd-h4 {
     margin: 10px 0 6px;
     color: var(--ink-muted);
@@ -860,53 +864,6 @@
     display: block;
     color: var(--ink-muted);
     font-size: var(--text-xs);
-}
-
-/* Ayuda contextual accesible (conservada para campos que aún la requieran) */
-.facturacion .fac-help-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-}
-
-.facturacion .fac-help-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    min-width: 22px;
-    min-height: 22px;
-    padding: 0;
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-full);
-    background: var(--bg-surface-muted);
-    color: var(--ink-muted);
-    font-size: 11px;
-    font-weight: var(--font-semibold);
-    cursor: help;
-}
-
-.facturacion .fac-help-text {
-    display: none;
-    position: absolute;
-    left: 0;
-    top: calc(100% + 6px);
-    z-index: 25;
-    width: min(18rem, 72vw);
-    padding: 8px 10px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--tooltip-border);
-    background: var(--tooltip-bg);
-    color: var(--tooltip-fg);
-    font-size: var(--text-xs);
-    line-height: 1.4;
-    box-shadow: var(--shadow-md);
-}
-
-.facturacion .fac-help-wrap:hover .fac-help-text,
-.facturacion .fac-help-wrap:focus-within .fac-help-text {
-    display: block;
 }
 
 /* Responsive */
