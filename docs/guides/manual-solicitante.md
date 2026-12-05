@@ -1,0 +1,96 @@
+# Manual del solicitante
+
+**Asociación Cooperadora · UTN Facultad Regional Resistencia**
+
+Usá esta guía para pedir una compra, un reintegro o una factura, y para seguir tus trámites
+hasta que Cooperadora los resuelva.
+
+[Ingresar](#ingresar-y-solicitar-una-cuenta) · [Pedir un gasto](#presentar-un-gasto) · [Pedir una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes)
+
+## Ingresar y solicitar una cuenta
+
+1. Abrí **Ingresar a Cooperadora** (`/cuentas/acceso/`) y usá tu correo electrónico y
+   contraseña.
+2. Si es tu primera vez, elegí **Solicitar cuenta**. Completá tu nombre, correo y contraseña.
+   Área habitual, CUIT/CUIL y legajo son opcionales.
+3. Abrí el enlace que recibas por correo y confirmá tu dirección. Luego aguardá la aprobación de
+   Cooperadora. Si ingresás mientras esperás, verás el estado de tu cuenta.
+4. Cuando te habiliten, **Inicio** mostrará los accesos disponibles para tu perfil.
+
+Si olvidaste tu contraseña, elegí **Olvidé mi contraseña** en la pantalla de ingreso. Si no
+recibís el correo de verificación, revisá correo no deseado y usá **Reenviar correo de
+verificación** desde el registro. Si el problema sigue, contactá a Administración.
+
+## Presentar un gasto
+
+Desde **Solicitud de gasto**, elegí **Nueva solicitud**. Seleccioná la modalidad según quién
+hizo o hará el pago.
+
+| Modalidad | Cuándo elegirla | Qué respaldo usar |
+| --- | --- | --- |
+| **Compra directa a proveedor** | Cooperadora paga al proveedor. | Podés adjuntar un presupuesto, una proforma o una factura. Si el pago se hizo con respaldo provisorio, después cargá la factura definitiva. |
+| **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra. | Adjuntá el comprobante fiscal del gasto. Cooperadora lo necesita para registrar el reintegro. |
+
+1. Completá el concepto, el importe estimado en pesos y la unidad requirente. Elegí un **Centro
+   de costo** si corresponde y completá los campos que marque tu formulario.
+2. En **Respaldo del gasto**, adjuntá el archivo que corresponda. La pantalla indica el formato
+   y el tamaño admitidos. Usá un archivo completo y legible.
+3. Si vas a informar el destino de la transferencia, abrí **Datos de transferencia bancaria** y
+   completá el bloque. Identificá al titular o beneficiario, ingresá su CUIT/CUIL, el CBU o
+   alias real y el correo para el comprobante. También podés completar ese bloque más adelante
+   en el detalle, mientras el trámite lo permita.
+4. Elegí **Enviar solicitud**. Guardá el número de trámite para consultarlo después.
+
+![Formulario de gasto con los campos principales y las secciones de respaldo y transferencia.](manuales-img/solicitante.png)
+
+*Ejemplo con datos ficticios. Los campos pueden variar según la configuración de Cooperadora.*
+
+## Solicitar una factura
+
+1. Desde **Solicitud de facturación**, elegí **Nueva solicitud**.
+2. Completá el CUIT, el nombre o razón social y la condición ante el IVA del receptor. Revisá el
+   **Correo para enviar la factura**, el concepto y el importe. Completá los demás campos que
+   pida tu formulario.
+3. En **¿Presentaste comprobante de pago?**, elegí **Sí** si ya tenés el comprobante. Ingresá la
+   fecha y el número de operación, y adjuntá el archivo. Si todavía no tenés un comprobante,
+   elegí **No**.
+4. Elegí **Guardar y presentar** y conservá el número de solicitud. La emisión se realiza por el
+   canal habitual de Cooperadora y, cuando se registra, podés consultar los datos en el trámite.
+
+### Informar un cobro o anticipo
+
+En el detalle, abrí **Informar cobro o anticipo**. Cargá el medio, el importe en pesos, la
+fecha, el número de operación y el respaldo. Si el sistema ofrece el comprobante que ya
+adjuntaste para esa operación, podés seleccionarlo. Cada cobro parcial lleva su propio registro.
+El ingreso queda pendiente hasta que Cooperadora lo verifique.
+
+Si el detalle muestra **Confirmar que recibí este comprobante**, podés usarlo después de recibir
+la factura por correo. Es opcional.
+
+## Leer el estado de un trámite
+
+- En **Gastos**, **Presentada** está en evaluación. **Aceptada** indica que Cooperadora puede
+  continuar con el pago. Cuando figure **Pagada**, revisá si todavía tenés que presentar la
+  factura definitiva. **Cerrada** indica que el circuito está completo.
+- En **Facturación**, **Facturada pendiente de cobro** indica que ya hay una factura registrada
+  y falta registrar o confirmar parte o todo el ingreso. **Cobrada en revisión** indica que los
+  ingresos confirmados cubren el importe neto y queda pendiente la resolución final de
+  Cooperadora.
+
+## Resolver pendientes
+
+Abrí **Avisos** o buscá el trámite en tu bandeja. **Requieren atención** reúne solicitudes que
+necesitan una acción. En el detalle, leé el motivo, la fecha y el historial antes de modificar
+datos.
+
+| Si ves esto | Qué hacer |
+| --- | --- |
+| **Solicitud observada** | Abrí **Corregir solicitud**, modificá lo indicado y reenviá. En Gastos podés corregir concepto, importe estimado y centro de costo. Para datos bancarios o archivos, usá sus secciones en el detalle. |
+| **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y usá **Reemplazar** cuando esté disponible. La versión anterior queda en el historial. Si no aparece la acción, pedí ayuda a Cooperadora. |
+| **Falta la factura definitiva de un gasto pagado** | En una compra directa, abrí el gasto y usá **Adjuntar factura** o la sección **Respaldo comercial**. Tomá como referencia el vencimiento que muestra el trámite. |
+| **Bloqueo por rendición vencida** | Regularizá las facturas que indica el aviso. Si hay una urgencia, contactá a Cooperadora. La excepción temporal, cuando está disponible en el entorno, conserva tus rendiciones pendientes. |
+| **Bloqueo por facturas sin cobro** | Revisá las solicitudes de facturación anteriores e informá los ingresos que correspondan. Podés seguir la verificación de cada cobro en su detalle. |
+| **Bloqueo administrativo de presentación** | Contactá a Administración para revisar el bloqueo del circuito. Podés seguir usando las acciones habilitadas en tus trámites existentes. |
+
+En el celular, abrí el menú para cambiar de circuito. Desde el menú de cuenta, **Apariencia**
+permite elegir **Claro**, **Oscuro** o **Sistema**.

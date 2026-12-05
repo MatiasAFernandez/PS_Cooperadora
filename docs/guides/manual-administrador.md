@@ -1,0 +1,110 @@
+# Manual del administrador
+
+**Asociación Cooperadora · UTN Facultad Regional Resistencia**
+
+Usá esta guía para dar de alta cuentas, asignar perfiles, gestionar bloqueos y mantener la
+configuración de los formularios. Ingresá con tu cuenta local habilitada.
+
+[Altas e invitaciones](#altas-e-invitaciones) · [Perfiles](#asignar-perfiles) · [Bloqueos y suspensión](#bloqueos-y-suspensión) · [Configuración](#configurar-formularios-y-catálogos)
+
+**Administración de cuentas** abre **Solicitudes de cuenta** y **Usuarios**. **Configuración de
+formularios** habilita el editor de formularios. La consulta de reportes, la operación de
+trámites y las revisiones documentales dependen de los permisos que se hayan asignado para cada
+tarea.
+
+## Altas e invitaciones
+
+### Evaluar una solicitud de cuenta
+
+1. Abrí **Solicitudes de cuenta** y buscá el registro pendiente. Comprobá que corresponde a la
+   persona que solicitó el acceso.
+2. Revisá el estado del correo. La aprobación se habilita cuando la persona verificó su
+   dirección. Si todavía falta la verificación, ayudala a reenviar el enlace desde el registro.
+3. Usá **Aprobar solicitud** o **Rechazar solicitud**. El rechazo exige motivo. La aprobación
+   habilita el perfil de **Solicitante**. Si la persona necesita tareas de operación, revisá sus
+   perfiles desde **Usuarios**.
+
+### Invitar a una persona
+
+1. Abrí **Usuarios** y elegí **Nueva cuenta**. Cargá los datos de la persona y el correo que
+   usará para ingresar.
+2. Elegí **Crear y enviar invitación**. La persona abre el enlace, define su contraseña y
+   confirma su correo. Su cuenta queda pendiente de aprobación administrativa.
+3. Cuando el correo esté verificado, volvé a **Solicitudes de cuenta** para evaluar el alta.
+   Para asignar otros perfiles, usá **Gestionar perfiles** en la ficha.
+4. Si hace falta volver a enviar la invitación, abrí la ficha de la cuenta y usá el reenvío
+   cuando esté disponible. La entrega del correo depende de la configuración del entorno.
+
+La invitación no requiere que Administración defina ni comparta la contraseña de la persona.
+
+## Asignar perfiles
+
+1. En **Usuarios**, buscá por nombre o correo y abrí la ficha correcta. Revisá estado de
+   aprobación, verificación de correo y actividad.
+2. Elegí **Gestionar perfiles**. Seleccioná los perfiles que corresponden a las tareas de esa
+   persona, ingresá un motivo y pulsá **Guardar perfiles**.
+3. Verificá el resultado en la ficha y en el historial. Si otra persona cambió los perfiles
+   mientras tenías la pantalla abierta, recargá y revisá la selección antes de guardar.
+
+| Tarea | Perfil visible que conviene revisar |
+| --- | --- |
+| Presentar y seguir trámites propios | **Solicitante** |
+| Evaluar gastos o registrar pagos externos | **Operación de gastos** o **Registro de pagos**, según la tarea |
+| Operar facturación o confirmar cobros | **Operación de facturación** o **Verificación de cobros**, según la tarea |
+| Incorporar, revisar, consultar o descargar respaldos | **Aporte documental**, **Revisión documental**, **Consulta documental** o **Descarga documental**, según la tarea |
+| Consultar listados y reportes globales | **Lectura global de gastos** o **Lectura global de facturación** |
+| Cerrar, anular o regularizar respaldos de facturación | **Cierre y regularización de facturación** y los permisos documentales que exija la acción |
+| Administrar cuentas o editar formularios | **Administración de cuentas** o **Configuración de formularios**, según la tarea |
+
+La ficha muestra los perfiles que podés asignar. Si una función como el cierre de Gastos o las
+excepciones por urgencia requiere una habilitación que no aparece en el editor, consultá al
+equipo responsable de la instalación. Asignar perfiles por sí solo no aprueba, verifica ni
+reactiva una cuenta.
+
+## Bloqueos y suspensión
+
+![Ficha de una cuenta sintética con acciones para editar datos, gestionar perfiles, desactivar y gestionar bloqueos de presentación.](manuales-img/administrador.png)
+
+*Ejemplo con datos ficticios. Revisá que estés en la ficha correcta antes de guardar una
+medida.*
+
+| Si necesitás… | Usá… | Qué efecto tiene |
+| --- | --- | --- |
+| Impedir nuevas altas en uno o ambos circuitos | **Gestionar bloqueos** | Impide presentar en los circuitos seleccionados. La cuenta conserva el acceso y las acciones permitidas sobre trámites existentes. |
+| Suspender el acceso de la persona al sistema | **Desactivar cuenta** | La cuenta deja de estar activa. Su historia y trámites se conservan. |
+| Resolver una urgencia frente a la mora documental de Gastos | **Excepción por urgencia**, en entornos con identidad de demostración habilitada y con el permiso específico | Suspende temporalmente el bloqueo automático por mora. Administración sigue gestionando por separado los bloqueos de presentación. |
+
+**Bloquear o desbloquear por circuito.** En la ficha, abrí **Gestionar bloqueos**, elegí **Solo
+Gastos**, **Solo Facturación**, **Gastos y Facturación** o **Ningún circuito**, indicá el motivo
+y guardá. Confirmá el alcance en la ficha y en **Historial de bloqueos**.
+
+**Desactivar o reactivar.** Abrí la acción en la ficha, verificá la cuenta e indicá el motivo.
+Al reactivarse, la persona debe volver a ingresar. La reactivación conserva el estado de
+aprobación y de verificación del correo. El sistema protege al último administrador habilitado.
+
+Para corregir datos de identificación, usá **Editar datos** y revisá el historial de la ficha
+tras guardar.
+
+## Configurar formularios y catálogos
+
+1. Abrí **Configuración** y elegí **Gastos** o **Facturación**. Usá **Editar** para ajustar los
+   campos existentes. Los campos protegidos conservan las condiciones que muestra el editor.
+2. Usá **Agregar campo o sección** si necesitás solicitar información adicional. Retirar un
+   campo de las nuevas solicitudes conserva las respuestas históricas. Si cambiás una etiqueta
+   de lista, mantené su código para identificar la opción existente.
+3. Después de guardar, abrí de nuevo el formulario de solicitud y verificá que el cambio se vea
+   como esperabas. Un formulario que quedó abierto antes del cambio puede pedir que lo vuelvas a
+   abrir.
+
+- **Gastos.** En **Catálogos y parámetros**, gestioná los centros de costo y los parámetros
+  usados para sugerir la retención ATP. Desactivar un centro lo retira de las nuevas selecciones
+  y conserva los trámites anteriores.
+- **Facturación.** En **Límite de solicitudes con factura y sin cobro**, guardá el valor
+  autorizado por Cooperadora. La restricción se evalúa sobre los trámites del titular. Para
+  volver a presentar, el titular tiene que quedar por debajo del límite al regularizar los
+  cobros.
+
+Para la consulta y lectura de indicadores, usá la [sección de reportes del manual del
+operario](manual-operario.md#consultar-reportes). Si se necesita configurar el correo de la
+instalación, Sistemas puede consultar la [guía técnica de acceso
+local](acceso-local.md#2-configuración-de-entorno).
