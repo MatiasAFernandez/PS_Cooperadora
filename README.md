@@ -84,6 +84,10 @@ python manage.py migrate
 python manage.py runserver 127.0.0.1:8000
 ```
 
+La entrada al sistema es `http://127.0.0.1:8000/`. Para usar cuentas locales,
+seguí la [guía de acceso local](docs/guides/acceso-local.md). La integración
+institucional se prepara con el [contrato de identidad Sysadmin](docs/contracts/identidad-sysadmin.md).
+
 PostgreSQL se publica sólo en `127.0.0.1`; el puerto local se define con
 `POSTGRES_PORT`. Si ese puerto está ocupado, elegir otro en `.env` antes de iniciar
 el servicio. El volumen `postgres_data` conserva la base: modificar sus variables
