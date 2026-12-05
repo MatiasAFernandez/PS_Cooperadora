@@ -4,6 +4,8 @@ Guía técnica para configuración y verificación reproducible del adaptador de
 
 ## 1. Rutas HTTP disponibles (`/cuentas/`)
 
+En las pantallas de acceso y registro, el logo de la barra superior vuelve a la portada pública (`/`).
+
 - `/cuentas/acceso/`: inicio de sesión local mediante correo electrónico y contraseña (`AccesoLocalForm`).
 - `/cuentas/registro/`: formulario de registro público (nombre, correo y contraseña obligatorios; área habitual, CUIT/CUIL y legajo opcionales).
 - `/cuentas/verificar/`: confirmación de correo mediante enlace firmado temporal; la visita prepara la confirmación y el POST verifica el buzón.

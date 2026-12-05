@@ -3,7 +3,10 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from identidad.views import portada
+
 urlpatterns = [
+    path("", portada, name="portada"),
     path("gestion/", include("gestion.urls")),
     path("facturacion/", include("facturacion.urls")),
     path("admin/", admin.site.urls),
