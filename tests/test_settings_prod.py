@@ -1,5 +1,6 @@
 """Pruebas de endurecimiento condicional (DEBUG=False) y empaquetado de despliegue."""
 
+import json
 import os
 import subprocess
 import sys
@@ -94,6 +95,51 @@ def test_debug_false_falla_si_falta_secret_key_o_usa_valor_de_desarrollo(
     assert "DJANGO_SECRET_KEY" in resultado.stderr
 
 
+@pytest.mark.parametrize(
+    ("behind_proxy", "expected_header"),
+    [
+        (None, None),
+        ("false", None),
+        ("true", ["HTTP_X_FORWARDED_PROTO", "https"]),
+    ],
+)
+def test_secure_proxy_ssl_header_es_opt_in_en_produccion(
+    behind_proxy: str | None,
+    expected_header: list[str] | None,
+) -> None:
+    """Con DEBUG=False, confiar en X-Forwarded-Proto requiere DJANGO_BEHIND_PROXY=true."""
+    env = os.environ.copy()
+    env.pop("DJANGO_BEHIND_PROXY", None)
+    env.update(
+        {
+            "DJANGO_DEBUG": "0",
+            "DJANGO_SECRET_KEY": "sintetica-clave-de-prueba-proxy-2026-!@#987654321",
+            "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
+        }
+    )
+    if behind_proxy is not None:
+        env["DJANGO_BEHIND_PROXY"] = behind_proxy
+
+    codigo = (
+        "import dotenv, json, os, django; "
+        "from django.conf import settings; "
+        "dotenv.load_dotenv = lambda *a, **k: False; "
+        "os.environ['DJANGO_SETTINGS_MODULE'] = 'cooperadora.settings'; "
+        "django.setup(); "
+        "val = getattr(settings, 'SECURE_PROXY_SSL_HEADER', None); "
+        "print(json.dumps(list(val) if val is not None else None))"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(resultado.stdout) == expected_header
+
+
 def test_dockerfile_copia_solo_rutas_de_aplicacion_y_dockerignore_excluye_locales() -> None:
     """El build de imagen no copia el contexto entero ni expone rutas locales del checkout."""
     dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
@@ -107,5 +153,17 @@ def test_dockerfile_copia_solo_rutas_de_aplicacion_y_dockerignore_excluye_locale
         for linea in (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
         if linea.strip() and not linea.strip().startswith("#")
     }
-    for patron in ("docs/", "media/", "*.dump", "*.sql", ".local/", "private_documents/", ".env"):
+    for patron in (
+        "docs/",
+        "media/",
+        ".local/",
+        "private_documents/",
+        "**/.env",
+        "**/.env.*",
+        "!.env.example",
+        "**/*.dump",
+        "**/*.sql",
+        "**/*.sqlite3",
+        "**/*.log",
+    ):
         assert patron in dockerignore
