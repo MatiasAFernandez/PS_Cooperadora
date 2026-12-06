@@ -145,6 +145,7 @@ def registrar_comprobante(*, actor, numero_publico, datos, archivo_pdf):
             from .envios import declarar_envio
 
             declarar_envio(actor=actor, comprobante=comprobante, datos=datos)
+            _avisar_factura(comprobante)
             return comprobante
     except ConflictoRevision as exc:
         raise ConflictoConcurrenciaError(str(exc)) from exc
@@ -158,6 +159,14 @@ def registrar_comprobante(*, actor, numero_publico, datos, archivo_pdf):
                 "El comprobante ya fue registrado. Recargá el detalle."
             ) from exc
         raise
+
+
+def _avisar_factura(comprobante):
+    if comprobante.tipo == ComprobanteExterno.Tipo.FACTURA:
+        from avisos.models import TipoAviso
+        from avisos.services import programar_aviso_facturacion
+
+        programar_aviso_facturacion(TipoAviso.FACTURA_REGISTRADA, comprobante.pk)
 
 
 def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=None):
@@ -247,7 +256,7 @@ def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=No
                     _escrituras=escrituras,
                 )
             ComprobanteExterno.objects.filter(pk=previo.pk).update(sustituido=True)
-            return ComprobanteExterno.objects.create(
+            comprobante = ComprobanteExterno.objects.create(
                 solicitud=solicitud,
                 tipo=previo.tipo,
                 factura_origen=None if previo.tipo == "FACTURA" else factura,
@@ -257,6 +266,8 @@ def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=No
                 motivo_correccion=limpio["motivo"],
                 **campos,
             )
+            _avisar_factura(comprobante)
+            return comprobante
     except IntegrityError as exc:
         if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) in {
             "uq_comprobante_identidad_externa", "uq_una_factura_por_solicitud",

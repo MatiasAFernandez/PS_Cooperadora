@@ -16,7 +16,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from avisos.correo import enviar_correos_solicitud
-from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
+from avisos.models import (
+    TIPOS_FACTURACION_NUEVOS,
+    Aviso,
+    EstadoIntencionCorreo,
+    IntencionCorreo,
+    PreferenciaAviso,
+    TipoAviso,
+)
 from avisos.services import generar_aviso_observacion_facturacion
 from comunes.models import Circuito
 from facturacion.models import EventoFacturacion
@@ -44,6 +51,10 @@ def configurar_avisos(settings):
     settings.AVISOS_PUBLIC_BASE_URL = BASE_URL
     settings.DEFAULT_FROM_EMAIL = "avisos@example.invalid"
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    # Este módulo comprueba el aviso de observación y sus reintentos de forma aislada.
+    PreferenciaAviso.objects.bulk_create(
+        [PreferenciaAviso(tipo=tipo, habilitado=False) for tipo in TIPOS_FACTURACION_NUEVOS]
+    )
 
 
 def _presentar(escenario, datos, titular="a"):

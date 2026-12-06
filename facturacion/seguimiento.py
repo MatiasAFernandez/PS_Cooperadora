@@ -333,10 +333,16 @@ def actualizar_respaldo(
             ActualizacionRespaldo.objects.filter(nuevo=nuevo).exists()
         ):
             raise ValidationError("Esa versión ya respalda otro registro.")
-        return ActualizacionRespaldo.objects.create(
+        actualizacion = ActualizacionRespaldo.objects.create(
             **{clase: objeto},
             anterior=anterior,
             nuevo=nuevo,
             actor_id=actor.subject_id,
             motivo=motivo_valido(motivo),
         )
+        if clase == "comprobante" and objeto.tipo == ComprobanteExterno.Tipo.FACTURA:
+            from avisos.models import TipoAviso
+            from avisos.services import programar_aviso_facturacion
+
+            programar_aviso_facturacion(TipoAviso.RESPALDO_FACTURA_ACTUALIZADO, actualizacion.pk)
+        return actualizacion

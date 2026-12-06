@@ -41,15 +41,26 @@ para corregir datos transcritos o actualizar el PDF de una factura o nota.
 El neto se calcula con los registros vigentes. Las notas nuevas se cargan
 por separado con **Registrar factura o nota externa**.
 
-## Avisos de observación
+## Avisos de Facturación
 
 Al observar una solicitud presentada, el titular recibe una novedad en **Avisos**,
 accesible desde Inicio y la navegación. **Ver solicitud** abre el motivo en
 **Observación pendiente** y permite ir a **Corregir solicitud**. La fecha del aviso
 corresponde al evento registrado. La bandeja conserva ese historial al corregir.
 
-El correo usa la dirección registrada en la identidad del titular. Para probarlo
-con datos sintéticos, usar la configuración local de Mailpit de la
+El titular también recibe un aviso cuando Cooperadora registra o modifica la
+factura externa o actualiza su respaldo. Los operadores habilitados reciben un
+aviso cuando el titular presenta la solicitud, informa un cobro o vuelve a
+presentarla después de atender una observación.
+
+Para controlar esos eventos, ingresar como administrador a **Configuración**,
+elegir el circuito **Facturación** o **Gastos**, desplegar **Avisos** y guardar
+las casillas de **Cooperadora** y **Solicitante**. Las opciones empiezan activas.
+Cada casilla se aplica al aviso web y al correo cuando el entorno lo habilita.
+La bandeja conserva los avisos ya registrados.
+
+El correo usa la dirección de la identidad activa del destinatario autorizado.
+Para probarlo con datos sintéticos, usar la configuración local de Mailpit de la
 [guía de Avisos](avisos-web-gastos.md#preparación-y-configuración).
 
 El comando `correo_aviso_facturacion <numero_publico>` consulta las intenciones

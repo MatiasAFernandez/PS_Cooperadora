@@ -153,6 +153,11 @@ def registrar_cobro(*, actor, numero, datos, archivo=None):
                         "motivo": "Ingreso externo cotejado y confirmado al registrar el cobro.",
                     },
                 )
+            if cobro.procedencia == "SOLICITANTE":
+                from avisos.models import TipoAviso
+                from avisos.services import programar_aviso_facturacion
+
+                programar_aviso_facturacion(TipoAviso.COBRO_INFORMADO, cobro.pk)
             return cobro
     except IntegrityError as exc:
         if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) in {

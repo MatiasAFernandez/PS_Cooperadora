@@ -229,7 +229,11 @@ def presentar_solicitud_facturacion(
             solicitud.save()
             guardar_respuesta(actor=actor, tramite=solicitud.tramite_base,
                               form=formulario, escrituras=escrituras)
-            _evento(solicitud, actor, "PRESENTACION")
+            evento = _evento(solicitud, actor, "PRESENTACION")
+            from avisos.models import TipoAviso
+            from avisos.services import programar_aviso_facturacion
+
+            programar_aviso_facturacion(TipoAviso.NUEVA_SOLICITUD_FACTURACION, evento.pk)
             if permiso.cupo_restante == 1:
                 registrar_cupo_agotado(actor, solicitud.tramite_base, permiso)
             if permiso.cupo_restante == 1 or permiso.mora_observada:
@@ -334,5 +338,11 @@ def corregir_solicitud_facturacion(
         solicitud.save()
         guardar_respuesta(actor=actor, tramite=solicitud.tramite_base,
                           form=formulario, escrituras=escrituras)
-        _evento(solicitud, actor, "CORRECCION", antes, observacion, nota_correccion.strip())
+        evento = _evento(
+            solicitud, actor, "CORRECCION", antes, observacion, nota_correccion.strip(),
+        )
+        from avisos.models import TipoAviso
+        from avisos.services import programar_aviso_facturacion
+
+        programar_aviso_facturacion(TipoAviso.SOLICITUD_FACTURACION_CORREGIDA, evento.pk)
     return solicitud

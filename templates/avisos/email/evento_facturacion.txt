@@ -1,0 +1,7 @@
+UTN FRRe - Cooperadora | PS_Cooperadora
+
+{{ titulo }}
+Solicitud de facturación #{{ numero }}
+Fecha: {{ fecha_evento }}
+
+Ver solicitud: {{ enlace }}

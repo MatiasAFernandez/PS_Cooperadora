@@ -17,6 +17,30 @@ class TipoAviso(models.TextChoices):
         "solicitud_facturacion_observada",
         "Solicitud de facturación observada",
     )
+    FACTURA_REGISTRADA = "factura_registrada_facturacion", "Registro o modificación de factura"
+    RESPALDO_FACTURA_ACTUALIZADO = (
+        "respaldo_factura_actualizado", "Actualización del respaldo de una factura",
+    )
+    NUEVA_SOLICITUD_FACTURACION = "nueva_solicitud_facturacion", "Nueva solicitud de facturación"
+    COBRO_INFORMADO = "cobro_informado_facturacion", "Cobro registrado por el solicitante"
+    SOLICITUD_FACTURACION_CORREGIDA = (
+        "solicitud_facturacion_corregida", "Solicitud corregida por el solicitante",
+    )
+
+
+TIPOS_FACTURACION_NUEVOS = (
+    TipoAviso.FACTURA_REGISTRADA, TipoAviso.RESPALDO_FACTURA_ACTUALIZADO,
+    TipoAviso.NUEVA_SOLICITUD_FACTURACION, TipoAviso.COBRO_INFORMADO,
+    TipoAviso.SOLICITUD_FACTURACION_CORREGIDA,
+)
+TIPOS_FACTURACION = (TipoAviso.SOLICITUD_FACTURACION_OBSERVADA, *TIPOS_FACTURACION_NUEVOS)
+
+
+class PreferenciaAviso(models.Model):
+    """Configuración institucional por evento. Los eventos sin fila están habilitados."""
+
+    tipo = models.CharField(max_length=50, choices=TipoAviso.choices, primary_key=True)
+    habilitado = models.BooleanField(default=True)
 
 
 class Aviso(models.Model):
@@ -37,6 +61,8 @@ class Aviso(models.Model):
     evento_pago_id = models.PositiveBigIntegerField(null=True, blank=True)
     revision_documento_id = models.PositiveBigIntegerField(null=True, blank=True)
     evento_facturacion_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # El tipo determina la fuente de este identificador (evento, comprobante, cobro o respaldo).
+    origen_facturacion_id = models.PositiveBigIntegerField(null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
     leida_en = models.DateTimeField(null=True, blank=True)
 
@@ -50,6 +76,7 @@ class Aviso(models.Model):
                     evento_pago_id__isnull=True,
                     revision_documento_id__isnull=True,
                     evento_facturacion_id__isnull=True,
+                    origen_facturacion_id__isnull=True,
                 ),
                 name="unique_aviso_destinatario_tipo_solicitud",
             ),
@@ -72,6 +99,28 @@ class Aviso(models.Model):
                 fields=["destinatario", "tipo", "evento_facturacion_id"],
                 condition=Q(evento_facturacion_id__isnull=False),
                 name="unique_aviso_destinatario_tipo_evento_fac",
+            ),
+            models.UniqueConstraint(
+                fields=["destinatario", "tipo", "origen_facturacion_id"],
+                condition=Q(origen_facturacion_id__isnull=False),
+                name="unique_aviso_dest_tipo_origen_fac",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        tipo__in=TIPOS_FACTURACION_NUEVOS,
+                        origen_facturacion_id__isnull=False,
+                        decision_id__isnull=True,
+                        evento_pago_id__isnull=True,
+                        revision_documento_id__isnull=True,
+                        evento_facturacion_id__isnull=True,
+                    )
+                    | (
+                        ~Q(tipo__in=TIPOS_FACTURACION_NUEVOS)
+                        & Q(origen_facturacion_id__isnull=True)
+                    )
+                ),
+                name="check_aviso_origen_facturacion",
             ),
             models.CheckConstraint(
                 condition=(
@@ -110,6 +159,7 @@ class Aviso(models.Model):
                         revision_documento_id__isnull=True,
                         evento_facturacion_id__isnull=False,
                     )
+                    | Q(tipo__in=TIPOS_FACTURACION_NUEVOS)
                     | (
                         Q(revision_documento_id__isnull=True, evento_facturacion_id__isnull=True)
                         & ~Q(tipo__in=TipoAviso.values)
@@ -127,9 +177,11 @@ class Aviso(models.Model):
 
     def get_absolute_url(self) -> str:
         """Devuelve la ruta de servidor protegida para la solicitud asociada."""
-        if self.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
+        if self.tipo in TIPOS_FACTURACION:
             url = reverse("facturacion:detalle", kwargs={"numero": self.solicitud_id})
-            return f"{url}?observacion={self.evento_facturacion_id}#observacion-pendiente"
+            if self.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
+                return f"{url}?observacion={self.evento_facturacion_id}#observacion-pendiente"
+            return url
         url = reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
         if self.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
             return f"{url}#respaldo-documental"

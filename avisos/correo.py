@@ -16,21 +16,27 @@ from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.core.validators import URLValidator, validate_email
 from django.db import OperationalError, connection
-from django.db.models import F
+from django.db.models import F, Model
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
+from avisos.configuracion import aviso_habilitado
+from avisos.eventos_facturacion import FUENTES_FACTURACION, hecho_facturacion_autorizado
+from avisos.models import (
+    TIPOS_FACTURACION,
+    Aviso,
+    EstadoIntencionCorreo,
+    IntencionCorreo,
+    TipoAviso,
+)
 from avisos.permisos import (
     TIPOS_AVISO_ADMITIDOS,
     TIPOS_AVISO_POR_CIRCUITO,
     evaluar_autorizacion_aviso,
     fecha_observacion_factura_vigente,
-    observacion_facturacion_autorizada,
     observacion_facturacion_vigente,
 )
 from comunes.models import Circuito
-from facturacion.models import EventoFacturacion
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
 from identidad.services import actor_para_usuario
 
@@ -233,7 +239,7 @@ def _construir_mensaje(
     decision: DecisionGasto | None = None,
     evento_pago: EventoPagoExterno | None = None,
     fecha_revision: datetime | None = None,
-    evento_facturacion: EventoFacturacion | None = None,
+    evento_facturacion: Model | None = None,
 ) -> EmailMultiAlternatives:
     tipo = aviso.tipo if aviso is not None else TipoAviso.NUEVA_SOLICITUD_GASTO
     if tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
@@ -248,6 +254,24 @@ def _construir_mensaje(
             "enlace": enlace,
         }
         plantilla = "solicitud_facturacion_observada"
+    elif tipo in FUENTES_FACTURACION:
+        if (
+            evento_facturacion is None
+            or evento_facturacion.solicitud_aviso_id != aviso.solicitud_id
+        ):
+            raise ValueError("Hecho de Facturación inconsistente.")
+        titulo = FUENTES_FACTURACION[tipo].titulo
+        numero = evento_facturacion.numero_visible
+        asunto = f"[PS_Cooperadora] {titulo} · solicitud #{numero}"
+        contexto = {
+            "titulo": titulo,
+            "numero": numero,
+            "fecha_evento": timezone.localtime(evento_facturacion.fecha_evento).strftime(
+                "%d/%m/%Y %H:%M",
+            ),
+            "enlace": enlace,
+        }
+        plantilla = "evento_facturacion"
     elif solicitud is None:
         raise ValueError("Falta la solicitud de gasto para construir el mensaje.")
     elif tipo == TipoAviso.DECISION_SOLICITUD_GASTO:
@@ -379,7 +403,16 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 codigo="tipo_desconocido",
             )
 
-        es_facturacion = aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+        if not aviso_habilitado(aviso.tipo):
+            _marcar_resultado_seguro(
+                intencion_id, EstadoIntencionCorreo.OMITIDO, "evento_deshabilitado",
+            )
+            return ResultadoEnvio(
+                intencion_id=intencion_id, estado=EstadoIntencionCorreo.OMITIDO,
+                ejecutado=True, codigo="evento_deshabilitado",
+            )
+
+        es_facturacion = aviso.tipo in TIPOS_FACTURACION
         solicitud = (
             None if es_facturacion else SolicitudGasto.objects.filter(pk=aviso.solicitud_id).first()
         )
@@ -538,12 +571,7 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
         actor = actor_para_usuario(user, group_names=group_names)
         evento_facturacion = None
         if es_facturacion:
-            evento_facturacion = observacion_facturacion_autorizada(
-                actor=actor,
-                destinatario_id=user.pk,
-                solicitud_id=aviso.solicitud_id,
-                evento_facturacion_id=aviso.evento_facturacion_id,
-            )
+            evento_facturacion = hecho_facturacion_autorizado(aviso, actor)
             autorizado = evento_facturacion is not None
             codigo_auth = "sin_permisos"
         else:
@@ -856,12 +884,13 @@ def enviar_correos_factura_observada(revision_documento_id: int) -> list[Resulta
     )
 
 
-def enviar_correos_observacion_facturacion(evento_id: int) -> list[ResultadoEnvio]:
-    """Envía la intención pendiente de un evento de observación de Facturación."""
+def enviar_correos_evento_facturacion(tipo: str, origen_id: int) -> list[ResultadoEnvio]:
+    """Envía las intenciones pendientes del hecho de Facturación indicado."""
+    campo = FUENTES_FACTURACION[tipo].campo_aviso
     return _enviar_intenciones_filtradas(
         {
-            "aviso__evento_facturacion_id": evento_id,
-            "aviso__tipo": TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,
+            f"aviso__{campo}": origen_id,
+            "aviso__tipo": tipo,
         }
     )
 
