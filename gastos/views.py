@@ -39,12 +39,15 @@ from documentos.services import (
     incorporar,
 )
 from gastos.auth import has_capability, resolve_actor
+from gastos.catalogos_oficiales import palabras_clave_centro_costo
 from gastos.contracts import (
     DocumentVerificationError,
     OpcionDocumental,
     tipos_documento_admitidos_para_flujo,
 )
 from gastos.datos_transferencia import (
+    CAMPOS_BANCARIOS_TRANSFERENCIA,
+    CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR,
     DatosTransferenciaBloqueadaError,
     DatosTransferenciaInvalidInputError,
     DatosTransferenciaNotFoundError,
@@ -77,6 +80,7 @@ from gastos.forms import (
     RespaldoSolicitudForm,
     ReversionDecisionGastoForm,
     SolicitudGastoForm,
+    parse_pk_positivo_ascii,
 )
 from gastos.models import (
     CentroCosto,
@@ -456,6 +460,10 @@ class SolicitudGastoCreateView(View):
             actor, permiso=permiso, registrar=True,
         )
 
+        tiene_datos_bancarios = any(
+            (request.POST.get(c) or "").strip() for c in CAMPOS_BANCARIOS_TRANSFERENCIA
+        )
+
         cc_list = request.POST.getlist("centro_costo")
         cc_catalog_raw = ""
         cc_transfer_raw = ""
@@ -466,22 +474,20 @@ class SolicitudGastoCreateView(View):
             val = (cc_list[0] or "").strip()
             if (
                 val
-                and val.isdigit()
-                and CentroCosto.objects.filter(pk=int(val), activo=True).exists()
+                and tiene_datos_bancarios
+                and not re.fullmatch(r"[+-]?\d+", val)
             ):
-                cc_catalog_raw = val
-            else:
                 cc_transfer_raw = val
+            else:
+                cc_catalog_raw = val
 
         cc = None
         centro_costo_nombre = ""
-        if cc_catalog_raw and cc_catalog_raw.isdigit():
-            try:
-                cc = CentroCosto.objects.filter(pk=int(cc_catalog_raw), activo=True).first()
-                if cc:
-                    centro_costo_nombre = cc.nombre
-            except (ValueError, TypeError):
-                cc = None
+        numero_cc = parse_pk_positivo_ascii(cc_catalog_raw)
+        if numero_cc is not None:
+            cc = CentroCosto.objects.filter(pk=numero_cc, activo=True).first()
+            if cc:
+                centro_costo_nombre = cc.nombre
 
         solicitud_post = request.POST.copy()
         if cc is not None:
@@ -494,10 +500,6 @@ class SolicitudGastoCreateView(View):
         form = SolicitudGastoForm(solicitud_post, request.FILES)
 
         proveedor_raw = (request.POST.get("proveedor_frecuente") or "").strip()
-        tiene_datos_bancarios = any(
-            (request.POST.get(c) or "").strip()
-            for c in ("titular_nombre", "identificacion", "cbu_alias", "correo_comprobante")
-        )
         conflicto_proveedor_manual = bool(proveedor_raw and tiene_datos_bancarios)
         if tiene_datos_bancarios and not conflicto_proveedor_manual:
             datos_post = request.POST.copy()
@@ -510,7 +512,9 @@ class SolicitudGastoCreateView(View):
 
             datos_form = DatosTransferenciaForm(
                 datos_post,
-                centro_costo_default=centro_costo_nombre,
+                centro_costo_default=(
+                    centro_costo_nombre or CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
+                ),
             )
         elif conflicto_proveedor_manual:
             datos_form = DatosTransferenciaForm(request.POST.copy())
@@ -585,11 +589,11 @@ class SolicitudGastoCreateView(View):
                 )
 
         proveedor_elegido = form.cleaned_data.get("proveedor_frecuente")
-        unidad_req = form.cleaned_data.get("unidad_requirente", "")
+        cc_validado = form.cleaned_data.get("centro_costo")
         datos_transferencia_final = (
             datos_transferencia_desde_proveedor(
                 proveedor_elegido,
-                centro_costo_nombre or unidad_req,
+                cc_validado.nombre if cc_validado else "",
             )
             if proveedor_elegido is not None
             else datos_form.datos_transferencia
@@ -601,7 +605,7 @@ class SolicitudGastoCreateView(View):
                     actor=actor,
                     concepto=form.cleaned_data["concepto"],
                     monto_estimado=form.cleaned_data["monto_estimado"],
-                    unidad_requirente=unidad_req,
+                    unidad_requirente="",
                     tipo_flujo=form.cleaned_data.get(
                         "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
                     ),
@@ -622,7 +626,7 @@ class SolicitudGastoCreateView(View):
                         actor=actor,
                         concepto=form.cleaned_data["concepto"],
                         monto_estimado=form.cleaned_data["monto_estimado"],
-                        unidad_requirente=unidad_req,
+                        unidad_requirente="",
                         tipo_flujo=form.cleaned_data.get(
                             "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
                         ),
@@ -1103,6 +1107,8 @@ class ReporteCuatrimestralGastosView(View):
         corte = request.GET.get("corte") or "ANIO"
         modalidad = request.GET.get("modalidad") or ""
         centros_costo_opciones = list(CentroCosto.objects.order_by("codigo", "nombre"))
+        for centro in centros_costo_opciones:
+            centro.palabras_clave_busqueda = palabras_clave_centro_costo(centro.codigo)
         centro_param = request.GET.get("centro_costo", "").strip()
         centro_costo_id = next(
             (centro.pk for centro in centros_costo_opciones if str(centro.pk) == centro_param),
@@ -2097,7 +2103,7 @@ class SolicitudGastoDatosTransferenciaView(View):
         es_detalle = (request.POST.get("origen_transferencia") or "").strip() == "detalle"
 
         centro_costo_default = ""
-        if es_detalle and not request.POST.get("centro_costo", "").strip():
+        if not request.POST.get("centro_costo", "").strip():
             centro_costo_default = centro_costo_transferencia_por_defecto(solicitud)
         form = DatosTransferenciaForm(request.POST, centro_costo_default=centro_costo_default)
         status = 400

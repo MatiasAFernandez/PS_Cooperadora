@@ -23,13 +23,19 @@ from gastos.models import (
 )
 from gastos.queries import visible_expenses
 
-CAMPOS_DATOS_TRANSFERENCIA: tuple[str, ...] = (
+CAMPOS_BANCARIOS_TRANSFERENCIA: tuple[str, ...] = (
     "titular_nombre",
     "identificacion",
     "cbu_alias",
     "correo_comprobante",
+)
+
+CAMPOS_DATOS_TRANSFERENCIA: tuple[str, ...] = (
+    *CAMPOS_BANCARIOS_TRANSFERENCIA,
     "centro_costo",
 )
+
+CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR = "Sin centro de costo"
 
 ETIQUETAS_DATOS_TRANSFERENCIA: dict[str, str] = {
     "titular_nombre": "Titular o empresa de la cuenta",
@@ -245,8 +251,8 @@ def centro_costo_transferencia_por_defecto(solicitud: SolicitudGasto) -> str:
     anterior = solicitud.revisiones_datos_transferencia.order_by("-numero_revision").first()
     return (
         (anterior.centro_costo if anterior else "")
-        or (solicitud.centro_costo.nombre if solicitud.centro_costo_id else "")
         or solicitud.unidad_requirente
+        or CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
     )
 
 
@@ -300,9 +306,19 @@ def registrar_revision_datos_transferencia(
         )
 
     if datos and isinstance(datos, Mapping):
+        tiene_bancarios = any(
+            isinstance(datos.get(campo), str) and datos.get(campo).strip()
+            for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
+        )
         centro_costo = datos.get("centro_costo")
-        if centro_costo is None or (isinstance(centro_costo, str) and not centro_costo.strip()):
-            datos = {**datos, "centro_costo": centro_costo_transferencia_por_defecto(solicitud)}
+        if tiene_bancarios and (
+            centro_costo is None
+            or (isinstance(centro_costo, str) and not centro_costo.strip())
+        ):
+            datos = {
+                **datos,
+                "centro_costo": centro_costo_transferencia_por_defecto(solicitud),
+            }
 
     valores = validar_datos_transferencia(datos)
     if valores is None:

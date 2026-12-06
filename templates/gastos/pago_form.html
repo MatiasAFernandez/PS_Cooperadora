@@ -96,7 +96,7 @@
                             {% if form.fecha_pago.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.fecha_pago.errors|join:", " }}</div>{% endif %}
                         </div>
                         <div>
-                            <div class="ayuda-contextual-titulo">
+                            <div class="rp-label-row ayuda-contextual-titulo">
                                 <label for="{{ form.monto_bruto.id_for_label }}">{{ form.monto_bruto.label }}</label>
                                 {% include "comunes/_ayuda_campo.html" with field=form.monto_bruto only %}
                             </div>
@@ -105,7 +105,7 @@
                             {% if form.monto_bruto.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.monto_bruto.errors|join:", " }}</div>{% endif %}
                         </div>
                         <div>
-                            <div class="ayuda-contextual-titulo">
+                            <div class="rp-label-row ayuda-contextual-titulo">
                                 <label for="{{ form.monto_retencion_atp.id_for_label }}">{{ form.monto_retencion_atp.label }}</label>
                                 {% include "comunes/_ayuda_campo.html" with field=form.monto_retencion_atp only %}
                             </div>
@@ -114,7 +114,10 @@
                             {% if form.monto_retencion_atp.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.monto_retencion_atp.errors|join:", " }}</div>{% endif %}
                         </div>
                         <div>
-                            <label for="rp-neto">Neto transferido · ARS <span class="badge badge-neutral">Calculado</span></label>
+                            <div class="rp-label-row rp-label-row--inline">
+                                <label for="rp-neto">Neto transferido · ARS</label>
+                                <span class="badge badge-neutral">Calculado</span>
+                            </div>
                             <input id="rp-neto" type="text" readonly tabindex="-1" class="font-tabular"
                                    value="{% if neto_inicial and neto_inicial != '—' %}$ {{ neto_inicial }}{% else %}—{% endif %}">
                         </div>

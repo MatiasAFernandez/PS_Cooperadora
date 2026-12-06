@@ -53,7 +53,7 @@
             </div>
         {% endif %}
 
-        <p class="sd-muted sd-small">Completá todos los campos para guardar una revisión; el bloque no se guarda parcialmente.</p>
+        <p class="sd-muted sd-small">Completá los cuatro datos bancarios para guardar una revisión; el bloque no se guarda parcialmente. Si dejás el centro de costo vacío, se conservará el del trámite o «Sin centro de costo».</p>
 
         <form method="post" action="{% url 'gastos:datos-transferencia' pk=solicitud.pk %}" class="sd-form-aporte">
             {% csrf_token %}
@@ -61,7 +61,7 @@
             <div class="sd-form-grid">
                 {% for field in form %}
                     <div class="form-group sd-form-group{% if field.errors %} has-error{% endif %}">
-                        <label for="{{ field.id_for_label }}" class="sd-form-label">{{ field.label }}</label>
+                        <label for="{{ field.id_for_label }}" class="sd-form-label">{{ field.label }}{% if field.name == "centro_costo" %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
                         {{ field }}
                         {% if field.help_text %}
                             <p class="sd-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>

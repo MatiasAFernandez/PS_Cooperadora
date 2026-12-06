@@ -6,6 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/reporte_cuatrimestral.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -73,11 +74,11 @@
         </div>
         <div class="fld">
           <label for="fCentroCosto">Centro de costo</label>
-          <select id="fCentroCosto" name="centro_costo">
+          <select id="fCentroCosto" name="centro_costo" data-combobox="true" data-combobox-placeholder="Buscar centro de costo…">
             <option value="">Todos los centros de costo</option>
             {% for centro in centros_costo_opciones %}
               {% with id=centro.id|stringformat:"s" %}
-                <option value="{{ id }}" {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.nombre }}</option>
+                <option value="{{ id }}"{% if centro.palabras_clave_busqueda %} data-keywords="{{ centro.palabras_clave_busqueda }}"{% endif %} {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.nombre }}</option>
               {% endwith %}
             {% endfor %}
           </select>
@@ -413,4 +414,5 @@
   <p class="foot">Reporte directivo de gastos · Asociación Cooperadora · UTN FRRe</p>
 </div>
 <script src="{% static 'gestion/filtros_reporte.js' %}" defer></script>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endblock %}

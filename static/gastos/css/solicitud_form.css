@@ -169,7 +169,8 @@
 
 .nueva-solicitud .ns-grid-primary {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 1rem 1.15rem;
   margin-bottom: 1rem;
 }
@@ -177,6 +178,7 @@
 .nueva-solicitud .ns-grid-classification {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 1rem 1.15rem;
 }
 
@@ -200,6 +202,7 @@
 .nueva-solicitud .ns-grid-transfer {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 1rem 1.15rem;
 }
 
@@ -209,10 +212,18 @@
   min-width: 0;
 }
 
-.nueva-solicitud .ns-field.has-error input,
-.nueva-solicitud .ns-field.has-error select,
-.nueva-solicitud .ns-field.has-error textarea,
-.nueva-solicitud .ns-field [aria-invalid="true"] {
+div.nueva-solicitud form .ns-field.has-error input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+div.nueva-solicitud form .ns-field.has-error input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+div.nueva-solicitud form .ns-field input[aria-invalid="true"]:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+div.nueva-solicitud form .ns-field input[aria-invalid="true"]:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+div.nueva-solicitud form .ns-field.has-error select,
+div.nueva-solicitud form .ns-field.has-error select:hover,
+div.nueva-solicitud form .ns-field select[aria-invalid="true"],
+div.nueva-solicitud form .ns-field select[aria-invalid="true"]:hover,
+div.nueva-solicitud form .ns-field.has-error textarea,
+div.nueva-solicitud form .ns-field.has-error textarea:hover,
+div.nueva-solicitud form .ns-field textarea[aria-invalid="true"],
+div.nueva-solicitud form .ns-field textarea[aria-invalid="true"]:hover {
   border-color: var(--st-danger-dot);
 }
 
@@ -220,8 +231,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.3rem 0.5rem;
+  justify-content: flex-start;
+  gap: 0.25rem 0.45rem;
+  min-height: 24px;
   margin-bottom: 0.3rem;
 }
 
@@ -239,27 +251,33 @@
   gap: 0.25rem;
 }
 
-/* Ayuda compacta de modalidad */
+.nueva-solicitud .ns-grid-primary:has(.ayuda-contextual) .ns-label-row,
+.nueva-solicitud .ns-grid-classification:has(.ayuda-contextual) .ns-label-row,
+.nueva-solicitud .ns-grid-transfer:has(.ayuda-contextual) .ns-label-row {
+  min-height: 34px;
+}
+
+/* Ayuda sobria de modalidad (sin caja pesada dentro de la tarjeta) */
 .nueva-solicitud .ns-flow-help {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
-  margin: 0.9rem 0 0;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--color-info-border);
-  border-radius: var(--radius-md);
-  background: var(--color-info-bg);
-  color: var(--color-info);
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-hairline);
+  color: var(--ink-muted);
   font-size: var(--text-xs);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .nueva-solicitud .ns-flow-help svg {
   flex: none;
   margin-top: 2px;
+  color: var(--ink-subtle);
 }
 
 .nueva-solicitud .ns-flow-help strong {
+  color: var(--ink-primary);
   font-weight: var(--font-semibold);
 }
 
@@ -270,7 +288,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
-  overflow: hidden;
 }
 
 .nueva-solicitud .ns-transfer-details.has-error {
@@ -284,6 +301,7 @@
   gap: 0.75rem;
   min-height: 48px;
   padding: 0.7rem 1.35rem;
+  border-radius: calc(var(--radius-lg) - 1px);
   background: var(--bg-surface);
   color: var(--ink-strong);
   font-size: var(--text-base);
@@ -302,6 +320,7 @@
 }
 
 .nueva-solicitud .ns-transfer-details[open] > .ns-transfer-summary {
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
   background: var(--bg-surface-muted);
   border-bottom: 1px solid var(--border-hairline);
 }
@@ -315,8 +334,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem 0.65rem;
+  gap: 0.25rem 0.45rem;
   min-width: 0;
+}
+
+.nueva-solicitud .ns-transfer-summary-left .field-optional {
+  margin-left: 0;
 }
 
 .nueva-solicitud .ns-transfer-summary-right {
@@ -342,18 +365,15 @@
 
 .nueva-solicitud .ns-transfer-body {
   padding: 1.15rem 1.35rem;
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
   background: var(--bg-surface);
 }
 
 .nueva-solicitud .ns-transfer-context {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.85rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-muted);
+  margin: 0 0 0.9rem;
   color: var(--ink-muted);
   font-size: var(--text-xs);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 /* Errores */
@@ -387,18 +407,15 @@
   overflow-wrap: anywhere;
 }
 
-/* Barra de acciones */
+/* Barra de acciones (sobria, sin caja envolvente) */
 .nueva-solicitud .ns-actions-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1rem;
-  padding: 1rem 1.35rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
+  margin-top: 0.25rem;
+  padding: 0.5rem 0 0;
 }
 
 .nueva-solicitud .ns-actions-buttons {
@@ -429,6 +446,14 @@
 }
 
 /* Responsive */
+@media (min-width: 960px) and (pointer: coarse) {
+  .nueva-solicitud .ns-grid-primary:has(.ayuda-contextual) .ns-label-row,
+  .nueva-solicitud .ns-grid-classification:has(.ayuda-contextual) .ns-label-row,
+  .nueva-solicitud .ns-grid-transfer:has(.ayuda-contextual) .ns-label-row {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 900px) {
   .nueva-solicitud .ns-grid-primary,
   .nueva-solicitud .ns-grid-classification,
@@ -444,8 +469,7 @@
 
   .nueva-solicitud .ns-banner,
   .nueva-solicitud .ns-section,
-  .nueva-solicitud .ns-transfer-body,
-  .nueva-solicitud .ns-actions-bar {
+  .nueva-solicitud .ns-transfer-body {
     padding: 1rem;
   }
 

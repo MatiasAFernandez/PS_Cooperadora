@@ -15,6 +15,7 @@ from django.db import IntegrityError, connection, transaction
 from django.urls import reverse
 
 from gastos.datos_transferencia import (
+    CAMPOS_BANCARIOS_TRANSFERENCIA,
     CAMPOS_DATOS_TRANSFERENCIA,
     MENSAJE_CBU_ALIAS_FRECUENTE,
     MENSAJE_CORREO_COMPROBANTE_INVALIDO,
@@ -26,6 +27,7 @@ from gastos.datos_transferencia import (
     datos_de_revision,
     puede_consultar_datos_transferencia,
     registrar_revision_datos_transferencia,
+    validar_datos_transferencia,
 )
 from gastos.models import (
     EstadoSolicitud,
@@ -158,7 +160,7 @@ def test_formulario_inicial_completo_crea_solicitud_y_primera_revision(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("campo_faltante", CAMPOS_DATOS_TRANSFERENCIA)
+@pytest.mark.parametrize("campo_faltante", CAMPOS_BANCARIOS_TRANSFERENCIA)
 def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
     campo_faltante: str,
     create_actor: Any,
@@ -185,6 +187,16 @@ def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert campo_faltante in response.context["datos_form"].errors
+
+
+@pytest.mark.parametrize("campo_faltante", CAMPOS_DATOS_TRANSFERENCIA)
+def test_validar_datos_transferencia_rechaza_bloque_parcial_spec_013(
+    campo_faltante: str,
+) -> None:
+    datos = {campo: valor for campo, valor in DATOS_COMPLETOS.items() if campo != campo_faltante}
+    with pytest.raises(DatosTransferenciaInvalidInputError) as exc_info:
+        validar_datos_transferencia(datos)
+    assert exc_info.value.campos_faltantes == (campo_faltante,)
 
 
 @pytest.mark.django_db
