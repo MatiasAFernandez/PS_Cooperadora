@@ -1,0 +1,35 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+RUN adduser --disabled-password --gecos "" appuser
+
+COPY requirements/base.txt requirements/prod.txt ./requirements/
+RUN pip install --upgrade pip && pip install -r requirements/prod.txt
+
+COPY manage.py ./
+COPY avisos/ ./avisos/
+COPY comunes/ ./comunes/
+COPY cooperadora/ ./cooperadora/
+COPY documentos/ ./documentos/
+COPY facturacion/ ./facturacion/
+COPY gastos/ ./gastos/
+COPY gestion/ ./gestion/
+COPY identidad/ ./identidad/
+COPY static/ ./static/
+COPY templates/ ./templates/
+
+RUN mkdir -p /app/private_documents /app/staticfiles \
+    && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=build-only-static-key \
+       python manage.py collectstatic --noinput \
+    && chown -R appuser:appuser /app/private_documents /app/staticfiles
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "gunicorn cooperadora.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${GUNICORN_WORKERS:-2} --timeout ${GUNICORN_TIMEOUT:-60}"]
