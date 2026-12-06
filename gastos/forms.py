@@ -8,6 +8,7 @@ from typing import Any
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from comunes.filtros import FiltroFechaForm
@@ -1051,9 +1052,43 @@ class CentroCostoForm(forms.ModelForm):
         cleaned_data = super().clean()
         nombre = cleaned_data.get("nombre")
         codigo = cleaned_data.get("codigo")
+        self._codigo_autogenerado = False
         if nombre and not codigo:
             cleaned_data["codigo"] = generar_codigo_centro_costo(nombre)
+            self._codigo_autogenerado = True
         return cleaned_data
+
+    def save(self, commit: bool = True) -> CentroCosto:
+        instance = super().save(commit=False)
+        if not commit:
+            return instance
+        if not getattr(self, "_codigo_autogenerado", False):
+            try:
+                with transaction.atomic():
+                    instance.save()
+            except IntegrityError as exc:
+                raise ValidationError(
+                    {"codigo": "Ya existe un centro de costo con ese código."}
+                ) from exc
+            return instance
+
+        for _ in range(10):
+            try:
+                with transaction.atomic():
+                    instance.save()
+                return instance
+            except IntegrityError:
+                instance.pk = None
+                instance._state.adding = True
+                instance.codigo = generar_codigo_centro_costo(instance.nombre)
+        raise ValidationError(
+            {
+                "nombre": (
+                    "No se pudo asignar un código disponible para este centro de costo. "
+                    "Intentá nuevamente."
+                )
+            }
+        )
 
 
 class ParametrosATPForm(forms.Form):

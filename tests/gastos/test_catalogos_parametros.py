@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
@@ -181,6 +182,30 @@ def test_centro_costo_form_validacion() -> None:
     assert form_colision.is_valid()
     creado_2 = form_colision.save()
     assert creado_2.codigo == "laboratorio-de-electronica-2"
+
+    # Dos altas intercaladas cuyos nombres normalizan al mismo slug (validación previa al guardado)
+    form_conc_1 = CentroCostoForm(data={"nombre": "Área Física", "activo": True})
+    form_conc_2 = CentroCostoForm(data={"nombre": "Area Fisica", "activo": True})
+    assert form_conc_1.is_valid()
+    assert form_conc_2.is_valid()
+    assert form_conc_1.cleaned_data["codigo"] == form_conc_2.cleaned_data["codigo"] == "area-fisica"
+    c1 = form_conc_1.save()
+    c2 = form_conc_2.save()
+    assert c1.codigo == "area-fisica"
+    assert c2.codigo == "area-fisica-2"
+
+    # Código explícito duplicado entre validación y guardado devuelve ValidationError recuperable
+    form_exp_1 = CentroCostoForm(
+        data={"codigo": "cod-conc", "nombre": "Centro Uno", "activo": True}
+    )
+    form_exp_2 = CentroCostoForm(
+        data={"codigo": "cod-conc", "nombre": "Centro Dos", "activo": True}
+    )
+    assert form_exp_1.is_valid()
+    assert form_exp_2.is_valid()
+    form_exp_1.save()
+    with pytest.raises(ValidationError):
+        form_exp_2.save()
 
     form_vacio = CentroCostoForm(data={"nombre": ""})
     assert not form_vacio.is_valid()

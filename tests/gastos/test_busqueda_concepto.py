@@ -422,3 +422,19 @@ def test_busqueda_por_proveedor_y_cuit_respeta_spec_013_y_ultima_revision(
     assert "Droguería Química del Litoral S.R.L." not in html_l
     assert "Ferretería Industrial Resistencia S.A." not in html_l
     assert 'placeholder="Concepto, #, nombre o correo"' in html_l
+
+    # 5. Titular propio con rol combinado (presentar + consultar_todas, SIN registrar_pago):
+    # ve y busca proveedor/CUIT únicamente en SUS propios trámites, jamás en los de terceros.
+    grupo_op, _ = Group.objects.get_or_create(name="demo_operadora")
+    accounts["demo_a"].groups.add(grupo_op)
+    client_combinado = _client(accounts, "demo_a")
+    resp_comb_lista = client_combinado.get(url)
+    html_comb = resp_comb_lista.content.decode("utf-8")
+    assert {gasto_a, gasto_b}.issubset(set(resp_comb_lista.context["solicitudes"]))
+    assert "Droguería Química del Litoral S.R.L." in html_comb
+    assert "Ferretería Industrial Resistencia S.A." not in html_comb
+    assert list(client_combinado.get(url, {"q": "30709876543"}).context["solicitudes"]) == [
+        gasto_a
+    ]
+    assert list(client_combinado.get(url, {"q": "Ferretería"}).context["solicitudes"]) == []
+    assert list(client_combinado.get(url, {"q": "30711223345"}).context["solicitudes"]) == []
