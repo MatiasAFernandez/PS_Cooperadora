@@ -53,11 +53,10 @@ factura externa o actualiza su respaldo. Los operadores habilitados reciben un
 aviso cuando el titular presenta la solicitud, informa un cobro o vuelve a
 presentarla después de atender una observación.
 
-Para controlar esos eventos, ingresar como administrador a **Configuración**,
-elegir el circuito **Facturación** o **Gastos**, desplegar **Avisos** y guardar
-las casillas de **Cooperadora** y **Solicitante**. Las opciones empiezan activas.
-Cada casilla se aplica al aviso web y al correo cuando el entorno lo habilita.
-La bandeja conserva los avisos ya registrados.
+Para elegir qué eventos recibir, entrar a **Avisos**, desplegar **Mis
+preferencias** y guardar las casillas. Las opciones se agrupan por circuito y
+rol. Los cambios se aplican a la cuenta conectada, al aviso web y al correo
+cuando el entorno lo habilita. La bandeja conserva los avisos ya registrados.
 
 El correo usa la dirección de la identidad activa del destinatario autorizado.
 Para probarlo con datos sintéticos, usar la configuración local de Mailpit de la

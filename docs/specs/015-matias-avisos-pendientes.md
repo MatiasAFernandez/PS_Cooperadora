@@ -36,13 +36,15 @@ una vez por destinatario y hecho. Los operadores destinatarios tienen una
 identidad activa, acceso global al circuito y capacidad para intervenir en el
 evento. El autor de la acción queda fuera de la distribución a operadores.
 
-En **Configuración → Facturación o Gastos → Avisos**, una cuenta con permiso
-para configurar puede activar o desactivar cada evento. Todas las opciones
-empiezan activas. Cada casilla controla la creación de avisos web y su envío por
-correo cuando el entorno tiene ese canal habilitado. Al desactivar un evento,
-los avisos web ya registrados siguen disponibles y las intenciones de correo
-pendientes o fallidas se omiten al intentar procesarlas con el evento desactivado.
-Volver a activarlo aplica a hechos nuevos y no reconstruye avisos anteriores.
+En **Avisos → Mis preferencias**, cada cuenta elige los eventos que quiere
+recibir en Gastos y Facturación. El panel muestra los eventos habilitados por
+sus permisos y su condición de titular u operador. Las opciones empiezan
+activas salvo que el evento tenga un valor inicial registrado en la versión
+anterior. La elección de la cuenta prevalece sobre ese valor y se aplica al
+aviso web y al correo si el canal está habilitado. Al desactivar un evento,
+la cuenta conserva su historial web y omite los correos pendientes o fallidos
+que se intenten procesar mientras siga desactivado. Volver a activarlo se
+aplica a hechos nuevos y no reconstruye avisos anteriores.
 
 ## Resaltado de pendientes en la bandeja
 
@@ -106,7 +108,7 @@ Una solicitud nueva u observada puede pasar días sin atención si el usuario no
 ### Incluye
 
 Avisos web y por correo por los eventos de Facturación de la tabla, acceso a
-pendientes y configuración institucional por evento para los dos circuitos.
+pendientes y preferencias personales por evento para los dos circuitos.
 
 ### No incluye
 
@@ -157,6 +159,6 @@ su propia definición.
 | Fecha | Fuente | Decisión | Consecuencia |
 |---|---|---|---|
 | 2026-10-29 | Demo; síntesis en [acta](../evidence/demo-2026-10-29.md) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
-| 2026-12-06 | Criterios de [#78](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/78) | Avisar por factura, observación, solicitud nueva, cobro informado y corrección. Configurar los avisos por circuito y destinatario. | Se usa una casilla por evento. Los avisos se emiten al destinatario habilitado para ese trámite. |
+| 2026-12-06 | Criterios de [#78](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/78) | Avisar por factura, observación, solicitud nueva, cobro informado y corrección. Cada cuenta elige qué avisos recibir por circuito. | Se usa una casilla personal por evento. Los avisos se emiten al destinatario habilitado para ese trámite. |
 
 Fuente: demo de Cooperadora del 29/10/2026, audio y dos transcripciones locales en `docs/fuentes/Demo/`. Matías identificó el 31/10/2026 la versión demostrada: `09095a6d472bfcceeab21a4b371c7880f35e98c4`. Las transcripciones corresponden al mismo audio. No se publica el audio ni su contenido incidental. Registro operativo y síntesis de evidencia: #29.

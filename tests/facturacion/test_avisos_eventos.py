@@ -9,9 +9,8 @@ from django.db import transaction
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from avisos.configuracion import GRUPOS_AVISOS, aviso_habilitado
 from avisos.correo import enviar_correos_solicitud
-from avisos.models import Aviso, EstadoIntencionCorreo, TipoAviso
+from avisos.models import Aviso, EstadoIntencionCorreo, PreferenciaAviso, TipoAviso
 from avisos.services import generar_aviso_facturacion, programar_aviso_facturacion
 from comunes.models import Circuito
 from facturacion.comprobantes import registrar_comprobante
@@ -40,13 +39,13 @@ def _cliente(usuario, **opciones):
     return cliente
 
 
-def _factura(escenario, solicitud, con_pdf):
+def _factura(escenario, solicitud, con_pdf, numero_externo="1"):
     return registrar_comprobante(
         actor=escenario.actores["o"], numero_publico=solicitud.pk,
         archivo_pdf=pdf() if con_pdf else None,
         datos={
             "tipo": "FACTURA", "cuit_emisor": "30712345671", "letra": "A",
-            "punto_venta": "1", "numero": "1", "fecha_emision": "2026-12-01",
+            "punto_venta": "1", "numero": numero_externo, "fecha_emision": "2026-12-01",
             "importe": "100.25",
         },
     )
@@ -149,19 +148,56 @@ def test_solo_se_notifican_hechos_confirmados_y_el_reintento_es_idempotente(
     assert len(mailoutbox) == 1
 
 
-def test_configuracion_restringe_el_circuito_y_desactiva_entregas(escenario, datos, mailoutbox):
-    operador = escenario.usuarios["o"]
-    gestion = _cliente(operador)
-    facturacion = reverse("gestion:configuracion", args=[Circuito.FACTURACION])
-    gastos = reverse("gestion:configuracion", args=[Circuito.GASTO])
-    assert gestion.get(facturacion).status_code == 403
-    assert gestion.post(facturacion, {}).status_code == 403
-    operador.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
-    assert _cliente(operador, enforce_csrf_checks=True).post(facturacion, {}).status_code == 403
-    assert '<details id="gestion-avisos" class="ui-details card gestion-card">' in gestion.get(
-        facturacion,
-    ).content.decode()
+def _preferencias(cliente, *excluir, **extra):
+    form = cliente.get(reverse("avisos:lista")).context["preferencias"]
+    return cliente.post(
+        reverse("avisos:guardar_preferencias"),
+        {**{tipo: "on" for tipo in form.fields if tipo not in excluir}, **extra},
+    )
 
+
+def test_preferencias_solo_permiten_editar_eventos_y_datos_de_la_cuenta(escenario):
+    titular = escenario.usuarios["a"]
+    operador = escenario.usuarios["o"]
+    solicitante = _cliente(titular)
+    lector = _cliente(escenario.usuarios["l"])
+    ruta = reverse("avisos:guardar_preferencias")
+    bandeja = reverse("avisos:lista")
+    facturacion = reverse("gestion:configuracion", args=[Circuito.FACTURACION])
+    assert '<details id="avisos-preferencias" class="ui-details card avisos-preferencias">' in (
+        solicitante.get(bandeja).content.decode()
+    )
+    assert b'Mis preferencias' not in lector.get(bandeja).content
+    assert lector.post(ruta).status_code == Client().post(ruta).status_code == 403
+    assert _cliente(titular, enforce_csrf_checks=True).post(ruta).status_code == 403
+
+    facultad = Group.objects.get_or_create(name="demo_administracion")[0]
+    operador.groups.add(facultad)
+    gestion = _cliente(operador)
+    assert b'Mis preferencias' not in gestion.get(facturacion).content
+    assert gestion.post(facturacion).status_code == 405
+
+    tipo_operador = TipoAviso.NUEVA_SOLICITUD_FACTURACION
+    tipo_titular = TipoAviso.FACTURA_REGISTRADA
+    formulario = solicitante.get(bandeja).context["preferencias"]
+    assert tipo_titular in formulario.fields
+    assert tipo_operador not in formulario.fields
+    assert tipo_titular not in gestion.get(bandeja).context["preferencias"].fields
+    guardado = _preferencias(
+        solicitante, tipo_titular, destinatario_id=operador.pk,
+        estado="no_leidos", **{tipo_operador.value: "on"},
+    )
+    assert guardado.url == f"{bandeja}?estado=no_leidos&seccion=preferencias#avisos-preferencias"
+    assert not PreferenciaAviso.objects.filter(destinatario=operador).exists()
+    assert not PreferenciaAviso.objects.filter(tipo=tipo_operador).exists()
+    assert not PreferenciaAviso.objects.get(destinatario=titular, tipo=tipo_titular).habilitado
+
+
+def test_operadores_eligen_aviso_y_reintento_por_cuenta(escenario, datos, mailoutbox):
+    operador = escenario.usuarios["o"]
+    otra_operadora = escenario.usuarios["l"]
+    otra_operadora.groups.add(*operador.groups.all())
+    cliente = _cliente(operador)
     tipo_fac = TipoAviso.NUEVA_SOLICITUD_FACTURACION
     tipo_gasto = TipoAviso.NUEVA_SOLICITUD_GASTO
     backend = Mock()
@@ -169,45 +205,60 @@ def test_configuracion_restringe_el_circuito_y_desactiva_entregas(escenario, dat
     with patch("avisos.correo.get_connection", return_value=backend):
         previa = _presentar(escenario, datos)
 
-    deshabilitar = {tipo_fac, tipo_gasto}
-    for circuito, url in ((Circuito.FACTURACION, facturacion), (Circuito.GASTO, gastos)):
-        elegidos = {
-            tipo: "on" for _, tipos in GRUPOS_AVISOS[circuito]
-            for tipo in tipos if tipo not in deshabilitar
-        }
-        assert gestion.post(url, elegidos).url == f"{url}?seccion=avisos#gestion-avisos"
-    assert not aviso_habilitado(tipo_fac)
-    assert not aviso_habilitado(tipo_gasto)
-
-    _presentar(escenario, datos)
-    crear_solicitud_gasto(
-        actor=escenario.actores["a"], concepto="Prueba", monto_estimado="20.00",
-        unidad_requirente="Laboratorio",
-    )
-    assert Aviso.objects.filter(tipo=tipo_fac).count() == 1
-    assert not Aviso.objects.filter(tipo=tipo_gasto).exists()
+    guardado = _preferencias(cliente, tipo_fac, tipo_gasto)
+    assert guardado.url == "/avisos/?estado=todos&seccion=preferencias#avisos-preferencias"
     reintento = enviar_correos_solicitud(
         previa.pk, incluir_fallidos=True, circuito=Circuito.FACTURACION,
     )
-    assert [resultado.codigo for resultado in reintento] == ["evento_deshabilitado"]
-    assert not mailoutbox
+    assert {resultado.codigo for resultado in reintento} == {
+        "evento_deshabilitado", "smtp_aceptado",
+    }
+    previo = Aviso.objects.get(tipo=tipo_fac, solicitud_id=previa.pk, destinatario=operador)
+    assert previo.intencion_correo.estado == EstadoIntencionCorreo.OMITIDO
+    assert cliente.get(reverse("avisos:contador")).json()["no_leidos"] == 1
+
+    nueva = _presentar(escenario, datos)
+    gasto = crear_solicitud_gasto(
+        actor=escenario.actores["a"], concepto="Prueba", monto_estimado="20.00",
+        unidad_requirente="Laboratorio",
+    )
+    for tipo, solicitud in ((tipo_fac, nueva), (tipo_gasto, gasto)):
+        aviso = Aviso.objects.get(tipo=tipo, solicitud_id=solicitud.pk)
+        assert aviso.destinatario_id == otra_operadora.pk
+    assert [correo.to for correo in mailoutbox] == [[otra_operadora.email]] * 3
+
+    assert _preferencias(cliente, tipo_gasto).status_code == 302
+    assert not PreferenciaAviso.objects.get(destinatario=operador, tipo=tipo_gasto).habilitado
+    posterior = _presentar(escenario, datos)
+    assert Aviso.objects.filter(tipo=tipo_fac, solicitud_id=posterior.pk).count() == 2
+
+
+def test_solicitante_configura_sus_avisos_y_puede_cambiar_el_valor_inicial(
+    escenario, datos, mailoutbox,
+):
+    titular = escenario.usuarios["a"]
+    otro_titular = escenario.usuarios["b"]
+    cliente = _cliente(titular)
+    tipo_observacion = TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+    tipo_factura = TipoAviso.FACTURA_REGISTRADA
+    PreferenciaAviso.objects.create(tipo=tipo_observacion, habilitado=False)
+    form = cliente.get(reverse("avisos:lista")).context["preferencias"]
+    assert not form[tipo_observacion].value()
+    assert form[tipo_factura].value()
+    assert _preferencias(cliente, tipo_factura).status_code == 302
+
+    previa = _presentar(escenario, datos)
+    otra = _presentar(escenario, datos, titular="b")
+    _factura(escenario, previa, con_pdf=True)
+    _factura(escenario, otra, con_pdf=True, numero_externo="2")
+    assert Aviso.objects.get(tipo=tipo_factura).destinatario_id == otro_titular.pk
+    assert mailoutbox[-1].to == [otro_titular.email]
 
     with override_settings(AVISOS_EMAIL_ENABLED=False):
-        observacion = _observar(escenario, previa)
+        observacion = _observar(escenario, _presentar(escenario, datos))
     aviso = Aviso.objects.get(evento_facturacion_id=observacion.pk)
-    assert aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+    assert aviso.tipo == tipo_observacion
+    assert aviso.destinatario_id == titular.pk
     assert not hasattr(aviso, "intencion_correo")
-
-    tipo_observacion = TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
-    elegidos = {
-        tipo: "on" for _, tipos in GRUPOS_AVISOS[Circuito.FACTURACION]
-        for tipo in tipos if tipo != tipo_observacion
-    }
-    assert gestion.post(facturacion, elegidos).status_code == 302
-    assert not aviso_habilitado(tipo_gasto)
-    posterior = _presentar(escenario, datos)
-    _observar(escenario, posterior)
-    assert list(Aviso.objects.filter(solicitud_id=posterior.pk).values_list("tipo", flat=True)) == [
-        tipo_fac,
-    ]
-    assert len(mailoutbox) == 1
+    otra_observacion = _observar(escenario, _presentar(escenario, datos, titular="b"))
+    assert not Aviso.objects.filter(evento_facturacion_id=otra_observacion.pk).exists()

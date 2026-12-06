@@ -15,6 +15,10 @@ Autorización vigente por tipo de evento en la bandeja, el contador y el envío 
 - **Bandeja y contador.** Cada identidad con `gastos.consultar_propias` o `gastos.consultar_todas` consulta sus propios avisos.
 - Las cuentas locales también deben estar aprobadas y tener el correo verificado. Sin cuenta local se requiere identidad demo habilitada. La administración de cuentas, `is_staff` o `is_superuser` por sí solos no habilitan avisos.
 
+En **Avisos → Mis preferencias**, cada persona puede activar o desactivar los
+eventos de Gastos que le correspondan como solicitante u operador. La elección
+rige para su bandeja y su correo. El historial web sigue disponible.
+
 El canal de correo está deshabilitado por defecto (`AVISOS_EMAIL_ENABLED=False`). Para habilitarlo en un entorno controlado, definir en variables de entorno del proceso (sin versionar credenciales ni `.env`):
 
 - `AVISOS_EMAIL_ENABLED=True`

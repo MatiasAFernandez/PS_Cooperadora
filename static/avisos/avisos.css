@@ -24,6 +24,55 @@
     font-size: var(--text-sm);
 }
 
+.avisos-preferencias {
+    margin-bottom: 16px;
+    padding: 0 14px;
+}
+
+.avisos-preferencias > summary {
+    color: var(--ink-strong);
+    font-weight: var(--font-semibold);
+}
+
+.avisos-preferencias-form {
+    display: grid;
+    gap: 12px;
+    padding-bottom: 14px;
+}
+
+.avisos-preferencias-grupo {
+    display: grid;
+    min-width: 0;
+    justify-items: start;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.avisos-preferencias-grupo legend {
+    padding: 0;
+    color: var(--ink-strong);
+    font-weight: var(--font-semibold);
+}
+
+.avisos-preferencia {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ctrl-h);
+    color: var(--ink-strong);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+.avisos-preferencia input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--brand-primary);
+}
+
 .avisos-tabs {
     margin-bottom: 14px;
 }

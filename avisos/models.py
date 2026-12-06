@@ -37,10 +37,22 @@ TIPOS_FACTURACION = (TipoAviso.SOLICITUD_FACTURACION_OBSERVADA, *TIPOS_FACTURACI
 
 
 class PreferenciaAviso(models.Model):
-    """Configuración institucional por evento. Los eventos sin fila están habilitados."""
+    """Preferencia por cuenta y evento. Sin destinatario conserva el valor inicial previo."""
 
-    tipo = models.CharField(max_length=50, choices=TipoAviso.choices, primary_key=True)
+    destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, db_index=False,
+    )
+    tipo = models.CharField(max_length=50, choices=TipoAviso.choices)
     habilitado = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["destinatario", "tipo"],
+                nulls_distinct=False,
+                name="unique_preferencia_aviso_destinatario_tipo",
+            ),
+        ]
 
 
 class Aviso(models.Model):

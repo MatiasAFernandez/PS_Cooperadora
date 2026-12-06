@@ -1,55 +1,85 @@
-"""Preferencias institucionales por tipo de aviso."""
+"""Preferencias de recepción por cuenta y tipo de aviso."""
 
 from django import forms
+from django.db.models import F, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce
 
-from avisos.eventos_facturacion import FUENTES_FACTURACION
+from avisos.eventos_facturacion import FUENTES_FACTURACION, puede_recibir_aviso_operador
 from avisos.models import PreferenciaAviso, TipoAviso
-from comunes.models import Circuito
-
-_GASTOS = (
-    ("Cooperadora", (TipoAviso.NUEVA_SOLICITUD_GASTO,)),
-    ("Solicitante", (
-        TipoAviso.DECISION_SOLICITUD_GASTO, TipoAviso.PAGO_EXTERNO_REGISTRADO,
-        TipoAviso.FACTURA_OBSERVADA_GASTO,
-    )),
+from avisos.permisos import (
+    CAPACIDAD_CONSULTAR_PROPIAS,
+    CAPACIDAD_FACTURACION_PROPIAS,
+    puede_recibir_aviso_nuevo_gasto,
 )
-_FACTURACION = (
-    ("Cooperadora", tuple(
-        tipo for tipo, fuente in FUENTES_FACTURACION.items() if fuente.capacidades_operador
-    )),
-    ("Solicitante", tuple(
-        tipo for tipo, fuente in FUENTES_FACTURACION.items() if not fuente.capacidades_operador
-    )),
-)
-GRUPOS_AVISOS = {Circuito.GASTO: _GASTOS, Circuito.FACTURACION: _FACTURACION}
+from facturacion.permissions import filtrar_solicitudes_visibles
+from gastos.queries import visible_expenses
+from identidad.services import Actor, has_capability
 
 
-def aviso_habilitado(tipo: str) -> bool:
-    return not PreferenciaAviso.objects.filter(tipo=tipo, habilitado=False).exists()
+def destinatarios_habilitados(usuarios, tipo):
+    """Filtra en una consulta con prioridad para la elección de cada cuenta."""
+    preferencias = PreferenciaAviso.objects.filter(tipo=tipo)
+    personal = preferencias.filter(destinatario_id=OuterRef("pk")).values("habilitado")
+    inicial = preferencias.filter(destinatario__isnull=True).values("habilitado")
+    return usuarios.filter(Coalesce(Subquery(personal), Subquery(inicial), Value(True)))
 
 
-class ConfiguracionAvisosForm(forms.Form):
-    def __init__(self, *args, circuito: str, **kwargs):
+def _grupos_disponibles(actor: Actor):
+    if has_capability(actor, CAPACIDAD_CONSULTAR_PROPIAS) or visible_expenses(actor).filter(
+        solicitante_id=actor.subject_id,
+    ).exists():
+        yield "Gastos · Solicitante", (
+            TipoAviso.DECISION_SOLICITUD_GASTO,
+            TipoAviso.PAGO_EXTERNO_REGISTRADO,
+            TipoAviso.FACTURA_OBSERVADA_GASTO,
+        )
+    if puede_recibir_aviso_nuevo_gasto(actor):
+        yield "Gastos · Cooperadora", (TipoAviso.NUEVA_SOLICITUD_GASTO,)
+
+    if has_capability(actor, CAPACIDAD_FACTURACION_PROPIAS) or filtrar_solicitudes_visibles(
+        actor,
+    ).filter(tramite_base__solicitante_actor_id=str(actor.subject_id)).exists():
+        yield "Facturación · Solicitante", tuple(
+            tipo for tipo, fuente in FUENTES_FACTURACION.items() if not fuente.capacidades_operador
+        )
+    tipos_operador = tuple(
+        tipo for tipo in FUENTES_FACTURACION if puede_recibir_aviso_operador(tipo, actor)
+    )
+    if tipos_operador:
+        yield "Facturación · Cooperadora", tipos_operador
+
+
+class PreferenciasAvisosForm(forms.Form):
+    def __init__(self, *args, actor: Actor, **kwargs):
         super().__init__(*args, **kwargs)
-        self.grupos = GRUPOS_AVISOS[circuito]
-        if not self.is_bound:
-            opciones = dict(PreferenciaAviso.objects.values_list("tipo", "habilitado"))
+        self.destinatario_id = actor.subject_id
+        self.grupos = tuple(_grupos_disponibles(actor))
+        if self.grupos and not self.is_bound:
+            self.initial.update(
+                PreferenciaAviso.objects.filter(
+                    Q(destinatario__isnull=True) | Q(destinatario_id=self.destinatario_id),
+                ).order_by(F("destinatario_id").asc(nulls_first=True))
+                .values_list("tipo", "habilitado")
+            )
         for _, tipos in self.grupos:
             for tipo in tipos:
-                self.fields[tipo] = forms.BooleanField(label=tipo.label, required=False)
-                if not self.is_bound:
-                    self.initial[tipo] = opciones.get(tipo, True)
+                self.fields[tipo] = forms.BooleanField(
+                    label=tipo.label, required=False, initial=True,
+                )
 
-    def campos_por_destinatario(self):
+    def campos_por_grupo(self):
         return [
-            (destinatario, [self[tipo] for tipo in tipos]) for destinatario, tipos in self.grupos
+            (grupo, [self[tipo] for tipo in tipos]) for grupo, tipos in self.grupos
         ]
 
     def guardar(self) -> None:
         PreferenciaAviso.objects.bulk_create(
             [
-                PreferenciaAviso(tipo=tipo, habilitado=habilitado)
+                PreferenciaAviso(
+                    destinatario_id=self.destinatario_id, tipo=tipo, habilitado=habilitado,
+                )
                 for tipo, habilitado in sorted(self.cleaned_data.items())
             ],
-            update_conflicts=True, update_fields=["habilitado"], unique_fields=["tipo"],
+            update_conflicts=True, update_fields=["habilitado"],
+            unique_fields=["destinatario", "tipo"],
         )

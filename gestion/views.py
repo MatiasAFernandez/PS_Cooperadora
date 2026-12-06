@@ -5,7 +5,6 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from avisos.configuracion import ConfiguracionAvisosForm
 from facturacion.views import FacturacionView
 from identidad.services import has_capability
 
@@ -24,17 +23,7 @@ class ConfiguracionView(FacturacionView):
         self.comprobar(circuito)
         return self._mostrar(request, circuito)
 
-    def post(self, request, circuito="GASTO"):
-        self.comprobar(circuito)
-        form = ConfiguracionAvisosForm(request.POST, circuito=circuito)
-        if not form.is_valid():
-            return self._mostrar(request, circuito, avisos_form=form, status=400)
-        form.guardar()
-        messages.success(request, "Configuración de avisos guardada.")
-        destino = reverse("gestion:configuracion", args=[circuito])
-        return redirect(f"{destino}?seccion=avisos#gestion-avisos")
-
-    def _mostrar(self, request, circuito, *, avisos_form=None, status=200):
+    def _mostrar(self, request, circuito):
         revision, campos = esquema_editor(circuito)
         extra = {}
         if circuito == "GASTO":
@@ -54,11 +43,8 @@ class ConfiguracionView(FacturacionView):
                 circuito=circuito,
                 revision=revision,
                 campos=campos,
-                avisos_form=avisos_form or ConfiguracionAvisosForm(circuito=circuito),
-                avisos_abierto=avisos_form is not None or request.GET.get("seccion") == "avisos",
                 **extra,
             ),
-            status=status,
         )
 
 

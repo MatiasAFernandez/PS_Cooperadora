@@ -291,25 +291,3 @@
     width: 100%;
   }
 }
-.gestion-avisos-form {
-  margin-top: 12px;
-}
-
-.gestion-avisos-grupo {
-  display: grid;
-  min-width: 0;
-  justify-items: start;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.gestion-avisos-grupo legend {
-  padding: 0;
-  color: var(--ink-strong);
-  font-weight: var(--font-semibold);
-}
-
-.gestion-avisos-grupo .gestion-check-label input {
-  flex: none;
-}

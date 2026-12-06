@@ -20,7 +20,7 @@ from django.db.models import F, Model
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from avisos.configuracion import aviso_habilitado
+from avisos.configuracion import destinatarios_habilitados
 from avisos.eventos_facturacion import FUENTES_FACTURACION, hecho_facturacion_autorizado
 from avisos.models import (
     TIPOS_FACTURACION,
@@ -403,7 +403,8 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 codigo="tipo_desconocido",
             )
 
-        if not aviso_habilitado(aviso.tipo):
+        destinatario = User.objects.filter(pk=aviso.destinatario_id)
+        if not destinatarios_habilitados(destinatario, aviso.tipo).exists():
             _marcar_resultado_seguro(
                 intencion_id, EstadoIntencionCorreo.OMITIDO, "evento_deshabilitado",
             )
@@ -549,7 +550,7 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             )
 
         user = (
-            User.objects.filter(pk=aviso.destinatario_id)
+            destinatario
             .select_related("cuenta_local")
             .prefetch_related("groups")
             .first()

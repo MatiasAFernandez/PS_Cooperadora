@@ -10,13 +10,14 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from avisos.configuracion import PreferenciasAvisosForm
 from avisos.eventos_facturacion import FUENTES_FACTURACION, hechos_facturacion_visibles
 from avisos.models import Aviso, TipoAviso
 from avisos.permisos import (
@@ -194,8 +195,24 @@ def lista(request: HttpRequest) -> HttpResponse:
             "page_obj": page_obj,
             "total": paginator.count,
             "total_no_leidos": total_no_leidos,
+            "preferencias": PreferenciasAvisosForm(actor=actor),
+            "preferencias_abiertas": request.GET.get("seccion") == "preferencias",
         },
     )
+
+
+@never_cache
+@require_POST
+def guardar_preferencias(request: HttpRequest) -> HttpResponse:
+    actor = _autorizar(request)
+    form = PreferenciasAvisosForm(request.POST, actor=actor)
+    if not form.fields:
+        raise PermissionDenied("Tu cuenta no tiene avisos configurables.")
+    if not form.is_valid():
+        return HttpResponseBadRequest()
+    form.guardar()
+    messages.success(request, "Guardaste tus preferencias de avisos.")
+    return _volver_a_bandeja(request, preferencias=True)
 
 
 @never_cache
@@ -237,6 +254,10 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
             f"El aviso {referencia} ya estaba marcado como leído.",
         )
 
+    return _volver_a_bandeja(request)
+
+
+def _volver_a_bandeja(request: HttpRequest, *, preferencias=False) -> HttpResponse:
     estado = request.POST.get("estado", "todos")
     if estado not in ESTADOS_VALIDOS:
         estado = "todos"
@@ -246,5 +267,7 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
     if page_num is not None and page_num > 1:
         params.append(("page", str(page_num)))
 
+    if preferencias:
+        params.append(("seccion", "preferencias"))
     destino = f"{reverse('avisos:lista')}?{urlencode(params)}"
-    return redirect(destino)
+    return redirect(f"{destino}#avisos-preferencias" if preferencias else destino)

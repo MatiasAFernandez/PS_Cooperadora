@@ -60,27 +60,6 @@
   </div>
 </section>
 
-<details id="gestion-avisos" class="ui-details card gestion-card"{% if avisos_abierto %} open{% endif %}>
-  <summary>Avisos</summary>
-  <form method="post" action="{% url 'gestion:configuracion' circuito %}" class="gestion-form gestion-avisos-form">
-    {% csrf_token %}
-    <p class="gestion-note">Cada casilla habilita el aviso web y el correo si el canal está activo.</p>
-    {{ avisos_form.non_field_errors }}
-    {% for destinatario, campos_aviso in avisos_form.campos_por_destinatario %}
-    <fieldset class="gestion-avisos-grupo">
-      <legend>{{ destinatario }}</legend>
-      {% for campo in campos_aviso %}
-      <label class="gestion-check-label" for="{{ campo.id_for_label }}">{{ campo }} {{ campo.label }}</label>
-      {{ campo.errors }}
-      {% endfor %}
-    </fieldset>
-    {% endfor %}
-    <div class="gestion-actions">
-      <button class="btn btn-primary" type="submit">Guardar avisos</button>
-    </div>
-  </form>
-</details>
-
 {% if circuito == 'GASTO' %}
 <script src="{% static 'gastos/js/gestion_catalogos.js' %}" defer></script>
 {% endif %}

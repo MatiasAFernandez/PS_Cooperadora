@@ -18,6 +18,10 @@
 
     {% include "comunes/mensajes_flash.html" %}
 
+    {% if preferencias.fields %}
+    {% include "avisos/preferencias.html" %}
+    {% endif %}
+
     <nav class="ui-tabs-segmented avisos-tabs" aria-label="Filtrar avisos">
         <a href="{% url 'avisos:lista' %}?estado=todos"
            {% if not estado_invalido and estado == 'todos' %}aria-current="page"{% endif %}>

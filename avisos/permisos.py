@@ -110,6 +110,12 @@ def puede_acceder_bandeja_avisos(actor: Actor | None) -> bool:
     return puede_acceder_avisos_gastos(actor) or puede_acceder_avisos_facturacion(actor)
 
 
+def puede_recibir_aviso_nuevo_gasto(actor: Actor | None) -> bool:
+    return has_capability(actor, CAPACIDAD_CONSULTAR_TODAS) and has_capability(
+        actor, CAPACIDAD_DECIDIR,
+    )
+
+
 def observacion_facturacion_vigente(evento_id: int) -> bool:
     """Confirma que el evento aún identifica la observación pendiente."""
     observacion_posterior = EventoFacturacion.objects.filter(
@@ -143,8 +149,7 @@ def evaluar_autorizacion_aviso(
         if (
             actor is None
             or actor.subject_id != destinatario_id
-            or not has_capability(actor, CAPACIDAD_CONSULTAR_TODAS)
-            or not has_capability(actor, CAPACIDAD_DECIDIR)
+            or not puede_recibir_aviso_nuevo_gasto(actor)
         ):
             return False, "sin_permisos"
         return True, ""
@@ -200,9 +205,7 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
 
     filtros_tipo: list[Q] = []
 
-    if has_capability(actor, CAPACIDAD_CONSULTAR_TODAS) and has_capability(
-        actor, CAPACIDAD_DECIDIR
-    ):
+    if puede_recibir_aviso_nuevo_gasto(actor):
         autor_es_titular = Exists(
             SolicitudGasto.objects.filter(
                 pk=OuterRef("solicitud_id"),

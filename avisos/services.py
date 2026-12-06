@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
-from avisos.configuracion import aviso_habilitado
+from avisos.configuracion import destinatarios_habilitados
 from avisos.eventos_facturacion import (
     FUENTES_FACTURACION,
     hechos_facturacion,
@@ -23,9 +23,9 @@ User = get_user_model()
 
 def _destinatarios_nueva_solicitud(solicitud: SolicitudGasto) -> list:
     """Devuelve usuarios activos autorizados a recibir el aviso de nueva solicitud."""
+    candidatos = User.objects.filter(is_active=True).exclude(pk=solicitud.solicitante_id)
     usuarios = (
-        User.objects.filter(is_active=True)
-        .exclude(pk=solicitud.solicitante_id)
+        destinatarios_habilitados(candidatos, TipoAviso.NUEVA_SOLICITUD_GASTO)
         .select_related("cuenta_local")
         .prefetch_related("groups")
         .order_by("pk")
@@ -58,8 +58,6 @@ def generar_aviso_nueva_solicitud(
             f"No existe la solicitud de gasto #{solicitud_id}."
         ) from exc
 
-    if not aviso_habilitado(TipoAviso.NUEVA_SOLICITUD_GASTO):
-        return 0
     destinatarios = _destinatarios_nueva_solicitud(solicitud)
     if not destinatarios:
         return 0
@@ -130,12 +128,14 @@ def generar_aviso_decision_gasto(
             f"No existe la decisión de gasto #{decision_id}."
         ) from exc
 
-    if decision.es_reversion or not aviso_habilitado(TipoAviso.DECISION_SOLICITUD_GASTO):
+    if decision.es_reversion:
         return 0
 
     solicitud = decision.solicitud
     titular = (
-        User.objects.filter(pk=solicitud.solicitante_id)
+        destinatarios_habilitados(
+            User.objects.filter(pk=solicitud.solicitante_id), TipoAviso.DECISION_SOLICITUD_GASTO,
+        )
         .select_related("cuenta_local")
         .prefetch_related("groups")
         .first()
@@ -218,11 +218,11 @@ def generar_aviso_pago_externo(
             f"No existe el evento de pago externo #{evento_pago_id}."
         ) from exc
 
-    if not aviso_habilitado(TipoAviso.PAGO_EXTERNO_REGISTRADO):
-        return 0
     solicitud = evento.pago.solicitud
     titular = (
-        User.objects.filter(pk=solicitud.solicitante_id)
+        destinatarios_habilitados(
+            User.objects.filter(pk=solicitud.solicitante_id), TipoAviso.PAGO_EXTERNO_REGISTRADO,
+        )
         .select_related("cuenta_local")
         .prefetch_related("groups")
         .first()
@@ -306,7 +306,7 @@ def generar_aviso_factura_observada(
         .filter(pk=revision_documento_id)
         .first()
     )
-    if revision is None or not aviso_habilitado(TipoAviso.FACTURA_OBSERVADA_GASTO):
+    if revision is None:
         return 0
 
     solicitud = revision.documento.solicitud_gasto
@@ -314,7 +314,9 @@ def generar_aviso_factura_observada(
         return 0
 
     titular = (
-        User.objects.filter(pk=solicitud.solicitante_id)
+        destinatarios_habilitados(
+            User.objects.filter(pk=solicitud.solicitante_id), TipoAviso.FACTURA_OBSERVADA_GASTO,
+        )
         .select_related("cuenta_local")
         .prefetch_related("groups")
         .first()
@@ -393,8 +395,6 @@ def generar_aviso_facturacion(
     tipo: str, origen_id: int, *, preparar_correo: bool = False,
 ) -> int:
     """Emite una vez por hecho confirmado y destinatario actualmente habilitado."""
-    if not aviso_habilitado(tipo):
-        return 0
     fuente = FUENTES_FACTURACION[tipo]
     hecho = hechos_facturacion(tipo).filter(pk=origen_id).first()
     if hecho is None:
@@ -413,7 +413,8 @@ def generar_aviso_facturacion(
 
     habilitar_correo = preparar_correo and settings.AVISOS_EMAIL_ENABLED
     destinatarios = (
-        usuarios.select_related("cuenta_local").prefetch_related("groups").order_by("pk")
+        destinatarios_habilitados(usuarios, tipo)
+        .select_related("cuenta_local").prefetch_related("groups").order_by("pk")
     )
     creados = 0
     with transaction.atomic():

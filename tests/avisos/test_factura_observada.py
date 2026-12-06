@@ -317,7 +317,7 @@ def test_bandeja_contador_y_marcado_solo_para_el_titular(caso, mailoutbox):
     )
     ajeno = Client()
     ajeno.force_login(lector)
-    assert b"Factura observada" not in ajeno.get(bandeja).content
+    assert ajeno.get(bandeja).context["avisos"] == []
     assert ajeno.get(contador).json()["no_leidos"] == 0
     assert ajeno.post(aviso_leer).status_code == 404
     assert ajeno.post(reverse("avisos:leer", args=[aviso_cruzado.pk])).status_code == 404

@@ -86,14 +86,19 @@ def hechos_facturacion(tipo: str) -> QuerySet:
     )
 
 
+def puede_recibir_aviso_operador(tipo: str, actor: Actor) -> bool:
+    capacidades = FUENTES_FACTURACION[tipo].capacidades_operador
+    return has_capability(actor, "facturacion.consultar_todas") and any(
+        has_capability(actor, capacidad) for capacidad in capacidades
+    )
+
+
 def hechos_facturacion_visibles(tipo: str, actor: Actor) -> QuerySet:
     fuente = FUENTES_FACTURACION[tipo]
     hechos = hechos_facturacion(tipo)
     solicitudes = filtrar_solicitudes_visibles(actor)
     if fuente.capacidades_operador:
-        if not has_capability(actor, "facturacion.consultar_todas") or not any(
-            has_capability(actor, capacidad) for capacidad in fuente.capacidades_operador
-        ):
+        if not puede_recibir_aviso_operador(tipo, actor):
             return hechos.none()
         hechos = hechos.exclude(actor_id=actor.subject_id)
     else:
