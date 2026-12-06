@@ -76,7 +76,7 @@ def test_catalogos_desde_configuracion_guarda_con_seccion_y_reabre_details(admin
     centro = CentroCosto.objects.get(codigo="lab-inc9b")
     resp_toggle = cliente.post(
         reverse("gastos:centro_costo_toggle", kwargs={"pk": centro.pk}),
-        {"next": url_esperada},
+        {"next": url_esperada, "activo": "0"},
     )
     assert resp_toggle.status_code == 302
     assert resp_toggle.url == url_esperada

@@ -431,16 +431,40 @@ def test_centro_costo_toggle_activo(
     resp_get = client.get(toggle_url)
     assert resp_get.status_code == 405
 
-    # POST desactiva
+    # POST sin estado destino o con valor inválido → 400 sin mutar
     csrf_token = issue_csrf_credentials(client)
-    resp_post1 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token})
+    resp_bad = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token})
+    assert resp_bad.status_code == 400
+    resp_invalid = client.post(
+        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "talvez"}
+    )
+    assert resp_invalid.status_code == 400
+    centro.refresh_from_db()
+    assert centro.activo is True
+
+    # POST desactiva y repetir el mismo POST es idempotente (no vuelve a activar)
+    resp_post1 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "0"})
     assert resp_post1.status_code == 302
     centro.refresh_from_db()
     assert centro.activo is False
 
-    # POST reactiva
-    resp_post2 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token})
+    resp_post1_rep = client.post(
+        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "0"}
+    )
+    assert resp_post1_rep.status_code == 302
+    centro.refresh_from_db()
+    assert centro.activo is False
+
+    # POST reactiva y repetir el mismo POST conserva activo=True
+    resp_post2 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "1"})
     assert resp_post2.status_code == 302
+    centro.refresh_from_db()
+    assert centro.activo is True
+
+    resp_post2_rep = client.post(
+        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "1"}
+    )
+    assert resp_post2_rep.status_code == 302
     centro.refresh_from_db()
     assert centro.activo is True
 
@@ -468,6 +492,7 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
     assert 'role="switch"' in html
     assert 'aria-checked="true"' in html
     assert 'aria-label="Desactivar Laboratorio UX 162"' in html
+    assert '<input type="hidden" name="activo" value="0">' in html
     assert 'aria-label="Editar Laboratorio UX 162"' in html
     assert "Guardar cambios" in html
     assert "data-catalog-cancel-create" in html

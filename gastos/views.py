@@ -13,7 +13,14 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce, Concat, NullIf, Replace, Trim
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, QueryDict
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseNotAllowed,
+    QueryDict,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -3326,8 +3333,18 @@ class GestionCatalogosView(View):
         return redirect(destino)
 
 
+def _parsear_estado_activo_destino(request: HttpRequest) -> bool | None:
+    """Interpreta el estado destino explícito (`activo` = '1' o '0') para toggles idempotentes."""
+    raw = request.POST.get("activo", "").strip()
+    if raw == "1":
+        return True
+    if raw == "0":
+        return False
+    return None
+
+
 class CentroCostoToggleActivoView(View):
-    """Activa o desactiva (baja lógica) un centro de costo existente."""
+    """Activa o desactiva (baja lógica) de forma idempotente un centro de costo existente."""
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         result = _enforce_actor(request)
@@ -3337,11 +3354,22 @@ class CentroCostoToggleActivoView(View):
         if not _puede_administrar_catalogos(actor):
             raise PermissionDenied("No posee permisos para administrar catálogos.")
 
+        estado_destino = _parsear_estado_activo_destino(request)
+        if estado_destino is None:
+            return HttpResponseBadRequest("Estado destino inválido.")
+
         centro = get_object_or_404(CentroCosto, pk=pk)
-        centro.activo = not centro.activo
-        centro.save(update_fields=["activo"])
-        estado_desc = "activado" if centro.activo else "desactivado"
-        messages.info(request, f"Centro de costo '{centro.nombre}' {estado_desc}.")
+        if centro.activo != estado_destino:
+            centro.activo = estado_destino
+            centro.save(update_fields=["activo"])
+            estado_desc = "activado" if centro.activo else "desactivado"
+            messages.info(request, f"Centro de costo '{centro.nombre}' {estado_desc}.")
+        else:
+            estado_actual = "activo" if centro.activo else "inactivo"
+            messages.info(
+                request,
+                f"El centro de costo '{centro.nombre}' ya se encontraba {estado_actual}.",
+            )
         destino, _ = _resolver_retorno_catalogos(request, actor)
         return redirect(destino)
 

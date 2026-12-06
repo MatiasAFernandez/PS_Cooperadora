@@ -275,12 +275,24 @@ def test_crud_proveedores_frecuentes_autorizacion_validacion_y_toggle(
     assert prov.nombre == "Insumos Químicos del Litoral S.A."
     assert prov.cbu_alias == "insumos.litoral.nuevo"
 
-    # Toggle desactivar y reactivar
+    # Toggle idempotente: rechaza payload ausente/inválido y no invierte ante POST repetido
     url_toggle = reverse("gastos:proveedor_frecuente_toggle", kwargs={"pk": prov.pk})
-    assert adm_client.post(url_toggle).status_code == 302
+    assert adm_client.post(url_toggle).status_code == 400
+    assert adm_client.post(url_toggle, {"activo": "otro"}).status_code == 400
+    prov.refresh_from_db()
+    assert prov.activo is True
+
+    assert adm_client.post(url_toggle, {"activo": "0"}).status_code == 302
     prov.refresh_from_db()
     assert prov.activo is False
-    assert adm_client.post(url_toggle).status_code == 302
+    assert adm_client.post(url_toggle, {"activo": "0"}).status_code == 302
+    prov.refresh_from_db()
+    assert prov.activo is False
+
+    assert adm_client.post(url_toggle, {"activo": "1"}).status_code == 302
+    prov.refresh_from_db()
+    assert prov.activo is True
+    assert adm_client.post(url_toggle, {"activo": "1"}).status_code == 302
     prov.refresh_from_db()
     assert prov.activo is True
 

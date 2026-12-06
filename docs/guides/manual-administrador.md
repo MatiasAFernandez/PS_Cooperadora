@@ -100,15 +100,12 @@ tras guardar.
    como esperabas. Un formulario que quedó abierto antes del cambio puede pedir que lo vuelvas a
    abrir.
 
-- **Gastos.** En **Catálogos y parámetros**, gestioná los centros de costo (el código interno se
-  genera automáticamente desde el nombre, con interruptor para activar o desactivar sin afectar
-  trámites anteriores; la carga inicial de los 34 centros oficiales se realiza en el entorno con
-  `manage.py precargar_centros_costo`), los **proveedores frecuentes** (con resguardo de CBU/alias
-  y correo bancario frente al solicitante) y los parámetros usados para sugerir la retención ATP.
-- **Facturación.** En **Límite de solicitudes con factura y sin cobro**, guardá el valor
-  autorizado por Cooperadora. La restricción se evalúa sobre los trámites del titular. Para
-  volver a presentar, el titular tiene que quedar por debajo del límite al regularizar los
-  cobros.
+**Catálogos y parámetros de Gastos.** En **Catálogos y parámetros**, gestioná los centros de costo
+(el código interno se genera automáticamente desde el nombre, con interruptor para activar o
+desactivar sin afectar trámites anteriores; la carga inicial de los 34 centros oficiales se realiza
+en el entorno con `manage.py precargar_centros_costo`), los **proveedores frecuentes** (disponibles
+con perfil de **Registro de pagos**, con resguardo de CBU/alias y correo bancario frente al
+solicitante) y los parámetros usados para sugerir la retención ATP.
 
 Para la consulta y lectura de indicadores, usá la [sección de reportes del manual del
 operario](manual-operario.md#consultar-reportes). Si se necesita configurar el correo de la

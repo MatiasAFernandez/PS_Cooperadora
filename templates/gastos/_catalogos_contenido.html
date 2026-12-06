@@ -69,6 +69,7 @@
                                 <td class="catalog-state">
                                     <form method="post" action="{% url 'gastos:centro_costo_toggle' pk=centro.pk %}" class="catalog-switch-form">
                                         {% csrf_token %}
+                                        <input type="hidden" name="activo" value="{% if centro.activo %}0{% else %}1{% endif %}">
                                         {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
                                         <button
                                             type="submit"
@@ -202,6 +203,7 @@
                                 <td class="catalog-state">
                                     <form method="post" action="{% url 'gastos:proveedor_frecuente_toggle' pk=prov.pk %}" class="catalog-switch-form">
                                         {% csrf_token %}
+                                        <input type="hidden" name="activo" value="{% if prov.activo %}0{% else %}1{% endif %}">
                                         {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
                                         <button
                                             type="submit"
