@@ -5,10 +5,10 @@
         if (!Number.isFinite(bytes) || bytes <= 0) {
             return "tamaño no informado";
         }
-        if (bytes >= 1024 * 1024) {
-            return (bytes / (1024 * 1024)).toFixed(1) + " MiB";
+        if (bytes >= 1_000_000) {
+            return (bytes / 1_000_000).toLocaleString("es-AR", { maximumFractionDigits: 1 }) + " MB";
         }
-        return Math.max(1, Math.ceil(bytes / 1024)) + " KB";
+        return Math.max(1, Math.ceil(bytes / 1000)) + " kB";
     }
 
     function mismoArchivo(a, b) {
@@ -21,7 +21,7 @@
         );
     }
 
-    async function validarArchivo(file, formatos, maxBytes) {
+    async function validarArchivo(file, formatos, maxBytes, errorPeso) {
         if (!file) {
             return formatos === "pdf"
                 ? "Seleccioná un archivo PDF."
@@ -31,8 +31,7 @@
             return "El archivo está vacío.";
         }
         if (file.size > maxBytes) {
-            const maxMib = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
-            return "El archivo supera el máximo de " + maxMib + " MiB.";
+            return errorPeso;
         }
 
         const nombre = (file.name || "").toLowerCase();
@@ -114,7 +113,8 @@
             return;
         }
 
-        const maxBytes = Number(root.dataset.maxBytes || 10 * 1024 * 1024);
+        const maxBytes = Number(root.dataset.maxBytes);
+        const errorPeso = root.dataset.errorPeso;
         const formatos = (root.dataset.formatos || "pdf-imagen").trim().toLowerCase();
         const tituloVisor = root.dataset.tituloVisor || "Comprobante";
 
@@ -221,7 +221,7 @@
             const opts = opciones || {};
             const actualOp = ++opSeq;
             const prevFile = estado.file;
-            const problema = await validarArchivo(file, formatos, maxBytes);
+            const problema = await validarArchivo(file, formatos, maxBytes, errorPeso);
             if (actualOp !== opSeq) {
                 return;
             }

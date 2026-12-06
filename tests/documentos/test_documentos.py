@@ -10,7 +10,7 @@ from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
 from django.db.models.deletion import ProtectedError
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 
 from comunes.models import Circuito, TramiteBase
@@ -121,11 +121,27 @@ def test_archivo_invalido_no_deja_registro_ni_bytes(escenario, contenido, nombre
 
 
 def test_limite_exacto_y_exceso(settings):
-    assert settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES == 10 * 1024 * 1024
+    assert settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES == 5_000_000
     contenido = b"%PDF-" + b"x" * (settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES - 5)
     assert validar_archivo(subida(contenido)).contenido == contenido
-    with pytest.raises(ArchivoInvalido):
+    with pytest.raises(ArchivoInvalido, match="El archivo supera el peso permitido de 5 MB."):
         validar_archivo(subida(contenido + b"x"))
+
+
+def test_rechaza_subida_pero_permite_descargar_adjunto_historico_mayor(escenario):
+    _, _, gasto, _, cliente, _ = escenario
+    contenido = b"%PDF-" + b"x" * (5_000_001 - 5)
+    respuesta = incorporar(cliente, gasto, subida(contenido))
+    assert respuesta.status_code == 400
+    assert respuesta.json()["error"] == "El archivo supera el peso permitido de 5 MB."
+    assert not Documento.objects.exists()
+
+    with override_settings(DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES=10 * 1024 * 1024):
+        original = incorporar(cliente, gasto, subida(contenido))
+        assert original.status_code == 201
+    descarga = cliente.get(reverse("documentos:archivo", args=[original.json()["id"]]))
+    assert descarga.status_code == 200
+    assert b"".join(descarga.streaming_content) == contenido
 
 
 @pytest.mark.parametrize(

@@ -29,7 +29,7 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo_cobro,
 )
-from .views import FacturacionView, _errores, _limites_archivo, _marcar_campos_invalidos
+from .views import FacturacionView, _errores, _marcar_campos_invalidos
 from .workflow import ConflictoConcurrenciaError
 
 
@@ -43,7 +43,6 @@ class RegistrarCobroView(FacturacionView):
                 "actor": self.actor,
                 "solicitud": solicitud,
                 "form": form,
-                **_limites_archivo(),
                 "tiene_respaldos_existentes": form.fields["documento"].queryset.exists(),
             },
             status=status,
@@ -126,7 +125,6 @@ class ModificarCobroView(FacturacionView):
             documento_actual=(
                 anterior if has_capability(self.actor, "documentos.consultar_metadatos") else None
             ),
-            **_limites_archivo(),
         )
 
     def get(self, request, numero, cobro_id):

@@ -104,7 +104,7 @@ ampliar esa capacidad; no revoca un grupo ya asignado. No otorga permiso de pago
    a /facturacion/. Crear solicitud con datos ficticios completos. Para el CUIT
    sintético de pruebas puede usarse 30712345671; no representa un receptor real.
 2. Con No/cuenta corriente puede omitirse el respaldo. Con Sí y banco/Mercado
-   Pago completar fecha, operación y archivo PDF/JPEG/PNG hasta 10 MiB.
+   Pago completar fecha, operación y archivo PDF/JPEG/PNG hasta 5 MB.
 3. El detalle muestra PRESENTADA, metadatos del servidor e historial.
    El reenvío del mismo formulario se rechaza; no crea otra solicitud.
 4. Salir y entrar como demo_o. Abrir el detalle y observar con motivo no vacío.
@@ -172,7 +172,7 @@ Cada módulo conserva sus reglas de estado y permisos por objeto.
 
 1. Como demo_o, abrir una solicitud y **Registrar factura o nota externa**.
    Completar Factura, CUIT sintético 30712345671, letra A, punto de venta 1,
-   número ficticio único, fecha, importe 100,25 y PDF sintético hasta 10 MiB.
+   número ficticio único, fecha, importe 100,25 y PDF sintético hasta 5 MB.
 2. Guardar y comprobar identificación, procedencia Xubio, actor/fecha, PDF e
    historial en el detalle. El estado de la solicitud se conserva.
 3. Registrar una nota de crédito por 10,10 y una de débito por 1,05, cada una con
@@ -194,7 +194,7 @@ negativo. La [spec](../specs/005-matias-facturas-notas.md) delimita el perfil de
 
 1. Como A, presentar una solicitud sintética sin pago declarado. Abrir
    **Informar cobro o anticipo**. Elegir BNA común, operación ficticia única,
-   fecha e importe 60,10 y adjuntar un PDF/JPEG/PNG sintético de hasta 10 MiB.
+   fecha e importe 60,10 y adjuntar un PDF/JPEG/PNG sintético de hasta 5 MB.
    El resultado es PENDIENTE, incluso si registra O. No exige factura previa.
 2. Informar otro parcial por 40,15 con operación y respaldo propios. Si la solicitud
    ya tenía comprobante inicial, puede elegirse como respaldo en lugar de subir
@@ -263,7 +263,7 @@ cancelado ni suficiencia documental. Ver [SPEC-006](../specs/006-matias-cobros.m
    serie/tipo/trámite, o adjuntar un archivo nuevo y motivo (una sola opción).
 2. Una carga nueva crea la sucesora y su vínculo en una operación; requiere permiso
    de incorporación. Factura/nota requiere PDF; cobro admite PDF/JPEG/PNG hasta
-   10 MiB. Los errores conservan motivo/selección y requieren seleccionar el archivo
+   5 MB. Los errores conservan motivo/selección y requieren seleccionar el archivo
    nuevamente. Un rollback no deja vínculo ni archivo nuevos a medias.
 3. El historial registra objeto, vínculo anterior/nuevo, motivo, actor y fecha.
    Los importes, operaciones y verificaciones no cambian. La nueva versión no

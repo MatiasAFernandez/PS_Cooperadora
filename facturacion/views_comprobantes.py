@@ -24,7 +24,7 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo_comprobante,
 )
-from .views import FacturacionView, _errores, _limites_archivo, _marcar_campos_invalidos
+from .views import FacturacionView, _errores, _marcar_campos_invalidos
 from .workflow import ConflictoConcurrenciaError
 
 
@@ -39,7 +39,6 @@ class RegistrarComprobanteView(FacturacionView):
                 "solicitud": solicitud,
                 "form": form,
                 "factura": solicitud.comprobantes.filter(tipo="FACTURA").first(),
-                **_limites_archivo(),
             },
             status=status,
         )
@@ -115,7 +114,6 @@ class ModificarComprobanteView(FacturacionView):
                 puede_adjuntar=has_capability(self.actor, "documentos.incorporar"),
                 opciones=opciones,
             ),
-            **_limites_archivo(),
         )
 
     def get(self, request, numero, comprobante_id):

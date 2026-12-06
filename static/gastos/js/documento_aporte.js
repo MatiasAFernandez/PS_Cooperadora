@@ -23,7 +23,7 @@
     var MIMES_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/pjpeg', 'image/png'];
 
     /**
-     * Formatea el tamaño en bytes a representación legible (B, KB, MB).
+     * Formatea el tamaño en unidades decimales (B, kB, MB).
      * @param {number} bytes
      * @returns {string}
      */
@@ -34,8 +34,8 @@
         if (bytes === 0) {
             return '0 B';
         }
-        var k = 1024;
-        var unidades = ['B', 'KB', 'MB', 'GB'];
+        var k = 1000;
+        var unidades = ['B', 'kB', 'MB', 'GB'];
         var i = Math.floor(Math.log(bytes) / Math.log(k));
         if (i >= unidades.length) {
             i = unidades.length - 1;
@@ -97,6 +97,7 @@
         var botonCambiar = wrapper.querySelector('[data-aporte-cambiar]');
         var botonQuitar = wrapper.querySelector('[data-aporte-quitar]');
         var estadoEl = wrapper.querySelector('[data-aporte-estado]');
+        var maxBytes = Number(wrapper.dataset.maxBytes);
 
         var archivoActual = null;
         var objectUrlActual = null;
@@ -124,6 +125,7 @@
         function mostrarError(mensaje) {
             if (estadoEl) {
                 estadoEl.textContent = mensaje;
+                estadoEl.hidden = false;
                 estadoEl.classList.add('is-error');
             }
         }
@@ -131,6 +133,7 @@
         function limpiarError() {
             if (estadoEl) {
                 estadoEl.textContent = '';
+                estadoEl.hidden = true;
                 estadoEl.classList.remove('is-error');
             }
         }
@@ -233,6 +236,12 @@
                 if (archivoActual) {
                     sincronizarInput();
                 }
+                return;
+            }
+
+            if (nuevoArchivo.size > maxBytes) {
+                mostrarError(wrapper.dataset.errorPeso);
+                sincronizarInput();
                 return;
             }
 

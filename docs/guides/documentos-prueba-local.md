@@ -14,11 +14,11 @@ Usar PostgreSQL como indica el README y habilitar `DEMO_IDENTITY_ENABLED=true`
 solamente en el entorno de prueba. `DOCUMENT_STORAGE_ROOT` define el directorio
 privado (por defecto `private_documents` dentro del proyecto); no debe servirse
 por el servidor web ni ubicarse bajo `STATIC_ROOT`. La aplicación no registra
-una `MEDIA_URL` para estos archivos. `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` permite
-ajustar el límite; el valor aprobado es `10485760` bytes (10 MiB exactos),
-inclusive. Se aceptan PDF, JPEG y PNG con extensión, MIME declarado y firma
-concordantes. Los archivos vacíos se rechazan. Véase el
-[registro de decisiones](../decisions/0002-documentos-issue-19.md).
+una `MEDIA_URL` para estos archivos. El máximo de nuevas cargas es
+`5000000` bytes (5 MB) por archivo, inclusive. La variable
+`DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` permite fijar un límite menor. Se aceptan
+PDF, JPEG y PNG con extensión, MIME declarado y firma concordantes. Los
+archivos vacíos se rechazan. Véase [SPEC-003](../specs/003-matias-documentos.md).
 
 Las capacidades sintéticas son independientes: los grupos
 `demo_documentos_aporte`, `demo_documentos_metadatos` y

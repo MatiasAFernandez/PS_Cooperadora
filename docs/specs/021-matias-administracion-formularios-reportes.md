@@ -41,7 +41,7 @@ requiere capacidad administrativa, también mediante POST directo.
 - Una configuración obsoleta se rechaza en servidor. El guardado comprueba
   nuevamente la revisión bajo bloqueo para evitar mezclas entre versiones.
 - Los adjuntos reutilizan almacenamiento, autorización por trámite y política
-  PDF/JPEG/PNG de hasta 10 MiB. Se clasifican como ANEXO_SOLICITUD: no sustituyen
+  de [SPEC-003](003-matias-documentos.md). Se clasifican como ANEXO_SOLICITUD: no sustituyen
   facturas, presupuestos comerciales ni comprobantes de cobro/pago.
 - La operación documental compensa archivos ante errores. Una corrección de
   facturación conserva el anexo anterior si no se aporta reemplazo. Los cambios

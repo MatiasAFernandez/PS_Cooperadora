@@ -84,7 +84,7 @@ local. Guardá las credenciales fuera del repositorio.
 | --- | --- |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | Deben coincidir con la base de prueba. Compose publica PostgreSQL sólo en `127.0.0.1` y conserva los datos en un volumen. Si el puerto 5432 está ocupado, elegí otro en `POSTGRES_PORT` antes de iniciar Compose. Cambiar las variables del archivo no cambia las credenciales de un volumen ya inicializado. |
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | El ejemplo está preparado para desarrollo local. Sistemas debe definir los valores del entorno de destino. |
-| `DOCUMENT_STORAGE_ROOT`, `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` | Usá un directorio privado con permiso de escritura. El valor predeterminado es `private_documents/` y el límite es 10 MiB por archivo. |
+| `DOCUMENT_STORAGE_ROOT`, `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` | Usá un directorio privado con permiso de escritura. El valor predeterminado es `private_documents/`. El máximo es 5 MB por archivo (5.000.000 bytes). La variable permite fijar un límite menor. |
 
 Para probar **cuentas locales y pagos** con datos sintéticos, descomentá el
 bloque de Mailpit de [`.env.example`](.env.example) en tu `.env` local. Conservá

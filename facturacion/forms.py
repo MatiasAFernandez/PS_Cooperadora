@@ -81,7 +81,7 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         widget=forms.FileInput(
             attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
         ),
-        help_text="PDF, JPEG o PNG de hasta 10 MiB. El archivo anterior queda en el historial.",
+        help_text="El archivo anterior queda en el historial.",
     )
     retirar_comprobante = forms.BooleanField(
         label="Retirar el documento de respaldo vigente (se conserva en el historial)",

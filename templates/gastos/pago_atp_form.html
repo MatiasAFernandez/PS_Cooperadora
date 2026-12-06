@@ -34,7 +34,7 @@
         {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
     </div>
 
-    <form data-pago-form data-mode="atp" data-max-bytes="{{ max_upload_bytes }}"
+    <form data-pago-form data-mode="atp"
           method="post" enctype="multipart/form-data"
           action="{% url 'gastos:pago_atp' pk=solicitud.pk %}" novalidate>
         {% csrf_token %}
@@ -43,13 +43,11 @@
             <div class="rp-main">
                 <section class="card rp-section" aria-labelledby="rp-atp-form-title">
                     <h2 id="rp-atp-form-title">Constancia de retención</h2>
-                    {% with max_mib_str=max_upload_mib|default:10|stringformat:"s" %}
-                        {% if form.is_bound and form.errors and not form.constancia_atp.errors %}
-                            {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" texto_tipos="PDF · hasta "|add:max_mib_str|add:" MiB" max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf" extra_status_class="rp-small" aviso_perdida="El navegador limpió el archivo al recargar el formulario. Seleccioná nuevamente la constancia ATP." only %}
-                        {% else %}
-                            {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" texto_tipos="PDF · hasta "|add:max_mib_str|add:" MiB" max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf" extra_status_class="rp-small" only %}
-                        {% endif %}
-                    {% endwith %}
+                    {% if form.is_bound and form.errors and not form.constancia_atp.errors %}
+                        {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" formatos="pdf" extra_status_class="rp-small" aviso_perdida="El navegador limpió el archivo al recargar el formulario. Seleccioná nuevamente la constancia ATP." only %}
+                    {% else %}
+                        {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" formatos="pdf" extra_status_class="rp-small" only %}
+                    {% endif %}
                     {% if form.constancia_atp.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.constancia_atp.errors|join:", " }}</div>{% endif %}
 
                     <div class="rp-field-block-top">

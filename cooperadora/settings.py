@@ -127,7 +127,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Archivos de #19: directorio privado, sin URL estática.
 DOCUMENT_STORAGE_ROOT = Path(os.getenv("DOCUMENT_STORAGE_ROOT", BASE_DIR / "private_documents"))
-DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES = int(os.getenv("DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", "10485760"))
+DOCUMENTOS_TOPE_UPLOAD_SIZE_BYTES = 5_000_000
+DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES = min(
+    env_positive_int("DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", DOCUMENTOS_TOPE_UPLOAD_SIZE_BYTES),
+    DOCUMENTOS_TOPE_UPLOAD_SIZE_BYTES,
+)
 
 # Integración gastos/documentos: ruta punteada opcional al proveedor real de
 # `gastos.contracts.DocumentVerificationPort`. No se importa ni se instancia

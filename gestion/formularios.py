@@ -9,7 +9,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from documentos.policy import ArchivoInvalido, validar_archivo
+from documentos.policy import ArchivoInvalido, limite_archivo, validar_archivo
 
 from .models import ConfiguracionFormulario, RespuestaFormulario, VersionFormulario
 
@@ -263,11 +263,13 @@ class FormularioConfigurableMixin:
             kwargs = dict(label=c["etiqueta"], help_text=c["ayuda"], required=c["requerido"])
             tipo = c["tipo"]
             if tipo == "documento":
-                from django.conf import settings
-
-                mib = settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES / (1024 * 1024)
-                kwargs["help_text"] += f" PDF, JPEG o PNG; hasta {mib:g} MiB."
+                limite = limite_archivo()
+                kwargs["help_text"] += f" PDF, JPEG o PNG de hasta {limite.etiqueta}."
                 campo = AdjuntoConfigurable(**kwargs)
+                campo.widget.attrs.update({
+                    "data-max-bytes": str(limite.bytes),
+                    "data-error-peso": limite.mensaje_exceso,
+                })
             elif tipo == "multiple":
                 campo = forms.MultipleChoiceField(choices=c["opciones"], **kwargs)
             elif tipo in {"seleccion", "radio"}:

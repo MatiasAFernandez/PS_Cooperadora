@@ -83,7 +83,7 @@ y su respaldo para reconstruir su situación sin conciliar archivos manualmente.
   factura con neto positivo, el neto facturado considerando las notas. Ambos
   valores se pueden editar para que coincidan con la operación informada. Sin
   factura, el campo de importe queda vacío y admite el registro de anticipos.
-- Respaldo PDF/JPEG/PNG hasta 10 MiB obligatorio: carga nueva o versión existente
+- Respaldo PDF/JPEG/PNG obligatorio: carga nueva según [SPEC-003](003-matias-documentos.md) o versión existente
   COMPROBANTE_COBRO del mismo trámite. Se puede reutilizar el respaldo inicial sin
   copiar bytes; una versión sólo respalda un cobro. El vínculo conserva esa versión
   aunque después sea reemplazada. Registrar no exige revisión documental previa.

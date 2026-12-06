@@ -86,7 +86,7 @@ cobros. Registrar esa relación evita búsquedas manuales entre sistemas.
   El CUIT debe validar su dígito; letra A–Z, punto de venta 1–99999 y número
   1–99999999 son límites técnicos de demo, no validación fiscal externa.
 - Fecha de emisión, importe positivo de hasta dos decimales (máximo
-  9999999999,99) y PDF protegido hasta 10 MiB son obligatorios.
+  9999999999,99) y PDF protegido según [SPEC-003](003-matias-documentos.md) son obligatorios.
   El formulario de alta propone el importe de la solicitud y permite editarlo.
   Un formato no admitido se indica junto al campo de carga del PDF.
 - Los datos históricos, el PDF, el actor y la fecha se conservan. Si cambia

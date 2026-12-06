@@ -25,7 +25,15 @@ document.querySelectorAll('form[enctype="multipart/form-data"] input[type="file"
         if (!zona.contains(evento.relatedTarget)) zona.classList.remove('file-drop-active');
     });
 
-    campo.addEventListener('change', () => { ayuda.textContent = instruccion; });
+    campo.addEventListener('change', () => {
+        const maxBytes = Number(campo.dataset.maxBytes);
+        if (maxBytes > 0 && Array.from(campo.files).some((archivo) => archivo.size > maxBytes)) {
+            campo.value = '';
+            ayuda.textContent = campo.dataset.errorPeso;
+            return;
+        }
+        ayuda.textContent = instruccion;
+    });
     zona.addEventListener('drop', (evento) => {
         const archivos = evento.dataTransfer.files;
         zona.classList.remove('file-drop-active');

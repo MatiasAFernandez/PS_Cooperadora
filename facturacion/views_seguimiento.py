@@ -14,7 +14,7 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo,
 )
-from .views import FacturacionView, _limites_archivo, _mensaje_archivo
+from .views import FacturacionView, _mensaje_archivo
 from .workflow import ConflictoConcurrenciaError
 
 
@@ -100,7 +100,6 @@ class ActualizarRespaldoView(FacturacionView):
             opciones=opciones,
             diagnostico=diagnostico(solicitud),
             archivo_field=_campo_archivo_respaldo(),
-            **_limites_archivo(),
         )
 
     def get(self, request, numero, clase, objeto_id):

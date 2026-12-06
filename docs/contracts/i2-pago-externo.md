@@ -122,7 +122,7 @@ de persistencia del pago externo y el consumidor web parcial en el módulo de ga
   nueva; queda nula únicamente en registros históricos migrados. El archivo admite
   PDF o imagen (JPG, JPEG, PNG) con validación real de servidor (magic bytes,
   extensión y MIME: `application/pdf`, `image/jpeg`, `image/png`), conservando
-  los límites de archivo de 10 MiB; no admite WebP ni formatos no autorizados.
+  el límite de tamaño de [SPEC-003](../specs/003-matias-documentos.md); no admite WebP ni formatos no autorizados.
 - **Constancia ATP**: FK protegida separada a `documentos.Documento` (tipo
   `CONSTANCIA_RETENCION_ATP`, procedencia `EXTERNO_ATP`). Conserva su regla
   estricta de PDF (firma `%PDF-`). No se infiere ni se fabrica. Con retención
