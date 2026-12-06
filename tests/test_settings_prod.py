@@ -58,3 +58,54 @@ def test_manage_check_deploy_sin_advertencias_con_entorno_prod_sintetico() -> No
         f"check --deploy reportó advertencias o errores:\n"
         f"STDOUT: {resultado.stdout}\nSTDERR: {resultado.stderr}"
     )
+
+
+@pytest.mark.parametrize(
+    "secret_key",
+    [None, "", "   ", "insecure-development-key"],
+)
+def test_debug_false_falla_si_falta_secret_key_o_usa_valor_de_desarrollo(
+    secret_key: str | None,
+) -> None:
+    """Con DJANGO_DEBUG=false el arranque debe fallar si falta DJANGO_SECRET_KEY."""
+    env = os.environ.copy()
+    env.pop("DJANGO_SECRET_KEY", None)
+    env["DJANGO_DEBUG"] = "0"
+    if secret_key is not None:
+        env["DJANGO_SECRET_KEY"] = secret_key
+
+    # Aísla el subproceso del .env local del desarrollador para probar la ausencia real.
+    codigo = (
+        "import dotenv, os, django; "
+        "dotenv.load_dotenv = lambda *a, **k: False; "
+        "os.environ['DJANGO_SETTINGS_MODULE'] = 'cooperadora.settings'; "
+        "django.setup()"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert resultado.returncode != 0
+    assert "ImproperlyConfigured" in resultado.stderr
+    assert "DJANGO_SECRET_KEY" in resultado.stderr
+
+
+def test_dockerfile_copia_solo_rutas_de_aplicacion_y_dockerignore_excluye_locales() -> None:
+    """El build de imagen no copia el contexto entero ni expone rutas locales del checkout."""
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY . ." not in dockerfile
+    assert "COPY . /" not in dockerfile
+    for ruta in ("manage.py", "cooperadora/", "gastos/", "static/", "templates/"):
+        assert ruta in dockerfile
+
+    dockerignore = {
+        linea.strip()
+        for linea in (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+        if linea.strip() and not linea.strip().startswith("#")
+    }
+    for patron in ("docs/", "media/", "*.dump", "*.sql", ".local/", "private_documents/", ".env"):
+        assert patron in dockerignore
