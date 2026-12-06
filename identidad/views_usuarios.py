@@ -55,7 +55,13 @@ GRUPOS_PERFILES_UI: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "Gastos y pagos",
-        ("operacion_gastos", "registro_pagos", "lectura_gastos"),
+        (
+            "operacion_gastos",
+            "registro_pagos",
+            "cierre_gastos",
+            "excepciones_gastos",
+            "lectura_gastos",
+        ),
     ),
     (
         "Facturación y cobros",

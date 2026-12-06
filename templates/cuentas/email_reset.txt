@@ -1,9 +1,15 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
 Hola,
 
-Recibimos una solicitud para restablecer la contraseña de tu cuenta en PS Cooperadora.
+Recibimos una solicitud para restablecer la contraseña de tu cuenta en la Asociación Cooperadora de la UTN FRRe.
 
 Para ingresar una nueva contraseña, accedé al siguiente enlace:
 
 {{ protocol }}://{{ domain }}{% url 'cuentas:reset_confirm' uidb64=uid token=token %}
 
 Si no solicitaste este cambio, podés ignorar este mensaje; tu contraseña actual no será modificada.
+
+---
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión.

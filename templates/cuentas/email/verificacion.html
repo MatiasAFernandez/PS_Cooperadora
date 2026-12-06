@@ -1,0 +1,20 @@
+{% extends "cuentas/email/_base.html" %}
+{% block titulo_documento %}Verificación de correo electrónico — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_correo %}Verificá tu correo electrónico{% endblock %}
+{% block cuerpo %}
+<p style="margin: 0 0 12px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Hola {{ nombre_completo }},
+</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Para confirmar tu casilla de correo y continuar con tu solicitud de acceso al sistema de la Asociación Cooperadora, ingresá al siguiente enlace:
+</p>
+{% endblock %}
+{% block enlace_boton %}{{ enlace }}{% endblock %}
+{% block texto_boton %}Verificar correo electrónico{% endblock %}
+{% block enlace_texto %}{{ enlace }}{% endblock %}
+{% block enlace_visible %}{{ enlace }}{% endblock %}
+{% block nota_seguridad %}
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
+  Si no solicitaste esta cuenta, podés ignorar este mensaje.
+</p>
+{% endblock %}

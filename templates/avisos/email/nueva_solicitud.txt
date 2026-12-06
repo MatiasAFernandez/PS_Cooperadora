@@ -1,4 +1,4 @@
-UTN FRRe - Cooperadora | PS_Cooperadora
+Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Nueva solicitud de gasto #{{ numero }}
 
@@ -6,3 +6,7 @@ Número de solicitud: #{{ numero }}
 Fecha de presentación: {{ fecha_presentacion }}
 
 Ver solicitud: {{ enlace_servidor }}
+
+---
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión.

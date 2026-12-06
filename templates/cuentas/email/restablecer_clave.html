@@ -1,0 +1,20 @@
+{% extends "cuentas/email/_base.html" %}
+{% block titulo_documento %}Restablecer contraseña — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_correo %}Restablecimiento de contraseña{% endblock %}
+{% block cuerpo %}
+<p style="margin: 0 0 12px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Hola,
+</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #374151;">
+  Recibimos una solicitud para restablecer la contraseña de tu cuenta en la Asociación Cooperadora de la UTN FRRe. Para elegir una nueva contraseña, ingresá al siguiente enlace:
+</p>
+{% endblock %}
+{% block enlace_boton %}{{ protocol }}://{{ domain }}{% url 'cuentas:reset_confirm' uidb64=uid token=token %}{% endblock %}
+{% block texto_boton %}Elegir nueva contraseña{% endblock %}
+{% block enlace_texto %}{{ protocol }}://{{ domain }}{% url 'cuentas:reset_confirm' uidb64=uid token=token %}{% endblock %}
+{% block enlace_visible %}{{ protocol }}://{{ domain }}{% url 'cuentas:reset_confirm' uidb64=uid token=token %}{% endblock %}
+{% block nota_seguridad %}
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
+  Si no solicitaste este cambio, podés ignorar este mensaje; tu contraseña actual no será modificada.
+</p>
+{% endblock %}
