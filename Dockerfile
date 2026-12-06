@@ -11,7 +11,17 @@ RUN adduser --disabled-password --gecos "" appuser
 COPY requirements/base.txt requirements/prod.txt ./requirements/
 RUN pip install --upgrade pip && pip install -r requirements/prod.txt
 
-COPY . .
+COPY manage.py ./
+COPY avisos/ ./avisos/
+COPY comunes/ ./comunes/
+COPY cooperadora/ ./cooperadora/
+COPY documentos/ ./documentos/
+COPY facturacion/ ./facturacion/
+COPY gastos/ ./gastos/
+COPY gestion/ ./gestion/
+COPY identidad/ ./identidad/
+COPY static/ ./static/
+COPY templates/ ./templates/
 
 RUN mkdir -p /app/private_documents /app/staticfiles \
     && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=build-only-static-key \

@@ -44,8 +44,15 @@ def env_positive_int(name: str, default: int, *, max_value: int | None = None) -
     return value
 
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "insecure-development-key")
+_DEV_SECRET_KEY = "insecure-development-key"
 DEBUG = env_bool("DJANGO_DEBUG", default=True)
+_secret_key = env_optional_str("DJANGO_SECRET_KEY")
+if not DEBUG and (_secret_key is None or _secret_key == _DEV_SECRET_KEY):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY es obligatoria cuando DJANGO_DEBUG está desactivado "
+        "y no puede usar la clave de desarrollo."
+    )
+SECRET_KEY = _secret_key or _DEV_SECRET_KEY
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 DEMO_IDENTITY_ENABLED = env_bool("DEMO_IDENTITY_ENABLED", default=False)
 LOCAL_IDENTITY_ENABLED = env_bool("LOCAL_IDENTITY_ENABLED", default=False)
