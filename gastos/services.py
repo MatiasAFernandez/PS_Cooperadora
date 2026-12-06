@@ -529,6 +529,7 @@ def crear_solicitud_gasto(
     tipo_flujo: str = TipoFlujoGasto.COMPRA_DIRECTA,
     centro_costo: Any = None,
     datos_transferencia: Mapping[str, Any] | None = None,
+    origen_proveedor_frecuente: bool = False,
     fecha_referencia: date | None = None,
     datos_formulario=None, archivos_formulario=None, _escrituras=None,
 ) -> SolicitudGasto:
@@ -569,6 +570,7 @@ def crear_solicitud_gasto(
                 actor=actor, concepto=concepto, monto_estimado=monto_estimado,
                 unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
                 centro_costo=centro_costo, datos_transferencia=datos_transferencia,
+                origen_proveedor_frecuente=origen_proveedor_frecuente,
                 formulario=formulario, escrituras=_escrituras,
             )
             if permiso.cupo_restante == 1:
@@ -586,7 +588,8 @@ def crear_solicitud_gasto(
 
 def _guardar_solicitud_gasto(
     *, actor, concepto, monto_estimado, unidad_requirente, tipo_flujo,
-    centro_costo, datos_transferencia, formulario, escrituras,
+    centro_costo, datos_transferencia, origen_proveedor_frecuente,
+    formulario, escrituras,
 ) -> SolicitudGasto:
     from gestion.formularios import guardar_respuesta
 
@@ -641,6 +644,7 @@ def _guardar_solicitud_gasto(
             solicitud=solicitud,
             numero_revision=1,
             actor_id=actor.subject_id,
+            origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
             **datos_validos,
         )
     guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=escrituras)

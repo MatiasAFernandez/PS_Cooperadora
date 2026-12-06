@@ -23,7 +23,9 @@ from gastos.models import (
     TipoFlujoGasto,
 )
 from gastos.payments import registrar_pago_externo
+from gastos.recordatorios_deuda import _lock_key_recordatorio, ejecutar_recordatorios_deuda
 from gastos.services import evaluar_requisitos_cierre
+from identidad.models import CuentaLocal
 from identidad.services import Actor
 from tests.soporte_gastos import crear_gasto_sintetico
 from tests.soporte_pagos import pdf_comprobante
@@ -322,3 +324,186 @@ def test_comando_enviar_recordatorios_deuda_dry_run_idempotencia_y_hitos(
     assert "ya_enviados=1" in out_mora2.getvalue()
     assert len(mail.outbox) == 2
     assert date(2026, 11, 20) > date(2026, 11, 16)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_envio_comprobantes_proveedor_registra_fallo_si_backend_devuelve_cero(
+    create_actor: Any,
+    fake_document_provider: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un send() que devuelve 0 no puede contarse como envío exitoso."""
+    sol_user, _ = create_actor("sol_send_zero", ["gastos.presentar"])
+    _, pag_actor = create_actor("pag_send_zero", ["gastos.decidir"])
+    gasto, _, actor_full = _crear_gasto_pagado(
+        solicitante=sol_user,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        con_constancia_atp=False,
+        monto_retencion_atp="0.00",
+    )
+
+    monkeypatch.setattr("django.core.mail.EmailMultiAlternatives.send", lambda *a, **kw: 0)
+
+    registro = enviar_comprobantes_al_proveedor(
+        actor=actor_full,
+        solicitud_id=gasto.pk,
+        correo_destino="proveedor@rechaza.test",
+        incluir_comprobante_bancario=True,
+        incluir_constancia_atp=False,
+    )
+    assert registro.estado == EnvioComprobanteProveedor.Estado.FALLIDO
+    assert "no aceptó" in registro.detalle_error
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recordatorios_deuda_send_cero_permite_reintento_y_lock_serializa_envio(
+    create_actor: Any,
+    fake_document_provider: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Any,
+) -> None:
+    """Si send() devuelve 0 no persiste envío (permite reintentar); con lock tomado no duplica."""
+    from django.db import connections
+
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.DEMO_IDENTITY_ENABLED = True
+    settings.GASTOS_RENDICION_DIAS_GRACIA = 15
+    settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
+
+    sol_user, _ = create_actor("sol_rec_zero_lock", ["gastos.presentar"])
+    sol_user.email = "reintento@frre.utn.test"
+    sol_user.save(update_fields=["email"])
+    _, pag_actor = create_actor("pag_rec_zero_lock", ["gastos.decidir"])
+
+    gasto, _, _ = _crear_gasto_pagado(
+        solicitante=sol_user,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        fecha_pago="2026-11-01",
+        monto_bruto="19000.00",
+        monto_retencion_atp="0.00",
+        con_constancia_atp=False,
+    )
+
+    # 1. send() devuelve 0 -> falla y NO bloquea reintentos
+    with monkeypatch.context() as mp:
+        mp.setattr("django.core.mail.EmailMultiAlternatives.send", lambda *a, **kw: 0)
+        res_cero = ejecutar_recordatorios_deuda(fecha_referencia=date(2026, 11, 14))
+    assert res_cero.enviados == 0
+    assert res_cero.fallidos == 1
+    assert RecordatorioDeudaEnviado.objects.count() == 0
+
+    # 2. Si otra sesión PostgreSQL retiene el advisory lock del hito, no llama al backend SMTP
+    conn_params = connections["default"].get_connection_params()
+    import psycopg
+
+    lock_key = _lock_key_recordatorio(gasto.pk, 3)
+    with psycopg.connect(**conn_params, autocommit=True) as otra_conn:
+        with otra_conn.cursor() as cur:
+            cur.execute("SELECT pg_try_advisory_lock(%s)", (lock_key,))
+            assert cur.fetchone()[0] is True
+        try:
+            res_bloqueado = ejecutar_recordatorios_deuda(fecha_referencia=date(2026, 11, 14))
+            assert res_bloqueado.enviados == 0
+            assert res_bloqueado.omitidos_ya_enviados == 1
+            assert len(mail.outbox) == 0
+            assert RecordatorioDeudaEnviado.objects.count() == 0
+        finally:
+            with otra_conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
+
+    # 3. Liberado el lock y con backend operativo, el reintento envía exactamente una vez
+    res_ok = ejecutar_recordatorios_deuda(fecha_referencia=date(2026, 11, 14))
+    assert res_ok.enviados == 1
+    assert res_ok.fallidos == 0
+    assert len(mail.outbox) == 1
+    assert RecordatorioDeudaEnviado.objects.filter(solicitud=gasto, dias_antes=3).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recordatorios_deuda_respeta_elegibilidad_cuenta_local_sin_fallback_legado(
+    create_actor: Any,
+    fake_document_provider: Any,
+    settings: Any,
+) -> None:
+    """Cuentas locales rechazadas o sin verificar no reciben recordatorios ni usan User.email."""
+    from django.utils import timezone
+
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.LOCAL_IDENTITY_ENABLED = True
+    settings.DEMO_IDENTITY_ENABLED = True
+    settings.GASTOS_RENDICION_DIAS_GRACIA = 15
+    settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
+
+    _, pag_actor = create_actor("pag_rec_local", ["gastos.decidir"])
+
+    # 1. Cuenta local RECHAZADA con User.email poblado -> NO debe recibir correo
+    u_rech, _ = create_actor("sol_local_rechazada", ["gastos.presentar"])
+    u_rech.email = "legado.rechazada@frre.utn.test"
+    u_rech.save(update_fields=["email"])
+    CuentaLocal.objects.create(
+        user=u_rech,
+        nombre_completo="Cuenta Rechazada",
+        email="local.rechazada@frre.utn.test",
+        estado=CuentaLocal.Estado.RECHAZADA,
+        email_verificado_en=timezone.now(),
+    )
+    _crear_gasto_pagado(
+        solicitante=u_rech,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        fecha_pago="2026-11-01",
+        monto_bruto="10000.00",
+        monto_retencion_atp="0.00",
+        con_constancia_atp=False,
+    )
+
+    # 2. Cuenta local APROBADA pero SIN correo verificado y User.email poblado -> NO debe recibir
+    u_sinver, _ = create_actor("sol_local_sinver", ["gastos.presentar"])
+    u_sinver.email = "legado.sinver@frre.utn.test"
+    u_sinver.save(update_fields=["email"])
+    CuentaLocal.objects.create(
+        user=u_sinver,
+        nombre_completo="Cuenta Sin Verificar",
+        email="local.sinver@frre.utn.test",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=None,
+    )
+    _crear_gasto_pagado(
+        solicitante=u_sinver,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        fecha_pago="2026-11-01",
+        monto_bruto="11000.00",
+        monto_retencion_atp="0.00",
+        con_constancia_atp=False,
+    )
+
+    # 3. Cuenta local APROBADA y VERIFICADA -> recibe SOLO en el correo de CuentaLocal
+    u_ok, _ = create_actor("sol_local_ok", ["gastos.presentar"])
+    u_ok.email = "legado.viejo@frre.utn.test"
+    u_ok.save(update_fields=["email"])
+    CuentaLocal.objects.create(
+        user=u_ok,
+        nombre_completo="Cuenta Habilitada",
+        email="habilitada.local@frre.utn.test",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=timezone.now(),
+    )
+    _crear_gasto_pagado(
+        solicitante=u_ok,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        fecha_pago="2026-11-01",
+        monto_bruto="12000.00",
+        monto_retencion_atp="0.00",
+        con_constancia_atp=False,
+    )
+
+    resumen = ejecutar_recordatorios_deuda(fecha_referencia=date(2026, 11, 14))
+    assert resumen.candidatos == 3
+    assert resumen.enviados == 1
+    assert resumen.sin_correo == 2
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["habilitada.local@frre.utn.test"]

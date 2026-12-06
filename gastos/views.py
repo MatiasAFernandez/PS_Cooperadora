@@ -45,6 +45,7 @@ from gastos.datos_transferencia import (
     consultar_revisiones_datos_transferencia,
     datos_de_revision,
     puede_editar_datos_transferencia,
+    puede_ver_bancarios_revision,
     registrar_revision_datos_transferencia,
 )
 from gastos.document_provider import cargar_proveedor_documental
@@ -597,6 +598,7 @@ class SolicitudGastoCreateView(View):
                     ),
                     centro_costo=form.cleaned_data.get("centro_costo"),
                     datos_transferencia=datos_transferencia_final,
+                    origen_proveedor_frecuente=proveedor_elegido is not None,
                     datos_formulario=solicitud_post, archivos_formulario=request.FILES,
                 )
             else:
@@ -617,6 +619,7 @@ class SolicitudGastoCreateView(View):
                         ),
                         centro_costo=form.cleaned_data.get("centro_costo"),
                         datos_transferencia=datos_transferencia_final,
+                        origen_proveedor_frecuente=proveedor_elegido is not None,
                         datos_formulario=solicitud_post, archivos_formulario=request.FILES,
                         _escrituras=escrituras,
                     )
@@ -1421,7 +1424,12 @@ def _solicitud_detail_context(
     if detalle_datos_transferencia_form is None and puede_editar_datos:
         detalle_datos_transferencia_form = DatosTransferenciaForm(
             initial=(
-                datos_de_revision(datos_transferencia_actual)
+                datos_de_revision(
+                    datos_transferencia_actual,
+                    incluir_bancarios=puede_ver_bancarios_revision(
+                        actor, datos_transferencia_actual
+                    ),
+                )
                 if datos_transferencia_actual is not None
                 else {}
             )
@@ -1534,6 +1542,7 @@ def _solicitud_detail_context(
         "datos_transferencia_autorizado": revisiones_datos_transferencia is not None,
         "datos_transferencia_actual": datos_transferencia_actual,
         "datos_transferencia_historial": datos_transferencia_historial,
+        "puede_ver_bancarios_catalogo": detalle_actor_registra_pago,
         "puede_editar_datos_transferencia": puede_editar_datos,
         "detalle_datos_transferencia_form": detalle_datos_transferencia_form,
         "detalle_datos_transferencia_con_error": bool(
@@ -1954,6 +1963,9 @@ class SolicitudGastoDatosTransferenciaView(View):
             "historial_datos": (
                 tuple(reversed(revisiones[:-1])) if revisiones else ()
             ),
+            "puede_ver_bancarios_catalogo": has_capability(
+                actor, "gastos.registrar_pago"
+            ),
         }
 
     def get(self, request: HttpRequest, pk: int) -> HttpResponse:
@@ -1991,7 +2003,14 @@ class SolicitudGastoDatosTransferenciaView(View):
         )
         actual = revisiones[-1] if revisiones else None
         form = DatosTransferenciaForm(
-            initial=datos_de_revision(actual) if actual is not None else {}
+            initial=(
+                datos_de_revision(
+                    actual,
+                    incluir_bancarios=puede_ver_bancarios_revision(actor, actual),
+                )
+                if actual is not None
+                else {}
+            )
         )
         return render(
             request,

@@ -707,6 +707,7 @@
                             </div>
                             <div>
                                 <dt>CBU o alias</dt>
+                                {% if not datos_transferencia_actual.origen_proveedor_frecuente or puede_ver_bancarios_catalogo %}
                                 <dd class="sd-copy-row">
                                     <span class="font-mono">{{ datos_transferencia_actual.cbu_alias }}</span>
                                     <button type="button" class="btn-copy" data-copy="{{ datos_transferencia_actual.cbu_alias }}" aria-label="Copiar CBU o alias">
@@ -714,9 +715,13 @@
                                         <span class="btn-copy-text">Copiar</span>
                                     </button>
                                 </dd>
+                                {% else %}
+                                <dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd>
+                                {% endif %}
                             </div>
                             <div>
                                 <dt>Correo para el comprobante</dt>
+                                {% if not datos_transferencia_actual.origen_proveedor_frecuente or puede_ver_bancarios_catalogo %}
                                 <dd class="sd-copy-row">
                                     <span class="sd-break">{{ datos_transferencia_actual.correo_comprobante }}</span>
                                     <button type="button" class="btn-copy" data-copy="{{ datos_transferencia_actual.correo_comprobante }}" aria-label="Copiar correo para el comprobante">
@@ -724,6 +729,9 @@
                                         <span class="btn-copy-text">Copiar</span>
                                     </button>
                                 </dd>
+                                {% else %}
+                                <dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd>
+                                {% endif %}
                             </div>
                             {% if not solicitud.centro_costo %}
                             <div>
@@ -784,6 +792,7 @@
                                             </div>
                                             <div>
                                                 <dt>CBU o alias</dt>
+                                                {% if not revision.origen_proveedor_frecuente or puede_ver_bancarios_catalogo %}
                                                 <dd class="sd-copy-row">
                                                     <span class="font-mono sd-break">{{ revision.cbu_alias }}</span>
                                                     <button type="button" class="btn-copy" data-copy="{{ revision.cbu_alias }}" aria-label="Copiar CBU o alias de la revisión {{ revision.numero_revision }}">
@@ -791,9 +800,13 @@
                                                         <span class="btn-copy-text">Copiar</span>
                                                     </button>
                                                 </dd>
+                                                {% else %}
+                                                <dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd>
+                                                {% endif %}
                                             </div>
                                             <div>
                                                 <dt>Correo para el comprobante</dt>
+                                                {% if not revision.origen_proveedor_frecuente or puede_ver_bancarios_catalogo %}
                                                 <dd class="sd-copy-row">
                                                     <span class="sd-break">{{ revision.correo_comprobante }}</span>
                                                     <button type="button" class="btn-copy" data-copy="{{ revision.correo_comprobante }}" aria-label="Copiar correo para el comprobante de la revisión {{ revision.numero_revision }}">
@@ -801,6 +814,9 @@
                                                         <span class="btn-copy-text">Copiar</span>
                                                     </button>
                                                 </dd>
+                                                {% else %}
+                                                <dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd>
+                                                {% endif %}
                                             </div>
                                             <div>
                                                 <dt>Centro de costo informado</dt>
