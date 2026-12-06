@@ -542,7 +542,7 @@ def test_view_detalle_muestra_tipo_flujo_y_centro_costo(
     assert "Centro de costo" in contenido
     assert "Reintegro a solicitante" in contenido
     assert "Secretaría de Posgrado" in contenido
-    assert "(secretaria-posgrado)" in contenido
+    assert "(secretaria-posgrado)" not in contenido
 
 
 def test_view_pagar_reintegro_no_lista_presupuesto(

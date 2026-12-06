@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
@@ -42,7 +43,7 @@ def test_creacion_centro_costo_valido() -> None:
     assert centro.codigo == "lab-quimica"
     assert centro.nombre == "Laboratorio de Química"
     assert centro.activo is True
-    assert str(centro) == "Laboratorio de Química (lab-quimica)"
+    assert str(centro) == "Laboratorio de Química"
 
 
 @pytest.mark.django_db
@@ -161,7 +162,7 @@ def test_actualizar_parametro_decimal(demo_accounts: tuple[dict[str, Any], str])
 
 @pytest.mark.django_db
 def test_centro_costo_form_validacion() -> None:
-    """Verifica validación y normalización en CentroCostoForm."""
+    """Verifica validación, normalización y generación automática de código en CentroCostoForm."""
     form_valido = CentroCostoForm(
         data={"codigo": "LAB-QUIMICA", "nombre": "  Química  ", "activo": True}
     )
@@ -169,9 +170,45 @@ def test_centro_costo_form_validacion() -> None:
     assert form_valido.cleaned_data["codigo"] == "lab-quimica"
     assert form_valido.cleaned_data["nombre"] == "Química"
 
-    form_vacio = CentroCostoForm(data={"codigo": "", "nombre": ""})
+    # Sin informar código: se genera automáticamente en slug único a partir del nombre
+    form_auto = CentroCostoForm(data={"nombre": "  Laboratorio de Electrónica  ", "activo": True})
+    assert form_auto.is_valid()
+    creado = form_auto.save()
+    assert creado.codigo == "laboratorio-de-electronica"
+    assert creado.nombre == "Laboratorio de Electrónica"
+
+    # Si ya existe el mismo slug, agrega sufijo incremental único
+    form_colision = CentroCostoForm(data={"nombre": "Laboratorio de Electrónica", "activo": True})
+    assert form_colision.is_valid()
+    creado_2 = form_colision.save()
+    assert creado_2.codigo == "laboratorio-de-electronica-2"
+
+    # Dos altas intercaladas cuyos nombres normalizan al mismo slug (validación previa al guardado)
+    form_conc_1 = CentroCostoForm(data={"nombre": "Área Física", "activo": True})
+    form_conc_2 = CentroCostoForm(data={"nombre": "Area Fisica", "activo": True})
+    assert form_conc_1.is_valid()
+    assert form_conc_2.is_valid()
+    assert form_conc_1.cleaned_data["codigo"] == form_conc_2.cleaned_data["codigo"] == "area-fisica"
+    c1 = form_conc_1.save()
+    c2 = form_conc_2.save()
+    assert c1.codigo == "area-fisica"
+    assert c2.codigo == "area-fisica-2"
+
+    # Código explícito duplicado entre validación y guardado devuelve ValidationError recuperable
+    form_exp_1 = CentroCostoForm(
+        data={"codigo": "cod-conc", "nombre": "Centro Uno", "activo": True}
+    )
+    form_exp_2 = CentroCostoForm(
+        data={"codigo": "cod-conc", "nombre": "Centro Dos", "activo": True}
+    )
+    assert form_exp_1.is_valid()
+    assert form_exp_2.is_valid()
+    form_exp_1.save()
+    with pytest.raises(ValidationError):
+        form_exp_2.save()
+
+    form_vacio = CentroCostoForm(data={"nombre": ""})
     assert not form_vacio.is_valid()
-    assert "codigo" in form_vacio.errors
     assert "nombre" in form_vacio.errors
 
 
@@ -265,6 +302,21 @@ def test_gestion_catalogos_crear_centro_post(
     centro = CentroCosto.objects.get(codigo="lab-sistemas")
     assert centro.nombre == "Laboratorio de Sistemas"
     assert centro.activo is True
+
+    # Alta sin enviar código (flujo habitual desde el formulario simplificado)
+    resp_auto = client.post(
+        url,
+        data={
+            "csrfmiddlewaretoken": issue_csrf_credentials(client),
+            "action": "crear_centro",
+            "nombre": "Extensión Universitaria",
+            "activo": "on",
+        },
+    )
+    assert resp_auto.status_code == 302
+    centro_auto = CentroCosto.objects.get(codigo="extension-universitaria")
+    assert centro_auto.nombre == "Extensión Universitaria"
+    assert centro_auto.activo is True
 
 
 @pytest.mark.django_db
@@ -413,17 +465,16 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
     assert "data-catalog-dialog" in html
     assert 'data-catalog-modal-source="editar"' in html
     assert 'data-modal-title="Editar centro de costo"' in html
-    assert (
-        "El código identifica al centro en trámites y reportes históricos y no se modifica."
-        in html
-    )
+    assert 'role="switch"' in html
+    assert 'aria-checked="true"' in html
+    assert 'aria-label="Desactivar Laboratorio UX 162"' in html
+    assert 'aria-label="Editar Laboratorio UX 162"' in html
     assert "Guardar cambios" in html
-    assert 'data-catalog-modal-source="desactivar"' in html
-    assert 'data-modal-title="Desactivar centro de costo"' in html
-    assert "El centro dejará de estar disponible en nuevas solicitudes." in html
-    assert "Confirmar baja" in html
     assert "data-catalog-cancel-create" in html
     assert "data-catalog-modal-cancel" in html
+    # No exige ni muestra columna/input técnico de código al usuario
+    assert '<th scope="col">Código</th>' not in html
+    assert 'name="codigo"' not in html
     # Parámetros ATP intactos (sujetos a validación H1-H4 en demo)
     assert "Parámetros de retención ATP" in html
     assert 'name="base_imponible_atp"' in html

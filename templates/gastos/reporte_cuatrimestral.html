@@ -77,7 +77,7 @@
             <option value="">Todos los centros de costo</option>
             {% for centro in centros_costo_opciones %}
               {% with id=centro.id|stringformat:"s" %}
-                <option value="{{ id }}" {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.codigo }} · {{ centro.nombre }}</option>
+                <option value="{{ id }}" {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.nombre }}</option>
               {% endwith %}
             {% endfor %}
           </select>
@@ -298,7 +298,7 @@
         {% for cc in centros_costo_top %}
           <div class="hbar-row">
             <div class="hbar-head">
-              <span class="hbar-label"><b>{{ cc.codigo }}</b> · {{ cc.nombre }}</span>
+              <span class="hbar-label"><b>{{ cc.nombre }}</b></span>
               <span class="hbar-metric font-tabular">{{ cc.monto_erogado_bruto|ars }}</span>
             </div>
             <div class="hbar-track" aria-hidden="true">
@@ -347,7 +347,6 @@
           <tr>
             <td data-label="Centro de costo">
               <div class="cc-cell-title">
-                <span class="cc-cell-code">{{ cc.codigo }}</span>
                 <span>{{ cc.nombre }}</span>
                 {% if not cc.activo %}
                   <span class="status-pill status-neutral">Inactivo</span>

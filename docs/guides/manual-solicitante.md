@@ -31,14 +31,17 @@ hizo o hará el pago.
 | **Compra directa a proveedor** | Cooperadora paga al proveedor. | Podés adjuntar un presupuesto, una proforma o una factura. Si el pago se hizo con respaldo provisorio, después cargá la factura definitiva. |
 | **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra. | Adjuntá el comprobante fiscal del gasto. Cooperadora lo necesita para registrar el reintegro. |
 
-1. Completá el concepto, el importe estimado en pesos y la unidad requirente. Elegí un **Centro
-   de costo** si corresponde y completá los campos que marque tu formulario.
+1. Completá el concepto u observaciones y el importe estimado en pesos. Elegí un **Centro de
+   costo** si corresponde (los centros activos disponibles dependen de la configuración del
+   entorno) y completá los campos que marque tu formulario.
 2. En **Respaldo del gasto**, adjuntá el archivo que corresponda. La pantalla indica el formato
    y el tamaño admitidos. Usá un archivo completo y legible.
-3. Si vas a informar el destino de la transferencia, abrí **Datos de transferencia bancaria** y
-   completá el bloque. Identificá al titular o beneficiario, ingresá su CUIT/CUIL, el CBU o
-   alias real y el correo para el comprobante. También podés completar ese bloque más adelante
-   en el detalle, mientras el trámite lo permita.
+3. Si vas a informar el destino de la transferencia, abrí **Datos de transferencia bancaria**.
+   Podés elegir un **Proveedor frecuente** del catálogo de Cooperadora (el selector muestra sólo
+   nombre y CUIT/CUIL, y el CBU/alias y el correo bancario quedan resguardados para Tesorería
+   también después de guardar) o completar manualmente el bloque con titular o beneficiario,
+   CUIT/CUIL, CBU o alias real y correo para el comprobante. También podés completar ese bloque
+   más adelante en el detalle, mientras el trámite lo permita.
 4. Elegí **Enviar solicitud**. Guardá el número de trámite para consultarlo después.
 
 ![Formulario de gasto con los campos principales y las secciones de respaldo y transferencia.](manuales-img/solicitante.png)
@@ -79,7 +82,8 @@ la factura por correo. Es opcional.
 
 ## Resolver pendientes
 
-Abrí **Avisos** o buscá el trámite en tu bandeja. **Requieren atención** reúne solicitudes que
+Abrí **Avisos** o buscá el trámite en tu bandeja (en Gastos también podés buscar tus propias
+solicitudes por nombre o CUIT del proveedor). **Requieren atención** reúne solicitudes que
 necesitan una acción. En el detalle, leé el motivo, la fecha y el historial antes de modificar
 datos.
 

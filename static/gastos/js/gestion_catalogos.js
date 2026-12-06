@@ -27,16 +27,32 @@
     const toolsContainer = document.querySelector('[data-catalog-tools]');
     const searchInput = document.getElementById('catalog-search');
     const statusSelect = document.getElementById('catalog-status');
+    const countNotice = document.querySelector('[data-catalog-count]');
     const emptyNotice = document.querySelector('[data-catalog-empty]');
     const catalogTable =
       document.querySelector('[data-catalog-centros-table]') ||
       document.querySelector('.catalog-table');
     const rows = Array.from(document.querySelectorAll('[data-catalog-row]'));
+    const totalCount = rows.length;
+    const totalActiveCount = rows.filter((r) => r.getAttribute('data-status') === 'activo').length;
 
     // 1. Mostrar herramientas de búsqueda y filtrado al disponer de JavaScript
     if (toolsContainer) {
       toolsContainer.hidden = false;
       toolsContainer.removeAttribute('hidden');
+    }
+
+    function updateCount(visibleCount, isFiltered) {
+      if (!countNotice) {
+        return;
+      }
+      if (isFiltered) {
+        countNotice.textContent = `Mostrando ${visibleCount} de ${totalCount} ${totalCount === 1 ? 'centro' : 'centros'}`;
+      } else {
+        const label = totalCount === 1 ? 'centro' : 'centros';
+        const actLabel = totalActiveCount === 1 ? 'activo' : 'activos';
+        countNotice.textContent = `${totalCount} ${label} · ${totalActiveCount} ${actLabel}`;
+      }
     }
 
     function normalize(text) {
@@ -56,7 +72,8 @@
       rows.forEach((row) => {
         const codeEl = row.querySelector('[data-catalog-code]');
         const nameEl = row.querySelector('[data-catalog-name]');
-        const codeText = codeEl ? normalize(codeEl.textContent) : '';
+        const codeRaw = row.getAttribute('data-catalog-code') || (codeEl ? codeEl.textContent : '');
+        const codeText = normalize(codeRaw);
         const nameText = nameEl ? normalize(nameEl.textContent) : '';
         const rowStatus = row.getAttribute('data-status') || '';
 
@@ -77,6 +94,8 @@
         }
       });
 
+      updateCount(visibleCount, Boolean(query || filterStatus));
+
       if (emptyNotice) {
         if (visibleCount === 0) {
           emptyNotice.hidden = false;
@@ -92,6 +111,10 @@
           }
         }
       }
+    }
+
+    if (rows.length) {
+      updateCount(totalCount, false);
     }
 
     if (searchInput) {
