@@ -1,6 +1,6 @@
 {% extends "gestion/base.html" %}
 {% load static %}
-{% block title %}{% if clave %}Editar campo{% else %}Agregar campo o sección{% endif %} — Configuración — PS Cooperadora{% endblock %}
+{% block title %}{% if clave %}Editar campo{% else %}Agregar campo o sección{% endif %} — Configuración — Cooperadora UTN FRRe{% endblock %}
 {% block gestion_content %}
 {% url 'gestion:configuracion' circuito as url_volver %}
 {% include "comunes/_page_back.html" with url=url_volver texto="Volver a configuración" only %}

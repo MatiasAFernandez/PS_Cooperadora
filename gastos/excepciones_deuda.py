@@ -17,9 +17,19 @@ DIAS_VIGENCIA_SUGERIDA = 7
 MAX_CARACTERES_MOTIVO = ExcepcionDeudaDocumental._meta.get_field("motivo").max_length
 
 
+def excepciones_deuda_habilitadas() -> bool:
+    """Habilita excepciones por urgencia en demo o con opt-in explícito en modo local."""
+    if settings.DEMO_IDENTITY_ENABLED:
+        return True
+    return bool(
+        settings.LOCAL_IDENTITY_ENABLED
+        and getattr(settings, "GASTOS_EXCEPCIONES_DEUDA_ENABLED", False)
+    )
+
+
 def puede_gestionar_excepciones_deuda(actor: Actor | None) -> bool:
     return (
-        settings.DEMO_IDENTITY_ENABLED
+        excepciones_deuda_habilitadas()
         and has_capability(actor, "gastos.consultar_todas")
         and has_capability(actor, "gastos.gestionar_excepciones_deuda")
     )
@@ -37,7 +47,7 @@ def bloquear_titular_excepcion(titular_id: int) -> Any:
 def excepcion_deuda_vigente(
     titular_id: int, *, instante: datetime | None = None
 ) -> ExcepcionDeudaDocumental | None:
-    if not settings.DEMO_IDENTITY_ENABLED:
+    if not excepciones_deuda_habilitadas():
         return None
     ahora = instante if instante is not None else timezone.now()
     return ExcepcionDeudaDocumental.objects.filter(

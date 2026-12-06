@@ -1,6 +1,6 @@
 """Vistas para el circuito de gastos."""
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -1748,7 +1748,8 @@ class SolicitudGastoCerrarView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        assert solicitud is not None
+        if solicitud is None:
+            raise Http404("Solicitud no encontrada.")
 
         evaluacion = evaluar_requisitos_cierre(solicitud)
         if evaluacion.ya_cerrada:
@@ -1780,7 +1781,8 @@ class SolicitudGastoCerrarView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        assert solicitud is not None
+        if solicitud is None:
+            raise Http404("Solicitud no encontrada.")
 
         form = CerrarSolicitudGastoForm(request.POST)
         if not form.is_valid():
@@ -2599,9 +2601,10 @@ class SolicitudGastoPagoView(View):
             elif texto.count(".") > 1:
                 texto = texto.replace(".", "")
             try:
-                return Decimal(texto)
-            except Exception:
+                numero = Decimal(texto)
+            except (ValueError, InvalidOperation):
                 return None
+            return numero if numero.is_finite() else None
 
         bruto_valor = _decimal_formulario(form["monto_bruto"].value())
         if bruto_valor is None:

@@ -20,6 +20,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from identidad.models import CuentaLocal, LimiteAcceso
@@ -271,12 +272,20 @@ def enviar_verificacion(cuenta: CuentaLocal, *, base_url: str) -> bool:
     query = urllib.parse.urlencode({"token": token})
     url = f"{base_url.rstrip('/')}/cuentas/verificar/?{query}"
 
-    subject = "Verificación de correo electrónico"
+    subject = "[Cooperadora UTN FRRe] Verificación de correo electrónico"
     message = (
+        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n\n"
         f"Hola {cuenta.nombre_completo},\n\n"
-        "Para verificar tu correo electrónico y continuar con la solicitud de acceso, "
+        "Para verificar tu correo electrónico y continuar con tu solicitud de acceso, "
         f"ingresá al siguiente enlace:\n\n{url}\n\n"
-        "Si no solicitaste esta cuenta, podés ignorar este mensaje.\n"
+        "Si no solicitaste esta cuenta, podés ignorar este mensaje.\n\n"
+        "---\n"
+        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n"
+        "Notificación automática del sistema de gestión.\n"
+    )
+    html_message = render_to_string(
+        "cuentas/email/verificacion.html",
+        {"nombre_completo": cuenta.nombre_completo, "enlace": url},
     )
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None)
 
@@ -287,6 +296,7 @@ def enviar_verificacion(cuenta: CuentaLocal, *, base_url: str) -> bool:
             from_email=from_email,
             recipient_list=[cuenta.email],
             fail_silently=False,
+            html_message=html_message,
         )
         if sent != 1:
             return False

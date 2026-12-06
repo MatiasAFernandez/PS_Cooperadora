@@ -1316,10 +1316,15 @@ def cerrar_solicitud_gasto(
             "La documentación o el pago cambiaron antes de confirmar el cierre."
         )
 
-    assert evaluacion.documento_fiscal is not None
-    assert evaluacion.revision_fiscal is not None
-    assert evaluacion.documento_comprobante_pago is not None
-    assert evaluacion.revision_comprobante_pago is not None
+    if (
+        evaluacion.documento_fiscal is None
+        or evaluacion.revision_fiscal is None
+        or evaluacion.documento_comprobante_pago is None
+        or evaluacion.revision_comprobante_pago is None
+    ):
+        raise InvalidTransitionError(
+            "La solicitud no reúne los requisitos documentales para el cierre."
+        )
 
     cierre = CierreGasto.objects.create(
         solicitud=solicitud,

@@ -185,7 +185,7 @@ def test_post_commit_envia_correo_minimo_y_respeta_aceptado(
     enviado = mail.outbox[0]
     assert enviado.to == ["op_ok@sintetico.test"]
     assert enviado.from_email == "cooperadora@sintetico.test"
-    assert enviado.subject == f"[PS_Cooperadora] Nueva solicitud de gasto #{solicitud.pk}"
+    assert enviado.subject == f"[Cooperadora UTN FRRe] Nueva solicitud de gasto #{solicitud.pk}"
     assert f"http://127.0.0.1:8000/gastos/{solicitud.pk}/" in enviado.body
     assert "Dato sensible" not in enviado.body
     assert "777" not in enviado.body

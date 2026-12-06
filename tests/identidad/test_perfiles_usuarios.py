@@ -77,10 +77,10 @@ def _actor_desde_user(
     )
 
 
-def test_catalogo_exacto_14_roles_sin_exponer_demo():
-    assert len(PERFILES_CATALOGO) == 14
+def test_catalogo_exacto_16_roles_sin_exponer_demo():
+    assert len(PERFILES_CATALOGO) == 16
     grupos_catalogo = {p.grupo for p in PERFILES_CATALOGO}
-    assert len(grupos_catalogo) == 14
+    assert len(grupos_catalogo) == 16
     assert grupos_catalogo.issubset(set(GROUP_CAPABILITIES))
     assert "demo_solicitante" not in grupos_catalogo
     assert "demo_facturacion_solicitante" not in grupos_catalogo

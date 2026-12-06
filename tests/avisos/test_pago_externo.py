@@ -211,7 +211,7 @@ def test_alta_pago_genera_aviso_y_envia_correo_fuera_de_atomic(settings) -> None
     enviado = mail.outbox[0]
     assert enviado.to == [titular.email]
     assert enviado.subject == (
-        f"[PS_Cooperadora] Registro de pago externo de solicitud de gasto #{solicitud.pk}"
+        f"[Cooperadora UTN FRRe] Registro de pago externo de solicitud de gasto #{solicitud.pk}"
     )
     assert "TRF-CONFIDENCIAL-1" not in enviado.body
     assert "1000" not in enviado.body
