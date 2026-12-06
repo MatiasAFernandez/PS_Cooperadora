@@ -119,7 +119,7 @@ def test_comprobante_form_migra_selector_pdf_y_preserva_origen_otro_y_conformida
     assert 'id="fac-comprobante-pdf-selector"' in html
     assert 'data-formatos="pdf"' in html
     assert "Seleccionar PDF" in html
-    assert "PDF · hasta 10 MiB" in html
+    assert "PDF · hasta 5 MB" in html
     assert 'id="id_archivo_pdf"' in html
     assert 'id="id_aceptar_respaldo"' in html
     assert "selector-comprobante:change" in html
@@ -154,6 +154,32 @@ def test_comprobante_form_migra_selector_pdf_y_preserva_origen_otro_y_conformida
     _assert_selector_assets(html_mod)
     assert 'data-formatos="pdf"' in html_mod
 
+
+def test_comprobante_rechaza_exceso_y_acepta_el_limite_exacto_sin_js(escenario, datos):
+    solicitud = _presentar(escenario, datos)
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["o"])
+    url = reverse("facturacion:registrar_comprobante", args=[solicitud.pk])
+    entrada = {
+        "tipo": "FACTURA",
+        "cuit_emisor": "30712345671",
+        "letra": "B",
+        "punto_venta": "1",
+        "numero": "81",
+        "fecha_emision": "2026-11-20",
+        "importe": "100.25",
+        "procedencia": "EXTERNO_XUBIO",
+    }
+    pdf_limite = b"%PDF-" + b"x" * (5_000_000 - 5)
+    exceso = SimpleUploadedFile("exceso.pdf", pdf_limite + b"x", "application/pdf")
+    error = cliente.post(url, dict(entrada, archivo_pdf=exceso))
+    assert error.status_code == 400
+    assert "El archivo supera el peso permitido de 5 MB." in error.content.decode()
+    assert not solicitud.comprobantes.exists()
+
+    al_limite = SimpleUploadedFile("limite.pdf", pdf_limite, "application/pdf")
+    assert cliente.post(url, dict(entrada, archivo_pdf=al_limite)).status_code == 302
+    assert solicitud.comprobantes.get().documento.tamano == 5_000_000
 
 def test_corregir_cobro_y_actualizar_respaldo_migran_selector_sin_romper_flujo(escenario, datos):
     solicitud = _presentar(escenario, datos)

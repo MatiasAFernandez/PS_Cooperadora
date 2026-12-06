@@ -9,7 +9,11 @@ las garantías previas; la nueva migración adapta únicamente la clasificación
 
 ## Validación y alcance posterior al 29/10/2026
 
-La [demo](../evidence/demo-2026-10-29.md) confirma conservar documentos y correcciones. #81 precisa el cambio solicitado de 10 MiB a un máximo cercano a 2 MB, sin aplicar todavía un número no acordado. PDF/JPEG/PNG, control en servidor y acceso protegido siguen vigentes. #76/[SPEC-018](018-matias-registro-externo-simplificado.md) plantea dispensar duplicación de archivos de Xubio sólo en facturación; no elimina revisión de aportes ajenos ni garantías de gastos.
+La [demo](../evidence/demo-2026-10-29.md) confirma conservar documentos y
+correcciones. La [issue #81](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/81)
+fija el máximo de nuevas cargas en 5 MB por archivo en ambos circuitos.
+#76/[SPEC-018](018-matias-registro-externo-simplificado.md) define cuándo una
+referencia de Xubio puede registrarse sin duplicar su PDF.
 
 ## Propuesta de implementación DOC-R04 — 18/10/2026
 
@@ -102,10 +106,12 @@ acceso controlado y una referencia clara a su procedencia.
 
 ## Reglas de negocio
 
-- Para I2 se aprobó PDF/JPEG/PNG hasta 10 MiB exactos por archivo y la matriz de
-  tipos, procedencias y cantidades esperadas del registro técnico de #19. Los
-  mínimos por etapa y la revisión se aplican al implementar las operaciones
-  correspondientes de cada circuito, no al incorporar un archivo.
+- Se admiten nuevas cargas PDF, JPEG o PNG de hasta 5 MB (5.000.000 bytes
+  inclusive) por archivo. Si lo supera, se rechaza la carga y se muestra
+  el peso permitido. Los archivos históricos conservan su acceso autorizado.
+- La matriz de #19 define tipos, procedencias y cantidades esperadas. Los
+  mínimos por etapa y la revisión se comprueban en las operaciones
+  correspondientes de cada circuito.
 - La autorización se comprueba en cada descarga y consulta, no sólo al mostrar
   enlaces en la interfaz. También se aplica en el servidor al incorporar, listar,
   consultar metadatos y registrar una revisión.

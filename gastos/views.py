@@ -349,11 +349,6 @@ def _carga_respaldo_multiple(request: HttpRequest, adicionales=()) -> bool:
     )
 
 
-def _max_upload_mib() -> int:
-    max_bytes = getattr(settings, "DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", 10 * 1024 * 1024)
-    return max(1, int(max_bytes / (1024 * 1024)))
-
-
 def _marcar_campos_invalidos(*formularios: Any) -> None:
     """Agrega aria-invalid y aria-describedby a campos visibles con errores."""
     for formulario in formularios:
@@ -390,7 +385,6 @@ class SolicitudGastoCreateView(View):
             "actor": actor,
             "resumen_deuda": resumen_deuda,
             "puede_adjuntar_respaldo": _puede_adjuntar_respaldo(actor),
-            "max_upload_mib": _max_upload_mib(),
         }
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -2653,7 +2647,6 @@ class SolicitudGastoPagoView(View):
             if opcion_sel is not None:
                 respaldo_seleccionado_etiqueta = PagoExternoForm._etiqueta_opcion(opcion_sel)
 
-        max_bytes = getattr(settings, "DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", 10 * 1024 * 1024)
         return {
             "solicitud": solicitud,
             "solicitante_nombre": solicitante_display,
@@ -2670,8 +2663,6 @@ class SolicitudGastoPagoView(View):
             "base_imponible_atp": base_imponible,
             "base_imponible_atp_formateada": SolicitudGastoPagoView._fmt_ar(base_imponible),
             "aplica_atp": aplica_atp,
-            "max_upload_bytes": max_bytes,
-            "max_upload_mib": max(1, int(max_bytes / (1024 * 1024))),
             "bruto_inicial": SolicitudGastoPagoView._fmt_ar(bruto_valor),
             "retencion_inicial": (
                 SolicitudGastoPagoView._fmt_ar(retencion_valor)
@@ -2851,16 +2842,6 @@ class SolicitudGastoPagoRectificarView(View):
                 actor, "documentos.recuperar_contenido"
             ),
             "tramite_id": f"gastos:{solicitud.pk}",
-            "max_upload_bytes": getattr(
-                settings, "DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", 10 * 1024 * 1024
-            ),
-            "max_upload_mib": max(
-                1,
-                int(
-                    getattr(settings, "DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", 10 * 1024 * 1024)
-                    / (1024 * 1024)
-                ),
-            ),
         }
 
 
@@ -2990,16 +2971,6 @@ class SolicitudGastoPagoATPView(View):
             "tramite_id": f"gastos:{solicitud.pk}",
             "puede_descargar_documentos": has_capability(
                 actor, "documentos.recuperar_contenido"
-            ),
-            "max_upload_bytes": getattr(
-                settings, "DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", 10 * 1024 * 1024
-            ),
-            "max_upload_mib": max(
-                1,
-                int(
-                    getattr(settings, "DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES", 10 * 1024 * 1024)
-                    / (1024 * 1024)
-                ),
             ),
         }
 

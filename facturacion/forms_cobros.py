@@ -43,7 +43,7 @@ class CobroForm(forms.Form):
         widget=forms.FileInput(
             attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
         ),
-        help_text="PDF, JPEG o PNG de hasta 10 MiB.",
+        help_text="Podés adjuntar un archivo PDF, JPEG o PNG.",
     )
     confirmar_al_registrar = forms.BooleanField(
         label="Cotejé el ingreso externo y doy conformidad al documento de respaldo",
@@ -88,8 +88,7 @@ class CorreccionCobroForm(forms.Form):
             attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
         ),
         help_text=(
-            "PDF, JPEG o PNG de hasta 10 MiB. Si lo omitís, se crea una versión "
-            "del documento de respaldo actual."
+            "Si lo omitís, se crea una versión del documento de respaldo actual."
         ),
     )
     motivo = forms.CharField(
@@ -126,7 +125,7 @@ class ModificarCobroForm(CorreccionCobroForm):
             self.fields[campo].widget.attrs["data-valor-original"] = str(self.initial[campo])
         self.fields["motivo"].label = "Motivo del cambio"
         if puede_adjuntar:
-            self.fields["archivo"].help_text = "PDF, JPEG o PNG de hasta 10 MiB."
+            self.fields["archivo"].help_text = "Podés adjuntar un archivo PDF, JPEG o PNG."
         else:
             del self.fields["archivo"]
         if opciones is None:

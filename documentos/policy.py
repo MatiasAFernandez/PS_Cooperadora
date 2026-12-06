@@ -16,6 +16,27 @@ class TipoArchivoNoSoportado(ArchivoInvalido):
 
 
 @dataclass(frozen=True)
+class LimiteArchivo:
+    bytes: int
+
+    @property
+    def etiqueta(self) -> str:
+        mb = f"{self.bytes / 1_000_000:.6f}".rstrip("0").rstrip(".").replace(".", ",")
+        return f"{mb} MB"
+
+    @property
+    def mensaje_exceso(self) -> str:
+        return f"El archivo supera el peso permitido de {self.etiqueta}."
+
+
+def limite_archivo() -> LimiteArchivo:
+    maximo = settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES
+    if not isinstance(maximo, int) or maximo < 1:
+        raise ValueError("DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES debe ser positivo.")
+    return LimiteArchivo(maximo)
+
+
+@dataclass(frozen=True)
 class ArchivoValidado:
     contenido: bytes
     formato: str
@@ -34,18 +55,18 @@ def _formato(contenido: bytes) -> str | None:
 
 
 def validar_archivo(archivo: object) -> ArchivoValidado:
-    maximo = settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES
-    if not isinstance(maximo, int) or maximo < 1:
-        raise ValueError("DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES debe ser positivo.")
+    limite = limite_archivo()
     nombre = str(getattr(archivo, "name", "")).replace("\\", "/")
     nombre = PurePath(nombre).name
     if not nombre or len(nombre) > 255 or any(ord(c) < 32 for c in nombre):
         raise ArchivoInvalido("Nombre de archivo inválido.")
 
     # Leer un byte adicional detecta el límite sin confiar en un Content-Length.
-    contenido = archivo.read(maximo + 1)
-    if not isinstance(contenido, bytes) or not contenido or len(contenido) > maximo:
-        raise ArchivoInvalido("Archivo vacío o demasiado grande.")
+    contenido = archivo.read(limite.bytes + 1)
+    if not isinstance(contenido, bytes) or not contenido:
+        raise ArchivoInvalido("El archivo está vacío.")
+    if len(contenido) > limite.bytes:
+        raise ArchivoInvalido(limite.mensaje_exceso)
     formato = _formato(contenido)
     extension = PurePath(nombre).suffix.lower()
     extensiones = {

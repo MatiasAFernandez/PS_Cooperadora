@@ -42,8 +42,8 @@
                 <div class="fac-field-label">
                     <label for="{{ field.id_for_label }}">{{ field.label }}{% if tiene_respaldos_existentes %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
                 </div>
-                {% if field.help_text %}<span hidden id="{{ field.auto_id }}_helptext">PDF, JPG o PNG de hasta {{ max_upload_mib|default:10 }} MiB.</span>{% endif %}
-                {% include "comunes/selector_comprobante.html" with field=field component_id="fac-cobro-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." max_mib=max_upload_mib|default:10 max_bytes=max_upload_bytes|default:10485760 formatos="pdf-imagen" only %}
+                {% if field.help_text %}<span hidden id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
+                {% include "comunes/selector_comprobante.html" with field=field component_id="fac-cobro-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." formatos="pdf-imagen" only %}
                 {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
             </div>
         {% elif field.field.widget.input_type == "checkbox" %}

@@ -35,7 +35,7 @@
                     </div>
                 {% endif %}
             {% elif field.name == "archivo" %}
-                {% include "gastos/_documento_archivo.html" with field=field max_upload_mib=max_upload_mib aporte_inline=aporte_inline %}
+                {% include "gastos/_documento_archivo.html" with field=field aporte_inline=aporte_inline %}
             {% else %}
                 <div class="form-group sd-form-group{% if field.errors %} has-error{% endif %}"{% if field.name == "reemplaza_id" %} data-aporte-reemplazo{% endif %}>
                     <label for="{{ field.id_for_label }}" class="sd-form-label">

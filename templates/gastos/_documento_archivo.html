@@ -1,13 +1,15 @@
+{% load documentos_adjuntos l10n %}
+{% limite_archivo as limite %}
 <div class="form-group sd-form-group sd-form-group-full{% if field.errors %} has-error{% endif %}">
     <label for="{{ field.id_for_label }}" class="sd-form-label">
         {{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}
     </label>
-    <div class="sd-aporte-upload" data-aporte-upload>
+    <div class="sd-aporte-upload" data-aporte-upload data-max-bytes="{{ limite.bytes|unlocalize }}" data-error-peso="{{ limite.mensaje_exceso }}">
         <div class="sd-dropzone" data-aporte-drop>
             {{ field }}
             <p>Arrastrá el archivo acá o elegilo con el botón.</p>
             <label for="{{ field.id_for_label }}" class="btn btn-secondary" data-aporte-label tabindex="0">Seleccionar archivo</label>
-            <span class="sd-small sd-muted">PDF, JPG o PNG · hasta {{ max_upload_mib|default:10 }} MiB</span>
+            <span class="sd-small sd-muted">PDF, JPG o PNG · hasta {{ limite.etiqueta }}</span>
         </div>
         <div class="sd-file-card" data-aporte-card hidden>
             <div class="sd-file-card-content">

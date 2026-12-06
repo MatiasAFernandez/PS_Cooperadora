@@ -1,9 +1,12 @@
+{% load documentos_adjuntos l10n %}
+{% limite_archivo as limite %}
 <div class="sc-root"
      id="{{ component_id }}-selector"
      data-selector-comprobante
      data-component-id="{{ component_id }}"
      data-file-drop-custom
-     data-max-bytes="{{ max_bytes|default:10485760 }}"
+     data-max-bytes="{{ limite.bytes|unlocalize }}"
+     data-error-peso="{{ limite.mensaje_exceso }}"
      data-formatos="{{ formatos|default:'pdf-imagen' }}"
      data-titulo-visor="{{ titulo_visor|default:'Comprobante' }}">
     <div class="sc-dropzone" id="{{ component_id }}-drop" data-sc-drop>
@@ -14,7 +17,7 @@
                id="{{ component_id }}-label"
                data-sc-trigger
                tabindex="0">{{ etiqueta_boton|default:"Seleccionar archivo" }}</label>
-        <span class="sc-hint">{% if texto_tipos %}{{ texto_tipos }}{% else %}PDF, JPG o PNG · hasta {{ max_mib|default:10 }} MiB{% endif %}</span>
+        <span class="sc-hint">{% if formatos == "pdf" %}PDF{% else %}PDF, JPG o PNG{% endif %} · hasta {{ limite.etiqueta }}{% if nota_tipos %}. {{ nota_tipos }}{% endif %}</span>
     </div>
 
     <div class="sc-card" id="{{ component_id }}-file" data-sc-card hidden>
