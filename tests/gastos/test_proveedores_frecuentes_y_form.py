@@ -4,6 +4,7 @@ from io import StringIO
 from typing import Any
 
 import pytest
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.urls import reverse
 
@@ -15,6 +16,9 @@ from gastos.models import (
     RevisionDatosTransferencia,
     SolicitudGasto,
 )
+from gestion.formularios import esquema_editor
+from gestion.models import ConfiguracionFormulario, RespuestaFormulario
+from tests.soporte_gastos import crear_gasto_sintetico
 
 
 @pytest.mark.django_db
@@ -275,3 +279,167 @@ def test_crud_proveedores_frecuentes_autorizacion_validacion_y_toggle(
     assert adm_client.post(url_toggle).status_code == 302
     prov.refresh_from_db()
     assert prov.activo is True
+
+
+@pytest.mark.django_db
+def test_alta_gasto_ignora_configuracion_previa_obligatoria_de_unidad_requirente(
+    create_actor: Any, auth_client: Any
+) -> None:
+    """Una config publicada con unidad_requirente obligatorio no rompe nuevas altas."""
+    user, actor = create_actor(
+        "solicitante_config_vieja", ["gastos.presentar", "gastos.consultar_propias"]
+    )
+    client = auth_client(user, actor)
+    centro = CentroCosto.objects.create(codigo="LAB_INFO", nombre="LAB INFO", activo=True)
+
+    campos_viejos = [
+        {
+            "clave": "unidad_requirente",
+            "etiqueta": "Unidad requirente",
+            "ayuda": "Campo histórico obligatorio",
+            "requerido": True,
+            "activo": True,
+            "tipo": "base",
+            "opciones": [],
+            "orden": 2,
+        }
+    ]
+    ConfiguracionFormulario.objects.update_or_create(
+        circuito="GASTO",
+        defaults={"revision": 1, "campos": campos_viejos},
+    )
+    gasto_historico = crear_gasto_sintetico(
+        concepto="Gasto histórico con unidad",
+        unidad_requirente="Departamento Sistemas",
+        solicitante=user,
+    )
+    respuesta_hist = RespuestaFormulario.objects.create(
+        tramite=gasto_historico.tramite_base,
+        actor_id=user.pk,
+        revision=1,
+        campos=campos_viejos,
+        datos={
+            "unidad_requirente": {
+                "etiqueta": "Unidad requirente",
+                "valor": "Departamento Sistemas",
+                "entrada": "Departamento Sistemas",
+                "tipo": "texto",
+            }
+        },
+    )
+
+    _, esquema = esquema_editor("GASTO")
+    assert all(item["clave"] != "unidad_requirente" for item in esquema)
+
+    post_resp = client.post(
+        reverse("gastos:presentar"),
+        {
+            "concepto": "Insumos con configuración anterior vigente",
+            "monto_estimado": "12500.00",
+            "tipo_flujo": "COMPRA_DIRECTA",
+            "centro_costo": str(centro.pk),
+            "configuracion_revision": "1",
+        },
+    )
+    assert post_resp.status_code == 302
+    nueva = SolicitudGasto.objects.get(concepto="Insumos con configuración anterior vigente")
+    assert nueva.unidad_requirente == ""
+    respuesta_hist.refresh_from_db()
+    assert respuesta_hist.datos["unidad_requirente"]["valor"] == "Departamento Sistemas"
+
+
+@pytest.mark.django_db
+def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edicion(
+    create_actor: Any, auth_client: Any
+) -> None:
+    """Tras guardar con ProveedorFrecuente, CBU/alias y correo siguen reservados a Tesorería."""
+    sol_user, sol_actor = create_actor(
+        "sol_prov_post", ["gastos.presentar", "gastos.consultar_propias"]
+    )
+    tes_user, tes_actor = create_actor(
+        "tes_prov_post", ["gastos.consultar_todas", "gastos.registrar_pago"]
+    )
+    grupo_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    tes_user.groups.add(grupo_pago)
+    sol_client = auth_client(sol_user, sol_actor)
+    tes_client = auth_client(tes_user, tes_actor)
+
+    centro = CentroCosto.objects.create(codigo="DECANATO", nombre="Decanato", activo=True)
+    cbu_secreto = "CBU.CATALOGO.RESERVADO.777123"
+    correo_secreto = "cobros.reservados@catalogo-sintetico.test"
+    prov = ProveedorFrecuente.objects.create(
+        nombre="Distribuidora Técnica Reservada S.A.",
+        identificacion="30-71122334-5",
+        cbu_alias=cbu_secreto,
+        correo_comprobante=correo_secreto,
+        activo=True,
+    )
+
+    resp_alta = sol_client.post(
+        reverse("gastos:presentar"),
+        {
+            "concepto": "Materiales con proveedor frecuente reservado",
+            "monto_estimado": "31000.00",
+            "tipo_flujo": "COMPRA_DIRECTA",
+            "centro_costo": str(centro.pk),
+            "proveedor_frecuente": str(prov.pk),
+        },
+    )
+    assert resp_alta.status_code == 302
+    solicitud = SolicitudGasto.objects.get(concepto="Materiales con proveedor frecuente reservado")
+    rev1 = RevisionDatosTransferencia.objects.get(solicitud=solicitud, numero_revision=1)
+    assert rev1.origen_proveedor_frecuente is True
+
+    # 1. Solicitante en detalle (y su formulario inline de corrección): NO ve CBU ni correo
+    resp_sol_det = sol_client.get(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
+    assert resp_sol_det.status_code == 200
+    html_sol_det = resp_sol_det.content.decode("utf-8")
+    assert "Distribuidora Técnica Reservada S.A." in html_sol_det
+    assert "30-71122334-5" in html_sol_det
+    assert "Resguardado en el catálogo de Cooperadora" in html_sol_det
+    assert cbu_secreto not in html_sol_det
+    assert correo_secreto not in html_sol_det
+
+    # 2. Solicitante en la pantalla dedicada de edición (/datos-transferencia/): NO ve CBU ni correo
+    url_edit = reverse("gastos:datos-transferencia", kwargs={"pk": solicitud.pk})
+    resp_sol_edit = sol_client.get(url_edit)
+    assert resp_sol_edit.status_code == 200
+    html_sol_edit = resp_sol_edit.content.decode("utf-8")
+    assert cbu_secreto not in html_sol_edit
+    assert correo_secreto not in html_sol_edit
+
+    # 3. Solicitante guarda una revisión manual posterior: ve su revisión 2, pero rev 1 sigue oculta
+    resp_rev2 = sol_client.post(
+        url_edit,
+        {
+            "titular_nombre": "Cuenta Manual Propia",
+            "identificacion": "20-33444555-6",
+            "cbu_alias": "alias.manual.titular",
+            "correo_comprobante": "manual@titular.test",
+            "centro_costo": "Decanato",
+        },
+    )
+    assert resp_rev2.status_code == 302
+    rev2 = RevisionDatosTransferencia.objects.get(solicitud=solicitud, numero_revision=2)
+    assert rev2.origen_proveedor_frecuente is False
+
+    html_sol_det2 = sol_client.get(
+        reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
+    ).content.decode("utf-8")
+    assert "alias.manual.titular" in html_sol_det2
+    assert "manual@titular.test" in html_sol_det2
+    assert cbu_secreto not in html_sol_det2
+    assert correo_secreto not in html_sol_det2
+
+    html_sol_edit2 = sol_client.get(url_edit).content.decode("utf-8")
+    assert "alias.manual.titular" in html_sol_edit2
+    assert cbu_secreto not in html_sol_edit2
+    assert correo_secreto not in html_sol_edit2
+
+    # 4. Tesorería (gastos.registrar_pago) sí accede al CBU/alias y correo de ambas revisiones
+    html_tes_det = tes_client.get(
+        reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
+    ).content.decode("utf-8")
+    assert "alias.manual.titular" in html_tes_det
+    assert cbu_secreto in html_tes_det
+    assert correo_secreto in html_tes_det

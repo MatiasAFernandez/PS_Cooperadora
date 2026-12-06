@@ -151,9 +151,33 @@ def validar_datos_transferencia(
     return valores
 
 
-def datos_de_revision(revision: RevisionDatosTransferencia) -> dict[str, str]:
-    """Devuelve sólo los campos operativos de una revisión para un formulario."""
-    return {campo: getattr(revision, campo) for campo in CAMPOS_DATOS_TRANSFERENCIA}
+def puede_ver_bancarios_revision(
+    actor: Any, revision: RevisionDatosTransferencia | None
+) -> bool:
+    """Autoriza lectura de CBU/alias y correo bancario de una revisión (SPEC-013).
+
+    Tesorería (``gastos.registrar_pago``) siempre accede. El titular propio ve
+    CBU/alias y correo únicamente cuando fueron cargados manualmente, nunca
+    cuando provienen del catálogo reservado de proveedores frecuentes.
+    """
+    if revision is None:
+        return False
+    if not revision.origen_proveedor_frecuente:
+        return True
+    return has_capability(actor, "gastos.registrar_pago")
+
+
+def datos_de_revision(
+    revision: RevisionDatosTransferencia,
+    *,
+    incluir_bancarios: bool = True,
+) -> dict[str, str]:
+    """Devuelve los campos operativos de una revisión para precargar un formulario."""
+    datos = {campo: getattr(revision, campo) for campo in CAMPOS_DATOS_TRANSFERENCIA}
+    if not incluir_bancarios:
+        datos["cbu_alias"] = ""
+        datos["correo_comprobante"] = ""
+    return datos
 
 
 def puede_consultar_datos_transferencia(actor: Any, gasto: SolicitudGasto) -> bool:

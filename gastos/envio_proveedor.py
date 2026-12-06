@@ -191,7 +191,7 @@ def enviar_comprobantes_al_proveedor(
         mensaje.attach(nombre, contenido, mime)
 
     try:
-        mensaje.send(fail_silently=False)
+        enviados_ok = mensaje.send(fail_silently=False)
     except (smtplib.SMTPException, OSError):
         logger.warning(
             "Fallo SMTP al enviar comprobantes al proveedor para solicitud_id=%s",
@@ -205,6 +205,21 @@ def enviar_comprobantes_al_proveedor(
             incluyo_comprobante_bancario=incluyo_banco,
             incluyo_constancia_atp=incluyo_atp,
             detalle_error="No se pudo entregar el correo al servidor SMTP configurado.",
+        )
+
+    if not enviados_ok or enviados_ok < 1:
+        logger.warning(
+            "El backend de correo no aceptó el envío al proveedor para solicitud_id=%s",
+            solicitud.pk,
+        )
+        return EnvioComprobanteProveedor.objects.create(
+            pago=pago,
+            correo_destino=correo_limpio,
+            estado=EnvioComprobanteProveedor.Estado.FALLIDO,
+            enviado_por_id=actor.subject_id,
+            incluyo_comprobante_bancario=incluyo_banco,
+            incluyo_constancia_atp=incluyo_atp,
+            detalle_error="El servidor de correo no aceptó la entrega del mensaje.",
         )
 
     return EnvioComprobanteProveedor.objects.create(

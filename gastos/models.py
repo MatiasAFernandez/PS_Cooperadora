@@ -311,6 +311,14 @@ class RevisionDatosTransferencia(models.Model):
         max_length=100,
         help_text="Centro de costo informado; no se confunde con la unidad requirente.",
     )
+    origen_proveedor_frecuente = models.BooleanField(
+        default=False,
+        help_text=(
+            "Indica si los datos bancarios se copiaron desde el catálogo de proveedores "
+            "frecuentes; en ese caso CBU/alias y correo bancario permanecen reservados "
+            "a Tesorería (SPEC-013)."
+        ),
+    )
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
