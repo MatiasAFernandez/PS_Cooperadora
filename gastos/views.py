@@ -3264,12 +3264,16 @@ class GestionCatalogosView(View):
                 }
             )
             if centro_form.is_valid():
-                centro_form.save()
-                messages.success(
-                    request,
-                    f"Centro de costo '{centro_form.instance.nombre}' creado exitosamente.",
-                )
-                return redirect(destino)
+                try:
+                    centro_form.save()
+                except ValidationError as exc:
+                    centro_form.add_error(None, exc)
+                else:
+                    messages.success(
+                        request,
+                        f"Centro de costo '{centro_form.instance.nombre}' creado exitosamente.",
+                    )
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
