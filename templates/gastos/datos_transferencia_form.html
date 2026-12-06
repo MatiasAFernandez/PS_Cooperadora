@@ -93,8 +93,13 @@
                     <dl class="kv-list sd-kv">
                         <div><dt>Titular o beneficiario</dt><dd>{{ revision.titular_nombre }}</dd></div>
                         <div><dt>Identificación informada</dt><dd class="font-mono">{{ revision.identificacion }}</dd></div>
+                        {% if not revision.origen_proveedor_frecuente or puede_ver_bancarios_catalogo %}
                         <div><dt>CBU o alias</dt><dd class="font-mono">{{ revision.cbu_alias }}</dd></div>
                         <div><dt>Correo para el comprobante</dt><dd class="sd-break">{{ revision.correo_comprobante }}</dd></div>
+                        {% else %}
+                        <div><dt>CBU o alias</dt><dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd></div>
+                        <div><dt>Correo para el comprobante</dt><dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd></div>
+                        {% endif %}
                         <div><dt>Centro de costo informado</dt><dd>{{ revision.centro_costo }}</dd></div>
                     </dl>
                 </details>

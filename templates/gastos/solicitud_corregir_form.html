@@ -50,7 +50,7 @@
         <dl class="kv-list">
             <div><dt>Número</dt><dd class="font-tabular">#{{ solicitud.pk }}</dd></div>
             <div><dt>Modalidad</dt><dd>{{ solicitud.get_tipo_flujo_display }}</dd></div>
-            <div><dt>Unidad requirente</dt><dd>{{ solicitud.unidad_requirente }}</dd></div>
+            {% if solicitud.unidad_requirente %}<div><dt>Unidad requirente</dt><dd>{{ solicitud.unidad_requirente }}</dd></div>{% endif %}
             <div><dt>Estado actual</dt><dd><span class="status-pill status-warning">{{ solicitud.get_estado_display }}</span></dd></div>
         </dl>
         <p class="sd-muted sd-small">

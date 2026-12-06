@@ -25,7 +25,12 @@ TIPOS = (
     ("seccion", "Título y leyenda"),
 )
 OPCIONES_LIBRES = {"producto_servicio", "centro_costo", "condicion_iva"}
-NO_EDITABLES = {"retirar_comprobante", "configuracion_revision"}
+NO_EDITABLES = {
+    "retirar_comprobante",
+    "configuracion_revision",
+    "unidad_requirente",
+    "proveedor_frecuente",
+}
 
 
 def clase_formulario(circuito):
@@ -77,7 +82,7 @@ def opciones_campo(campo):
 
 def esquema_editor(circuito):
     revision, guardados = configuracion(circuito)
-    por_clave = {c["clave"]: c for c in guardados}
+    por_clave = {c["clave"]: c for c in guardados if c["clave"] not in NO_EDITABLES}
     resultado = []
     for clave, campo in campos_base(circuito).items():
         valor = dict(
@@ -241,6 +246,8 @@ class FormularioConfigurableMixin:
         self.respuestas_previas = anterior.datos if anterior else {}
         for c in sorted(self.config_campos, key=lambda c: c["orden"]):
             clave = c["clave"]
+            if clave in NO_EDITABLES:
+                continue
             if c["tipo"] == "base":
                 campo = self.fields.get(clave)
                 if campo is None:
@@ -326,6 +333,7 @@ def guardar_respuesta(*, actor, tramite, form, escrituras=None):
         for c in form.config_campos
         if c["tipo"] == "base"
         and c["activo"]
+        and c["clave"] not in NO_EDITABLES
         and c["clave"] in form.fields
         and not isinstance(form.fields[c["clave"]], forms.FileField)
     ]

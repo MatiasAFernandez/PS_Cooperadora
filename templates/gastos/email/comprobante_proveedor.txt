@@ -1,0 +1,20 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+Comprobante de transferencia — Solicitud #{{ numero }}
+
+Informamos el registro de transferencia correspondiente al gasto «{{ concepto }}»:
+
+- Fecha de pago: {{ fecha_pago }}
+- Referencia bancaria: {{ referencia_externa }}
+- Importe neto transferido: {{ monto_neto }}{% if tiene_retencion_atp %}
+- Monto bruto: {{ monto_bruto }}
+- Retención ATP Chaco: {{ monto_retencion_atp }}{% if referencia_atp %} (Certificado: {{ referencia_atp }}){% endif %}{% endif %}
+
+Documentación adjunta en este correo:
+{% for adj in nombres_adjuntos %}- {{ adj }}
+{% endfor %}
+Por favor, conservá estos comprobantes como constancia de pago.
+
+--
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión. Por favor, no respondas a este correo.

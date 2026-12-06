@@ -176,8 +176,25 @@
 
 .nueva-solicitud .ns-grid-classification {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem 1.15rem;
+}
+
+.nueva-solicitud .ns-prov-picker {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.nueva-solicitud .ns-prov-note {
+  margin: 0.45rem 0 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  color: var(--color-info);
+  font-size: var(--text-xs);
+  line-height: 1.45;
 }
 
 .nueva-solicitud .ns-grid-transfer {
