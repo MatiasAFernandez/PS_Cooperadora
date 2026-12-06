@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.urls import reverse
 
@@ -16,6 +17,7 @@ from gastos.models import (
     RevisionDatosTransferencia,
     SolicitudGasto,
 )
+from gastos.proveedores_frecuentes import ProveedorFrecuenteEdicionForm, ProveedorFrecuenteForm
 from gestion.formularios import esquema_editor
 from gestion.models import ConfiguracionFormulario, RespuestaFormulario
 from tests.soporte_gastos import crear_gasto_sintetico
@@ -221,6 +223,8 @@ def test_crud_proveedores_frecuentes_autorizacion_validacion_y_toggle(
     adm_user, adm_actor = create_actor(
         "tesorero_prov", ["gastos.decidir", "gastos.registrar_pago"]
     )
+    grupo_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    adm_user.groups.add(grupo_pago)
     adm_client = auth_client(adm_user, adm_actor)
 
     # Rechaza el literal "frecuente" como CBU/alias
@@ -443,3 +447,152 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     assert "alias.manual.titular" in html_tes_det
     assert cbu_secreto in html_tes_det
     assert correo_secreto in html_tes_det
+
+
+@pytest.mark.django_db
+def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuracion(
+    create_actor: Any, auth_client: Any
+) -> None:
+    """demo_operadora y demo_administracion no ven ni modifican datos bancarios del catálogo."""
+    cbu_privado = "CBU.PRIVADO.CATALOGO.555999"
+    correo_privado = "pagos.privados@proveedor-cat.test"
+    prov = ProveedorFrecuente.objects.create(
+        nombre="Proveedor Reservado Catálogo S.A.",
+        identificacion="30-71998877-6",
+        cbu_alias=cbu_privado,
+        correo_comprobante=correo_privado,
+        activo=True,
+    )
+    url_catalogos = reverse("gastos:gestion_catalogos")
+    url_config = reverse("gestion:configuracion", args=["GASTO"])
+    url_gestion = reverse("gastos:proveedores_frecuentes_gestion")
+    url_toggle = reverse("gastos:proveedor_frecuente_toggle", kwargs={"pk": prov.pk})
+
+    # 1. Operadora solo decisión (demo_operadora, SIN gastos.registrar_pago)
+    op_user, op_actor = create_actor(
+        "op_sin_pago_cat", ["gastos.decidir", "gastos.consultar_todas"]
+    )
+    op_client = auth_client(op_user, op_actor)
+    resp_op_get = op_client.get(url_catalogos)
+    assert resp_op_get.status_code == 200
+    html_op = resp_op_get.content.decode("utf-8")
+    assert cbu_privado not in html_op
+    assert correo_privado not in html_op
+    assert "Proveedores frecuentes" not in html_op
+    resp_op_post = op_client.post(url_gestion, {"action": "crear_proveedor", "nombre": "X"})
+    assert resp_op_post.status_code == 403
+    assert op_client.post(url_toggle).status_code == 403
+
+    # 2. Administración solo configuración (demo_administracion, SIN gastos.registrar_pago)
+    cfg_user, cfg_actor = create_actor("cfg_sin_pago_cat", [])
+    g_cfg, _ = Group.objects.get_or_create(name="demo_administracion")
+    cfg_user.groups.add(g_cfg)
+    cfg_client = auth_client(cfg_user, cfg_actor)
+    resp_cfg_get = cfg_client.get(url_config)
+    assert resp_cfg_get.status_code == 200
+    html_cfg = resp_cfg_get.content.decode("utf-8")
+    assert cbu_privado not in html_cfg
+    assert correo_privado not in html_cfg
+    resp_cfg_post = cfg_client.post(url_gestion, {"action": "crear_proveedor", "nombre": "Y"})
+    assert resp_cfg_post.status_code == 403
+    assert cfg_client.post(url_toggle).status_code == 403
+
+    # 3. Tesorería (gastos.registrar_pago + gestion.configurar) accede en ambas vistas
+    tes_user, tes_actor = create_actor("tes_con_pago_cat", ["gastos.registrar_pago"])
+    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    tes_user.groups.add(g_pago, g_cfg)
+    tes_client = auth_client(tes_user, tes_actor)
+    for url in (url_catalogos, url_config):
+        resp_tes = tes_client.get(url)
+        assert resp_tes.status_code == 200
+        html_tes = resp_tes.content.decode("utf-8")
+        assert cbu_privado in html_tes
+        assert correo_privado in html_tes
+
+
+@pytest.mark.django_db
+def test_proveedor_frecuente_concurrencia_nombre_duplicado_devuelve_error_recuperable(
+    create_actor: Any, auth_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dos altas o ediciones intercaladas con el mismo nombre no dejan salir IntegrityError."""
+    from django.db import IntegrityError
+
+    datos_1 = {
+        "nombre": "Electro Chaco S.R.L.",
+        "identificacion": "30-70111222-3",
+        "cbu_alias": "electro.chaco.1",
+        "correo_comprobante": "uno@electro.test",
+        "activo": True,
+    }
+    datos_2 = {
+        "nombre": "electro chaco s.r.l.",
+        "identificacion": "30-70111222-4",
+        "cbu_alias": "electro.chaco.2",
+        "correo_comprobante": "dos@electro.test",
+        "activo": True,
+    }
+    f1 = ProveedorFrecuenteForm(data=datos_1)
+    f2 = ProveedorFrecuenteForm(data=datos_2)
+    assert f1.is_valid()
+    assert f2.is_valid()
+    p1 = f1.save()
+    with pytest.raises(ValidationError) as exc_alta:
+        f2.save()
+    assert "nombre" in exc_alta.value.message_dict
+
+    # Dos ediciones intercaladas intentando renombrar al mismo nombre
+    p2 = ProveedorFrecuente.objects.create(
+        nombre="Otro Proveedor S.A.",
+        identificacion="30-70333444-5",
+        cbu_alias="otro.proveedor.cbu",
+        correo_comprobante="otro@proveedor.test",
+        activo=True,
+    )
+    e1 = ProveedorFrecuenteEdicionForm(
+        data={
+            "nombre": "Nombre Compartido S.A.",
+            "identificacion": p1.identificacion,
+            "cbu_alias": p1.cbu_alias,
+            "correo_comprobante": p1.correo_comprobante,
+        },
+        instance=p1,
+    )
+    e2 = ProveedorFrecuenteEdicionForm(
+        data={
+            "nombre": "nombre compartido s.a.",
+            "identificacion": p2.identificacion,
+            "cbu_alias": p2.cbu_alias,
+            "correo_comprobante": p2.correo_comprobante,
+        },
+        instance=p2,
+    )
+    assert e1.is_valid()
+    assert e2.is_valid()
+    e1.save()
+    with pytest.raises(ValidationError) as exc_edit:
+        e2.save()
+    assert "nombre" in exc_edit.value.message_dict
+
+    # En la vista HTTP POST, un IntegrityError de carrera devuelve 400 con error en 'nombre'
+    tes_user, tes_actor = create_actor("tes_conc_prov", ["gastos.registrar_pago"])
+    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    tes_user.groups.add(g_pago)
+    tes_client = auth_client(tes_user, tes_actor)
+
+    def _forzar_integrity_error(self: Any, *args: Any, **kwargs: Any) -> None:
+        raise IntegrityError("duplicate key value violates unique constraint")
+
+    monkeypatch.setattr(ProveedorFrecuente, "save", _forzar_integrity_error)
+    resp = tes_client.post(
+        reverse("gastos:proveedores_frecuentes_gestion"),
+        {
+            "action": "crear_proveedor",
+            "nombre": "Nuevo en Carrera S.A.",
+            "identificacion": "30-70555666-7",
+            "cbu_alias": "carrera.alias.ok",
+            "correo_comprobante": "carrera@proveedor.test",
+            "activo": "on",
+        },
+    )
+    assert resp.status_code == 400
+    assert "Ya existe un proveedor frecuente con ese nombre." in resp.content.decode("utf-8")

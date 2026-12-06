@@ -1,7 +1,7 @@
 """Vistas administrativas del catálogo de proveedores frecuentes de Gastos."""
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
@@ -13,7 +13,7 @@ from gastos.proveedores_frecuentes import (
 )
 from gastos.views import (
     _enforce_actor,
-    _puede_administrar_catalogos,
+    _puede_administrar_proveedores_frecuentes,
     _render_error_catalogos,
     _resolver_retorno_catalogos,
     contexto_catalogos,
@@ -30,7 +30,7 @@ class ProveedorFrecuenteGestionView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        if not _puede_administrar_catalogos(actor):
+        if not _puede_administrar_proveedores_frecuentes(actor):
             raise PermissionDenied("No tenés permiso para administrar proveedores frecuentes.")
 
         destino, _ = _resolver_retorno_catalogos(request, actor)
@@ -39,12 +39,16 @@ class ProveedorFrecuenteGestionView(View):
         if action == "crear_proveedor":
             form = ProveedorFrecuenteForm(request.POST)
             if form.is_valid():
-                proveedor = form.save()
-                messages.success(
-                    request,
-                    f"Proveedor frecuente «{proveedor.nombre}» registrado correctamente.",
-                )
-                return redirect(destino)
+                try:
+                    proveedor = form.save()
+                except ValidationError as exc:
+                    form.add_error(None, exc)
+                else:
+                    messages.success(
+                        request,
+                        f"Proveedor frecuente «{proveedor.nombre}» registrado correctamente.",
+                    )
+                    return redirect(destino)
             ctx = contexto_catalogos(actor)
             ctx["proveedor_form"] = form
             return _render_error_catalogos(request, actor, ctx)
@@ -57,12 +61,16 @@ class ProveedorFrecuenteGestionView(View):
             proveedor = get_object_or_404(ProveedorFrecuente, pk=int(raw_id))
             edicion_form = ProveedorFrecuenteEdicionForm(request.POST, instance=proveedor)
             if edicion_form.is_valid():
-                actualizado = edicion_form.save()
-                messages.success(
-                    request,
-                    f"Proveedor frecuente «{actualizado.nombre}» actualizado correctamente.",
-                )
-                return redirect(destino)
+                try:
+                    actualizado = edicion_form.save()
+                except ValidationError as exc:
+                    edicion_form.add_error(None, exc)
+                else:
+                    messages.success(
+                        request,
+                        f"Proveedor frecuente «{actualizado.nombre}» actualizado correctamente.",
+                    )
+                    return redirect(destino)
             ctx = contexto_catalogos(actor)
             ctx["proveedor_editado_id"] = proveedor.pk
             ctx["proveedor_edicion_form"] = edicion_form
@@ -82,7 +90,7 @@ class ProveedorFrecuenteToggleView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        if not _puede_administrar_catalogos(actor):
+        if not _puede_administrar_proveedores_frecuentes(actor):
             raise PermissionDenied("No tenés permiso para administrar proveedores frecuentes.")
 
         destino, _ = _resolver_retorno_catalogos(request, actor)

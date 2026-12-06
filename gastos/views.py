@@ -3068,14 +3068,26 @@ def _puede_administrar_catalogos(actor: Any) -> bool:
     )
 
 
+def _puede_administrar_proveedores_frecuentes(actor: Any) -> bool:
+    """Sólo perfiles con gastos.registrar_pago acceden a datos bancarios del catálogo (SPEC-013)."""
+    if actor is None:
+        return False
+    return has_capability(actor, "gastos.registrar_pago")
+
+
 CentroCostoEdicionForm = forms.modelform_factory(CentroCosto, fields=["nombre"])
 
 
 def contexto_catalogos(actor):
     centros = CentroCosto.objects.all().order_by("nombre")
     centro_form = CentroCostoForm()
-    proveedores = ProveedorFrecuente.objects.all().order_by("nombre")
-    proveedor_form = ProveedorFrecuenteForm()
+    puede_proveedores = _puede_administrar_proveedores_frecuentes(actor)
+    proveedores = (
+        ProveedorFrecuente.objects.all().order_by("nombre")
+        if puede_proveedores
+        else ProveedorFrecuente.objects.none()
+    )
+    proveedor_form = ProveedorFrecuenteForm() if puede_proveedores else None
     atp_form = ParametrosATPForm(
         initial={
             "base_imponible_atp": obtener_base_imponible_atp(),
@@ -3086,6 +3098,7 @@ def contexto_catalogos(actor):
         actor=actor,
         centros_costo=centros,
         centro_form=centro_form,
+        puede_administrar_proveedores=puede_proveedores,
         proveedores_frecuentes=proveedores,
         proveedor_form=proveedor_form,
         atp_form=atp_form,

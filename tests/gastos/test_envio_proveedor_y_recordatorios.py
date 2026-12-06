@@ -507,3 +507,78 @@ def test_recordatorios_deuda_respeta_elegibilidad_cuenta_local_sin_fallback_lega
     assert resumen.sin_correo == 2
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["habilitada.local@frre.utn.test"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recordatorios_deuda_relee_cuenta_dentro_del_bloqueo_si_cambia_durante_lote(
+    create_actor: Any,
+    fake_document_provider: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Any,
+) -> None:
+    """Si una cuenta local pasa a RECHAZADA durante el lote, no recibe ni registra recordatorio."""
+    from django.core.mail import EmailMultiAlternatives
+    from django.utils import timezone
+
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.LOCAL_IDENTITY_ENABLED = True
+    settings.DEMO_IDENTITY_ENABLED = False
+    settings.GASTOS_RENDICION_DIAS_GRACIA = 15
+    settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
+
+    _, pag_actor = create_actor("pag_lote_cambio", ["gastos.decidir"])
+    ahora = timezone.now()
+
+    u1, _ = create_actor("sol_lote_1", ["gastos.presentar"])
+    CuentaLocal.objects.create(
+        user=u1,
+        nombre_completo="Primera Cuenta",
+        email="primera@frre.utn.test",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=ahora,
+    )
+    g1, _, _ = _crear_gasto_pagado(
+        solicitante=u1,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        fecha_pago="2026-11-01",
+        monto_bruto="10000.00",
+        monto_retencion_atp="0.00",
+        con_constancia_atp=False,
+    )
+
+    u2, _ = create_actor("sol_lote_2", ["gastos.presentar"])
+    cuenta2 = CuentaLocal.objects.create(
+        user=u2,
+        nombre_completo="Segunda Cuenta",
+        email="segunda@frre.utn.test",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=ahora,
+    )
+    g2, _, _ = _crear_gasto_pagado(
+        solicitante=u2,
+        pagador_actor=pag_actor,
+        fake_document_provider=fake_document_provider,
+        fecha_pago="2026-11-02",
+        monto_bruto="11000.00",
+        monto_retencion_atp="0.00",
+        con_constancia_atp=False,
+    )
+
+    send_original = EmailMultiAlternatives.send
+
+    def _send_y_rechazar_segunda(self: Any, *args: Any, **kwargs: Any) -> int:
+        res = send_original(self, *args, **kwargs)
+        CuentaLocal.objects.filter(pk=cuenta2.pk).update(estado=CuentaLocal.Estado.RECHAZADA)
+        return res
+
+    monkeypatch.setattr(EmailMultiAlternatives, "send", _send_y_rechazar_segunda)
+
+    resumen = ejecutar_recordatorios_deuda(fecha_referencia=date(2026, 11, 14))
+    assert resumen.candidatos == 2
+    assert resumen.enviados == 1
+    assert resumen.sin_correo == 1
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["primera@frre.utn.test"]
+    assert RecordatorioDeudaEnviado.objects.filter(solicitud=g1, dias_antes=3).exists()
+    assert not RecordatorioDeudaEnviado.objects.filter(solicitud=g2).exists()

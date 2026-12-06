@@ -5,6 +5,7 @@ from typing import Any
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
 
 from gastos.datos_transferencia import (
     LONGITUDES_DATOS_TRANSFERENCIA,
@@ -81,6 +82,19 @@ class _BaseProveedorFrecuenteForm(forms.ModelForm):
         except ValidationError as exc:
             raise ValidationError(MENSAJE_CORREO_COMPROBANTE_INVALIDO) from exc
         return valor
+
+    def save(self, commit: bool = True) -> ProveedorFrecuente:
+        instance = super().save(commit=False)
+        if not commit:
+            return instance
+        try:
+            with transaction.atomic():
+                instance.save()
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"nombre": "Ya existe un proveedor frecuente con ese nombre."}
+            ) from exc
+        return instance
 
 
 class ProveedorFrecuenteForm(_BaseProveedorFrecuenteForm):

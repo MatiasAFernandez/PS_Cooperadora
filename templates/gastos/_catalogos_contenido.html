@@ -142,6 +142,7 @@
         {% endif %}
     </section>
 
+    {% if puede_administrar_proveedores %}
     <section class="card catalog-card" aria-labelledby="catalog-proveedores">
         <header class="catalog-section-head">
             <div>
@@ -302,6 +303,7 @@
             <p class="catalog-filter-empty">Todavía no hay proveedores frecuentes registrados.</p>
         {% endif %}
     </section>
+    {% endif %}
 
     <section class="card catalog-card" aria-labelledby="catalog-atp">
         <header class="catalog-section-head">

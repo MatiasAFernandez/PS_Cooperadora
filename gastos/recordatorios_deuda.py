@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
@@ -18,7 +19,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from gastos.models import RecordatorioDeudaEnviado, SolicitudGasto
+from gastos.models import RecordatorioDeudaEnviado
 from gastos.queries import compras_directas_con_deuda_documental
 from gastos.services import _vencimiento_factura_definitiva
 from identidad.services import actor_para_usuario
@@ -77,9 +78,17 @@ def _advisory_lock_recordatorio(solicitud_id: int, hito_dias: int) -> Iterator[b
                 )
 
 
-def _correo_titular(solicitud: SolicitudGasto) -> str:
-    """Resuelve el correo elegible del titular reutilizando las reglas vigentes de identidad."""
-    titular = solicitud.solicitante
+def _correo_titular_actual(user_id: int) -> str:
+    """Re-lee la cuenta vigente en BD y resuelve el correo elegible según identidad."""
+    titular = (
+        get_user_model()
+        .objects.select_related("cuenta_local")
+        .prefetch_related("groups")
+        .filter(pk=user_id)
+        .first()
+    )
+    if titular is None:
+        return ""
     group_names = [group.name for group in titular.groups.all()]
     actor = actor_para_usuario(titular, group_names=group_names)
     if actor is None or not actor.email_registrado:
@@ -158,53 +167,13 @@ def ejecutar_recordatorios_deuda(
             omitidos_ya_enviados += 1
             continue
 
-        correo = _correo_titular(solicitud)
-        if not correo:
-            sin_correo += 1
-            continue
-
         if dry_run:
-            enviados += 1
+            correo = _correo_titular_actual(solicitud.solicitante_id)
+            if not correo:
+                sin_correo += 1
+            else:
+                enviados += 1
             continue
-
-        en_mora = dias_restantes < 0
-        vence_hoy = dias_restantes == 0
-        enlace = f"{base_url}/gastos/{solicitud.pk}/"
-        contexto = {
-            "numero": solicitud.pk,
-            "concepto": solicitud.concepto,
-            "fecha_pago": date_format(solicitud.pago_externo.fecha_pago, "d/m/Y"),
-            "fecha_vencimiento": date_format(vencimiento, "d/m/Y"),
-            "dias_restantes": dias_restantes,
-            "en_mora": en_mora,
-            "vence_hoy": vence_hoy,
-            "factura_para_corregir": bool(getattr(solicitud, "factura_para_corregir", False)),
-            "enlace": enlace,
-        }
-        if en_mora:
-            asunto = (
-                f"[Cooperadora UTN FRRe] Factura definitiva vencida — Solicitud #{solicitud.pk}"
-            )
-        elif vence_hoy:
-            asunto = (
-                f"[Cooperadora UTN FRRe] Hoy vence la rendición de factura — "
-                f"Solicitud #{solicitud.pk}"
-            )
-        else:
-            asunto = (
-                f"[Cooperadora UTN FRRe] Recordatorio: falta factura definitiva — "
-                f"Solicitud #{solicitud.pk}"
-            )
-
-        cuerpo_txt = render_to_string("gastos/email/recordatorio_rendicion.txt", contexto).strip()
-        cuerpo_html = render_to_string("gastos/email/recordatorio_rendicion.html", contexto)
-        msg = EmailMultiAlternatives(
-            subject=asunto,
-            body=cuerpo_txt,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=[correo],
-        )
-        msg.attach_alternative(cuerpo_html, "text/html")
 
         with _advisory_lock_recordatorio(solicitud.pk, hito_dias) as adquirido:
             if not adquirido:
@@ -215,6 +184,53 @@ def ejecutar_recordatorios_deuda(
             ).exists():
                 omitidos_ya_enviados += 1
                 continue
+
+            correo = _correo_titular_actual(solicitud.solicitante_id)
+            if not correo:
+                sin_correo += 1
+                continue
+
+            en_mora = dias_restantes < 0
+            vence_hoy = dias_restantes == 0
+            enlace = f"{base_url}/gastos/{solicitud.pk}/"
+            contexto = {
+                "numero": solicitud.pk,
+                "concepto": solicitud.concepto,
+                "fecha_pago": date_format(solicitud.pago_externo.fecha_pago, "d/m/Y"),
+                "fecha_vencimiento": date_format(vencimiento, "d/m/Y"),
+                "dias_restantes": dias_restantes,
+                "en_mora": en_mora,
+                "vence_hoy": vence_hoy,
+                "factura_para_corregir": bool(getattr(solicitud, "factura_para_corregir", False)),
+                "enlace": enlace,
+            }
+            if en_mora:
+                asunto = (
+                    f"[Cooperadora UTN FRRe] Factura definitiva vencida — Solicitud #{solicitud.pk}"
+                )
+            elif vence_hoy:
+                asunto = (
+                    f"[Cooperadora UTN FRRe] Hoy vence la rendición de factura — "
+                    f"Solicitud #{solicitud.pk}"
+                )
+            else:
+                asunto = (
+                    f"[Cooperadora UTN FRRe] Recordatorio: falta factura definitiva — "
+                    f"Solicitud #{solicitud.pk}"
+                )
+
+            cuerpo_txt = render_to_string(
+                "gastos/email/recordatorio_rendicion.txt", contexto
+            ).strip()
+            cuerpo_html = render_to_string("gastos/email/recordatorio_rendicion.html", contexto)
+            msg = EmailMultiAlternatives(
+                subject=asunto,
+                body=cuerpo_txt,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[correo],
+            )
+            msg.attach_alternative(cuerpo_html, "text/html")
+
             try:
                 enviados_ok = msg.send(fail_silently=False)
             except (smtplib.SMTPException, OSError):
