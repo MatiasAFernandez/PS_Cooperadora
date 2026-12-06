@@ -121,7 +121,7 @@ Desde **Rendiciones pendientes por titular**, un perfil con consulta global de G
 
 La excepción permite presentar nuevas solicitudes de Gastos desde el otorgamiento hasta el instante de vencimiento, excluido. La mora y las rendiciones pendientes siguen visibles, y la subsanación conserva su recorrido habitual. Una revocación anticipada exige motivo y, como un vencimiento, hace que el próximo envío vuelva a evaluar la mora. Cada titular puede tener como máximo una excepción vigente. El historial por cuenta registra motivo, actor y fecha de otorgamiento, vencimiento previsto y, si se revoca, motivo, actor y fecha de revocación.
 
-La activación para la demo requiere `DEMO_IDENTITY_ENABLED` y una asignación explícita a una cuenta sintética con consulta global de Gastos. El grupo propuesto para otorgar esa capacidad es `demo_gastos_excepciones`. La asignación institucional y el contrato común de [#85](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/85) quedan sujetos a revisión con Matías y validación con Cooperadora.
+La activación para la demo requiere `DEMO_IDENTITY_ENABLED`, o bien en entornos con acceso local sin demo un opt-in explícito mediante `LOCAL_IDENTITY_ENABLED=true` y `GASTOS_EXCEPCIONES_DEUDA_ENABLED=true` (activar el acceso local por sí solo no habilita esta hipótesis). En ambos casos exige asignación explícita de la capacidad a una cuenta con consulta global de Gastos; el grupo propuesto es `demo_gastos_excepciones`. La asignación institucional y el contrato común de [#85](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/85) quedan sujetos a revisión con Matías y validación con Cooperadora.
 
 ### Regla Impositiva de Retención ATP
 
