@@ -155,9 +155,10 @@ def test_dockerfile_copia_solo_rutas_de_aplicacion_y_dockerignore_excluye_locale
     }
     for patron in (
         "docs/",
-        "media/",
-        ".local/",
-        "private_documents/",
+        "**/media",
+        "**/.local",
+        "**/private_documents",
+        "**/temp",
         "**/.env",
         "**/.env.*",
         "!.env.example",
