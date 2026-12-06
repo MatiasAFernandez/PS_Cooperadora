@@ -5,14 +5,19 @@
         <input type="hidden" name="estado" value="{{ estado }}">
         <input type="hidden" name="page" value="{{ page_obj.number }}">
         <p class="avisos-intro">Elegí qué avisos querés recibir en la bandeja y por correo, si está habilitado.</p>
-        {% for grupo, campos in preferencias.campos_por_grupo %}
-        <fieldset class="avisos-preferencias-grupo">
-            <legend>{{ grupo }}</legend>
-            {% for campo in campos %}
-            <label class="avisos-preferencia" for="{{ campo.id_for_label }}">{{ campo }} {{ campo.label }}</label>
+        <div class="avisos-preferencias-grupos">
+            {% for grupo, campos in preferencias.campos_por_grupo %}
+            <fieldset class="avisos-preferencias-grupo">
+                <legend>{{ grupo }}</legend>
+                {% for campo in campos %}
+                <label class="avisos-preferencia" for="{{ campo.id_for_label }}">
+                    {{ campo }}
+                    <span>{{ campo.label }}</span>
+                </label>
+                {% endfor %}
+            </fieldset>
             {% endfor %}
-        </fieldset>
-        {% endfor %}
-        <div><button class="btn btn-primary" type="submit">Guardar preferencias</button></div>
+        </div>
+        <button class="btn btn-primary avisos-preferencias-guardar" type="submit">Guardar preferencias</button>
     </form>
 </details>
