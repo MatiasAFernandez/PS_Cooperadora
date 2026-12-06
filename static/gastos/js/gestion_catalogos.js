@@ -28,7 +28,9 @@
     const searchInput = document.getElementById('catalog-search');
     const statusSelect = document.getElementById('catalog-status');
     const emptyNotice = document.querySelector('[data-catalog-empty]');
-    const catalogTable = document.querySelector('.catalog-table');
+    const catalogTable =
+      document.querySelector('[data-catalog-centros-table]') ||
+      document.querySelector('.catalog-table');
     const rows = Array.from(document.querySelectorAll('[data-catalog-row]'));
 
     // 1. Mostrar herramientas de búsqueda y filtrado al disponer de JavaScript
@@ -101,9 +103,8 @@
       statusSelect.addEventListener('change', filterRows);
     }
 
-    // 3. Panel «+ Nuevo centro» con Cancelar, Escape y foco inicial
-    const createDetails = document.querySelector('[data-catalog-create]');
-    if (createDetails) {
+    // 3. Paneles de alta («+ Nuevo centro» / «+ Nuevo proveedor frecuente») con Cancelar, Escape y foco inicial
+    document.querySelectorAll('[data-catalog-create]').forEach((createDetails) => {
       const createSummary = createDetails.querySelector('summary');
       const createForm = createDetails.querySelector('form');
       const cancelCreateBtn = createDetails.querySelector('[data-catalog-cancel-create]');
@@ -126,7 +127,9 @@
           return;
         }
         const invalid = createDetails.querySelector('[aria-invalid="true"]');
-        const firstInput = invalid || createDetails.querySelector('input[name="codigo"]');
+        const firstInput =
+          invalid ||
+          createDetails.querySelector('input:not([type="hidden"]):not([type="checkbox"]), select, textarea');
         focusSafe(firstInput);
       });
 
@@ -136,7 +139,7 @@
           closeCreatePanel();
         }
       });
-    }
+    });
 
     // 4. Diálogo modal nativo (<dialog>) para Editar y Desactivar centros
     const dialog = document.querySelector('[data-catalog-dialog]');

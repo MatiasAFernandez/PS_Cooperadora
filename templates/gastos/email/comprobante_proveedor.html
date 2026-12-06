@@ -1,0 +1,92 @@
+{% comment %}Correo HTML institucional UTN FRRe de comprobantes de pago al proveedor.{% endcomment %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comprobante de transferencia — Solicitud #{{ numero }} — Cooperadora UTN FRRe</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f7f7f5; font-family: Arial, Helvetica, sans-serif; color: #374151; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f7f7f5; margin: 0; padding: 24px 12px;">
+    <tr>
+      <td align="center" style="padding: 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 620px; background-color: #ffffff; border: 1px solid #e3e3de; border-radius: 8px; overflow: hidden;">
+          <tr>
+            <td style="background-color: #263251; padding: 18px 24px; color: #ffffff; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #d8e4f0;">
+                Universidad Tecnológica Nacional &middot; Facultad Regional Resistencia
+              </p>
+              <p style="margin: 4px 0 0 0; font-size: 17px; font-weight: 700; color: #ffffff;">
+                Asociación Cooperadora
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 24px; font-family: Arial, Helvetica, sans-serif;">
+              <h1 style="margin: 0 0 12px 0; font-size: 20px; line-height: 1.3; font-weight: 700; color: #111827;">
+                Comprobante de transferencia
+              </h1>
+              <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+                Adjuntamos la documentación del pago registrado por la Asociación Cooperadora de la UTN FRRe correspondiente a la solicitud <strong>#{{ numero }}</strong> ({{ concepto }}).
+              </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #fafaf8; border: 1px solid #e3e3de; border-radius: 6px; margin-bottom: 18px;">
+                <tr>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Fecha de pago</span>
+                    <span style="display: block; margin-top: 3px; font-size: 15px; font-weight: 700; color: #111827;">{{ fecha_pago }}</span>
+                  </td>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Referencia bancaria</span>
+                    <span style="display: block; margin-top: 3px; font-size: 15px; font-weight: 700; color: #111827;">{{ referencia_externa }}</span>
+                  </td>
+                </tr>
+                {% if tiene_retencion_atp %}
+                <tr>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Monto bruto</span>
+                    <span style="display: block; margin-top: 3px; font-size: 15px; font-weight: 700; color: #111827;">{{ monto_bruto }}</span>
+                  </td>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Retención ATP Chaco</span>
+                    <span style="display: block; margin-top: 3px; font-size: 15px; font-weight: 700; color: #111827;">{{ monto_retencion_atp }}{% if referencia_atp %} (Cert. {{ referencia_atp }}){% endif %}</span>
+                  </td>
+                </tr>
+                {% endif %}
+                <tr>
+                  <td colspan="2" style="padding: 12px 16px; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Neto transferido</span>
+                    <span style="display: block; margin-top: 3px; font-size: 17px; font-weight: 700; color: #184c7b;">{{ monto_neto }}</span>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #111827;">
+                Archivos adjuntos:
+              </p>
+              <ul style="margin: 0 0 18px 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: #374151;">
+                {% for adj in nombres_adjuntos %}
+                  <li>{{ adj }}</li>
+                {% endfor %}
+              </ul>
+
+              <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6b7280;">
+                Conservá estos comprobantes como constancia del pago realizado.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #fafaf8; border-top: 1px solid #e3e3de; padding: 14px 24px; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #4b5563; font-weight: 700;">
+                Asociación Cooperadora &middot; UTN Facultad Regional Resistencia
+              </p>
+              <p style="margin: 2px 0 0 0; font-size: 12px; line-height: 1.5; color: #6b7280;">
+                Notificación automática del sistema de gestión. Por favor, no respondas a este correo.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
