@@ -1,6 +1,6 @@
 """Vistas para el circuito de gastos."""
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -2607,9 +2607,10 @@ class SolicitudGastoPagoView(View):
             elif texto.count(".") > 1:
                 texto = texto.replace(".", "")
             try:
-                return Decimal(texto)
-            except Exception:
+                numero = Decimal(texto)
+            except (ValueError, InvalidOperation):
                 return None
+            return numero if numero.is_finite() else None
 
         bruto_valor = _decimal_formulario(form["monto_bruto"].value())
         if bruto_valor is None:

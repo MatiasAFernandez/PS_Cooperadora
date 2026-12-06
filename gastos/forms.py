@@ -658,6 +658,17 @@ def normalizar_importe_monetario(valor: Any, nombre_campo: str = "importe") -> s
     return texto
 
 
+def _parse_decimal_finito(valor: str | None) -> Decimal | None:
+    """Convierte a Decimal únicamente valores finitos; devuelve None si no aplica."""
+    if not valor:
+        return None
+    try:
+        numero = Decimal(valor)
+    except (ValueError, InvalidOperation):
+        return None
+    return numero if numero.is_finite() else None
+
+
 class PagoExternoForm(forms.Form):
     """Captura del pago externo documentado.
 
@@ -827,12 +838,8 @@ class PagoExternoForm(forms.Form):
         bruto_str = cleaned_data.get("monto_bruto")
         retencion_str = cleaned_data.get("monto_retencion_atp")
         if bruto_str and retencion_str:
-            try:
-                bruto = Decimal(bruto_str)
-                retencion = Decimal(retencion_str)
-            except (ValueError, InvalidOperation):
-                bruto = None
-                retencion = None
+            bruto = _parse_decimal_finito(bruto_str)
+            retencion = _parse_decimal_finito(retencion_str)
             if bruto is not None and retencion is not None and retencion >= bruto:
                 self.add_error(
                     "monto_retencion_atp",
@@ -855,10 +862,7 @@ class PagoExternoForm(forms.Form):
                     "Al diferir la constancia ATP no se debe informar una referencia.",
                 )
         elif retencion_str:
-            try:
-                retencion = Decimal(retencion_str)
-            except (ValueError, InvalidOperation):
-                retencion = None
+            retencion = _parse_decimal_finito(retencion_str)
             if retencion == Decimal("0.00") and constancia_atp:
                 self.add_error(
                     "constancia_atp",
@@ -946,12 +950,8 @@ class RectificacionPagoForm(forms.Form):
         bruto_str = cleaned_data.get("monto_bruto")
         retencion_str = cleaned_data.get("monto_retencion_atp")
         if bruto_str and retencion_str:
-            try:
-                bruto = Decimal(bruto_str)
-                retencion = Decimal(retencion_str)
-            except (ValueError, InvalidOperation):
-                bruto = None
-                retencion = None
+            bruto = _parse_decimal_finito(bruto_str)
+            retencion = _parse_decimal_finito(retencion_str)
             if bruto is not None and retencion is not None and retencion >= bruto:
                 self.add_error(
                     "monto_retencion_atp",
