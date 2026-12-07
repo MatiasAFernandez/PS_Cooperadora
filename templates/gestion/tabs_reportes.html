@@ -1,7 +1,14 @@
 <div class="gestion-tabs">
-  <nav class="ui-tabs-segmented" aria-label="Reportes">
-    {% if "gastos.consultar_todas" in actor.capabilities %}<a href="{% url 'gestion:reporte_gastos' %}"{% if reporte_circuito == 'GASTO' %} aria-current="page"{% endif %}>Gastos</a>{% endif %}
-    {% if "facturacion.consultar_todas" in actor.capabilities %}<a href="{% url 'gestion:reporte_facturacion' %}"{% if reporte_circuito == 'FACTURACION' %} aria-current="page"{% endif %}>Facturación</a>{% endif %}
-    {% if "gastos.consultar_todas" in actor.capabilities %}<a href="{% url 'gestion:reporte_historico' %}"{% if reporte_circuito == 'HISTORICO' %} aria-current="page"{% endif %}>Históricos y evolución</a>{% endif %}
-  </nav>
+  {% if "gastos.consultar_todas" in actor.capabilities and "facturacion.consultar_todas" in actor.capabilities %}
+    <nav class="ui-tabs-segmented" aria-label="Circuitos de reportes">
+      <a href="{% url 'gestion:reporte_gastos' %}"{% if reporte_circuito == 'GASTO' or reporte_circuito == 'HISTORICO' %} aria-current="page"{% endif %}>Gastos</a>
+      <a href="{% url 'gestion:reporte_facturacion' %}"{% if reporte_circuito == 'FACTURACION' %} aria-current="page"{% endif %}>Facturación</a>
+    </nav>
+  {% endif %}
+  {% if reporte_circuito == 'GASTO' or reporte_circuito == 'HISTORICO' %}
+    <nav class="ui-tabs-underline gestion-reporte-subtabs" aria-label="Vistas del reporte de gastos">
+      <a href="{% url 'gestion:reporte_gastos' %}"{% if reporte_circuito == 'GASTO' %} aria-current="page"{% endif %}>Ejecución del ejercicio</a>
+      <a href="{% url 'gestion:reporte_historico' %}"{% if reporte_circuito == 'HISTORICO' %} aria-current="page"{% endif %}>Histórico y evolución</a>
+    </nav>
+  {% endif %}
 </div>

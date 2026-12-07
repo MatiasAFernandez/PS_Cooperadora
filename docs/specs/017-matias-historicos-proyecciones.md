@@ -64,7 +64,7 @@ Plantilla y cobertura reales; carga parcial o rechazo de lote; clave de duplicad
 
 ## Alcance técnico de Ola 3 en Gastos
 
-- **Carga inicial.** Configuración → Históricos e IPC, con capacidad
+- **Carga inicial.** Configuración → Históricos e inflación → Gastos históricos, con capacidad
   `gestion.configurar`. Se admiten CSV (UTF-8 con o sin BOM o Latin-1, coma o
   punto y coma) y XLSX (cada hoja con datos debe tener encabezados de fecha e
   importe). Límite de 5 MiB, 20.000 filas con datos y 80 columnas. Se conservan
@@ -76,20 +76,30 @@ Plantilla y cobertura reales; carga parcial o rechazo de lote; clave de duplicad
   en ausencia de un identificador interoperable. Se deshabilita el efecto del
   lote sin borrar sus filas y se puede reactivar si sus huellas y archivo siguen
   libres de conflictos con lotes activos.
-- **Reporte.** Reportes → Históricos y evolución, con `gastos.consultar_todas`.
+- **Reporte.** Reportes → Gastos → Histórico y evolución, con `gastos.consultar_todas`
+  (compartiendo el mismo marco directivo e impresión A4 que Ejecución del ejercicio).
   En la serie combinada se toma el histórico activo hasta la última fecha
-  de esos lotes inclusive y las solicitudes operativas posteriores por fecha
-  local de presentación. El corte es visible e independiente de los filtros.
-  Los modos de fuente individual permiten inspeccionar el solapamiento. La
-  medida es el importe solicitado, con un conteo por solicitud aunque exista
-  un pago. El porcentaje por centro se calcula sobre ese conteo.
-- **IPC y referencia.** Se carga el nivel mensual por CSV o se edita
-  manualmente. El importe constante es el nominal por el cociente entre el
-  último índice cargado y el índice del mes del movimiento. Si faltan índices
-  de meses con solicitudes, el reporte enumera los faltantes y mantiene los
-  conteos. Con cobertura completa, la referencia usa el promedio constante de
-  los meses del período filtrado con solicitudes, multiplicado por 3, 6 y 12.
-  Indica el mes base y su carácter orientativo, sin predicción ni aprobación
-  presupuestaria.
+  de esos lotes inclusive y las solicitudes operativas posteriores (excluyendo
+  rechazadas) por fecha local de presentación. En solicitudes del sistema se usa
+  el gasto bruto pagado cuando existe pago registrado y el monto estimado en caso
+  contrario, con un conteo por solicitud. El corte y la composición
+  histórico/sistema son visibles e independientes de los filtros. Los modos de
+  fuente individual permiten inspeccionar el solapamiento. Con importes
+  disponibles, la distribución por centro ordena por importe (`%` del gasto) y
+  cae a cantidad de solicitudes cuando falta IPC.
+- **IPC y referencia.** Se puede importar el CSV de divisiones del INDEC
+  directamente (Nivel general nacional, diciembre de 2016 = 100), tomando
+  tanto el nivel del índice como la variación mensual (`v_m_IPC`). También se
+  admite un CSV propio (por nivel o por variación mensual encadenable) o el
+  alta manual mensual ingresando solo el porcentaje de inflación (que encadena
+  automáticamente sobre el índice del mes anterior) o el nivel exacto. Con
+  cobertura completa de IPC, el reporte abre directamente en pesos constantes;
+  cada importe se multiplica por el cociente entre el último índice cargado y el
+  índice del mes del movimiento. Si faltan índices de meses con solicitudes, el
+  reporte enumera los faltantes y mantiene los conteos. Con cobertura completa,
+  el promedio mensual y la referencia (3, 6 y 12 meses) se calculan sobre los
+  meses calendario efectivos del período filtrado (evitando inflar áreas
+  esporádicas o meses sin actividad). Indica el mes base y su carácter
+  orientativo, sin predicción ni aprobación presupuestaria.
 
 Fuente: demo de Cooperadora del 29/10/2026, audio y dos transcripciones locales en `docs/fuentes/Demo/`. Matías identificó el 31/10/2026 la versión demostrada: `09095a6d472bfcceeab21a4b371c7880f35e98c4`. Las transcripciones corresponden al mismo audio. No se publica el audio ni su contenido incidental. Registro operativo y síntesis de evidencia: #29.

@@ -5,8 +5,8 @@
      data-selector-comprobante
      data-component-id="{{ component_id }}"
      data-file-drop-custom
-     data-max-bytes="{{ limite.bytes|unlocalize }}"
-     data-error-peso="{{ limite.mensaje_exceso }}"
+     data-max-bytes="{{ max_bytes|default:limite.bytes|unlocalize }}"
+     data-error-peso="{{ error_peso|default:limite.mensaje_exceso }}"
      data-formatos="{{ formatos|default:'pdf-imagen' }}"
      data-titulo-visor="{{ titulo_visor|default:'Comprobante' }}">
     <div class="sc-dropzone" id="{{ component_id }}-drop" data-sc-drop>
@@ -17,7 +17,7 @@
                id="{{ component_id }}-label"
                data-sc-trigger
                tabindex="0">{{ etiqueta_boton|default:"Seleccionar archivo" }}</label>
-        <span class="sc-hint">{% if formatos == "pdf" %}PDF{% else %}PDF, JPG o PNG{% endif %} · hasta {{ limite.etiqueta }}{% if nota_tipos %}. {{ nota_tipos }}{% endif %}</span>
+        <span class="sc-hint">{% if formatos == "csv" %}CSV{% elif formatos == "planilla" %}CSV o XLSX{% elif formatos == "pdf" %}PDF{% else %}PDF, JPG o PNG{% endif %} · hasta {{ etiqueta_limite|default:limite.etiqueta }}{% if nota_tipos %}. {{ nota_tipos }}{% endif %}</span>
     </div>
 
     <div class="sc-card" id="{{ component_id }}-file" data-sc-card hidden>
@@ -38,8 +38,10 @@
             <span class="status-pill sc-ready" data-sc-ready>Listo para guardar</span>
         </div>
         <div class="sc-actions" id="{{ component_id }}-actions">
-            <button type="button" class="btn btn-secondary sc-btn" id="{{ component_id }}-ver" data-sc-ver>Ver archivo</button>
-            <a class="btn btn-secondary sc-btn" id="{{ component_id }}-descargar" data-sc-descargar href="#" download>Descargar</a>
+            {% if formatos != "csv" and formatos != "planilla" %}
+                <button type="button" class="btn btn-secondary sc-btn" id="{{ component_id }}-ver" data-sc-ver>Ver archivo</button>
+                <a class="btn btn-secondary sc-btn" id="{{ component_id }}-descargar" data-sc-descargar href="#" download>Descargar</a>
+            {% endif %}
             <button type="button" class="btn btn-secondary sc-btn" id="{{ component_id }}-cambiar" data-sc-cambiar>Cambiar</button>
             <button type="button" class="btn btn-ghost sc-btn" id="{{ component_id }}-quitar" data-sc-quitar>Quitar</button>
         </div>

@@ -71,7 +71,9 @@ def test_ola3_reportes_y_configuracion_escritorio_movil_y_sin_js(
     IndiceIPCMensual.objects.create(anio=2024, mes=1, indice_nivel=100)
     sesion = _cookie_sesion(usuario)
     reporte = live_server.url + reverse("gestion:reporte_historico")
+    reporte_constante = reporte + "?moneda=constante"
     gestion = live_server.url + reverse("gestion:configuracion_historicos")
+    ipc = gestion + "?vista=ipc"
 
     with sync_playwright() as playwright:
         browser = _lanzar_navegador(playwright)
@@ -89,17 +91,24 @@ def test_ola3_reportes_y_configuracion_escritorio_movil_y_sin_js(
                     page = contexto.new_page()
                     errores = []
                     page.on("pageerror", lambda error, lista=errores: lista.append(error))
-                    for ruta in (reporte, gestion):
+                    rutas = (
+                        reporte,
+                        reporte_constante,
+                        gestion,
+                        ipc,
+                        ipc + "&ipc_accion=agregar",
+                    )
+                    for ruta in rutas:
                         respuesta = page.goto(ruta)
                         assert respuesta and respuesta.status == 200
                         assert page.evaluate(SIN_DESBORDE), (ruta, ancho, tema)
-                    page.goto(reporte)
+                    page.goto(reporte_constante)
                     for selector in (
-                        ".gestion-hist-meta",
-                        ".gestion-hist-aviso strong",
-                        ".gestion-hist-tabla th",
-                        ".gestion-hist-indicadores dt",
-                        ".gestion-hist-filtros button[type=submit]",
+                        ".control-meta",
+                        ".hist-notice--warning strong",
+                        ".kpi-lbl",
+                        ".kpi-num",
+                        ".hist-control-bar button[type=submit]",
                     ):
                         assert page.locator(selector).first.evaluate(CONTRASTE) >= 4.5, (
                             selector,
@@ -108,6 +117,27 @@ def test_ola3_reportes_y_configuracion_escritorio_movil_y_sin_js(
                         )
                     boton = page.get_by_role("button", name="Filtrar", exact=True)
                     assert boton.bounding_box()["height"] >= (44 if ancho == 390 else 32)
+                    if ancho == 1280 and tema == "light":
+                        page.goto(gestion)
+                        selector = page.locator("#historico-carga-selector")
+                        assert selector.get_by_text("Seleccionar archivo").is_visible()
+                        archivo = page.evaluate_handle(
+                            """() => {
+                                const datos = new DataTransfer();
+                                datos.items.add(new File(
+                                    ['Fecha,Importe\\n2024-03-01,50\\n'], 'prueba.csv',
+                                    {type: 'text/csv'}
+                                ));
+                                return datos;
+                            }"""
+                        )
+                        selector.locator("[data-sc-drop]").dispatch_event(
+                            "drop",
+                            {"dataTransfer": archivo},
+                        )
+                        assert selector.get_by_text("prueba.csv").is_visible()
+                        page.goto(ipc + "&ipc_accion=importar")
+                        assert page.locator("#ipc-carga-selector [data-sc-trigger]").is_visible()
                     if ancho == 390:
                         for nombre in ("reporte_gastos", "reporte_facturacion"):
                             page.goto(live_server.url + reverse(f"gestion:{nombre}"))
@@ -137,25 +167,25 @@ def test_ola3_reportes_y_configuracion_escritorio_movil_y_sin_js(
                     "buffer": b"Fecha,Importe,Concepto\n2024-02-12,40,Insumo sintetico\n",
                 }
             )
-            page.get_by_role("button", name="Ver vista previa").click()
+            page.get_by_role("button", name="Revisar planilla").click()
             assert page.get_by_role("heading", name="Vista previa de importación").is_visible()
             page.get_by_role("button", name="Confirmar importación").click()
             assert page.get_by_text("lote_sintetico.csv", exact=False).is_visible()
-            page.get_by_text("Importar IPC por CSV").click()
-            page.get_by_label("Archivo de IPC").set_input_files(
-                {
-                    "name": "ipc_sintetico.csv",
-                    "mimeType": "text/csv",
-                    "buffer": b"periodo,indice_nivel\n2024-02,200\n",
-                }
-            )
-            page.get_by_role("button", name="Importar IPC", exact=True).click()
-            enlace = page.get_by_role("link", name="Históricos y evolución", exact=True)
+
+            # Flujo mensual simplificado sin JS: agregar mes 02/2024 solo con % (100% -> 200)
+            page.get_by_role("link", name="Índice de precios (IPC)").click()
+            page.get_by_role("link", name="Agregar mes").click()
+            page.get_by_label("Inflación mensual (%)", exact=True).fill("100")
+            page.get_by_role("button", name="Guardar índice", exact=True).click()
+            assert page.get_by_text("100,00 %", exact=False).is_visible()
+
+            page.goto(live_server.url + reverse("gestion:reporte_gastos"))
+            enlace = page.get_by_role("link", name="Histórico y evolución", exact=True)
             enlace.focus()
             enlace.press("Enter")
-            page.get_by_text("Excluir años atípicos").click()
+            page.get_by_role("link", name="Pesos constantes (IPC)", exact=True).click()
+            page.get_by_text("Más filtros", exact=True).click()
             page.get_by_label("2020", exact=True).check()
-            page.get_by_label("Moneda", exact=True).select_option("constante")
             page.get_by_role("button", name="Filtrar", exact=True).click()
             assert page.locator("#historico-total").inner_text() == "$ 240,00"
             assert page.locator("#historico-cantidad").inner_text() == "2"

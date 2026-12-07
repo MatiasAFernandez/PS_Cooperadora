@@ -3,13 +3,16 @@
 {% block title %}Configuración — Cooperadora UTN FRRe{% endblock %}
 {% block extra_css %}
 {{ block.super }}
-{% if seccion == 'historicos' %}<link rel="stylesheet" href="{% static 'gestion/historicos.css' %}">{% endif %}
+{% if seccion == 'historicos' %}
+  <link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+  <link rel="stylesheet" href="{% static 'gestion/historicos.css' %}">
+{% endif %}
 {% endblock %}
 {% block gestion_content %}
 <header class="gestion-heading">
   <div>
     <h1 class="gestion-title">Configuración</h1>
-    <p class="gestion-intro">Administrá catálogos, parámetros de bloqueo y campos de los formularios.</p>
+    <p class="gestion-intro">Administrá catálogos, parámetros de bloqueo, históricos e IPC y campos de los formularios.</p>
   </div>
 </header>
 
@@ -59,9 +62,12 @@
 
     <a class="gestion-subnav-link" href="{% url 'gestion:configuracion_historicos' %}"{% if seccion == 'historicos' %} aria-current="page"{% endif %}>
       <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M3 3v18h18M8 16v-3m5 3V8m5 8V5"/>
+        <path d="M3 3v18h18"/>
+        <path d="M18 17V9"/>
+        <path d="M13 17V5"/>
+        <path d="M8 17v-3"/>
       </svg>
-      <span>Históricos e IPC</span>
+      <span>Históricos e inflación</span>
     </a>
 
     <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' circuito %}?seccion=formularios"{% if seccion == 'formularios' %} aria-current="page"{% endif %}>
@@ -354,5 +360,7 @@
 
 {% if seccion == 'centros' or seccion == 'proveedores' or seccion == 'parametros' %}
 <script src="{% static 'gastos/js/gestion_catalogos.js' %}" defer></script>
+{% elif seccion == 'historicos' %}
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
 {% endif %}
 {% endblock %}

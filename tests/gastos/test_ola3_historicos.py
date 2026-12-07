@@ -28,7 +28,7 @@ from gastos.importacion_historica import (
     confirmar_lote,
     contexto_previa,
 )
-from gastos.models import CentroCosto, PagoExterno, SolicitudGasto
+from gastos.models import CentroCosto, EstadoSolicitud, PagoExterno, SolicitudGasto
 from gastos.models_historicos import (
     IndiceIPCMensual,
     LoteImportacionHistorica,
@@ -416,6 +416,57 @@ def test_ipc_csv_y_manual_y_rechazo_atomico(entorno_historicos):
     assert IndiceIPCMensual.objects.count() == 2
 
 
+def test_csv_indec_importa_solo_el_nivel_general_nacional(entorno_historicos):
+    gestion, _ = entorno_historicos
+    cliente = Client()
+    cliente.force_login(_usuario("ipc_oficial", "demo_administracion"))
+    resultado = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_csv",
+            "serie-archivo": _csv(
+                "Codigo;Descripcion;Clasificador;Periodo;Indice_IPC;v_m_IPC;v_i_a_IPC;Region\n"
+                "0;NIVEL GENERAL;Nivel general;202401;111,4321;NA;NA;Nacional\n"
+                "0;NIVEL GENERAL;Nivel general;202401;222,1000;NA;NA;GBA\n"
+                "01;Alimentos;División;202401;333,2000;NA;NA;Nacional\n"
+                "0;NIVEL GENERAL;Nivel general;202402;120,21;7,88;NA;Nacional\n",
+                encoding="latin-1",
+            ),
+        },
+    )
+    assert resultado.status_code == 302
+    assert resultado.url.endswith("?vista=ipc")
+    assert set(
+        IndiceIPCMensual.objects.values_list("mes", "indice_nivel", "variacion_mensual_pct")
+    ) == {
+        (1, Decimal("111.4321"), None),
+        (2, Decimal("120.21"), Decimal("7.8800")),
+    }
+    assert IndiceIPCMensual.objects.get(mes=1).fuente.startswith("INDEC")
+
+
+def test_edicion_ipc_conserva_el_periodo_seleccionado(entorno_historicos):
+    gestion, _ = entorno_historicos
+    cliente = Client()
+    cliente.force_login(_usuario("edicion_periodo", "demo_administracion"))
+    indice = IndiceIPCMensual.objects.create(anio=2024, mes=1, indice_nivel=120)
+    resultado = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "indice_id": indice.pk,
+            "mes-anio": 2025,
+            "mes-mes": 8,
+            "mes-indice_nivel": "121,5",
+            "mes-fuente": "Edición de prueba",
+        },
+    )
+    assert resultado.status_code == 302
+    indice.refresh_from_db()
+    assert (indice.anio, indice.mes, indice.indice_nivel) == (2024, 1, Decimal("121.5"))
+    assert IndiceIPCMensual.objects.count() == 1
+
+
 def test_importes_ajustados_grandes_conservan_centavos_y_renderizan(entorno_historicos):
     _, url = entorno_historicos
     usuario = _usuario("indice_extremo", "demo_lectura")
@@ -432,3 +483,247 @@ def test_importes_ajustados_grandes_conservan_centavos_y_renderizan(entorno_hist
         Decimal("107999999999890920000000001.08"),
     )
     assert b"$ 107.999.999.999.890.920.000.000.001,08" in respuesta.content
+
+
+def test_ipc_manual_encadena_porcentaje_mensual_y_valida_mes_previo(entorno_historicos):
+    gestion, _ = entorno_historicos
+    cliente = Client()
+    cliente.force_login(_usuario("ipc_pct", "demo_administracion"))
+    # Sin mes previo, cargar solo % rechaza con 400
+    sin_base = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "mes-anio": 2024,
+            "mes-mes": 5,
+            "mes-variacion_mensual_pct": "2,5",
+        },
+    )
+    assert sin_base.status_code == 400
+    assert IndiceIPCMensual.objects.count() == 0
+
+    # Con mes anterior existente, encadena automáticamente el nivel del índice
+    IndiceIPCMensual.objects.create(anio=2024, mes=4, indice_nivel=Decimal("1000.0000"))
+    get_agregar = cliente.get(gestion, {"vista": "ipc", "ipc_accion": "agregar"})
+    assert get_agregar.status_code == 200
+    assert get_agregar.context["mes_form"].initial["anio"] == 2024
+    assert get_agregar.context["mes_form"].initial["mes"] == 5
+
+    ok = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "mes-anio": 2024,
+            "mes-mes": 5,
+            "mes-variacion_mensual_pct": "2,5",
+        },
+    )
+    assert ok.status_code == 302
+    mayo = IndiceIPCMensual.objects.get(anio=2024, mes=5)
+    assert mayo.indice_nivel == Decimal("1025.0000")
+    assert mayo.variacion_mensual_pct == Decimal("2.5000")
+
+    # CSV propio solo con variación mensual encadena meses consecutivos
+    csv_pct = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_csv",
+            "serie-archivo": _csv("periodo,variacion_mensual_pct\n2024-06,2\n2024-07,1.5\n"),
+        },
+    )
+    assert csv_pct.status_code == 302
+    assert IndiceIPCMensual.objects.get(anio=2024, mes=6).indice_nivel == Decimal("1045.5000")
+    assert IndiceIPCMensual.objects.get(anio=2024, mes=7).indice_nivel == Decimal("1061.1825")
+
+    # DM-1: Al editar solo %, reencadena indice_nivel sin dejar el viejo
+    editar_pct = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "indice_id": mayo.pk,
+            "mes-variacion_mensual_pct": "3,5",
+            "mes-indice_nivel": "1025,0000",
+            "mes-fuente": mayo.fuente,
+        },
+    )
+    assert editar_pct.status_code == 302
+    mayo.refresh_from_db()
+    assert mayo.variacion_mensual_pct == Decimal("3.5000")
+    assert mayo.indice_nivel == Decimal("1035.0000")
+
+    # DM-1 simétrico: Al editar solo indice_nivel, recalcula variacion_mensual_pct
+    editar_nivel = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "indice_id": mayo.pk,
+            "mes-variacion_mensual_pct": "3,5000",
+            "mes-indice_nivel": "1050,0000",
+            "mes-fuente": mayo.fuente,
+        },
+    )
+    assert editar_nivel.status_code == 302
+    mayo.refresh_from_db()
+    assert mayo.indice_nivel == Decimal("1050.0000")
+    assert mayo.variacion_mensual_pct == Decimal("5.0000")
+
+
+def test_ipc_variacion_derivada_en_cotas_no_desborda_ni_genera_menos_100(entorno_historicos):
+    gestion, _ = entorno_historicos
+    cliente = Client()
+    cliente.force_login(_usuario("ipc_cotas", "demo_administracion"))
+    IndiceIPCMensual.objects.create(anio=2024, mes=1, indice_nivel=Decimal("10.0000"))
+    # Cota superior: variación cruda 9999.999 % -> 10000.00 % (fuera de rango -> None, sin 500)
+    sup = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "mes-anio": 2024,
+            "mes-mes": 2,
+            "mes-indice_nivel": "1009,9999",
+        },
+    )
+    assert sup.status_code == 302
+    feb = IndiceIPCMensual.objects.get(anio=2024, mes=2)
+    assert feb.indice_nivel == Decimal("1009.9999")
+    assert feb.variacion_mensual_pct is None
+
+    # Cota inferior: variación cruda -99.999 % -> redondea a -100.00 % (inválido -> None)
+    IndiceIPCMensual.objects.create(anio=2024, mes=3, indice_nivel=Decimal("10000.0000"))
+    inf = cliente.post(
+        gestion,
+        {
+            "accion": "ipc_mes",
+            "mes-anio": 2024,
+            "mes-mes": 4,
+            "mes-indice_nivel": "0,0100",
+        },
+    )
+    assert inf.status_code == 302
+    abr = IndiceIPCMensual.objects.get(anio=2024, mes=4)
+    assert abr.indice_nivel == Decimal("0.0100")
+    assert abr.variacion_mensual_pct is None
+
+
+def test_puente_reporte_gastos_y_navegacion_activa(entorno_historicos):
+    gestion, reporte = entorno_historicos
+    usuario = _usuario("nav_ola3", "demo_administracion", "demo_lectura")
+    confirmar_lote(
+        analizar_archivo(_csv("Fecha,Importe,Concepto\n2021-04-10,500,Insumo sintético\n")),
+        usuario,
+    )
+    cliente = Client()
+    cliente.force_login(usuario)
+
+    resp_ej = cliente.get(reverse("gestion:reporte_gastos"))
+    assert resp_ej.status_code == 200
+    assert resp_ej.context["historicos_resumen"]["registros"] == 1
+    assert b"Ver hist\xc3\xb3rico y evoluci\xc3\xb3n" in resp_ej.content
+
+    resp_hist = cliente.get(reporte)
+    assert resp_hist.status_code == 200
+    html_hist = resp_hist.content.decode("utf-8")
+    assert 'title="Reportes" aria-current="page"' in html_hist
+    assert resp_hist.context["reporte"]["cantidad_historico"] == 1
+    assert resp_hist.context["reporte"]["cantidad_sistema"] == 0
+
+    resp_cfg = cliente.get(gestion)
+    assert resp_cfg.status_code == 200
+    html_cfg = resp_cfg.content.decode("utf-8")
+    assert 'title="Configuración" aria-current="page"' in html_cfg
+
+
+def test_reglas_presupuestarias_calendario_default_ipc_ranking_y_serie_viva(entorno_historicos):
+    _, url_reporte = entorno_historicos
+    usuario = _usuario("tesoreria_ola3", "demo_lectura")
+    lab = CentroCosto.objects.get_or_create(
+        codigo="lab-fisica", defaults={"nombre": "Lab Física"}
+    )[0]
+    bib = CentroCosto.objects.get_or_create(
+        codigo="biblioteca", defaults={"nombre": "Biblioteca"}
+    )[0]
+    # Cobertura completa 01/2023..12/2024 (24 meses calendario):
+    # - Biblioteca hace 3 pedidos chicos ($ 100 c/u = $ 300)
+    # - Lab Física pide solo 1 vez por año ($ 1.000 en 06/2023 y $ 1.000 en 06/2024 = $ 2.000)
+    confirmar_lote(
+        analizar_archivo(
+            _csv(
+                "Fecha,Importe,Centro de costo,Concepto\n"
+                "2023-01-10,100,Biblioteca,Resma 1\n"
+                "2023-06-15,1000,Lab Física,Equipo 2023\n"
+                "2024-06-15,1000,Lab Física,Equipo 2024\n"
+                "2024-08-10,100,Biblioteca,Resma 2\n"
+                "2024-12-20,100,Biblioteca,Resma 3\n"
+            )
+        ),
+        usuario,
+    )
+    # Solicitudes en el sistema en 2025: una RECHAZADA (se excluye) y una pagada por monto_bruto=140
+    rechazada = crear_gasto_sintetico(
+        solicitante=usuario,
+        monto_estimado=Decimal("99999.00"),
+        estado=EstadoSolicitud.RECHAZADA,
+    )
+    SolicitudGasto.objects.filter(pk=rechazada.pk).update(
+        fecha_creacion=datetime(2025, 3, 10, 12, tzinfo=UTC)
+    )
+    pagada = crear_gasto_sintetico(
+        solicitante=usuario,
+        monto_estimado=Decimal("100.00"),
+        estado=EstadoSolicitud.ACEPTADA,
+        centro_costo=bib,
+    )
+    SolicitudGasto.objects.filter(pk=pagada.pk).update(
+        fecha_creacion=datetime(2025, 4, 10, 12, tzinfo=UTC)
+    )
+    PagoExterno.objects.create(
+        solicitud=pagada,
+        fecha_pago=date(2025, 4, 12),
+        importe=Decimal("120.00"),
+        moneda="ARS",
+        referencia_externa="pago-bruto-real",
+        referencia_documental="doc-bruto-real",
+        huella_idempotencia="pago-bruto-real",
+        monto_bruto=Decimal("140.00"),
+        monto_retencion_atp=Decimal("20.00"),
+    )
+
+    # Sin IPC completo: abre en nominal, ordena por importe (Lab Física primero), excluye rechazada
+    rep_global = contexto_reporte_historico({})
+    assert rep_global["moneda"] == "nominal"
+    assert rep_global["cantidad"] == 6
+    assert rep_global["total"] == Decimal("2440.00")
+    assert rep_global["centros"][0]["etiqueta"] == "Lab Física"
+    assert rep_global["centros"][0]["participacion_monto"] == Decimal("82.0")
+
+    # Con IPC completo para 2023-2024 (constante 1:1):
+    for anio, mes in ((2023, 1), (2023, 6), (2024, 6), (2024, 8), (2024, 12)):
+        IndiceIPCMensual.objects.create(anio=anio, mes=mes, indice_nivel=Decimal("100.0000"))
+
+    # Default inteligente abre en constante y filtra Lab Física sobre 24 meses calendario (no 2!)
+    rep_lab = contexto_reporte_historico({"centro": lab, "anio_desde": 2023, "anio_hasta": 2024})
+    assert rep_lab["moneda"] == "constante"
+    assert rep_lab["cantidad_meses"] == 24
+    assert rep_lab["cantidad_meses_activos"] == 2
+    assert rep_lab["referencias"][-1] == (12, Decimal("1000.00"))
+
+    # Respeto explícito cuando el usuario pide nominal aunque haya IPC completo
+    rep_nom = contexto_reporte_historico(
+        {"centro": lab, "anio_desde": 2023, "anio_hasta": 2024, "moneda": "nominal"}
+    )
+    assert rep_nom["moneda"] == "nominal"
+
+    # Cuando falta IPC en modo constante, el ranking cae a orden por cantidad (Biblioteca primero)
+    rep_sin_ipc = contexto_reporte_historico({"moneda": "constante"})
+    assert rep_sin_ipc["total"] is None
+    assert rep_sin_ipc["centros"][0]["etiqueta"] == "Biblioteca"
+
+    # Períodos rápidos dinámicos respecto al último año disponible (2025 -> desde 2021 y 2023)
+    cliente = Client()
+    cliente.force_login(usuario)
+    resp = cliente.get(url_reporte)
+    assert resp.status_code == 200
+    assert resp.context["desde_5_anios"] == 2021
+    assert resp.context["desde_3_anios"] == 2023
+    html = resp.content.decode("utf-8")
+    assert "Últimos 5 años" in html and "Últimos 3 años" in html

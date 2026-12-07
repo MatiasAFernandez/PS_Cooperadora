@@ -123,6 +123,7 @@ from gastos.proyeccion_documental import (
     proyectar_respaldos_titular,
 )
 from gastos.queries import visible_expenses
+from gastos.reportes_historicos import resumen_historicos_activos
 from gastos.reports import (
     obtener_pendientes_actuales_gastos,
     obtener_reporte_cuatrimestral_gastos,
@@ -1157,6 +1158,7 @@ class ReporteCuatrimestralGastosView(View):
                 "mostrar_sin_actividad": mostrar_sin_actividad,
                 "periodo_label": reporte.periodo_label,
                 "pendientes_actuales": obtener_pendientes_actuales_gastos(),
+                "historicos_resumen": resumen_historicos_activos(),
                 "max_bruto_cuatrimestre": max_bruto_cuatrimestre,
                 "mitad_bruto_cuatrimestre": mitad_bruto_cuatrimestre,
             },
