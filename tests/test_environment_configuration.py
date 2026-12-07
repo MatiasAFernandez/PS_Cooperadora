@@ -67,7 +67,10 @@ def test_settings_resolve_environment_from_project_root(
     tmp_path, file_present, process_port, expected_port
 ):
     env_file = (
-        "POSTGRES_PORT=6543\nDJANGO_DEBUG=false\nDJANGO_ALLOWED_HOSTS=demo.invalid\n"
+        "POSTGRES_PORT=6543\n"
+        "DJANGO_DEBUG=false\n"
+        "DJANGO_SECRET_KEY=clave-sintetica-entorno-aislado\n"
+        "DJANGO_ALLOWED_HOSTS=demo.invalid\n"
         if file_present
         else None
     )
