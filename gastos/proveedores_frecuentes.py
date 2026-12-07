@@ -105,6 +105,10 @@ class ProveedorFrecuenteForm(_BaseProveedorFrecuenteForm):
         model = ProveedorFrecuente
         fields = ["nombre", "identificacion", "cbu_alias", "correo_comprobante", "activo"]
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("auto_id", "id_proveedor_%s")
+        super().__init__(*args, **kwargs)
+
 
 class ProveedorFrecuenteEdicionForm(_BaseProveedorFrecuenteForm):
     """Edición de un proveedor frecuente existente."""

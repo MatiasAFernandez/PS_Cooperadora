@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.db.models import Count, Q, Sum
-from django.db.models.functions import Coalesce, ExtractYear
+from django.db.models.functions import Coalesce, ExtractYear, Lower
 from django.utils import timezone
 
 from gastos.models import (
@@ -392,7 +392,7 @@ def obtener_reporte_cuatrimestral_gastos(
         )
     }
 
-    centros_existentes = CentroCosto.objects.order_by("codigo", "nombre")
+    centros_existentes = CentroCosto.objects.order_by(Lower("nombre"), "pk")
     if centro_costo_id is not None:
         centros_existentes = centros_existentes.filter(pk=centro_costo_id)
     fuentes_centro = [

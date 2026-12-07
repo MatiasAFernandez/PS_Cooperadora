@@ -1092,7 +1092,13 @@ class CentroCosto(models.Model):
     class Meta:
         verbose_name = "Centro de costo"
         verbose_name_plural = "Centros de costo"
-        ordering = ["nombre"]
+        ordering = [Lower("nombre"), "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="uq_gasto_centro_costo_nombre",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.nombre
@@ -1145,7 +1151,7 @@ class ProveedorFrecuente(models.Model):
     class Meta:
         verbose_name = "Proveedor frecuente"
         verbose_name_plural = "Proveedores frecuentes"
-        ordering = ["nombre"]
+        ordering = [Lower("nombre"), "pk"]
         constraints = [
             models.UniqueConstraint(
                 Lower("nombre"),
@@ -1160,7 +1166,7 @@ class ProveedorFrecuente(models.Model):
 class ParametroOperativo(models.Model):
     """Parámetro operativo configurable de la Asociación Cooperadora.
 
-    Permite al administrador editar valores como la base imponible y alícuota
+    Permite al administrador editar valores como la base imponible
     de retención ATP sin hardcodearlos en el código ni exigir migraciones.
     """
 
@@ -1202,6 +1208,18 @@ class ParametroOperativo(models.Model):
         verbose_name = "Parámetro operativo"
         verbose_name_plural = "Parámetros operativos"
         ordering = ["clave"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(valor_decimal__isnull=True)
+                    | (
+                        Q(valor_decimal__gte=Decimal("0.00"))
+                        & Q(valor_decimal__lte=Decimal("9999999999.99"))
+                    )
+                ),
+                name="parametro_operativo_valor_decimal_rango",
+            ),
+        ]
 
     def __str__(self) -> str:
         valor = self.valor_decimal if self.valor_decimal is not None else self.valor_texto

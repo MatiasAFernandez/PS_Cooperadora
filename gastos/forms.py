@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from comunes.filtros import FiltroFechaForm
 from documentos.models import Documento
@@ -236,7 +237,7 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
     )
     centro_costo = OptionalCentroCostoChoiceField(
         label="Centro de costo",
-        queryset=CentroCosto.objects.filter(activo=True),
+        queryset=CentroCosto.objects.filter(activo=True).order_by(Lower("nombre"), "pk"),
         required=False,
         empty_label="Sin centro de costo",
         widget=ComboboxSelect(
@@ -246,7 +247,7 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
     )
     proveedor_frecuente = forms.ModelChoiceField(
         label="Proveedor frecuente",
-        queryset=ProveedorFrecuente.objects.filter(activo=True),
+        queryset=ProveedorFrecuente.objects.filter(activo=True).order_by(Lower("nombre"), "pk"),
         required=False,
         empty_label="Cargar datos bancarios manualmente…",
         widget=ComboboxSelect(
@@ -290,10 +291,12 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["centro_costo"].queryset = CentroCosto.objects.filter(activo=True)
+        self.fields["centro_costo"].queryset = CentroCosto.objects.filter(activo=True).order_by(
+            Lower("nombre"), "pk"
+        )
         self.fields["proveedor_frecuente"].queryset = ProveedorFrecuente.objects.filter(
             activo=True
-        )
+        ).order_by(Lower("nombre"), "pk")
         self.configurar("GASTO")
 
     def clean_tipo_flujo(self) -> str:
@@ -543,7 +546,7 @@ class CorregirSolicitudGastoForm(forms.Form):
             )
         else:
             qs = CentroCosto.objects.filter(activo=True)
-        self.fields["centro_costo"].queryset = qs.order_by("nombre")
+        self.fields["centro_costo"].queryset = qs.order_by(Lower("nombre"), "pk")
 
     def clean_concepto(self) -> str:
         concepto = (self.cleaned_data.get("concepto") or "").strip()
@@ -1160,13 +1163,22 @@ class CentroCostoForm(forms.ModelForm):
             }
         }
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("auto_id", "id_centro_%s")
+        super().__init__(*args, **kwargs)
+
     def clean_codigo(self) -> str:
         return (self.cleaned_data.get("codigo") or "").strip().lower()
 
     def clean_nombre(self) -> str:
-        nombre = self.cleaned_data.get("nombre", "").strip()
+        nombre = (self.cleaned_data.get("nombre") or "").strip()
         if not nombre:
             raise ValidationError("Ingresá el nombre del centro de costo.")
+        qs = CentroCosto.objects.filter(nombre__iexact=nombre)
+        if self.instance.pk is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError("Ya existe un centro de costo con ese nombre.")
         return nombre
 
     def clean(self) -> dict[str, Any]:
@@ -1188,6 +1200,13 @@ class CentroCostoForm(forms.ModelForm):
                 with transaction.atomic():
                     instance.save()
             except IntegrityError as exc:
+                qs_dup = CentroCosto.objects.filter(nombre__iexact=instance.nombre)
+                if instance.pk is not None:
+                    qs_dup = qs_dup.exclude(pk=instance.pk)
+                if qs_dup.exists():
+                    raise ValidationError(
+                        {"nombre": "Ya existe un centro de costo con ese nombre."}
+                    ) from exc
                 raise ValidationError(
                     {"codigo": "Ya existe un centro de costo con ese código."}
                 ) from exc
@@ -1198,7 +1217,11 @@ class CentroCostoForm(forms.ModelForm):
                 with transaction.atomic():
                     instance.save()
                 return instance
-            except IntegrityError:
+            except IntegrityError as exc:
+                if CentroCosto.objects.filter(nombre__iexact=instance.nombre).exists():
+                    raise ValidationError(
+                        {"nombre": "Ya existe un centro de costo con ese nombre."}
+                    ) from exc
                 instance.pk = None
                 instance._state.adding = True
                 instance.codigo = generar_codigo_centro_costo(instance.nombre)
@@ -1212,42 +1235,64 @@ class CentroCostoForm(forms.ModelForm):
         )
 
 
+class CentroCostoEdicionForm(forms.ModelForm):
+    """Edición del nombre de un centro de costo con unicidad case-insensitive."""
+
+    class Meta:
+        model = CentroCosto
+        fields = ["nombre"]
+        error_messages = {
+            "nombre": {
+                "required": "Ingresá el nombre del centro de costo.",
+            }
+        }
+
+    def clean_nombre(self) -> str:
+        nombre = (self.cleaned_data.get("nombre") or "").strip()
+        if not nombre:
+            raise ValidationError("Ingresá el nombre del centro de costo.")
+        qs = CentroCosto.objects.filter(nombre__iexact=nombre)
+        if self.instance.pk is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError("Ya existe un centro de costo con ese nombre.")
+        return nombre
+
+    def save(self, commit: bool = True) -> CentroCosto:
+        instance = super().save(commit=False)
+        if not commit:
+            return instance
+        try:
+            with transaction.atomic():
+                instance.save(update_fields=["nombre"])
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"nombre": "Ya existe un centro de costo con ese nombre."}
+            ) from exc
+        return instance
+
+
 class ParametrosATPForm(forms.Form):
-    """Formulario para la configuración de la retención de ATP."""
+    """Formulario para la configuración de la base imponible de retención ATP."""
 
     base_imponible_atp = forms.DecimalField(
         label="Base imponible de retención ATP (ARS)",
         min_value=Decimal("0.00"),
+        max_value=Decimal("9999999999.99"),
         max_digits=12,
         decimal_places=2,
         widget=forms.NumberInput(
             attrs={"class": "form-control", "step": "0.01", "placeholder": "90000.00"}
         ),
-        help_text="Monto a partir del cual aplica retención impositiva.",
+        help_text=(
+            "Monto bruto a partir del cual se muestra el recordatorio preventivo de "
+            "retención ATP al registrar un pago."
+        ),
         error_messages={
             "required": "Ingresá la base imponible de retención ATP.",
             "invalid": "Ingresá un monto numérico válido.",
             "min_value": "Ingresá un valor mayor o igual a 0.",
-        },
-    )
-    alicuota_atp = forms.DecimalField(
-        label="Alícuota de referencia ATP (%)",
-        min_value=Decimal("0.00"),
-        max_value=Decimal("100.00"),
-        max_digits=5,
-        decimal_places=2,
-        widget=forms.NumberInput(
-            attrs={"class": "form-control", "step": "0.01", "placeholder": "3.50"}
-        ),
-        help_text=(
-            "Porcentaje de referencia para retención provincial "
-            "(el importe retenido se carga manualmente al registrar cada pago)."
-        ),
-        error_messages={
-            "required": "Ingresá la alícuota de referencia ATP.",
-            "invalid": "Ingresá un porcentaje numérico válido.",
-            "min_value": "Ingresá un valor mayor o igual a 0.",
-            "max_value": "Ingresá un valor menor o igual a 100.",
+            "max_value": "Ingresá un valor menor o igual a 9.999.999.999,99.",
         },
     )
 

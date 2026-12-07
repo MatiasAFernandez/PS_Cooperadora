@@ -10,7 +10,7 @@ from django.test import Client
 from django.urls import reverse
 
 from gastos.models import CentroCosto
-from gastos.services import obtener_alicuota_atp, obtener_base_imponible_atp
+from gastos.services import obtener_base_imponible_atp
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -34,8 +34,11 @@ def test_configuracion_gasto_badges_tabs_atp_y_details_cerrado_por_defecto(admin
     # <details> de Catálogos cerrado por defecto al entrar sin query ni error
     assert '<details class="card gestion-card gestion-catalogos-details">' in html
     assert '<details class="card gestion-card gestion-catalogos-details" open>' not in html
-    # Copy de alícuota ATP sin contradicción (referencia manual, nunca automático)
-    assert "Alícuota de referencia ATP (%)" in html
+    # Copy ATP sin alícuota configurable retirada (solo base imponible; retención manual)
+    assert "Parámetro de retención ATP" in html
+    assert 'name="base_imponible_atp"' in html
+    assert 'name="alicuota_atp"' not in html
+    assert "Alícuota de referencia ATP (%)" not in html
     assert "se carga manualmente" in html
     assert "aplicado por defecto" not in html
     # Encabezado Acciones alineado a la derecha
@@ -90,13 +93,11 @@ def test_catalogos_desde_configuracion_guarda_con_seccion_y_reabre_details(admin
             "action": "actualizar_atp",
             "next": url_esperada,
             "base_imponible_atp": "125000.00",
-            "alicuota_atp": "3.75",
         },
     )
     assert resp_atp.status_code == 302
     assert resp_atp.url == url_esperada
     assert obtener_base_imponible_atp() == Decimal("125000.00")
-    assert obtener_alicuota_atp() == Decimal("3.75")
 
 
 def test_catalogos_post_invalido_desde_configuracion_rerenderiza_configuracion_400(administrador):
@@ -112,7 +113,6 @@ def test_catalogos_post_invalido_desde_configuracion_rerenderiza_configuracion_4
             "action": "actualizar_atp",
             "next": url_next,
             "base_imponible_atp": "-50",
-            "alicuota_atp": "150",
         },
     )
     assert resp.status_code == 400
@@ -121,7 +121,6 @@ def test_catalogos_post_invalido_desde_configuracion_rerenderiza_configuracion_4
     assert "Formulario de gastos" in html
     assert "errorlist" in html
     assert "Ingresá un valor mayor o igual a 0." in html
-    assert "Ingresá un valor menor o igual a 100." in html
     assert "Asegúrese" not in html
 
     # Un next externo malicioso se descarta y cae al listado directo de catálogos
@@ -131,7 +130,6 @@ def test_catalogos_post_invalido_desde_configuracion_rerenderiza_configuracion_4
             "action": "actualizar_atp",
             "next": "https://externo.invalid/robar",
             "base_imponible_atp": "95000.00",
-            "alicuota_atp": "3.50",
         },
     )
     assert resp_externo.status_code == 302

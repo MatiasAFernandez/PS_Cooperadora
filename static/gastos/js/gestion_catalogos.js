@@ -1,12 +1,13 @@
 /**
  * Gestión de Catálogos y Parámetros Operativos — PS_Cooperadora
- * Comportamiento nativo progresivo para la administración de Centros de Costo:
- *  - Búsqueda y filtrado reactivo por código, nombre y estado.
- *  - Panel «+ Nuevo centro» con botón Cancelar, cierre con Escape y retorno de foco.
- *  - Diálogo modal <dialog> progresivo para Editar y Desactivar centros de costo
- *    (con guarda pointerdown en backdrop, tecla Escape, retorno de foco y reapertura
- *    automática ante errores de servidor).
- *  - Conserva 100% de la funcionalidad mediante POST estándar sin JavaScript.
+ * Comportamiento nativo progresivo para Centros de Costo y Proveedores Frecuentes:
+ *  - Búsqueda y filtrado reactivo reutilizable por nombre, código o CUIT/CUIL y estado.
+ *  - Switches Activo/Inactivo progresivos vía fetch() + JSON con rollback limpio ante error
+ *    y anuncio en región aria-live="polite" sin recargar ni perder scroll o filtros.
+ *  - Diálogo modal <dialog> nativo para Crear y Editar centros y proveedores
+ *    (guarda pointerdown en backdrop, Escape, foco inicial, retorno de foco y reapertura
+ *    automática ante errores de validación del servidor).
+ *  - Conserva 100 % de la funcionalidad mediante POST estándar sin JavaScript.
  */
 
 (function () {
@@ -23,20 +24,89 @@
     }
   }
 
-  function initCatalogos() {
-    const toolsContainer = document.querySelector('[data-catalog-tools]');
-    const searchInput = document.getElementById('catalog-search');
-    const statusSelect = document.getElementById('catalog-status');
-    const countNotice = document.querySelector('[data-catalog-count]');
-    const emptyNotice = document.querySelector('[data-catalog-empty]');
-    const catalogTable =
-      document.querySelector('[data-catalog-centros-table]') ||
-      document.querySelector('.catalog-table');
-    const rows = Array.from(document.querySelectorAll('[data-catalog-row]'));
-    const totalCount = rows.length;
-    const totalActiveCount = rows.filter((r) => r.getAttribute('data-status') === 'activo').length;
+  function normalizeText(text) {
+    return (text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
 
-    // 1. Mostrar herramientas de búsqueda y filtrado al disponer de JavaScript
+  function normalizeDigits(text) {
+    return (text || '').replace(/\D+/g, '');
+  }
+
+  function applySwitchUI(form, row, isActive, itemName, entityKind) {
+    const btn = form.querySelector('.catalog-switch');
+    const labelEl = form.querySelector('.catalog-switch-label');
+    const hiddenInput = form.querySelector('input[name="activo"]');
+    const actionWord = isActive ? 'Desactivar' : 'Activar';
+    const entityWord = entityKind === 'proveedor' ? 'proveedor' : 'centro';
+
+    if (btn) {
+      btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+      btn.setAttribute('aria-label', `${actionWord} ${itemName}`);
+      btn.setAttribute('title', `${actionWord} ${entityWord}`);
+    }
+    if (labelEl) {
+      labelEl.textContent = isActive ? 'Activo' : 'Inactivo';
+    }
+    if (hiddenInput) {
+      hiddenInput.value = isActive ? '0' : '1';
+    }
+    if (row) {
+      row.setAttribute('data-status', isActive ? 'activo' : 'inactivo');
+    }
+  }
+
+  function initCatalogSection(section) {
+    const toolsContainer = section.querySelector('[data-catalog-tools]');
+    const searchInput = section.querySelector('[data-catalog-search]');
+    const statusSelect = section.querySelector('[data-catalog-status]');
+    const countNotice = section.querySelector('[data-catalog-count]');
+    const emptyNotice = section.querySelector('[data-catalog-empty]');
+    const tableWrap = section.querySelector('[data-catalog-table-wrap]');
+    const catalogTable = section.querySelector('[data-catalog-table]');
+    const errorBox = section.querySelector('[data-catalog-error]');
+    const liveRegion = section.querySelector('[data-catalog-live]');
+    const rows = Array.from(
+      section.querySelectorAll('tbody tr[data-catalog-row], tbody tr[data-proveedor-row]')
+    );
+    const singular = section.dataset.singular || 'registro';
+    const plural = section.dataset.plural || 'registros';
+
+    function showError(message) {
+      if (!errorBox) {
+        return;
+      }
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      errorBox.removeAttribute('hidden');
+      if (
+        typeof errorBox.getBoundingClientRect === 'function' &&
+        typeof errorBox.scrollIntoView === 'function' &&
+        errorBox.getBoundingClientRect().top < 0
+      ) {
+        errorBox.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function clearError() {
+      if (!errorBox) {
+        return;
+      }
+      errorBox.textContent = '';
+      errorBox.hidden = true;
+      errorBox.setAttribute('hidden', '');
+    }
+
+    function announce(message) {
+      if (!liveRegion || !message) {
+        return;
+      }
+      liveRegion.textContent = message;
+    }
+
     if (toolsContainer) {
       toolsContainer.hidden = false;
       toolsContainer.removeAttribute('hidden');
@@ -46,38 +116,43 @@
       if (!countNotice) {
         return;
       }
+      const totalCount = rows.length;
+      const totalActiveCount = rows.filter(
+        (r) => r.getAttribute('data-status') === 'activo'
+      ).length;
+      const itemLabel = totalCount === 1 ? singular : plural;
+
       if (isFiltered) {
-        countNotice.textContent = `Mostrando ${visibleCount} de ${totalCount} ${totalCount === 1 ? 'centro' : 'centros'}`;
+        countNotice.textContent = `Mostrando ${visibleCount} de ${totalCount} ${itemLabel}`;
       } else {
-        const label = totalCount === 1 ? 'centro' : 'centros';
-        const actLabel = totalActiveCount === 1 ? 'activo' : 'activos';
-        countNotice.textContent = `${totalCount} ${label} · ${totalActiveCount} ${actLabel}`;
+        const activeLabel = totalActiveCount === 1 ? 'activo' : 'activos';
+        countNotice.textContent = `${totalCount} ${itemLabel} · ${totalActiveCount} ${activeLabel}`;
       }
     }
 
-    function normalize(text) {
-      return (text || '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .trim();
-    }
-
-    // 2. Filtrado reactivo en cliente (búsqueda textual + estado activo/inactivo)
     function filterRows() {
-      const query = searchInput ? normalize(searchInput.value) : '';
+      const rawQuery = searchInput ? searchInput.value : '';
+      const queryNorm = normalizeText(rawQuery);
+      const queryDigits = normalizeDigits(rawQuery);
+      const isDigitQuery = queryDigits.length > 0 && /^[\d.\-\s/]+$/.test(rawQuery.trim());
       const filterStatus = statusSelect ? statusSelect.value : '';
       let visibleCount = 0;
 
       rows.forEach((row) => {
-        const codeEl = row.querySelector('[data-catalog-code]');
         const nameEl = row.querySelector('[data-catalog-name]');
-        const codeRaw = row.getAttribute('data-catalog-code') || (codeEl ? codeEl.textContent : '');
-        const codeText = normalize(codeRaw);
-        const nameText = nameEl ? normalize(nameEl.textContent) : '';
+        const nameText = normalizeText(nameEl ? nameEl.textContent : '');
+        const codeText = normalizeText(row.getAttribute('data-catalog-code') || '');
+        const cuitRaw = row.getAttribute('data-catalog-cuit') || '';
+        const cuitText = normalizeText(cuitRaw);
+        const cuitDigits = normalizeDigits(cuitRaw);
         const rowStatus = row.getAttribute('data-status') || '';
 
-        const matchesQuery = !query || codeText.includes(query) || nameText.includes(query);
+        const matchesQuery =
+          !queryNorm ||
+          nameText.includes(queryNorm) ||
+          codeText.includes(queryNorm) ||
+          cuitText.includes(queryNorm) ||
+          (isDigitQuery && cuitDigits.includes(queryDigits));
         const matchesStatus = !filterStatus || rowStatus === filterStatus;
 
         if (matchesQuery && matchesStatus) {
@@ -94,27 +169,30 @@
         }
       });
 
-      updateCount(visibleCount, Boolean(query || filterStatus));
+      updateCount(visibleCount, Boolean(queryNorm || filterStatus));
 
       if (emptyNotice) {
+        const containerToToggle = tableWrap || catalogTable;
         if (visibleCount === 0) {
           emptyNotice.hidden = false;
           emptyNotice.removeAttribute('hidden');
-          if (catalogTable) {
-            catalogTable.style.display = 'none';
+          if (containerToToggle) {
+            containerToToggle.hidden = true;
+            containerToToggle.setAttribute('hidden', '');
           }
         } else {
           emptyNotice.hidden = true;
           emptyNotice.setAttribute('hidden', '');
-          if (catalogTable) {
-            catalogTable.style.display = '';
+          if (containerToToggle) {
+            containerToToggle.hidden = false;
+            containerToToggle.removeAttribute('hidden');
           }
         }
       }
     }
 
     if (rows.length) {
-      updateCount(totalCount, false);
+      updateCount(rows.length, false);
     }
 
     if (searchInput) {
@@ -126,45 +204,105 @@
       statusSelect.addEventListener('change', filterRows);
     }
 
-    // 3. Paneles de alta («+ Nuevo centro» / «+ Nuevo proveedor frecuente») con Cancelar, Escape y foco inicial
-    document.querySelectorAll('[data-catalog-create]').forEach((createDetails) => {
-      const createSummary = createDetails.querySelector('summary');
-      const createForm = createDetails.querySelector('form');
-      const cancelCreateBtn = createDetails.querySelector('[data-catalog-cancel-create]');
+    // Switches Activo/Inactivo progresivos con fetch() + JSON y rollback limpio
+    section.addEventListener('submit', async (event) => {
+      const form = event.target.closest('form.catalog-switch-form');
+      if (!form || !section.contains(form)) {
+        return;
+      }
+      if (typeof window.fetch !== 'function' || typeof window.FormData !== 'function') {
+        return;
+      }
 
-      function closeCreatePanel() {
-        if (createForm && !createForm.querySelector('.errorlist') && typeof createForm.reset === 'function') {
-          createForm.reset();
+      event.preventDefault();
+
+      const btn = form.querySelector('.catalog-switch');
+      const hiddenInput = form.querySelector('input[name="activo"]');
+      const row = form.closest('tr');
+      if (!btn || !hiddenInput || btn.disabled || form.dataset.submitting === '1') {
+        return;
+      }
+
+      const prevActive = btn.getAttribute('aria-checked') === 'true';
+      const targetActive = hiddenInput.value === '1';
+      const entityKind = form.dataset.entityKind || singular;
+      const nameNode = row ? row.querySelector('[data-catalog-name]') : null;
+      const itemName =
+        (form.dataset.entityName || (nameNode ? nameNode.textContent : '') || '').trim() ||
+        singular;
+
+      const formData = new FormData(form);
+      clearError();
+
+      const hadFocus = document.activeElement === btn;
+      form.dataset.submitting = '1';
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      applySwitchUI(form, row, targetActive, itemName, entityKind);
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          body: formData,
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            Accept: 'application/json',
+          },
+          credentials: 'same-origin',
+        });
+
+        let data = null;
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.toLowerCase().includes('application/json')) {
+          try {
+            data = await response.json();
+          } catch (parseErr) {
+            data = null;
+          }
         }
-        createDetails.removeAttribute('open');
-        focusSafe(createSummary);
-      }
 
-      if (cancelCreateBtn) {
-        cancelCreateBtn.hidden = false;
-        cancelCreateBtn.addEventListener('click', closeCreatePanel);
-      }
-
-      createDetails.addEventListener('toggle', () => {
-        if (!createDetails.open) {
+        if (!response.ok || !data || data.ok !== true) {
+          const errorMessage =
+            (data && typeof data.error === 'string' && data.error.trim()) ||
+            (response.status === 401
+              ? 'Sesión expirada. Volvé a iniciar sesión.'
+              : response.status === 403
+                ? 'No tenés permiso para actualizar este registro.'
+                : 'No se pudo actualizar el estado. Intentá nuevamente.');
+          applySwitchUI(form, row, prevActive, itemName, entityKind);
+          filterRows();
+          showError(errorMessage);
           return;
         }
-        const invalid = createDetails.querySelector('[aria-invalid="true"]');
-        const firstInput =
-          invalid ||
-          createDetails.querySelector('input:not([type="hidden"]):not([type="checkbox"]), select, textarea');
-        focusSafe(firstInput);
-      });
 
-      createDetails.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && createDetails.open) {
-          event.preventDefault();
-          closeCreatePanel();
+        const confirmedActive = Boolean(data.activo);
+        const confirmedName =
+          typeof data.nombre === 'string' && data.nombre.trim() ? data.nombre.trim() : itemName;
+        form.dataset.entityName = confirmedName;
+        applySwitchUI(form, row, confirmedActive, confirmedName, entityKind);
+        filterRows();
+
+        const liveMessage =
+          typeof data.mensaje === 'string' && data.mensaje.trim()
+            ? data.mensaje.trim()
+            : `${confirmedName} ${confirmedActive ? 'activado' : 'desactivado'}.`;
+        announce(liveMessage);
+      } catch (networkErr) {
+        applySwitchUI(form, row, prevActive, itemName, entityKind);
+        filterRows();
+        showError('No se pudo conectar con el servidor. Verificá tu red e intentá nuevamente.');
+      } finally {
+        delete form.dataset.submitting;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        if (hadFocus && row && !row.hidden) {
+          focusSafe(btn);
         }
-      });
+      }
     });
+  }
 
-    // 4. Diálogo modal nativo (<dialog>) para Editar y Desactivar centros
+  function initModals() {
     const dialog = document.querySelector('[data-catalog-dialog]');
     const dialogTitle = dialog ? dialog.querySelector('[data-catalog-dialog-title]') : null;
     const dialogBody = dialog ? dialog.querySelector('[data-catalog-dialog-body]') : null;
@@ -181,7 +319,10 @@
         if (!activeForm || !activeSource) {
           return;
         }
-        if (!activeForm.querySelector('[aria-invalid="true"]') && typeof activeForm.reset === 'function') {
+        const hasErrors =
+          Boolean(activeForm.querySelector('[aria-invalid="true"]')) ||
+          Boolean(activeForm.querySelector('.errorlist'));
+        if (!hasErrors && typeof activeForm.reset === 'function') {
           activeForm.reset();
         }
         const cancelBtn = activeForm.querySelector('[data-catalog-modal-cancel]');
@@ -210,7 +351,7 @@
         activeTrigger = triggerEl || sourceDetails.querySelector('summary');
         startedOnBackdrop = false;
 
-        dialogTitle.textContent = sourceDetails.dataset.modalTitle || 'Centro de costo';
+        dialogTitle.textContent = sourceDetails.dataset.modalTitle || 'Catálogo';
         const cancelBtn = form.querySelector('[data-catalog-modal-cancel]');
         if (cancelBtn) {
           cancelBtn.hidden = false;
@@ -234,6 +375,11 @@
           if (nameInput && typeof nameInput.select === 'function') {
             nameInput.select();
           }
+        } else if (sourceDetails.dataset.catalogModalSource === 'crear') {
+          const firstInput = form.querySelector(
+            'input:not([type="hidden"]):not([type="checkbox"]), select, textarea'
+          );
+          focusSafe(firstInput || cancelBtn || dialogClose);
         } else {
           focusSafe(cancelBtn || dialogClose);
         }
@@ -276,6 +422,9 @@
       });
 
       dialog.addEventListener('close', () => {
+        if (dialog.open) {
+          return;
+        }
         const returnFocusTo = activeTrigger;
         activeTrigger = null;
         startedOnBackdrop = false;
@@ -284,54 +433,75 @@
       });
 
       // Reabrir automáticamente el modal correspondiente ante error de validación del servidor
-      const autoOpenSource = document.querySelector('[data-catalog-modal-source][data-modal-auto-open="1"]');
+      const autoOpenSource = document.querySelector(
+        '[data-catalog-modal-source][data-modal-auto-open="1"]'
+      );
       if (autoOpenSource) {
         openModal(autoOpenSource, autoOpenSource.querySelector('summary'));
-        return;
+        return true;
       }
-    } else {
-      // Respaldo progresivo si el navegador no soporta <dialog>.showModal()
-      modalSources.forEach((details) => {
-        details.addEventListener('toggle', () => {
-          if (details.open) {
-            modalSources.forEach((other) => {
-              if (other !== details && other.open) {
-                other.removeAttribute('open');
-              }
-            });
-            const nameInput = details.querySelector('input[name="nombre"]');
-            if (nameInput) {
-              focusSafe(nameInput);
-              nameInput.select();
-            }
-          }
-        });
-      });
-
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-          modalSources.forEach((details) => {
-            if (details.open) {
-              details.removeAttribute('open');
-              focusSafe(details.querySelector('summary'));
-            }
-          });
-        }
-      });
-
-      document.addEventListener('click', (event) => {
-        modalSources.forEach((details) => {
-          if (details.open && !details.contains(event.target)) {
-            details.removeAttribute('open');
-          }
-        });
-      });
+      return false;
     }
 
-    // 5. Foco accesible en errores del servidor fuera de modal (p. ej. alta o parámetros ATP)
-    const firstInvalid = document.querySelector('[aria-invalid="true"]');
-    if (firstInvalid) {
-      focusSafe(firstInvalid);
+    // Respaldo progresivo si el navegador no soporta <dialog>.showModal()
+    modalSources.forEach((details) => {
+      const cancelBtn = details.querySelector('[data-catalog-modal-cancel]');
+      const form = details.querySelector('form');
+      if (cancelBtn) {
+        cancelBtn.hidden = false;
+        cancelBtn.addEventListener('click', () => {
+          if (form && !form.querySelector('.errorlist') && typeof form.reset === 'function') {
+            form.reset();
+          }
+          details.removeAttribute('open');
+          focusSafe(details.querySelector('summary'));
+        });
+      }
+
+      details.addEventListener('toggle', () => {
+        if (!details.open) {
+          return;
+        }
+        modalSources.forEach((other) => {
+          if (other !== details && other.open) {
+            other.removeAttribute('open');
+          }
+        });
+        const firstInput =
+          details.querySelector('[aria-invalid="true"]') ||
+          details.querySelector(
+            'input:not([type="hidden"]):not([type="checkbox"]), select, textarea'
+          );
+        focusSafe(firstInput);
+        if (firstInput && details.dataset.catalogModalSource === 'editar' && typeof firstInput.select === 'function') {
+          firstInput.select();
+        }
+      });
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        modalSources.forEach((details) => {
+          if (details.open) {
+            details.removeAttribute('open');
+            focusSafe(details.querySelector('summary'));
+          }
+        });
+      }
+    });
+
+    return false;
+  }
+
+  function initCatalogos() {
+    document.querySelectorAll('[data-catalog-section]').forEach(initCatalogSection);
+    const modalAutoOpened = initModals();
+
+    if (!modalAutoOpened) {
+      const firstInvalid = document.querySelector('.catalog-admin [aria-invalid="true"]');
+      if (firstInvalid) {
+        focusSafe(firstInvalid);
+      }
     }
   }
 

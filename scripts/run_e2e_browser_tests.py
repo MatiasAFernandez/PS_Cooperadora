@@ -256,65 +256,58 @@ def run_tests() -> bool:
         # ----------------------------------------------------
         print("\n--- Escenario 3: Parametrización Impositiva Retención ATP ---")
 
-        # 1. Verificar valores precargados (fallback por defecto: 90000.00 y 3.50%)
+        # 1. Verificar valor precargado (fallback por defecto: 90000.00)
         val_base_init = page.locator('input[name="base_imponible_atp"]').input_value()
-        val_ali_init = page.locator('input[name="alicuota_atp"]').input_value()
 
-        # Captura 8: Fallback de Parámetros ATP
+        # Captura 8: Fallback de Parámetro ATP
         shot_8 = EVIDENCE_DIR / "e2e-89-08-parametros-atp-fallback.png"
         page.screenshot(path=str(shot_8), full_page=True)
         print(f"  Captura guardada: {shot_8}")
 
         base_init_ok = float(val_base_init.replace(",", ".")) == 90000.0
-        ali_init_ok = float(val_ali_init.replace(",", ".")) == 3.5
 
-        if base_init_ok and ali_init_ok:
+        if base_init_ok:
             log_result(
-                "3.1 Verificación valores fallback ATP ($90.000,00 y 3,50%)",
+                "3.1 Verificación valor fallback base imponible ATP ($90.000,00)",
                 "PASSED",
-                f"Base={val_base_init}, Alícuota={val_ali_init}",
+                f"Base={val_base_init}",
             )
         else:
             log_result(
-                "3.1 Verificación valores fallback ATP",
+                "3.1 Verificación valor fallback base imponible ATP",
                 "FAILED",
-                f"Valores obtenidos: Base={val_base_init}, Alícuota={val_ali_init}",
+                f"Valor obtenido: Base={val_base_init}",
             )
 
-        # 2. Modificar valores
-        print("  Modificando parámetros a Base=$95000.00 y Alícuota=4.00%...")
+        # 2. Modificar valor
+        print("  Modificando base imponible ATP a $95000.00...")
         page.fill('input[name="base_imponible_atp"]', "95000.00")
-        page.fill('input[name="alicuota_atp"]', "4.00")
-        page.click('button:has-text("Guardar Parámetros ATP")')
+        page.click('button:has-text("Guardar parámetro ATP")')
         page.wait_for_load_state("networkidle")
 
         # Verificar mensaje de éxito
         texto_post_atp = page.content()
-        exito_atp = "Parámetros de retención ATP actualizados exitosamente" in texto_post_atp
+        exito_atp = "Parámetro de retención ATP actualizado exitosamente" in texto_post_atp
 
         # Recargar página para asegurar persistencia
         page.reload()
         page.wait_for_load_state("networkidle")
 
         val_base_persisted = page.locator('input[name="base_imponible_atp"]').input_value()
-        val_ali_persisted = page.locator('input[name="alicuota_atp"]').input_value()
 
-        persistencia_ok = (
-            float(val_base_persisted.replace(",", ".")) == 95000.0
-            and float(val_ali_persisted.replace(",", ".")) == 4.0
-        )
+        persistencia_ok = float(val_base_persisted.replace(",", ".")) == 95000.0
 
         if exito_atp and persistencia_ok:
             log_result(
-                "3.2 Persistencia de Parámetros ATP modificados",
+                "3.2 Persistencia de base imponible ATP modificada",
                 "PASSED",
-                f"Persistido: Base={val_base_persisted}, Alícuota={val_ali_persisted}",
+                f"Persistido: Base={val_base_persisted}",
             )
         else:
             log_result(
-                "3.2 Persistencia de Parámetros ATP modificados",
+                "3.2 Persistencia de base imponible ATP modificada",
                 "FAILED",
-                f"exito={exito_atp}, Base={val_base_persisted}, Alícuota={val_ali_persisted}",
+                f"exito={exito_atp}, Base={val_base_persisted}",
             )
 
         # Captura 9: Parámetros actualizados y persistidos

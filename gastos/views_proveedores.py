@@ -2,7 +2,7 @@
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
@@ -13,9 +13,11 @@ from gastos.proveedores_frecuentes import (
 )
 from gastos.views import (
     _enforce_actor,
+    _espera_json,
     _parsear_estado_activo_destino,
     _puede_administrar_proveedores_frecuentes,
     _render_error_catalogos,
+    _resolver_actor_toggle,
     _resolver_retorno_catalogos,
     contexto_catalogos,
 )
@@ -87,28 +89,69 @@ class ProveedorFrecuenteToggleView(View):
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
-        result = _enforce_actor(request)
-        if isinstance(result, HttpResponse):
-            return result
-        actor = result
+        espera_json = _espera_json(request)
+        actor, respuesta_auth = _resolver_actor_toggle(request)
+        if respuesta_auth is not None:
+            return respuesta_auth
+
         if not _puede_administrar_proveedores_frecuentes(actor):
+            if espera_json:
+                return JsonResponse(
+                    {
+                        "ok": False,
+                        "error": "No tenés permiso para administrar proveedores frecuentes.",
+                    },
+                    status=403,
+                )
             raise PermissionDenied("No tenés permiso para administrar proveedores frecuentes.")
 
         estado_destino = _parsear_estado_activo_destino(request)
         if estado_destino is None:
+            if espera_json:
+                return JsonResponse(
+                    {"ok": False, "error": "Estado destino inválido."},
+                    status=400,
+                )
             return HttpResponseBadRequest("Estado destino inválido.")
 
-        destino, _ = _resolver_retorno_catalogos(request, actor)
-        proveedor = get_object_or_404(ProveedorFrecuente, pk=pk)
-        if proveedor.activo != estado_destino:
+        if espera_json:
+            proveedor = ProveedorFrecuente.objects.filter(pk=pk).first()
+            if proveedor is None:
+                return JsonResponse(
+                    {"ok": False, "error": "Proveedor frecuente no encontrado."},
+                    status=404,
+                )
+        else:
+            proveedor = get_object_or_404(ProveedorFrecuente, pk=pk)
+
+        hubo_cambio = proveedor.activo != estado_destino
+        if hubo_cambio:
             proveedor.activo = estado_destino
             proveedor.save(update_fields=["activo", "actualizado_en"])
             estado_txt = "reactivado" if proveedor.activo else "desactivado"
-            messages.success(request, f"Proveedor frecuente «{proveedor.nombre}» {estado_txt}.")
+            mensaje = f"Proveedor frecuente «{proveedor.nombre}» {estado_txt}."
         else:
             estado_actual = "activo" if proveedor.activo else "inactivo"
-            messages.info(
-                request,
-                f"El proveedor frecuente «{proveedor.nombre}» ya se encontraba {estado_actual}.",
+            mensaje = (
+                f"El proveedor frecuente «{proveedor.nombre}» ya se encontraba {estado_actual}."
             )
+
+        if espera_json:
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "id": proveedor.pk,
+                    "activo": proveedor.activo,
+                    "nombre": proveedor.nombre,
+                    "cambio": hubo_cambio,
+                    "mensaje": mensaje,
+                },
+                status=200,
+            )
+
+        if hubo_cambio:
+            messages.success(request, mensaje)
+        else:
+            messages.info(request, mensaje)
+        destino, _ = _resolver_retorno_catalogos(request, actor)
         return redirect(destino)

@@ -5,20 +5,20 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce, Concat, NullIf, Replace, Trim
+from django.db.models.functions import Coalesce, Concat, Lower, NullIf, Replace, Trim
 from django.http import (
     Http404,
     HttpRequest,
     HttpResponse,
     HttpResponseBadRequest,
     HttpResponseNotAllowed,
+    JsonResponse,
     QueryDict,
 )
 from django.shortcuts import get_object_or_404, redirect, render
@@ -66,6 +66,7 @@ from gastos.envio_proveedor import (
 )
 from gastos.excepciones_deuda import puede_gestionar_excepciones_deuda
 from gastos.forms import (
+    CentroCostoEdicionForm,
     CentroCostoForm,
     CerrarSolicitudGastoForm,
     ConstanciaATPForm,
@@ -134,14 +135,13 @@ from gastos.services import (
     InvalidDecisionInputError,
     InvalidSubsanacionInputError,
     InvalidTransitionError,
-    actualizar_parametros_atp,
+    actualizar_base_imponible_atp,
     can_decide_expense,
     cerrar_solicitud_gasto,
     corregir_solicitud_gasto,
     crear_solicitud_gasto,
     decide_expense,
     evaluar_requisitos_cierre,
-    obtener_alicuota_atp,
     obtener_base_imponible_atp,
     obtener_deuda_documental_por_titular,
     puede_cerrar_solicitud,
@@ -1106,7 +1106,7 @@ class ReporteCuatrimestralGastosView(View):
 
         corte = request.GET.get("corte") or "ANIO"
         modalidad = request.GET.get("modalidad") or ""
-        centros_costo_opciones = list(CentroCosto.objects.order_by("codigo", "nombre"))
+        centros_costo_opciones = list(CentroCosto.objects.order_by(Lower("nombre"), "pk"))
         for centro in centros_costo_opciones:
             centro.palabras_clave_busqueda = palabras_clave_centro_costo(centro.codigo)
         centro_param = request.GET.get("centro_costo", "").strip()
@@ -1123,7 +1123,11 @@ class ReporteCuatrimestralGastosView(View):
         )
         centros_costo_top = sorted(
             (centro for centro in reporte.centros_costo if centro.monto_erogado_bruto > 0),
-            key=lambda centro: (-centro.monto_erogado_bruto, centro.codigo, centro.nombre),
+            key=lambda centro: (
+                -centro.monto_erogado_bruto,
+                centro.nombre.casefold(),
+                centro.centro_costo_id or 0,
+            ),
         )[:6]
         centros_costo_tabla = [
             centro
@@ -3152,15 +3156,12 @@ def _puede_administrar_proveedores_frecuentes(actor: Any) -> bool:
     return has_capability(actor, "gastos.registrar_pago")
 
 
-CentroCostoEdicionForm = forms.modelform_factory(CentroCosto, fields=["nombre"])
-
-
 def contexto_catalogos(actor):
-    centros = CentroCosto.objects.all().order_by("nombre")
+    centros = CentroCosto.objects.all().order_by(Lower("nombre"), "pk")
     centro_form = CentroCostoForm()
     puede_proveedores = _puede_administrar_proveedores_frecuentes(actor)
     proveedores = (
-        ProveedorFrecuente.objects.all().order_by("nombre")
+        ProveedorFrecuente.objects.all().order_by(Lower("nombre"), "pk")
         if puede_proveedores
         else ProveedorFrecuente.objects.none()
     )
@@ -3168,7 +3169,6 @@ def contexto_catalogos(actor):
     atp_form = ParametrosATPForm(
         initial={
             "base_imponible_atp": obtener_base_imponible_atp(),
-            "alicuota_atp": obtener_alicuota_atp(),
         }
     )
     return dict(
@@ -3210,6 +3210,13 @@ def _render_error_catalogos(
     destino, desde_configuracion = _resolver_retorno_catalogos(request, actor)
     base_catalogos = contexto_catalogos(actor)
     base_catalogos.update(contexto_catalogos_error)
+    _marcar_campos_invalidos(
+        base_catalogos.get("centro_form"),
+        base_catalogos.get("proveedor_form"),
+        base_catalogos.get("atp_form"),
+        base_catalogos.get("centro_edicion_form"),
+        base_catalogos.get("proveedor_edicion_form"),
+    )
     if desde_configuracion:
         from gestion.formularios import esquema_editor
 
@@ -3249,7 +3256,7 @@ class GestionCatalogosView(View):
 
     def post(self, request: HttpRequest) -> HttpResponse:
         action = request.POST.get("action", "").strip()
-        centros = CentroCosto.objects.all().order_by("nombre")
+        centros = CentroCosto.objects.all().order_by(Lower("nombre"), "pk")
         destino, _ = _resolver_retorno_catalogos(request, self.actor)
 
         if action == "crear_centro":
@@ -3257,7 +3264,6 @@ class GestionCatalogosView(View):
             atp_form = ParametrosATPForm(
                 initial={
                     "base_imponible_atp": obtener_base_imponible_atp(),
-                    "alicuota_atp": obtener_alicuota_atp(),
                 }
             )
             if centro_form.is_valid():
@@ -3291,10 +3297,13 @@ class GestionCatalogosView(View):
                 request.POST, instance=centro, auto_id=f"id_centro_{centro.pk}_%s"
             )
             if edicion_form.is_valid():
-                centro.nombre = edicion_form.cleaned_data["nombre"]
-                centro.save(update_fields=["nombre"])
-                messages.success(request, "Nombre del centro de costo actualizado.")
-                return redirect(destino)
+                try:
+                    edicion_form.save()
+                except ValidationError as exc:
+                    edicion_form.add_error(None, exc)
+                else:
+                    messages.success(request, "Nombre del centro de costo actualizado.")
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
@@ -3304,7 +3313,6 @@ class GestionCatalogosView(View):
                     "atp_form": ParametrosATPForm(
                         initial={
                             "base_imponible_atp": obtener_base_imponible_atp(),
-                            "alicuota_atp": obtener_alicuota_atp(),
                         }
                     ),
                     "centro_editado_id": centro.pk,
@@ -3316,16 +3324,19 @@ class GestionCatalogosView(View):
             atp_form = ParametrosATPForm(request.POST)
             centro_form = CentroCostoForm()
             if atp_form.is_valid():
-                actualizar_parametros_atp(
-                    base_imponible=atp_form.cleaned_data["base_imponible_atp"],
-                    alicuota=atp_form.cleaned_data["alicuota_atp"],
-                    actor=self.actor,
-                )
-                messages.success(
-                    request,
-                    "Parámetros de retención ATP actualizados exitosamente.",
-                )
-                return redirect(destino)
+                try:
+                    actualizar_base_imponible_atp(
+                        base_imponible=atp_form.cleaned_data["base_imponible_atp"],
+                        actor=self.actor,
+                    )
+                except ValidationError as exc:
+                    atp_form.add_error("base_imponible_atp", exc)
+                else:
+                    messages.success(
+                        request,
+                        "Parámetro de retención ATP actualizado exitosamente.",
+                    )
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
@@ -3337,6 +3348,30 @@ class GestionCatalogosView(View):
             )
 
         return redirect(destino)
+
+
+def _espera_json(request: HttpRequest) -> bool:
+    """Detecta peticiones AJAX/JSON progresivas para responder JsonResponse."""
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return True
+    accept = request.headers.get("Accept", "")
+    return "application/json" in accept.lower()
+
+
+def _resolver_actor_toggle(request: HttpRequest) -> tuple[Any, HttpResponse | None]:
+    """Resuelve actor en vistas toggle; devuelve 401 JSON ante sesión expirada en AJAX."""
+    if _espera_json(request):
+        actor = resolve_actor(request)
+        if actor is None:
+            return None, JsonResponse(
+                {"ok": False, "error": "Sesión expirada. Volvé a iniciar sesión."},
+                status=401,
+            )
+        return actor, None
+    result = _enforce_actor(request)
+    if isinstance(result, HttpResponse):
+        return None, result
+    return result, None
 
 
 def _parsear_estado_activo_destino(request: HttpRequest) -> bool | None:
@@ -3352,30 +3387,65 @@ def _parsear_estado_activo_destino(request: HttpRequest) -> bool | None:
 class CentroCostoToggleActivoView(View):
     """Activa o desactiva (baja lógica) de forma idempotente un centro de costo existente."""
 
+    http_method_names = ["post"]
+
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
-        result = _enforce_actor(request)
-        if isinstance(result, HttpResponse):
-            return result
-        actor = result
+        espera_json = _espera_json(request)
+        actor, respuesta_auth = _resolver_actor_toggle(request)
+        if respuesta_auth is not None:
+            return respuesta_auth
+
         if not _puede_administrar_catalogos(actor):
+            if espera_json:
+                return JsonResponse(
+                    {"ok": False, "error": "No tenés permiso para administrar catálogos."},
+                    status=403,
+                )
             raise PermissionDenied("No posee permisos para administrar catálogos.")
 
         estado_destino = _parsear_estado_activo_destino(request)
         if estado_destino is None:
+            if espera_json:
+                return JsonResponse(
+                    {"ok": False, "error": "Estado destino inválido."},
+                    status=400,
+                )
             return HttpResponseBadRequest("Estado destino inválido.")
 
-        centro = get_object_or_404(CentroCosto, pk=pk)
-        if centro.activo != estado_destino:
+        if espera_json:
+            centro = CentroCosto.objects.filter(pk=pk).first()
+            if centro is None:
+                return JsonResponse(
+                    {"ok": False, "error": "Centro de costo no encontrado."},
+                    status=404,
+                )
+        else:
+            centro = get_object_or_404(CentroCosto, pk=pk)
+
+        hubo_cambio = centro.activo != estado_destino
+        if hubo_cambio:
             centro.activo = estado_destino
             centro.save(update_fields=["activo"])
             estado_desc = "activado" if centro.activo else "desactivado"
-            messages.info(request, f"Centro de costo '{centro.nombre}' {estado_desc}.")
+            mensaje = f"Centro de costo '{centro.nombre}' {estado_desc}."
         else:
             estado_actual = "activo" if centro.activo else "inactivo"
-            messages.info(
-                request,
-                f"El centro de costo '{centro.nombre}' ya se encontraba {estado_actual}.",
+            mensaje = f"El centro de costo '{centro.nombre}' ya se encontraba {estado_actual}."
+
+        if espera_json:
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "id": centro.pk,
+                    "activo": centro.activo,
+                    "nombre": centro.nombre,
+                    "cambio": hubo_cambio,
+                    "mensaje": mensaje,
+                },
+                status=200,
             )
+
+        messages.info(request, mensaje)
         destino, _ = _resolver_retorno_catalogos(request, actor)
         return redirect(destino)
 
