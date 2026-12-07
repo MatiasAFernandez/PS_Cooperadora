@@ -11,7 +11,7 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Subquery
 from django.utils import timezone
 
 from comunes.models import Circuito, TramiteBase
@@ -19,10 +19,15 @@ from documentos.models import Documento, RevisionDocumento
 from documentos.services import bloquear_serie
 from gastos.auth import has_capability
 from gastos.datos_transferencia import validar_datos_transferencia
-from gastos.excepciones_deuda import excepcion_deuda_vigente
+from gastos.excepciones_deuda import (
+    excepcion_deuda_vigente,
+    excepciones_deuda_vigentes_en_lote,
+)
 from gastos.models import (
+    CambioLimiteMoraGastos,
     CentroCosto,
     CierreGasto,
+    ConfiguracionMoraGastos,
     DecisionGasto,
     EstadoSolicitud,
     PagoExterno,
@@ -314,7 +319,36 @@ def _reservar_numero_solicitud_gasto() -> int:
                 return numero
 
 
-MAX_TRAMITES_MORA_PERMITIDOS = 2
+MAX_TRAMITES_MORA_PERMITIDOS = ConfiguracionMoraGastos.LIMITE_PREDETERMINADO
+
+
+def limite_mora_gastos() -> int:
+    """Devuelve el máximo vigente de trámites vencidos permitidos en Gastos."""
+    valor = (
+        ConfiguracionMoraGastos.objects.filter(pk=1)
+        .values_list("max_tramites_vencidos", flat=True)
+        .first()
+    )
+    return MAX_TRAMITES_MORA_PERMITIDOS if valor is None else valor
+
+
+@transaction.atomic
+def cambiar_limite_mora_gastos(actor: Any, limite: int) -> None:
+    """Actualiza el límite de trámites vencidos de Gastos y registra auditoría si cambia."""
+    if not has_capability(actor, "gestion.configurar"):
+        raise PermissionDenied("No posee permisos para configurar bloqueos.")
+    if type(limite) is not int or not 0 <= limite <= 2_147_483_647:
+        raise ValidationError("Ingresá un número entero mayor o igual a 0.")
+    configuracion, _ = ConfiguracionMoraGastos.objects.select_for_update().get_or_create(pk=1)
+    anterior = configuracion.max_tramites_vencidos
+    if anterior != limite:
+        configuracion.max_tramites_vencidos = limite
+        configuracion.save(update_fields=["max_tramites_vencidos"])
+        CambioLimiteMoraGastos.objects.create(
+            autor_id=actor.subject_id,
+            anterior=anterior,
+            nuevo=limite,
+        )
 
 
 @dataclass(frozen=True)
@@ -379,11 +413,17 @@ class ResumenDeudaDocumentalDTO:
     def motivo_bloqueo(self) -> str | None:
         if not self.tiene_bloqueo:
             return None
-        return (
-            f"El solicitante registra {len(self.en_mora_para_bloqueo)} trámites con rendición de "
-            f"factura definitiva vencida (límite permitido: {self.max_mora_permitida}). "
-            "Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes."
+        return _formatear_motivo_bloqueo_gastos(
+            len(self.en_mora_para_bloqueo), self.max_mora_permitida
         )
+
+
+def _formatear_motivo_bloqueo_gastos(cantidad_en_mora: int, limite: int) -> str:
+    return (
+        f"El solicitante registra {cantidad_en_mora} trámites con rendición de "
+        f"factura definitiva vencida (límite permitido: {limite}). "
+        "Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes."
+    )
 
 
 @dataclass(frozen=True)
@@ -432,6 +472,7 @@ def verificar_deuda_documental_solicitante(
     fecha_referencia: date | None = None,
     permiso: PermisoPresentacion | None = None,
     registrar: bool = False,
+    limite_mora: int | None = None,
 ) -> ResumenDeudaDocumentalDTO:
     """Evalúa los vencimientos de rendición del titular según GAST-R07."""
     user_id = (
@@ -444,12 +485,19 @@ def verificar_deuda_documental_solicitante(
 
     fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
 
-    solicitudes = (
+    solicitudes_qs = (
         compras_directas_con_deuda_documental()
         .filter(solicitante_id=user_id)
         .select_related("pago_externo", "tramite_base")
         .order_by("pago_externo__fecha_pago", "pk")
     )
+    if limite_mora is None:
+        solicitudes_qs = solicitudes_qs.annotate(
+            limite_mora_vigente=Subquery(
+                ConfiguracionMoraGastos.objects.filter(pk=1).values("max_tramites_vencidos")[:1]
+            )
+        )
+    solicitudes = list(solicitudes_qs)
 
     pendientes: list[TramiteDeudaDocumentalDTO] = []
     en_mora: list[TramiteDeudaDocumentalDTO] = []
@@ -460,10 +508,22 @@ def verificar_deuda_documental_solicitante(
         if item.en_mora:
             en_mora.append(item)
 
-    supera_limite = len(en_mora) > MAX_TRAMITES_MORA_PERMITIDOS
+    if limite_mora is not None:
+        limite = limite_mora
+    elif solicitudes:
+        valor_config = solicitudes[0].limite_mora_vigente
+        limite = MAX_TRAMITES_MORA_PERMITIDOS if valor_config is None else valor_config
+    else:
+        # Sin solicitudes pendientes no se emite una consulta extra a ConfiguracionMoraGastos
+        # para preservar el presupuesto de 1 query; no afecta al bloqueo (tiene_bloqueo=False).
+        limite = MAX_TRAMITES_MORA_PERMITIDOS
+
+    supera_limite = len(en_mora) > limite
     if permiso is None and not registrar and not supera_limite:
         return ResumenDeudaDocumentalDTO(
-            solicitudes_pendientes=tuple(pendientes), solicitudes_en_mora=tuple(en_mora),
+            solicitudes_pendientes=tuple(pendientes),
+            solicitudes_en_mora=tuple(en_mora),
+            max_mora_permitida=limite,
         )
     if permiso is None:
         permiso = permiso_para_actor(Actor(user_id, frozenset()), Circuito.GASTO)
@@ -476,6 +536,7 @@ def verificar_deuda_documental_solicitante(
     resumen = ResumenDeudaDocumentalDTO(
         solicitudes_pendientes=tuple(pendientes),
         solicitudes_en_mora=tuple(en_mora),
+        max_mora_permitida=limite,
         excepcion_urgencia_hasta=excepcion.vence_en if excepcion else None,
         mora_computable=computables,
         cupo_restante=permiso.cupo_restante,
@@ -485,10 +546,59 @@ def verificar_deuda_documental_solicitante(
         observar_mora(
             actor, Circuito.GASTO, permiso, resumen.motivo_bloqueo,
             lambda vigente: verificar_deuda_documental_solicitante(
-                actor, fecha_referencia=fecha_referencia, permiso=vigente,
+                actor,
+                fecha_referencia=fecha_referencia,
+                permiso=vigente,
+                limite_mora=limite,
             ).motivo_bloqueo,
         )
     return resumen
+
+
+def evaluar_mora_gastos_en_lote(
+    permisos_por_titular: Mapping[int, PermisoPresentacion],
+    *,
+    fecha_referencia: date | None = None,
+    limite_mora: int | None = None,
+) -> dict[int, tuple[str | None, datetime | None]]:
+    """Evalúa mora documental y excepciones vigentes de múltiples titulares en O(1) consultas."""
+    if not permisos_por_titular:
+        return {}
+    limite = limite_mora if limite_mora is not None else limite_mora_gastos()
+    fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
+    titulares_ids = list(permisos_por_titular.keys())
+
+    filas = (
+        compras_directas_con_deuda_documental()
+        .filter(solicitante_id__in=titulares_ids)
+        .values_list("solicitante_id", "pago_externo__fecha_pago", "tramite_base__creado_en")
+    )
+    total_en_mora: dict[int, int] = {}
+    computables: dict[int, int] = {}
+    for solicitante_id, fecha_pago, creado_en in filas:
+        if fecha_actual > _vencimiento_factura_definitiva(fecha_pago):
+            total_en_mora[solicitante_id] = total_en_mora.get(solicitante_id, 0) + 1
+            permiso = permisos_por_titular[solicitante_id]
+            if permiso.perdon_desde is None or creado_en > permiso.perdon_desde:
+                computables[solicitante_id] = computables.get(solicitante_id, 0) + 1
+
+    superan_limite = [
+        titular_id for titular_id in titulares_ids if total_en_mora.get(titular_id, 0) > limite
+    ]
+    excepciones = excepciones_deuda_vigentes_en_lote(superan_limite)
+
+    resultado: dict[int, tuple[str | None, datetime | None]] = {}
+    for titular_id, permiso in permisos_por_titular.items():
+        excepcion_hasta = excepciones.get(titular_id)
+        en_mora_comp = computables.get(titular_id, 0)
+        tiene_bloqueo = (
+            en_mora_comp > limite and excepcion_hasta is None and not permiso.cupo_restante
+        )
+        motivo = (
+            _formatear_motivo_bloqueo_gastos(en_mora_comp, limite) if tiene_bloqueo else None
+        )
+        resultado[titular_id] = (motivo, excepcion_hasta)
+    return resultado
 
 
 def obtener_deuda_documental_por_titular(
@@ -742,6 +852,7 @@ def _validar_actor_parametros(actor: Any) -> Any:
     if actor is None or not (
         has_capability(actor, "gastos.decidir")
         or has_capability(actor, "gastos.registrar_pago")
+        or has_capability(actor, "gestion.configurar")
     ):
         raise PermissionDenied(
             "El actor no posee permisos para modificar parámetros operativos de gastos."

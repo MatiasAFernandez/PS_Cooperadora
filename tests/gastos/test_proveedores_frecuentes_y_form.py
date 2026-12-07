@@ -511,6 +511,7 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
     html_cfg = resp_cfg_get.content.decode("utf-8")
     assert cbu_privado not in html_cfg
     assert correo_privado not in html_cfg
+    assert cfg_client.get(f"{url_config}?seccion=proveedores").status_code == 403
     resp_cfg_post = cfg_client.post(url_gestion, {"action": "crear_proveedor", "nombre": "Y"})
     assert resp_cfg_post.status_code == 403
     assert cfg_client.post(url_toggle).status_code == 403
@@ -520,7 +521,7 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
     g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
     tes_user.groups.add(g_pago, g_cfg)
     tes_client = auth_client(tes_user, tes_actor)
-    for url in (url_catalogos, url_config):
+    for url in (url_catalogos, f"{url_config}?seccion=proveedores"):
         resp_tes = tes_client.get(url)
         assert resp_tes.status_code == 200
         html_tes = resp_tes.content.decode("utf-8")

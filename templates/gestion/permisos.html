@@ -1,75 +1,147 @@
 {% extends "gestion/base.html" %}
 {% load static %}
-{% block title %}Permisos — PS Cooperadora{% endblock %}
-{% block titulo_modulo %}Permisos — PS Cooperadora{% endblock %}
+{% block title %}Permisos — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Permisos — Cooperadora UTN FRRe{% endblock %}
 {% block extra_css %}
   {{ block.super }}
-  <link rel="stylesheet" href="{% static 'identidad/usuarios.css' %}">
   <link rel="stylesheet" href="{% static 'gestion/permisos.css' %}">
 {% endblock %}
 {% block gestion_content %}
-<header class="gestion-heading gestion-section-head">
-  <h1 class="gestion-title">Permisos</h1>
-</header>
-{% include "comunes/mensajes_flash.html" %}
+<div class="permisos-page">
+  <header class="permisos-head">
+    <div class="permisos-head-texto">
+      <h1 class="gestion-title">Permisos</h1>
+      <p class="gestion-intro">Habilitaciones, bloqueos y cupos temporales de presentación por solicitante.</p>
+    </div>
+    {% if configurar and url_limites_mora %}
+      <div class="permisos-head-acciones">
+        <a class="btn btn-secondary" href="{{ url_limites_mora }}">
+          <svg class="gestion-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <line x1="21" x2="14" y1="4" y2="4"/>
+            <line x1="10" x2="3" y1="4" y2="4"/>
+            <line x1="21" x2="12" y1="12" y2="12"/>
+            <line x1="8" x2="3" y1="12" y2="12"/>
+            <line x1="21" x2="16" y1="20" y2="20"/>
+            <line x1="12" x2="3" y1="20" y2="20"/>
+            <line x1="14" x2="14" y1="2" y2="6"/>
+            <line x1="8" x2="8" y1="10" y2="14"/>
+            <line x1="16" x2="16" y1="18" y2="22"/>
+          </svg>
+          <span>Límites globales de mora</span>
+        </a>
+      </div>
+    {% endif %}
+  </header>
 
-{% if configurar %}{% include "gestion/_configuraciones_bloqueo.html" %}{% endif %}
+  {% include "comunes/mensajes_flash.html" %}
 
-{% if administrar %}
-<section class="gestion-permisos-listado" aria-labelledby="permisos-solicitantes">
-  <header class="gestion-section-head"><h2 id="permisos-solicitantes">Solicitantes</h2></header>
-  <form method="get" action="{% url 'gestion:permisos' %}" class="usuarios-toolbar gestion-permisos-filtros" role="search" aria-label="Buscar solicitantes">
-    {% if request.GET.bloqueos %}<input type="hidden" name="bloqueos" value="{{ pestana_bloqueos }}">{% endif %}
-    {% for campo in filtro %}
-      <div class="usuarios-field">{{ campo.as_field_group }}</div>
-    {% endfor %}
-    <div class="usuarios-toolbar-actions">
+  <form method="get" action="{% url 'gestion:permisos' %}" class="permisos-toolbar" role="search" aria-label="Filtrar solicitantes" data-live-filter data-live-target="#permisos-resultados">
+    <div class="permisos-search-wrap">
+      <svg class="permisos-search-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="11" cy="11" r="8"/>
+        <path d="m21 21-4.3-4.3"/>
+      </svg>
+      <input type="search" id="{{ filtro.q.id_for_label }}" name="q" value="{{ filtro.q.value|default:'' }}" maxlength="{{ filtro.q.field.max_length }}" placeholder="Buscar por nombre o correo" aria-label="Buscar por nombre o correo">
+    </div>
+
+    <select id="{{ filtro.circuito.id_for_label }}" name="circuito" aria-label="Circuito">
+      {% for valor, etiqueta in filtro.circuito.field.choices %}
+        <option value="{{ valor }}"{% if filtro.circuito.value == valor %} selected{% endif %}>{{ etiqueta }}</option>
+      {% endfor %}
+    </select>
+
+    <select id="{{ filtro.estado.id_for_label }}" name="estado" aria-label="Estado">
+      {% for valor, etiqueta in filtro.estado.field.choices %}
+        <option value="{{ valor }}"{% if filtro.estado.value == valor %} selected{% endif %}>{{ etiqueta }}</option>
+      {% endfor %}
+    </select>
+
+    <div class="permisos-toolbar-actions" data-live-actions>
       <button class="btn btn-secondary" type="submit">Filtrar</button>
-      {% if filtro.q.value or filtro.circuito.value %}
-        <a class="btn btn-ghost" href="{% url 'gestion:permisos' %}{% querystring q=None circuito=None %}">Quitar filtros</a>
+      {% if filtros_query %}
+        <a class="btn btn-ghost" href="{% url 'gestion:permisos' %}">Quitar filtros</a>
       {% endif %}
     </div>
   </form>
-  {% if filas %}
-    <div class="usuarios-table-card{% if filas|length > 5 %} gestion-permisos-tabla-scroll{% endif %}"{% if filas|length > 5 %} tabindex="0" role="region" aria-label="Lista desplazable de solicitantes"{% endif %}>
-      <table class="usuarios-table gestion-permisos-tabla" aria-labelledby="permisos-solicitantes">
-        <thead>
-          <tr>
-            <th scope="col">Nombre</th>
-            <th scope="col">Correo</th>
-            <th scope="col">Permisos de cuenta</th>
-            <th scope="col"><span class="gestion-sr-only">Acciones</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for cuenta, estados in filas %}
-            <tr>
-              <td class="usuarios-td-usuario">
-                <strong>{{ cuenta.nombre_visible }}</strong>
-                {% include "gestion/_estado_acceso_solicitante.html" with cuenta=cuenta only %}
-              </td>
-              <td class="usuarios-td-area"><span class="usuarios-mobile-label">Correo</span>{{ cuenta.correo_visible|default:"—" }}</td>
-              <td class="usuarios-td-area">
-                <span class="usuarios-mobile-label">Permisos de cuenta</span>
-                {% include "gestion/_estados_permisos.html" with estados=estados only %}
-              </td>
-              <td class="usuarios-td-accion">
-                {% if cuenta.cuenta_local %}
-                  {% url 'gestion:permisos_solicitante' cuenta.cuenta_local.pk as enlace_cuenta %}
-                {% else %}
-                  {% url 'gestion:permisos_solicitante_demo' cuenta.pk as enlace_cuenta %}
-                {% endif %}
-                <a class="btn btn-secondary btn-row" href="{{ enlace_cuenta }}{% if request.GET %}{% querystring limite_page=None %}{% endif %}">Gestionar<span class="gestion-sr-only"> permisos de {{ cuenta.nombre_visible }}</span></a>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <p class="gestion-note">No se encontraron solicitantes.</p>
-  {% endif %}
-</section>
-{% endif %}
 
+  <div class="gestion-sr-only" aria-live="polite" data-live-status></div>
+
+  <div id="permisos-resultados">
+    <p class="permisos-resumen font-tabular" data-live-summary>
+      {{ total }} solicitante{{ total|pluralize:"s" }}{% if filtros_query %} con los filtros aplicados{% else %} en total{% endif %}
+    </p>
+
+    {% if filas %}
+      <div class="permisos-table-card" role="region" aria-label="Listado de solicitantes">
+        <table class="permisos-table">
+          <thead>
+            <tr>
+              <th scope="col" class="p-col-solicitante">Solicitante</th>
+              <th scope="col" class="p-col-circuitos">Permisos por circuito</th>
+              <th scope="col" class="p-col-accion">Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cuenta, estados in filas %}
+              {% if cuenta.cuenta_local %}
+                {% url 'gestion:permisos_solicitante' cuenta.cuenta_local.pk as enlace_cuenta %}
+              {% else %}
+                {% url 'gestion:permisos_solicitante_demo' cuenta.pk as enlace_cuenta %}
+              {% endif %}
+              <tr>
+                <td class="permisos-td-solicitante">
+                  <a class="permisos-nombre-link" href="{{ enlace_cuenta }}{% if listado_query %}?{{ listado_query }}{% endif %}">{{ cuenta.nombre_visible }}</a>
+                  {% if cuenta.correo_visible and cuenta.correo_visible != cuenta.nombre_visible %}
+                    <span class="permisos-email" title="{{ cuenta.correo_visible }}">{{ cuenta.correo_visible }}</span>
+                  {% endif %}
+                  {% if not cuenta.is_active or cuenta.cuenta_local and cuenta.cuenta_local.estado != "APROBADA" or cuenta.cuenta_local and not cuenta.cuenta_local.email_verificado_en %}
+                    <div class="permisos-acceso-meta">
+                      {% include "gestion/_estado_acceso_solicitante.html" with cuenta=cuenta only %}
+                    </div>
+                  {% endif %}
+                </td>
+                <td class="permisos-td-circuitos">
+                  <span class="permisos-mobile-label">Permisos por circuito</span>
+                  {% include "gestion/_estados_permisos.html" with estados=estados only %}
+                </td>
+                <td class="permisos-td-accion">
+                  <a class="btn btn-secondary btn-row permisos-accion-btn" href="{{ enlace_cuenta }}{% if listado_query %}?{{ listado_query }}{% endif %}">
+                    Gestionar<span class="gestion-sr-only"> permisos de {{ cuenta.nombre_visible }}</span>
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        {% if pagina.has_other_pages %}
+          <div class="permisos-paginacion">
+            {% include "gestion/_paginacion_permisos.html" with pagina=pagina enlaces=enlaces_pagina etiqueta="Paginación de solicitantes" %}
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <section class="permisos-empty" aria-labelledby="permisos-vacio-titulo" role="status">
+        <svg class="gestion-empty-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.68-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+        <h2 class="permisos-empty-titulo" id="permisos-vacio-titulo">No hay solicitantes para mostrar</h2>
+        <p class="gestion-intro">
+          {% if filtros_query %}
+            No se encontraron solicitantes que coincidan con la búsqueda y los filtros aplicados.
+          {% else %}
+            Todavía no hay cuentas con perfil solicitante para gestionar.
+          {% endif %}
+        </p>
+        {% if filtros_query %}
+          <div class="permisos-empty-acciones">
+            <a class="btn btn-secondary" href="{% url 'gestion:permisos' %}">Quitar filtros</a>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  </div>
+</div>
+<script src="{% static 'js/filtro_vivo.js' %}" defer></script>
 {% endblock %}

@@ -1,0 +1,194 @@
+    <section class="card catalog-card" aria-labelledby="catalog-proveedores" data-catalog-section="proveedores" data-singular="proveedor" data-plural="proveedores">
+        <header class="catalog-section-head">
+            <div class="catalog-section-copy">
+                <h2 id="catalog-proveedores">Proveedores frecuentes</h2>
+                <p>Cargá proveedores habituales con sus datos bancarios reales. Al presentar un gasto, el solicitante sólo elige nombre y CUIT, y el sistema guarda una instantánea segura para tesorería.</p>
+            </div>
+            <details class="catalog-add" data-catalog-create data-catalog-modal-source="crear" data-modal-title="Nuevo proveedor frecuente"{% if proveedor_form.errors %} open data-modal-auto-open="1"{% endif %}>
+                <summary class="btn btn-primary">
+                    <svg class="catalog-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+                    Nuevo proveedor
+                </summary>
+                <form class="catalog-box catalog-create-form catalog-modal-form" method="post" action="{% url 'gastos:proveedores_frecuentes_gestion' %}" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="crear_proveedor">
+                    {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
+                    {% if proveedor_form.non_field_errors %}
+                        <div class="catalog-field-error" role="alert">{{ proveedor_form.non_field_errors }}</div>
+                    {% endif %}
+                    <div class="catalog-fields">
+                        <div>
+                            <label for="{{ proveedor_form.nombre.id_for_label }}">{{ proveedor_form.nombre.label }}</label>
+                            {{ proveedor_form.nombre }}
+                            {% if proveedor_form.nombre.errors %}
+                                <div id="{{ proveedor_form.nombre.id_for_label }}_error" class="catalog-field-error" role="alert">{{ proveedor_form.nombre.errors }}</div>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ proveedor_form.identificacion.id_for_label }}">{{ proveedor_form.identificacion.label }}</label>
+                            {{ proveedor_form.identificacion }}
+                            {% if proveedor_form.identificacion.errors %}
+                                <div id="{{ proveedor_form.identificacion.id_for_label }}_error" class="catalog-field-error" role="alert">{{ proveedor_form.identificacion.errors }}</div>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ proveedor_form.cbu_alias.id_for_label }}">{{ proveedor_form.cbu_alias.label }}</label>
+                            {{ proveedor_form.cbu_alias }}
+                            {% if proveedor_form.cbu_alias.errors %}
+                                <div id="{{ proveedor_form.cbu_alias.id_for_label }}_error" class="catalog-field-error" role="alert">{{ proveedor_form.cbu_alias.errors }}</div>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ proveedor_form.correo_comprobante.id_for_label }}">{{ proveedor_form.correo_comprobante.label }}</label>
+                            {{ proveedor_form.correo_comprobante }}
+                            {% if proveedor_form.correo_comprobante.errors %}
+                                <div id="{{ proveedor_form.correo_comprobante.id_for_label }}_error" class="catalog-field-error" role="alert">{{ proveedor_form.correo_comprobante.errors }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <label class="catalog-check" for="{{ proveedor_form.activo.id_for_label }}">
+                        {{ proveedor_form.activo }}
+                        <span>Disponible en el selector de nuevas solicitudes</span>
+                    </label>
+                    {% if proveedor_form.activo.errors %}
+                        <div id="{{ proveedor_form.activo.id_for_label }}_error" class="catalog-field-error" role="alert">{{ proveedor_form.activo.errors }}</div>
+                    {% endif %}
+                    <div class="catalog-modal-actions">
+                        <button type="button" class="btn btn-secondary" data-catalog-modal-cancel data-catalog-cancel-create hidden>Cancelar</button>
+                        <button type="submit" class="btn btn-primary">Guardar proveedor</button>
+                    </div>
+                </form>
+            </details>
+        </header>
+
+        <div class="catalog-inline-alert" data-catalog-error role="alert" hidden></div>
+        <div class="catalog-sr-only" data-catalog-live role="status" aria-live="polite" aria-atomic="true"></div>
+
+        {% if proveedores_frecuentes %}
+            <div class="catalog-tools" data-catalog-tools hidden>
+                <div class="catalog-search">
+                    <label for="catalog-proveedores-search">Buscar proveedor o CUIT</label>
+                    <input type="search" id="catalog-proveedores-search" data-catalog-search autocomplete="off" placeholder="Ej. Ferretería Norte o 30-70965354-3">
+                </div>
+                <div class="catalog-status-wrap">
+                    <label for="catalog-proveedores-status">Estado</label>
+                    <select id="catalog-proveedores-status" data-catalog-status>
+                        <option value="">Todos</option>
+                        <option value="activo">Activos</option>
+                        <option value="inactivo">Inactivos</option>
+                    </select>
+                </div>
+            </div>
+            <p class="catalog-count font-tabular" data-catalog-count>{{ proveedores_frecuentes|length }} proveedor{{ proveedores_frecuentes|length|pluralize:"es" }}</p>
+            <p class="catalog-filter-empty" data-catalog-empty role="status" hidden>No hay proveedores que coincidan con la búsqueda.</p>
+            <div class="catalog-table-wrap" data-catalog-table-wrap>
+                <table class="catalog-table" data-catalog-proveedores-table data-catalog-table aria-labelledby="catalog-proveedores">
+                    <thead>
+                        <tr>
+                            <th scope="col">Proveedor</th>
+                            <th scope="col">CUIT / CUIL</th>
+                            <th scope="col">Cuenta y comprobante</th>
+                            <th scope="col" class="catalog-th-state">Estado</th>
+                            <th scope="col" class="catalog-th-actions">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for prov in proveedores_frecuentes %}
+                            <tr data-proveedor-row data-catalog-cuit="{{ prov.identificacion }}" data-status="{% if prov.activo %}activo{% else %}inactivo{% endif %}">
+                                <td class="catalog-name"><strong data-catalog-name>{{ prov.nombre }}</strong></td>
+                                <td class="catalog-cuit"><span class="font-tabular">{{ prov.identificacion }}</span></td>
+                                <td class="catalog-meta">
+                                    <div><strong>CBU/Alias:</strong> <span class="font-tabular">{{ prov.cbu_alias }}</span></div>
+                                    <div>{{ prov.correo_comprobante }}</div>
+                                </td>
+                                <td class="catalog-state">
+                                    <form method="post" action="{% url 'gastos:proveedor_frecuente_toggle' pk=prov.pk %}" class="catalog-switch-form" data-entity-kind="proveedor" data-entity-name="{{ prov.nombre }}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="activo" value="{% if prov.activo %}0{% else %}1{% endif %}">
+                                        {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
+                                        <button
+                                            type="submit"
+                                            class="catalog-switch"
+                                            role="switch"
+                                            aria-checked="{% if prov.activo %}true{% else %}false{% endif %}"
+                                            aria-label="{% if prov.activo %}Desactivar {{ prov.nombre }}{% else %}Activar {{ prov.nombre }}{% endif %}"
+                                            title="{% if prov.activo %}Desactivar proveedor{% else %}Activar proveedor{% endif %}"
+                                        >
+                                            <span class="catalog-switch-track" aria-hidden="true"><span class="catalog-switch-thumb"></span></span>
+                                            <span class="catalog-switch-label">{% if prov.activo %}Activo{% else %}Inactivo{% endif %}</span>
+                                        </button>
+                                    </form>
+                                </td>
+                                <td class="catalog-actions">
+                                    <details class="catalog-action" data-catalog-modal-source="editar" data-modal-title="Editar proveedor frecuente" data-proveedor-id="{{ prov.pk }}"{% if proveedor_editado_id == prov.pk %} open data-modal-auto-open="1"{% endif %}>
+                                        <summary class="btn-icon catalog-icon-btn" aria-label="Editar {{ prov.nombre }}" title="Editar">
+                                            <svg class="catalog-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                                                <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>
+                                            </svg>
+                                            <span class="catalog-icon-text">Editar</span>
+                                        </summary>
+                                        <form class="catalog-box catalog-modal-form" method="post" action="{% url 'gastos:proveedores_frecuentes_gestion' %}" novalidate>
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="editar_proveedor">
+                                            <input type="hidden" name="proveedor_id" value="{{ prov.pk }}">
+                                            {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
+                                            <div class="catalog-field-group">
+                                                <label for="prov-nombre-{{ prov.pk }}">Nombre o razón social</label>
+                                                <input type="text" id="prov-nombre-{{ prov.pk }}" name="nombre" value="{% if proveedor_editado_id == prov.pk %}{{ proveedor_edicion_form.nombre.value|default_if_none:'' }}{% else %}{{ prov.nombre }}{% endif %}" maxlength="200" required{% if proveedor_editado_id == prov.pk and proveedor_edicion_form.nombre.errors %} aria-invalid="true" aria-describedby="prov-nombre-error-{{ prov.pk }}"{% endif %}>
+                                                {% if proveedor_editado_id == prov.pk and proveedor_edicion_form.nombre.errors %}
+                                                    <div id="prov-nombre-error-{{ prov.pk }}" class="catalog-field-error" role="alert">{{ proveedor_edicion_form.nombre.errors }}</div>
+                                                {% endif %}
+                                            </div>
+                                            <div class="catalog-field-group">
+                                                <label for="prov-ident-{{ prov.pk }}">CUIT / CUIL</label>
+                                                <input type="text" id="prov-ident-{{ prov.pk }}" name="identificacion" value="{% if proveedor_editado_id == prov.pk %}{{ proveedor_edicion_form.identificacion.value|default_if_none:'' }}{% else %}{{ prov.identificacion }}{% endif %}" maxlength="100" required{% if proveedor_editado_id == prov.pk and proveedor_edicion_form.identificacion.errors %} aria-invalid="true" aria-describedby="prov-ident-error-{{ prov.pk }}"{% endif %}>
+                                                {% if proveedor_editado_id == prov.pk and proveedor_edicion_form.identificacion.errors %}
+                                                    <div id="prov-ident-error-{{ prov.pk }}" class="catalog-field-error" role="alert">{{ proveedor_edicion_form.identificacion.errors }}</div>
+                                                {% endif %}
+                                            </div>
+                                            <div class="catalog-field-group">
+                                                <label for="prov-cbu-{{ prov.pk }}">CBU o alias</label>
+                                                <input type="text" id="prov-cbu-{{ prov.pk }}" name="cbu_alias" value="{% if proveedor_editado_id == prov.pk %}{{ proveedor_edicion_form.cbu_alias.value|default_if_none:'' }}{% else %}{{ prov.cbu_alias }}{% endif %}" maxlength="128" required{% if proveedor_editado_id == prov.pk and proveedor_edicion_form.cbu_alias.errors %} aria-invalid="true" aria-describedby="prov-cbu-error-{{ prov.pk }}"{% endif %}>
+                                                {% if proveedor_editado_id == prov.pk and proveedor_edicion_form.cbu_alias.errors %}
+                                                    <div id="prov-cbu-error-{{ prov.pk }}" class="catalog-field-error" role="alert">{{ proveedor_edicion_form.cbu_alias.errors }}</div>
+                                                {% endif %}
+                                            </div>
+                                            <div class="catalog-field-group">
+                                                <label for="prov-correo-{{ prov.pk }}">Correo para el comprobante</label>
+                                                <input type="email" id="prov-correo-{{ prov.pk }}" name="correo_comprobante" value="{% if proveedor_editado_id == prov.pk %}{{ proveedor_edicion_form.correo_comprobante.value|default_if_none:'' }}{% else %}{{ prov.correo_comprobante }}{% endif %}" maxlength="254" required{% if proveedor_editado_id == prov.pk and proveedor_edicion_form.correo_comprobante.errors %} aria-invalid="true" aria-describedby="prov-correo-error-{{ prov.pk }}"{% endif %}>
+                                                {% if proveedor_editado_id == prov.pk and proveedor_edicion_form.correo_comprobante.errors %}
+                                                    <div id="prov-correo-error-{{ prov.pk }}" class="catalog-field-error" role="alert">{{ proveedor_edicion_form.correo_comprobante.errors }}</div>
+                                                {% endif %}
+                                            </div>
+                                            {% if proveedor_editado_id == prov.pk and proveedor_edicion_form.non_field_errors %}
+                                                <div class="catalog-field-error" role="alert">{{ proveedor_edicion_form.non_field_errors }}</div>
+                                            {% endif %}
+                                            <p class="catalog-field-note">Los cambios aplican solo a nuevas solicitudes; los trámites anteriores conservan su instantánea bancaria.</p>
+                                            <div class="catalog-modal-actions">
+                                                <button type="button" class="btn btn-secondary" data-catalog-modal-cancel hidden>Cancelar</button>
+                                                <button type="submit" class="btn btn-primary">Guardar cambios</button>
+                                            </div>
+                                        </form>
+                                    </details>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="catalog-filter-empty catalog-empty-state">
+                <svg class="catalog-empty-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+                    <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+                    <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+                    <path d="M10 6h4"/>
+                    <path d="M10 10h4"/>
+                    <path d="M10 14h4"/>
+                    <path d="M10 18h4"/>
+                </svg>
+                <p>Todavía no hay proveedores frecuentes registrados.</p>
+            </div>
+        {% endif %}
+    </section>

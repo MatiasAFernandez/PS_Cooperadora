@@ -1,8 +1,10 @@
 """Bloqueo de nuevas solicitudes por facturas sin cobro registrado."""
 
+from collections.abc import Mapping
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Count, Exists, OuterRef, Q
 
 from comunes.models import Circuito
 from identidad.bloqueos_presentacion import (
@@ -45,14 +47,27 @@ def cambiar_limite_mora_facturacion(actor, limite):
         )
 
 
+def _formatear_motivo_mora(limite: int, *, para_administracion: bool = False) -> str:
+    if para_administracion:
+        return (
+            "La cuenta alcanzó el límite de solicitudes abiertas "
+            f"con factura y sin cobros ({limite})."
+        )
+    return (
+        f"Alcanzaste el límite de solicitudes abiertas con factura y sin cobros ({limite}). "
+        "Registrá los cobros en tus trámites para volver a presentar."
+    )
+
+
 def motivo_bloqueo_por_mora(
     titular_id: int, permiso: PermisoPresentacion | None = None, *,
     para_administracion: bool = False,
+    limite: int | None = None,
 ) -> str | None:
     permiso = permiso or PermisoPresentacion()
     if permiso.cupo_restante:
         return None
-    limite = limite_mora_facturacion()
+    limite_vigente = limite if limite is not None else limite_mora_facturacion()
     facturas = ComprobanteExterno.objects.filter(
         solicitud_id=OuterRef("pk"), tipo=ComprobanteExterno.Tipo.FACTURA,
     )
@@ -65,17 +80,70 @@ def motivo_bloqueo_por_mora(
     ).order_by()
     if permiso.perdon_desde:
         pendientes = pendientes.filter(fecha_presentacion__gt=permiso.perdon_desde)
-    if pendientes[:limite].count() < limite:
+    if pendientes[:limite_vigente].count() < limite_vigente:
         return None
-    if para_administracion:
-        return (
-            "La cuenta alcanzó el límite de solicitudes abiertas "
-            f"con factura y sin cobros ({limite})."
+    return _formatear_motivo_mora(limite_vigente, para_administracion=para_administracion)
+
+
+def motivos_bloqueo_por_mora_en_lote(
+    permisos_por_titular: Mapping[int, PermisoPresentacion],
+    *,
+    para_administracion: bool = False,
+    limite: int | None = None,
+) -> dict[int, str | None]:
+    """Evalúa mora de Facturación para múltiples titulares en O(1) consultas sin escrituras."""
+    if not permisos_por_titular:
+        return {}
+    limite_vigente = limite if limite is not None else limite_mora_facturacion()
+    sin_perdon: list[str] = []
+    con_perdon: list[tuple[str, object]] = []
+    for titular_id, permiso in permisos_por_titular.items():
+        if permiso.cupo_restante:
+            continue
+        actor_id = str(titular_id)
+        if permiso.perdon_desde is not None:
+            con_perdon.append((actor_id, permiso.perdon_desde))
+        else:
+            sin_perdon.append(actor_id)
+
+    conteos: dict[str, int] = {}
+    if sin_perdon or con_perdon:
+        filtro_titulares = Q()
+        if sin_perdon:
+            filtro_titulares |= Q(tramite_base__solicitante_actor_id__in=sin_perdon)
+        for actor_id, desde in con_perdon:
+            filtro_titulares |= Q(
+                tramite_base__solicitante_actor_id=actor_id,
+                fecha_presentacion__gt=desde,
+            )
+        facturas = ComprobanteExterno.objects.filter(
+            solicitud_id=OuterRef("pk"), tipo=ComprobanteExterno.Tipo.FACTURA,
         )
-    return (
-        f"Alcanzaste el límite de solicitudes abiertas con factura y sin cobros ({limite}). "
-        "Registrá los cobros en tus trámites para volver a presentar."
-    )
+        cobros = CobroExterno.objects.filter(solicitud_id=OuterRef("pk"))
+        conteos = dict(
+            SolicitudFacturacion.objects.filter(
+                Exists(facturas),
+                ~Exists(cobros),
+                filtro_titulares,
+                estado__in=(
+                    EstadoSolicitudFacturacion.PRESENTADA,
+                    EstadoSolicitudFacturacion.OBSERVADA,
+                ),
+            )
+            .order_by()
+            .values_list("tramite_base__solicitante_actor_id")
+            .annotate(total=Count("pk"))
+        )
+
+    mensaje = _formatear_motivo_mora(limite_vigente, para_administracion=para_administracion)
+    return {
+        titular_id: (
+            None
+            if permiso.cupo_restante or conteos.get(str(titular_id), 0) < limite_vigente
+            else mensaje
+        )
+        for titular_id, permiso in permisos_por_titular.items()
+    }
 
 
 def evaluar_mora_facturacion(actor, permiso):

@@ -224,11 +224,11 @@ def test_c04_pago_real_y_proyeccion_documental(
 
     # 10. Reemplazo documental: conserva la referencia pagada pero degrada proyección a neutro
     doc_reemplazo = incorporar(
-        actor=e.actor_a,
+        actor=e.actor_staff,
         referencia=f"gastos:{e.gasto.pk}",
         archivo=archivo_pdf(),
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
-        procedencia="SOLICITANTE",
+        procedencia="INTERNO_COOPERADORA",
         reemplaza_id=documento.pk,
     )
     pago.refresh_from_db()

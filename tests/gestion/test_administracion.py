@@ -276,7 +276,10 @@ def test_archivo_facturacion_y_correccion_conservan_adjunto(escenario, administr
 def test_configuracion_gastos_incluye_atp(escenario, administrador):
     cliente = Client()
     cliente.force_login(administrador.user)
-    pagina = cliente.get(reverse("gestion:configuracion", args=["GASTO"]))
+    pagina = cliente.get(
+        reverse("gestion:configuracion", args=["GASTO"]),
+        {"seccion": "parametros"},
+    )
     assert pagina.status_code == 200
     assert 'name="base_imponible_atp"' in pagina.content.decode()
 

@@ -72,13 +72,19 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
 - `ADM-R05`: ambos servicios de presentación comprueban el estado en la misma
   transacción en la que crean el trámite. El bloqueo permite iniciar sesión,
   consultar y subsanar trámites existentes según los permisos de la cuenta.
-- `ADM-R06`: quien tiene `gestion.configurar` puede cambiar el límite de
-  solicitudes con factura y sin cobro en la pestaña Facturación de
-  Configuraciones de bloqueo, un panel plegado por defecto sobre el listado.
-  La pestaña Gastos queda disponible para futuras configuraciones. El valor
-  inicial es 3 y acepta enteros positivos. Cada modificación registra autor, fecha y
-  valor anterior y nuevo. El cálculo de la mora se define en
-  [SPEC-007](007-matias-seguimiento-cierre.md#bloqueo-de-nuevas-solicitudes-por-facturas-sin-cobro).
+- `ADM-R06`: quien tiene `gestion.configurar` puede cambiar los límites de
+  bloqueo automático desde **Configuración → Parámetros y bloqueos** y desde el
+  panel **Configuraciones de bloqueo** de **Permisos** con secciones separadas
+  por circuito:
+  - En **Facturación**, configura el límite de solicitudes con factura y sin
+    cobro (valor inicial `3`, acepta enteros positivos; el cálculo de mora se
+    define en [SPEC-007](007-matias-seguimiento-cierre.md#bloqueo-de-nuevas-solicitudes-por-facturas-sin-cobro)).
+  - En **Gastos**, configura el máximo de compras directas con rendición de
+    factura vencida permitidas antes del bloqueo (valor inicial `2`, acepta
+    enteros `>= 0`, donde `0` bloquea desde el primer vencimiento; el cálculo
+    de mora se define en [SPEC-020](020-franco-doble-flujo-atp-ux.md#factura-definitiva-y-restricción-por-mora-gast-r07)).
+  Cada modificación registra autor, fecha y valor anterior y nuevo en el
+  historial paginado del circuito correspondiente.
 - `ADM-R07`: Gestión → Permisos muestra exclusivamente solicitantes del
   adaptador del administrador, incluidas cuentas inactivas con perfil
   solicitante, con nombre, correo y estado por circuito. La misma restricción se

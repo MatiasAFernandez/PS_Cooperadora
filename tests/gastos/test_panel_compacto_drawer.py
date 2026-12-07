@@ -772,6 +772,7 @@ def test_solicitante_ve_pestana_atencion_observada_y_deuda_con_cta_adjuntar(
         capabilities=frozenset(
             {
                 "gastos.consultar_todas",
+                "gastos.registrar_pago",
                 "documentos.incorporar",
                 "documentos.consultar_metadatos",
                 "documentos.revisar",

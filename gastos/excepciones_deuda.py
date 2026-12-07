@@ -1,5 +1,6 @@
 """Autorización y vigencia de la excepción por urgencia en Gastos."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -56,6 +57,26 @@ def excepcion_deuda_vigente(
         vence_en__gt=ahora,
         revocada_en__isnull=True,
     ).first()
+
+
+def excepciones_deuda_vigentes_en_lote(
+    titulares_ids: Iterable[int], *, instante: datetime | None = None
+) -> dict[int, datetime]:
+    """Devuelve {titular_id: vence_en} para las excepciones vigentes en 1 consulta."""
+    ids = list(titulares_ids)
+    if not ids or not excepciones_deuda_habilitadas():
+        return {}
+    ahora = instante if instante is not None else timezone.now()
+    resultado: dict[int, datetime] = {}
+    filas = ExcepcionDeudaDocumental.objects.filter(
+        titular_id__in=ids,
+        otorgada_en__lte=ahora,
+        vence_en__gt=ahora,
+        revocada_en__isnull=True,
+    ).values_list("titular_id", "vence_en")
+    for titular_id, vence_en in filas:
+        resultado.setdefault(titular_id, vence_en)
+    return resultado
 
 
 def _motivo_valido(motivo: str) -> str:

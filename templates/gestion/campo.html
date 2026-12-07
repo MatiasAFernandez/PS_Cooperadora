@@ -1,79 +1,231 @@
 {% extends "gestion/base.html" %}
 {% load static %}
-{% block title %}{% if clave %}Editar campo{% else %}Agregar campo o sección{% endif %} — Configuración — Cooperadora UTN FRRe{% endblock %}
+{% block title %}{% if clave %}Editar campo{% else %}Agregar campo{% endif %} — Configuración — Cooperadora UTN FRRe{% endblock %}
 {% block gestion_content %}
-{% url 'gestion:configuracion' circuito as url_volver %}
-{% include "comunes/_page_back.html" with url=url_volver texto="Volver a configuración" only %}
+{% include "comunes/_page_back.html" with url=url_volver texto="Volver a Formularios" only %}
 
-<header class="gestion-heading">
-  <div>
-    <h1 class="gestion-title">{% if clave %}Editar campo{% else %}Agregar campo o sección{% endif %}</h1>
-    <p class="gestion-intro">Formulario de {% if circuito == 'GASTO' %}gastos{% else %}facturación{% endif %}.</p>
+<header class="gestion-heading gestion-editor-heading">
+  <div class="gestion-title-row">
+    <h1 class="gestion-title">{% if clave %}Editar campo{% else %}Agregar campo{% endif %}</h1>
+    {% if es_campo_base %}
+      <span class="status-pill status-info">Campo base</span>
+    {% else %}
+      <span class="status-pill status-neutral">Campo adicional</span>
+    {% endif %}
   </div>
+  <p class="gestion-intro">Formulario de {% if circuito == 'GASTO' %}gastos{% else %}facturación{% endif %}.</p>
 </header>
 
-{% include "gestion/tabs_configuracion.html" %}
 {% include "comunes/mensajes_flash.html" %}
 
-<section class="card gestion-card gestion-form-card">
-  {% if form.errors %}
-  <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
-    <p>Revisá los datos marcados antes de guardar la configuración.</p>
-    <ul>
-      {% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
-      {% for campo in form %}{% for err in campo.errors %}<li><a href="#{{ campo.id_for_label }}">{{ campo.label }}:</a> {{ err }}</li>{% endfor %}{% endfor %}
-    </ul>
-  </div>
-  {% endif %}
+<div class="gestion-editor-layout">
+  <section class="card gestion-card gestion-editor-card" aria-labelledby="editor-identificacion-titulo">
+    {% if form.errors %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+      <p>Revisá los datos marcados antes de guardar la configuración.</p>
+      <ul>
+        {% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
+        {% for campo in form %}{% for err in campo.errors %}<li><a href="#{{ campo.id_for_label }}">{{ campo.label }}:</a> {{ err }}</li>{% endfor %}{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
 
-  <form method="post" class="gestion-form" novalidate>
-    {% csrf_token %}
-    {% for campo in form %}
-      {% if campo.is_hidden %}
-        {{ campo }}
-      {% elif campo.field.widget.input_type == 'checkbox' %}
-        <div class="form-group gestion-form-group gestion-form-check">
-          <label class="gestion-check-label" for="{{ campo.id_for_label }}">
-            {{ campo }}
-            <span>{{ campo.label }}</span>
-          </label>
-          {% if campo.help_text %}<p class="gestion-help">{{ campo.help_text }}</p>{% endif %}
-          {{ campo.errors }}
+    <form
+      method="post"
+      class="gestion-form"
+      data-campo-editor
+      data-campo-base="{{ es_campo_base|yesno:'true,false' }}"
+      data-campo-requerido="{{ requerido_actual|yesno:'true,false' }}"
+      data-catalogo-centros="{{ es_catalogo_centros|yesno:'true,false' }}"
+      data-opciones-visibles="{{ form.opciones_visibles|yesno:'true,false' }}"
+      novalidate
+    >
+      {% csrf_token %}
+      {{ form.revision }}
+
+      <fieldset class="gestion-fieldset">
+        <legend id="editor-identificacion-titulo">Identificación</legend>
+
+        <div class="gestion-field-row">
+          <div class="form-group gestion-form-group">
+            <label for="{{ form.etiqueta.id_for_label }}">{{ form.etiqueta.label }}</label>
+            {{ form.etiqueta }}
+            {% if form.etiqueta.errors %}
+              <div id="{{ form.etiqueta.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.etiqueta.errors }}</div>
+            {% endif %}
+          </div>
+
+          <div class="form-group gestion-form-group">
+            {% if es_campo_base %}
+              <span class="gestion-readonly-label">Tipo de campo</span>
+              <div class="gestion-readonly-value">
+                <span>Campo del circuito</span>
+                <span class="badge badge-neutral">Fijo</span>
+              </div>
+            {% else %}
+              <label for="{{ form.tipo.id_for_label }}">{{ form.tipo.label }}</label>
+              {{ form.tipo }}
+              {% if form.tipo.errors %}
+                <div id="{{ form.tipo.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.tipo.errors }}</div>
+              {% endif %}
+            {% endif %}
+          </div>
         </div>
-      {% else %}
+
         <div class="form-group gestion-form-group">
-          <label for="{{ campo.id_for_label }}">
-            {{ campo.label }}{% if not campo.field.required %}<span class="field-optional">(Opcional)</span>{% endif %}
+          <label for="{{ form.ayuda.id_for_label }}">
+            {{ form.ayuda.label }}<span class="field-optional">(Opcional)</span>
           </label>
-          {{ campo }}
-          {% if campo.help_text %}<p class="gestion-help">{{ campo.help_text }}</p>{% endif %}
-          {{ campo.errors }}
+          {{ form.ayuda }}
+          <p class="gestion-help">Se muestra debajo del campo para orientar a quien presenta la solicitud.</p>
+          {% if form.ayuda.errors %}
+            <div id="{{ form.ayuda.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.ayuda.errors }}</div>
+          {% endif %}
+        </div>
+
+        {% if es_catalogo_centros %}
+          <div class="gestion-protected-meta">
+            <p>Las opciones de este campo se administran desde el catálogo de centros de costo.</p>
+            <a class="gestion-inline-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=centros">Ir a Centros de costo</a>
+          </div>
+        {% else %}
+          <div class="form-group gestion-form-group" data-campo-opciones-group{% if es_campo_base and not form.opciones_visibles %} hidden{% endif %}>
+            <label for="{{ form.opciones.id_for_label }}">
+              {{ form.opciones.label }}{% if not form.opciones_visibles %}<span class="field-optional">(Opcional)</span>{% endif %}
+            </label>
+            {{ form.opciones }}
+            <p class="gestion-help">{{ form.opciones.help_text }} Sólo aplica a lista de opciones, selección múltiple o botones de opción.</p>
+            {% if form.opciones.errors %}
+              <div id="{{ form.opciones.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.opciones.errors }}</div>
+            {% endif %}
+          </div>
+        {% endif %}
+      </fieldset>
+
+      <fieldset class="gestion-fieldset">
+        <legend>Ubicación y comportamiento</legend>
+
+        {% if not es_campo_base %}
+          <div class="form-group gestion-form-group gestion-order-field">
+            <label for="{{ form.orden.id_for_label }}">{{ form.orden.label }}</label>
+            {{ form.orden }}
+            <p class="gestion-help">Número entero que define el orden dentro de los campos adicionales.</p>
+            {% if form.orden.errors %}
+              <div id="{{ form.orden.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.orden.errors }}</div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        {% if es_protegido %}
+          <div class="gestion-protected-meta">
+            <p><strong>Propiedades protegidas por el circuito:</strong> este campo es esencial para el trámite; su posición, obligatoriedad y visibilidad permanecen fijas.</p>
+          </div>
+        {% else %}
+          <div class="gestion-option-list">
+            <div class="gestion-option-row" data-campo-requerido-group>
+              <label class="gestion-option-label" for="{{ form.requerido.id_for_label }}">
+                {{ form.requerido }}
+                <span class="gestion-option-copy">
+                  <strong>{{ form.requerido.label }}</strong>
+                  <span>Quien presenta debe completarlo antes de enviar la solicitud.</span>
+                </span>
+              </label>
+              {% if form.requerido.errors %}
+                <div id="{{ form.requerido.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.requerido.errors }}</div>
+              {% endif %}
+            </div>
+
+            <div class="gestion-option-row">
+              <label class="gestion-option-label" for="{{ form.activo.id_for_label }}">
+                {{ form.activo }}
+                <span class="gestion-option-copy">
+                  <strong>{{ form.activo.label }}</strong>
+                  <span>Si lo desactivás, deja de pedirse en nuevas solicitudes sin borrar respuestas históricas.</span>
+                </span>
+              </label>
+              {% if form.activo.errors %}
+                <div id="{{ form.activo.id_for_label }}_error" class="catalog-field-error" role="alert">{{ form.activo.errors }}</div>
+              {% endif %}
+            </div>
+          </div>
+          {% if es_campo_base %}
+            <p class="gestion-help">Los campos del circuito conservan su posición original en el formulario.</p>
+          {% endif %}
+        {% endif %}
+      </fieldset>
+
+      <div class="gestion-actions">
+        <button class="btn btn-primary" type="submit">{% if clave %}Guardar cambios{% else %}Agregar campo{% endif %}</button>
+        <a class="btn btn-secondary" href="{{ url_volver }}">Cancelar</a>
+      </div>
+    </form>
+  </section>
+
+  <aside class="card gestion-preview-card" aria-label="Vista previa del campo">
+    <header class="gestion-preview-head">
+      <span class="gestion-preview-eyebrow">Vista previa</span>
+      <p>Así lo verá quien complete la solicitud.</p>
+    </header>
+
+    <div class="gestion-preview-status" data-preview-retired{% if activo_actual %} hidden{% endif %}>
+      <span class="status-pill status-warning">Retirado · oculto en nuevas solicitudes</span>
+    </div>
+
+    <div class="gestion-preview-canvas" data-campo-preview aria-live="polite">
+      {% if tipo_actual == 'seccion' %}
+        <div class="gestion-preview-section">
+          <p class="gestion-preview-section-title">{{ etiqueta_actual|default:"Título de la sección" }}</p>
+          {% if ayuda_actual %}<p class="gestion-preview-help">{{ ayuda_actual }}</p>{% endif %}
+        </div>
+      {% elif tipo_actual == 'casilla' %}
+        <div class="gestion-preview-check">
+          <span class="gestion-preview-box" aria-hidden="true"></span>
+          <span>{{ etiqueta_actual|default:"Etiqueta de confirmación" }}{% if not requerido_actual %} <span class="field-optional">(Opcional)</span>{% endif %}</span>
+        </div>
+        {% if ayuda_actual %}<p class="gestion-preview-help">{{ ayuda_actual }}</p>{% endif %}
+      {% else %}
+        <div class="gestion-preview-field">
+          <p class="gestion-preview-label">
+            {{ etiqueta_actual|default:"Nombre del campo" }}{% if not requerido_actual %}<span class="field-optional">(Opcional)</span>{% endif %}
+          </p>
+          {% if tipo_actual == 'parrafo' %}
+            <div class="gestion-preview-control gestion-preview-textarea" aria-hidden="true">Texto descriptivo…</div>
+          {% elif tipo_actual == 'seleccion' or es_catalogo_centros or tipo_actual == 'base' and form.opciones_visibles %}
+            <div class="gestion-preview-control gestion-preview-select" aria-hidden="true">
+              <span>{% if opciones_preview %}{{ opciones_preview.0 }}{% else %}Seleccioná…{% endif %}</span>
+            </div>
+          {% elif tipo_actual == 'multiple' %}
+            <ul class="gestion-preview-choices" aria-hidden="true">
+              {% for opt in opciones_preview %}
+                <li><span class="gestion-preview-box"></span><span>{{ opt }}</span></li>
+              {% empty %}
+                <li><span class="gestion-preview-box"></span><span>Opción 1</span></li>
+                <li><span class="gestion-preview-box"></span><span>Opción 2</span></li>
+              {% endfor %}
+            </ul>
+          {% elif tipo_actual == 'radio' %}
+            <ul class="gestion-preview-choices" aria-hidden="true">
+              {% for opt in opciones_preview %}
+                <li><span class="gestion-preview-radio"></span><span>{{ opt }}</span></li>
+              {% empty %}
+                <li><span class="gestion-preview-radio"></span><span>Opción 1</span></li>
+                <li><span class="gestion-preview-radio"></span><span>Opción 2</span></li>
+              {% endfor %}
+            </ul>
+          {% elif tipo_actual == 'documento' %}
+            <div class="gestion-preview-file" aria-hidden="true">
+              <span>Adjuntar archivo · PDF, JPEG o PNG</span>
+            </div>
+          {% else %}
+            <div class="gestion-preview-control" aria-hidden="true">Respuesta del solicitante…</div>
+          {% endif %}
+          {% if ayuda_actual %}<p class="gestion-preview-help">{{ ayuda_actual }}</p>{% endif %}
         </div>
       {% endif %}
-    {% endfor %}
-
-    <div class="gestion-actions">
-      <button class="btn btn-primary" type="submit">Guardar configuración</button>
-      <a class="btn btn-secondary" href="{% url 'gestion:configuracion' circuito %}">Cancelar</a>
     </div>
-  </form>
-</section>
+  </aside>
+</div>
 
 <script src="{% static 'js/foco_errores.js' %}"></script>
-<script>
-(() => {
-    const tipo = document.getElementById('id_tipo');
-    const opciones = document.getElementById('id_opciones');
-    const requerido = document.getElementById('id_requerido');
-    if (!tipo || !opciones || !requerido) return;
-    function actualizar() {
-        const lista = ['seleccion', 'multiple', 'radio'].includes(tipo.value)
-            || (tipo.value === 'base' && {{ form.opciones_visibles|yesno:"true,false" }});
-        opciones.closest('.form-group').hidden = !lista;
-        requerido.closest('.form-group').hidden = tipo.value === 'seccion';
-    }
-    tipo.addEventListener('change', actualizar);
-    actualizar();
-})();
-</script>
+<script src="{% static 'gestion/js/campo_editor.js' %}" defer></script>
 {% endblock %}

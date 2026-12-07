@@ -19,7 +19,6 @@ from gastos.views import (
     _render_error_catalogos,
     _resolver_actor_toggle,
     _resolver_retorno_catalogos,
-    contexto_catalogos,
 )
 
 
@@ -36,7 +35,7 @@ class ProveedorFrecuenteGestionView(View):
         if not _puede_administrar_proveedores_frecuentes(actor):
             raise PermissionDenied("No tenés permiso para administrar proveedores frecuentes.")
 
-        destino, _ = _resolver_retorno_catalogos(request, actor)
+        destino, _ = _resolver_retorno_catalogos(request, actor, seccion_defecto="proveedores")
         action = request.POST.get("action", "")
 
         if action == "crear_proveedor":
@@ -52,9 +51,12 @@ class ProveedorFrecuenteGestionView(View):
                         f"Proveedor frecuente «{proveedor.nombre}» registrado correctamente.",
                     )
                     return redirect(destino)
-            ctx = contexto_catalogos(actor)
-            ctx["proveedor_form"] = form
-            return _render_error_catalogos(request, actor, ctx)
+            return _render_error_catalogos(
+                request,
+                actor,
+                {"proveedor_form": form},
+                seccion_defecto="proveedores",
+            )
 
         if action == "editar_proveedor":
             raw_id = request.POST.get("proveedor_id", "").strip()
@@ -74,10 +76,15 @@ class ProveedorFrecuenteGestionView(View):
                         f"Proveedor frecuente «{actualizado.nombre}» actualizado correctamente.",
                     )
                     return redirect(destino)
-            ctx = contexto_catalogos(actor)
-            ctx["proveedor_editado_id"] = proveedor.pk
-            ctx["proveedor_edicion_form"] = edicion_form
-            return _render_error_catalogos(request, actor, ctx)
+            return _render_error_catalogos(
+                request,
+                actor,
+                {
+                    "proveedor_editado_id": proveedor.pk,
+                    "proveedor_edicion_form": edicion_form,
+                },
+                seccion_defecto="proveedores",
+            )
 
         messages.error(request, "Acción administrativa no reconocida.")
         return redirect(destino)
@@ -153,5 +160,5 @@ class ProveedorFrecuenteToggleView(View):
             messages.success(request, mensaje)
         else:
             messages.info(request, mensaje)
-        destino, _ = _resolver_retorno_catalogos(request, actor)
+        destino, _ = _resolver_retorno_catalogos(request, actor, seccion_defecto="proveedores")
         return redirect(destino)

@@ -168,7 +168,12 @@ def test_aviso_excluye_otros_tipos_reemplazos_y_la_misma_solicitud(archivo_en_re
 
     anterior = _aportar(e.actor_b, otro, "version-anterior.pdf")
     vigente = _aportar(
-        e.actor_b, otro, "version-nueva.pdf", reemplaza=anterior, contenido=DISTINTO
+        e.actor_staff,
+        otro,
+        "version-nueva.pdf",
+        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
+        reemplaza=anterior,
+        contenido=DISTINTO,
     )
     _aportar(e.actor_b, otro, "anexo.pdf", tipo=Documento.Tipo.ANEXO_SOLICITUD)
     atp = _aportar(

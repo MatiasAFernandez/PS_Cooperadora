@@ -29,6 +29,7 @@ from gastos.datos_transferencia import (
 )
 from gastos.models import (
     CentroCosto,
+    ConfiguracionMoraGastos,
     EstadoSolicitud,
     ProveedorFrecuente,
     SolicitudGasto,
@@ -1373,4 +1374,31 @@ class ParametrosATPForm(forms.Form):
             "max_value": "Ingresá un valor menor o igual a 9.999.999.999,99.",
         },
     )
+
+
+class LimiteMoraGastosForm(forms.ModelForm):
+    """Configuración del límite de trámites vencidos permitidos en Gastos."""
+
+    class Meta:
+        model = ConfiguracionMoraGastos
+        fields = ("max_tramites_vencidos",)
+        labels = {
+            "max_tramites_vencidos": "Trámites vencidos permitidos antes del bloqueo",
+        }
+        help_texts = {
+            "max_tramites_vencidos": (
+                "Al superar esta cantidad de compras directas con rendición vencida, "
+                "la cuenta queda bloqueada para presentar nuevos gastos. "
+                "Con 0 se bloquea desde el primer vencimiento."
+            ),
+        }
+        error_messages = {
+            "max_tramites_vencidos": {
+                "required": "Ingresá un número entero mayor o igual a 0.",
+                "invalid": "Ingresá un número entero válido.",
+                "min_value": "Ingresá un valor mayor o igual a 0.",
+                "max_value": "Ingresá un valor menor o igual a 2.147.483.647.",
+            },
+        }
+
 

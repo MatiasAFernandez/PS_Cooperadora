@@ -14,8 +14,8 @@ from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
 from django.views.generic import View
 
+from gestion.permisos import evaluar_estados_cuentas
 from identidad.actividad_usuarios import cambiar_actividad_cuenta
-from identidad.bloqueos_presentacion import circuitos_solicitante
 from identidad.datos_usuarios import editar_datos_cuenta
 from identidad.forms_usuarios import (
     ActividadCuentaForm,
@@ -120,7 +120,7 @@ def _cuentas_base() -> QuerySet[CuentaLocal]:
         "decidida_por",
         "invitacion_administrativa",
         "invitacion_administrativa__creada_por",
-    )
+    ).prefetch_related("user__groups")
 
 
 def _filtrar(cuentas: QuerySet[CuentaLocal], datos: dict[str, Any]) -> QuerySet[CuentaLocal]:
@@ -195,6 +195,7 @@ class UsuariosView(LocalOnlyMixin, View):
                     "listado_query": "",
                     "total": 0,
                     "solicitudes_pendientes": solicitudes_pendientes,
+                    "bloqueados_presentacion_ids": set(),
                 },
                 status=400,
             )
@@ -203,6 +204,21 @@ class UsuariosView(LocalOnlyMixin, View):
 
         datos = form.cleaned_data
         pagina = _pagina(request, _filtrar(_cuentas_base(), datos))
+        cuentas_pagina = list(pagina.object_list)
+        estados_por_usuario = {
+            usuario.pk: estados
+            for usuario, estados in evaluar_estados_cuentas(
+                [cuenta_item.user for cuenta_item in cuentas_pagina]
+            )
+        }
+        bloqueados_presentacion_ids = {
+            cuenta_item.pk
+            for cuenta_item in cuentas_pagina
+            if any(
+                estado.bloqueado
+                for estado in estados_por_usuario.get(cuenta_item.user_id, ())
+            )
+        }
         response = render(
             request,
             "cuentas/usuarios.html",
@@ -215,6 +231,7 @@ class UsuariosView(LocalOnlyMixin, View):
                 "listado_query": _query_normalizado(datos, pagina.number),
                 "total": pagina.paginator.count,
                 "solicitudes_pendientes": solicitudes_pendientes,
+                "bloqueados_presentacion_ids": bloqueados_presentacion_ids,
             },
         )
         add_never_cache_headers(response)
@@ -328,9 +345,8 @@ class UsuarioDetalleView(LocalOnlyMixin, View):
         )
         perfiles_actuales = _nombres_perfiles(perfiles_gestionados_usuario(cuenta.user))
         tiene_grupos_conservados = bool(grupos_ajenos_usuario(cuenta.user))
-        tiene_permisos_presentacion = bool(
-            circuitos_solicitante(cuenta.user.groups.values_list("name", flat=True))
-        )
+        permisos_presentacion = evaluar_estados_cuentas([cuenta.user])[0][1]
+        tiene_permisos_presentacion = bool(permisos_presentacion)
         invitacion = getattr(cuenta, "invitacion_administrativa", None)
         puede_reenviar_invitacion = bool(
             invitacion is not None
@@ -358,6 +374,7 @@ class UsuarioDetalleView(LocalOnlyMixin, View):
                 "perfiles_page": perfiles_page,
                 "perfiles_historial_items": _serializar_historial_perfiles(perfiles_page),
                 "tiene_permisos_presentacion": tiene_permisos_presentacion,
+                "permisos_presentacion": permisos_presentacion,
             },
         )
         add_never_cache_headers(response)

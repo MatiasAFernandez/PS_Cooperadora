@@ -8,7 +8,7 @@ from django.db.models.functions import Cast
 from comunes.contracts import TramiteNoDisponible, TramiteRef
 from comunes.models import Circuito, TramiteBase
 from comunes.services import resolver_tramite_base
-from gastos.models import CierreGasto, SolicitudGasto
+from gastos.models import CierreGasto, EstadoSolicitud, SolicitudGasto
 from gastos.queries import visible_expenses
 from identidad.services import Actor, has_capability
 
@@ -29,7 +29,10 @@ def bloquear_facturacion_abierta(base):
             raise PermissionDenied("El trámite es terminal y sólo admite consulta.")
     elif base.circuito == Circuito.GASTO:
         gasto = SolicitudGasto.objects.select_for_update().filter(pk=base.numero_publico).first()
-        if gasto is not None and CierreGasto.objects.filter(solicitud_id=gasto.pk).exists():
+        if gasto is not None and (
+            gasto.estado == EstadoSolicitud.RECHAZADA
+            or CierreGasto.objects.filter(solicitud_id=gasto.pk).exists()
+        ):
             raise PermissionDenied("El trámite es terminal y sólo admite consulta.")
 
 
