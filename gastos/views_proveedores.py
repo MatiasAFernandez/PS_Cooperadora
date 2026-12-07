@@ -2,7 +2,7 @@
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
@@ -13,6 +13,7 @@ from gastos.proveedores_frecuentes import (
 )
 from gastos.views import (
     _enforce_actor,
+    _parsear_estado_activo_destino,
     _puede_administrar_proveedores_frecuentes,
     _render_error_catalogos,
     _resolver_retorno_catalogos,
@@ -81,7 +82,7 @@ class ProveedorFrecuenteGestionView(View):
 
 
 class ProveedorFrecuenteToggleView(View):
-    """Desactivación o reactivación lógica de un proveedor frecuente."""
+    """Desactivación o reactivación lógica idempotente de un proveedor frecuente."""
 
     http_method_names = ["post"]
 
@@ -93,10 +94,21 @@ class ProveedorFrecuenteToggleView(View):
         if not _puede_administrar_proveedores_frecuentes(actor):
             raise PermissionDenied("No tenés permiso para administrar proveedores frecuentes.")
 
+        estado_destino = _parsear_estado_activo_destino(request)
+        if estado_destino is None:
+            return HttpResponseBadRequest("Estado destino inválido.")
+
         destino, _ = _resolver_retorno_catalogos(request, actor)
         proveedor = get_object_or_404(ProveedorFrecuente, pk=pk)
-        proveedor.activo = not proveedor.activo
-        proveedor.save(update_fields=["activo", "actualizado_en"])
-        estado_txt = "reactivado" if proveedor.activo else "desactivado"
-        messages.success(request, f"Proveedor frecuente «{proveedor.nombre}» {estado_txt}.")
+        if proveedor.activo != estado_destino:
+            proveedor.activo = estado_destino
+            proveedor.save(update_fields=["activo", "actualizado_en"])
+            estado_txt = "reactivado" if proveedor.activo else "desactivado"
+            messages.success(request, f"Proveedor frecuente «{proveedor.nombre}» {estado_txt}.")
+        else:
+            estado_actual = "activo" if proveedor.activo else "inactivo"
+            messages.info(
+                request,
+                f"El proveedor frecuente «{proveedor.nombre}» ya se encontraba {estado_actual}.",
+            )
         return redirect(destino)

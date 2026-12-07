@@ -19,7 +19,9 @@ tu perfil.
 
 1. Abrí **Consultar gastos**. Usá **Requieren atención** para ver los pendientes o **Todas**
    para consultar el listado completo. Buscá por concepto, número, nombre o correo del
-   solicitante según tu acceso. Podés combinar los filtros de estado, pendiente y fecha.
+   solicitante según tu acceso; si contás con permiso de registro de pagos (o sobre tus propios
+   trámites), también podés buscar por nombre o CUIT del proveedor (con o sin guiones). Podés
+   combinar los filtros de estado, pendiente y fecha.
 2. Abrí el detalle y revisá el importe, la modalidad y el respaldo disponible. En **Presentada**
    podés **Aceptar**, **Observar**, **Postergar** o **Rechazar**. En **Postergada** podés
    **Aceptar**, **Observar** o **Rechazar**.
@@ -47,6 +49,10 @@ Hacé el pago por el canal habitual de Cooperadora. El sistema guarda el registr
 3. Si hubo retención, adjuntá la constancia ATP en el mismo acto o usá **Incorporar constancia
    ATP** después. Si necesitás corregir importes, fecha o respaldo antes del cierre, elegí
    **Rectificar pago** e indicá el motivo.
+4. De forma optativa, en el bloque **Envío de comprobantes al proveedor** del detalle (si contás
+   con permiso de registro de pagos y descarga documental), podés remitir por correo el
+   comprobante bancario y/o la constancia ATP con trazabilidad de envíos. Esta acción no
+   condiciona ni bloquea el cierre administrativo.
 
 La sugerencia de ATP usa los parámetros cargados por Cooperadora. Registrá el importe
 efectivamente retenido.
@@ -57,11 +63,12 @@ efectivamente retenido.
   todavía requieren una factura definitiva. Cada trámite indica el vencimiento y si falta un
   archivo o requiere corrección. La factura vigente en revisión o aceptada saca el trámite de
   este pendiente, aunque todavía pueda quedar trabajo para el cierre.
-- En entornos con identidad de demostración habilitada, quien tenga permiso para gestionar
-  excepciones por urgencia puede registrar una desde la ficha del titular, con motivo y
-  vencimiento. También puede revocarla con motivo. La excepción suspende temporalmente el
-  impedimento por mora y conserva la rendición pendiente. El bloqueo administrativo se gestiona
-  por separado.
+- Quien tenga consulta global de gastos y el perfil de **Excepciones por urgencia de gastos**
+  puede registrar una excepción temporal desde la ficha del titular, con motivo y vencimiento.
+  También puede revocarla con motivo. La excepción suspende temporalmente el impedimento por
+  mora y conserva la rendición pendiente. El bloqueo administrativo se gestiona por separado.
+  El entorno también admite recordatorios parametrizables de rendición mediante
+  `manage.py enviar_recordatorios_deuda`.
 - En el detalle, consultá **Cierre administrativo**. Para cerrar se requiere que el gasto esté
   aceptado y pagado, y que estén **Aceptados** los respaldos vigentes de factura definitiva,
   comprobante bancario y constancia ATP cuando hubo retención. Con permiso de cierre, elegí

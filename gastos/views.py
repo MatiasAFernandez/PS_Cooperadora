@@ -1,5 +1,6 @@
 """Vistas para el circuito de gastos."""
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -11,8 +12,15 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce, Concat, NullIf, Trim
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, QueryDict
+from django.db.models.functions import Coalesce, Concat, NullIf, Replace, Trim
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseNotAllowed,
+    QueryDict,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -79,6 +87,7 @@ from gastos.models import (
     EventoPagoExterno,
     PagoExterno,
     ProveedorFrecuente,
+    RevisionDatosTransferencia,
     SolicitudGasto,
     TipoFlujoGasto,
     formatear_importe_es_ar,
@@ -698,6 +707,14 @@ def _numero_de_solicitud_buscado(texto: str) -> int | None:
     return numero
 
 
+def _digitos_identificacion_buscados(texto: str) -> str | None:
+    """Normaliza una consulta tipo CUIT/CUIL quitando guiones, puntos y espacios."""
+    limpio = re.sub(r"[\s.\-/]", "", texto)
+    if len(limpio) >= 3 and limpio.isascii() and limpio.isdigit():
+        return limpio
+    return None
+
+
 def _construir_query_bandeja(
     parametros: QueryDict,
     *,
@@ -811,9 +828,16 @@ class SolicitudGastoListView(View):
         motivo = DecisionGasto.objects.filter(
             solicitud_id=OuterRef("pk"), estado_resultante=OuterRef("estado")
         ).order_by("-fecha", "-pk").values("motivo")[:1]
+        ultima_transferencia = RevisionDatosTransferencia.objects.filter(
+            solicitud_id=OuterRef("pk")
+        ).order_by("-numero_revision", "-pk")
         solicitudes = base_solicitudes.select_related(
             "centro_costo", "pago_externo", "cierre", "solicitante"
-        ).annotate(motivo_bandeja=Subquery(motivo))
+        ).annotate(
+            motivo_bandeja=Subquery(motivo),
+            proveedor_titular_vigente=Subquery(ultima_transferencia.values("titular_nombre")[:1]),
+            proveedor_cuit_vigente=Subquery(ultima_transferencia.values("identificacion")[:1]),
+        )
         solo_atencion = request.GET.get("atencion") == "1"
         if solo_atencion:
             solicitudes = solicitudes.filter(atencion)
@@ -828,7 +852,11 @@ class SolicitudGastoListView(View):
             )
             if clave in condiciones_pendiente
         ]
-        filtro_form = FiltroEstadoGastoForm(request.GET, pendientes=opciones_pendiente)
+        filtro_form = FiltroEstadoGastoForm(
+            request.GET,
+            pendientes=opciones_pendiente,
+            incluir_proveedor=puede_registrar_pago or puede_presentar,
+        )
         if filtro_form.is_valid():
             solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
             estado = filtro_form.cleaned_data["estado"]
@@ -860,7 +888,37 @@ class SolicitudGastoListView(View):
                     if puede_decidir:
                         correo_visible |= condiciones_pendiente["decision"]
                     correo &= correo_visible
-                solicitudes = solicitudes.filter(criterio | correo)
+
+                # SPEC-013: buscar por proveedor/CUIT solo sobre revisiones visibles
+                # (titular propio o gastos.registrar_pago), nunca por CBU ni correo bancario.
+                criterio_proveedor = Q(proveedor_titular_vigente__icontains=texto) | Q(
+                    proveedor_cuit_vigente__icontains=texto
+                )
+                digitos_cuit = _digitos_identificacion_buscados(texto)
+                if digitos_cuit:
+                    solicitudes = solicitudes.alias(
+                        proveedor_cuit_limpio=Replace(
+                            Replace(
+                                Replace(
+                                    Coalesce(
+                                        Subquery(ultima_transferencia.values("identificacion")[:1]),
+                                        Value(""),
+                                    ),
+                                    Value("-"),
+                                    Value(""),
+                                ),
+                                Value("."),
+                                Value(""),
+                            ),
+                            Value(" "),
+                            Value(""),
+                        )
+                    )
+                    criterio_proveedor |= Q(proveedor_cuit_limpio__icontains=digitos_cuit)
+                if not puede_registrar_pago:
+                    criterio_proveedor &= Q(solicitante_id=actor.subject_id)
+
+                solicitudes = solicitudes.filter(criterio | correo | criterio_proveedor)
             pendiente = filtro_form.cleaned_data["pendiente"]
             if pendiente:
                 solicitudes = solicitudes.filter(condiciones_pendiente[pendiente])
@@ -872,6 +930,19 @@ class SolicitudGastoListView(View):
         page_obj = paginator.get_page(page_number)
 
         for s in page_obj:
+            puede_ver_proveedor_fila = (
+                puede_registrar_pago or s.solicitante_id == actor.subject_id
+            )
+            s.proveedor_visible_bandeja = (
+                s.proveedor_titular_vigente
+                if puede_ver_proveedor_fila and s.proveedor_titular_vigente
+                else ""
+            )
+            s.proveedor_cuit_visible_bandeja = (
+                s.proveedor_cuit_vigente
+                if puede_ver_proveedor_fila and s.proveedor_cuit_vigente
+                else ""
+            )
             s.accion_bandeja = "Ver detalle"
             s.ancla_bandeja = ""
             s.pendiente_bandeja = ""
@@ -3184,12 +3255,16 @@ class GestionCatalogosView(View):
                 }
             )
             if centro_form.is_valid():
-                centro_form.save()
-                messages.success(
-                    request,
-                    f"Centro de costo '{centro_form.instance.nombre}' creado exitosamente.",
-                )
-                return redirect(destino)
+                try:
+                    centro_form.save()
+                except ValidationError as exc:
+                    centro_form.add_error(None, exc)
+                else:
+                    messages.success(
+                        request,
+                        f"Centro de costo '{centro_form.instance.nombre}' creado exitosamente.",
+                    )
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
@@ -3258,8 +3333,18 @@ class GestionCatalogosView(View):
         return redirect(destino)
 
 
+def _parsear_estado_activo_destino(request: HttpRequest) -> bool | None:
+    """Interpreta el estado destino explícito (`activo` = '1' o '0') para toggles idempotentes."""
+    raw = request.POST.get("activo", "").strip()
+    if raw == "1":
+        return True
+    if raw == "0":
+        return False
+    return None
+
+
 class CentroCostoToggleActivoView(View):
-    """Activa o desactiva (baja lógica) un centro de costo existente."""
+    """Activa o desactiva (baja lógica) de forma idempotente un centro de costo existente."""
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         result = _enforce_actor(request)
@@ -3269,11 +3354,22 @@ class CentroCostoToggleActivoView(View):
         if not _puede_administrar_catalogos(actor):
             raise PermissionDenied("No posee permisos para administrar catálogos.")
 
+        estado_destino = _parsear_estado_activo_destino(request)
+        if estado_destino is None:
+            return HttpResponseBadRequest("Estado destino inválido.")
+
         centro = get_object_or_404(CentroCosto, pk=pk)
-        centro.activo = not centro.activo
-        centro.save(update_fields=["activo"])
-        estado_desc = "activado" if centro.activo else "desactivado"
-        messages.info(request, f"Centro de costo '{centro.nombre}' {estado_desc}.")
+        if centro.activo != estado_destino:
+            centro.activo = estado_destino
+            centro.save(update_fields=["activo"])
+            estado_desc = "activado" if centro.activo else "desactivado"
+            messages.info(request, f"Centro de costo '{centro.nombre}' {estado_desc}.")
+        else:
+            estado_actual = "activo" if centro.activo else "inactivo"
+            messages.info(
+                request,
+                f"El centro de costo '{centro.nombre}' ya se encontraba {estado_actual}.",
+            )
         destino, _ = _resolver_retorno_catalogos(request, actor)
         return redirect(destino)
 

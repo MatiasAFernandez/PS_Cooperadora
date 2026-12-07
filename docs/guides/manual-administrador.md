@@ -50,16 +50,15 @@ La invitación no requiere que Administración defina ni comparta la contraseña
 | --- | --- |
 | Presentar y seguir trámites propios | **Solicitante** |
 | Evaluar gastos o registrar pagos externos | **Operación de gastos** o **Registro de pagos**, según la tarea |
+| Cerrar gastos o gestionar excepciones de mora | **Cierre de gastos** (junto con visibilidad del trámite y consulta documental) o **Excepciones por urgencia de gastos** (junto con consulta global de gastos) |
 | Operar facturación o confirmar cobros | **Operación de facturación** o **Verificación de cobros**, según la tarea |
 | Incorporar, revisar, consultar o descargar respaldos | **Aporte documental**, **Revisión documental**, **Consulta documental** o **Descarga documental**, según la tarea |
 | Consultar listados y reportes globales | **Lectura global de gastos** o **Lectura global de facturación** |
 | Cerrar, anular o regularizar respaldos de facturación | **Cierre y regularización de facturación** y los permisos documentales que exija la acción |
 | Administrar cuentas o editar formularios | **Administración de cuentas** o **Configuración de formularios**, según la tarea |
 
-La ficha muestra los perfiles que podés asignar. Si una función como el cierre de Gastos o las
-excepciones por urgencia requiere una habilitación que no aparece en el editor, consultá al
-equipo responsable de la instalación. Asignar perfiles por sí solo no aprueba, verifica ni
-reactiva una cuenta.
+La ficha muestra los 16 perfiles del catálogo administrable. Asignar perfiles por sí solo no
+aprueba, verifica ni reactiva una cuenta.
 
 ## Bloqueos y suspensión
 
@@ -71,7 +70,7 @@ reactiva una cuenta.
 | --- | --- | --- |
 | Impedir nuevas altas en uno o ambos circuitos | **Permisos → Gestionar** | Impide presentar en los circuitos seleccionados. La cuenta conserva el acceso y las acciones permitidas sobre trámites existentes. |
 | Suspender el acceso de la persona al sistema | **Desactivar cuenta** | La cuenta deja de estar activa. Su historia y trámites se conservan. |
-| Resolver una urgencia frente a la mora documental de Gastos | **Excepción por urgencia**, en entornos con identidad de demostración habilitada y con el permiso específico | Suspende temporalmente el bloqueo automático por mora. Administración sigue gestionando por separado los bloqueos de presentación. |
+| Resolver una urgencia frente a la mora documental de Gastos | **Excepción por urgencia**, con el perfil específico y consulta global de gastos | Suspende temporalmente el bloqueo automático por mora. Administración sigue gestionando por separado los bloqueos de presentación. |
 
 **Bloquear o habilitar por circuito.** En **Gestión → Permisos**, buscá a la persona por nombre o
 correo y elegí **Gestionar**. Marcá **Bloquear** o **Habilitar** en los circuitos que corresponda.
@@ -101,13 +100,12 @@ tras guardar.
    como esperabas. Un formulario que quedó abierto antes del cambio puede pedir que lo vuelvas a
    abrir.
 
-- **Gastos.** En **Catálogos y parámetros**, gestioná los centros de costo y los parámetros
-  usados para sugerir la retención ATP. Desactivar un centro lo retira de las nuevas selecciones
-  y conserva los trámites anteriores.
-- **Facturación.** En **Límite de solicitudes con factura y sin cobro**, guardá el valor
-  autorizado por Cooperadora. La restricción se evalúa sobre los trámites del titular. Para
-  volver a presentar, el titular tiene que quedar por debajo del límite al regularizar los
-  cobros.
+**Catálogos y parámetros de Gastos.** En **Catálogos y parámetros**, gestioná los centros de costo
+(el código interno se genera automáticamente desde el nombre, con interruptor para activar o
+desactivar sin afectar trámites anteriores; la carga inicial de los 34 centros oficiales se realiza
+en el entorno con `manage.py precargar_centros_costo`), los **proveedores frecuentes** (disponibles
+con perfil de **Registro de pagos**, con resguardo de CBU/alias y correo bancario frente al
+solicitante) y los parámetros usados para sugerir la retención ATP.
 
 Para la consulta y lectura de indicadores, usá la [sección de reportes del manual del
 operario](manual-operario.md#consultar-reportes). Si se necesita configurar el correo de la

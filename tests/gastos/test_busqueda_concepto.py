@@ -7,7 +7,12 @@ from django.contrib.auth.models import Group
 from django.test import Client
 from django.urls import reverse
 
-from gastos.models import DecisionGasto, EstadoSolicitud, SolicitudGasto
+from gastos.models import (
+    DecisionGasto,
+    EstadoSolicitud,
+    RevisionDatosTransferencia,
+    SolicitudGasto,
+)
 from gastos.services import decide_expense
 from identidad.services import Actor
 from tests.soporte_gastos import crear_gasto_sintetico
@@ -318,10 +323,118 @@ def test_consulta_combinada_y_recarga_no_escriben_solicitudes_o_decisiones(
     content = response.content.decode()
     assert (
         '<label for="id_q">Buscar por concepto, número de solicitud, '
-        "nombre o correo del solicitante</label>"
+        "solicitante, proveedor o CUIT</label>"
     ) in content
-    assert 'placeholder="Concepto, #, nombre o correo"' in content
+    assert 'placeholder="Concepto, #, solicitante, proveedor o CUIT"' in content
     assert 'value="  insumos  "' in content
     assert '<option value="postergada" selected>Postergada</option>' in content
     assert list(SolicitudGasto.objects.order_by("pk").values()) == before_solicitudes
     assert list(DecisionGasto.objects.order_by("pk").values()) == before_decisiones
+
+
+def test_busqueda_por_proveedor_y_cuit_respeta_spec_013_y_ultima_revision(
+    demo_accounts: Any, gastos_busqueda: Any
+) -> None:
+    """Buscar por titular/CUIT respeta SPEC-013, última revisión y no filtra por CBU."""
+    accounts, _ = demo_accounts
+    gasto_a = gastos_busqueda["a_aceptada"]
+    gasto_b = gastos_busqueda["b_aceptada"]
+
+    # Gasto A tiene 2 revisiones: la vigente reemplaza a la anterior
+    RevisionDatosTransferencia.objects.create(
+        solicitud=gasto_a,
+        numero_revision=1,
+        titular_nombre="Proveedor Viejo Descartado",
+        identificacion="30-70000001-1",
+        cbu_alias="cbu.viejo.secreto",
+        correo_comprobante="viejo@proveedor.test",
+        centro_costo="LAB",
+        actor=accounts["demo_a"],
+    )
+    RevisionDatosTransferencia.objects.create(
+        solicitud=gasto_a,
+        numero_revision=2,
+        titular_nombre="Droguería Química del Litoral S.R.L.",
+        identificacion="30-70987654-3",
+        cbu_alias="drogueria.alias.privado.999",
+        correo_comprobante="cobros.privados@drogueria.test",
+        centro_costo="LAB",
+        actor=accounts["demo_a"],
+    )
+    RevisionDatosTransferencia.objects.create(
+        solicitud=gasto_b,
+        numero_revision=1,
+        titular_nombre="Ferretería Industrial Resistencia S.A.",
+        identificacion="30-71122334-5",
+        cbu_alias="ferreteria.alias.privado.888",
+        correo_comprobante="pagos@ferreteria.test",
+        centro_costo="MANT",
+        actor=accounts["demo_b"],
+    )
+
+    url = reverse("gastos:lista")
+
+    # 1. Operadora solo-decisión (sin gastos.registrar_pago) no filtra proveedor ajeno (SPEC-013)
+    client_solo_decision = _client(accounts, "demo_o")
+    assert list(client_solo_decision.get(url, {"q": "Droguería"}).context["solicitudes"]) == []
+    assert list(client_solo_decision.get(url, {"q": "30709876543"}).context["solicitudes"]) == []
+
+    # 2. Operadora con gastos.registrar_pago busca por nombre, CUIT con y sin guiones
+    grupo_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    accounts["demo_o"].groups.add(grupo_pago)
+    client_o = _client(accounts, "demo_o")
+    resp_nombre = client_o.get(url, {"q": "Droguería"})
+    assert list(resp_nombre.context["solicitudes"]) == [gasto_a]
+    html_o = resp_nombre.content.decode("utf-8")
+    assert "Droguería Química del Litoral S.R.L." in html_o
+    assert "30-70987654-3" in html_o
+    assert "drogueria.alias.privado.999" not in html_o
+
+    resp_cuit_guion = client_o.get(url, {"q": "30-71122334-5"})
+    assert list(resp_cuit_guion.context["solicitudes"]) == [gasto_b]
+
+    resp_cuit_plano = client_o.get(url, {"q": "30711223345"})
+    assert list(resp_cuit_plano.context["solicitudes"]) == [gasto_b]
+
+    # No coincide con revisiones históricas reemplazadas ni con CBU/correo bancario
+    assert (
+        list(client_o.get(url, {"q": "Proveedor Viejo Descartado"}).context["solicitudes"]) == []
+    )
+    assert (
+        list(client_o.get(url, {"q": "drogueria.alias.privado.999"}).context["solicitudes"]) == []
+    )
+    assert (
+        list(client_o.get(url, {"q": "cobros.privados@drogueria.test"}).context["solicitudes"])
+        == []
+    )
+
+    # 3. Solicitante busca SUS propias solicitudes por proveedor/CUIT, nunca las ajenas
+    client_a = _client(accounts, "demo_a")
+    assert list(client_a.get(url, {"q": "30709876543"}).context["solicitudes"]) == [gasto_a]
+    assert list(client_a.get(url, {"q": "Ferretería"}).context["solicitudes"]) == []
+
+    # 4. Lector global (sin gastos.registrar_pago) no descubre proveedor/CUIT ajenos (SPEC-013)
+    client_l = _client(accounts, "demo_l")
+    assert list(client_l.get(url, {"q": "Droguería"}).context["solicitudes"]) == []
+    assert list(client_l.get(url, {"q": "30-70987654-3"}).context["solicitudes"]) == []
+    assert list(client_l.get(url, {"q": "30709876543"}).context["solicitudes"]) == []
+    html_l = client_l.get(url).content.decode("utf-8")
+    assert "Droguería Química del Litoral S.R.L." not in html_l
+    assert "Ferretería Industrial Resistencia S.A." not in html_l
+    assert 'placeholder="Concepto, #, nombre o correo"' in html_l
+
+    # 5. Titular propio con rol combinado (presentar + consultar_todas, SIN registrar_pago):
+    # ve y busca proveedor/CUIT únicamente en SUS propios trámites, jamás en los de terceros.
+    grupo_op, _ = Group.objects.get_or_create(name="demo_operadora")
+    accounts["demo_a"].groups.add(grupo_op)
+    client_combinado = _client(accounts, "demo_a")
+    resp_comb_lista = client_combinado.get(url)
+    html_comb = resp_comb_lista.content.decode("utf-8")
+    assert {gasto_a, gasto_b}.issubset(set(resp_comb_lista.context["solicitudes"]))
+    assert "Droguería Química del Litoral S.R.L." in html_comb
+    assert "Ferretería Industrial Resistencia S.A." not in html_comb
+    assert list(client_combinado.get(url, {"q": "30709876543"}).context["solicitudes"]) == [
+        gasto_a
+    ]
+    assert list(client_combinado.get(url, {"q": "Ferretería"}).context["solicitudes"]) == []
+    assert list(client_combinado.get(url, {"q": "30711223345"}).context["solicitudes"]) == []
