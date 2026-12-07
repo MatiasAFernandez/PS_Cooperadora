@@ -62,7 +62,14 @@ def test_detalle_proyecta_versiones_revisiones_y_enlaces_autorizados(escenario_c
         motivo="",
         revision_esperada=0,
     )
-    v2 = _cargar_gasto(e, nombre="respaldo-v2.pdf", reemplaza_id=v1.pk)
+    v2 = incorporar(
+        actor=e.actor_staff,
+        referencia=f"gastos:{e.gasto.pk}",
+        archivo=_pdf("respaldo-v2.pdf"),
+        tipo=Documento.Tipo.FACTURA_PROVEEDOR,
+        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
+        reemplaza_id=v1.pk,
+    )
 
     cliente = Client()
     cliente.force_login(e.staff)
@@ -89,7 +96,7 @@ def test_detalle_proyecta_versiones_revisiones_y_enlaces_autorizados(escenario_c
     assert cronologia[0].actor_id == str(e.a.pk)
     assert cronologia[1].actor_id == str(e.staff.pk)
     assert cronologia[1].estado_resultante == "ACEPTADO"
-    assert cronologia[2].actor_id == str(e.a.pk)
+    assert cronologia[2].actor_id == str(e.staff.pk)
     assert [evento.fecha_hora for evento in cronologia] == sorted(
         evento.fecha_hora for evento in cronologia
     )

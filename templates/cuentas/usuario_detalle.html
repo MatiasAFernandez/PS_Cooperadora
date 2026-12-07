@@ -64,9 +64,38 @@
                 </dl>
 
                 {% if tiene_permisos_presentacion %}
-                <section class="usuarios-ficha-seccion" aria-labelledby="permisos-presentacion">
-                    <h2 class="usuarios-ficha-titulo" id="permisos-presentacion">Permisos de presentación</h2>
-                    <a class="btn btn-secondary" href="{% url 'gestion:permisos_solicitante' cuenta.pk %}">Gestionar permisos</a>
+                <section class="usuarios-ficha-seccion usuarios-permisos-seccion" aria-labelledby="permisos-presentacion">
+                    <div class="usuarios-permisos-head">
+                        <h2 class="usuarios-ficha-titulo" id="permisos-presentacion">Permisos de presentación</h2>
+                        <a class="btn btn-secondary btn-row" href="{% url 'gestion:permisos_solicitante' cuenta.pk %}?volver=usuario">Gestionar permisos</a>
+                    </div>
+                    <ul class="usuarios-permisos-lista">
+                        {% for estado in permisos_presentacion %}
+                        <li class="usuarios-permisos-item">
+                            <div class="usuarios-permisos-fila">
+                                <span class="usuarios-permisos-circuito">{{ estado.circuito.label }}</span>
+                                {% include "gestion/_estado_permiso.html" with estado=estado only %}
+                            </div>
+                            {% if estado.permiso.manual_impide_presentar %}
+                            <p class="usuarios-permisos-detalle">
+                                Bloqueo manual vigente{% if estado.permiso.motivo_manual %}: {{ estado.permiso.motivo_manual }}{% endif %}.
+                            </p>
+                            {% endif %}
+                            {% if estado.mora %}
+                            <p class="usuarios-permisos-detalle">{{ estado.mora }}</p>
+                            {% elif estado.permiso.cupo_restante %}
+                            <p class="usuarios-permisos-detalle font-tabular">
+                                Cupo temporal restante: {{ estado.permiso.cupo_restante }} solicitud{{ estado.permiso.cupo_restante|pluralize:"es" }}.
+                            </p>
+                            {% endif %}
+                            {% if estado.excepcion_urgencia_hasta %}
+                            <p class="usuarios-permisos-detalle font-tabular">
+                                Excepción por urgencia vigente hasta el {{ estado.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ estado.excepcion_urgencia_hasta|date:"H:i" }}.
+                            </p>
+                            {% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
                 </section>
                 {% endif %}
 

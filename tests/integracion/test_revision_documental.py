@@ -141,11 +141,11 @@ def test_reemplazo_conserva_revision_y_empieza_pendiente(revision):
     e = revision
     original = registrar(e)
     nuevo = incorporar(
-        actor=e.actor_a,
+        actor=e.actor_staff,
         referencia=e.documento.referencia_tramite,
         archivo=archivo_pdf(),
         tipo=e.documento.tipo,
-        procedencia="SOLICITANTE",
+        procedencia="INTERNO_COOPERADORA",
         reemplaza_id=e.documento.pk,
     )
     assert not version_aceptada(nuevo) and not version_aceptada(e.documento)
@@ -297,11 +297,11 @@ def test_revision_y_reemplazo_comparten_bloqueo(revision):
         try:
             barrera.wait(timeout=10)
             return incorporar(
-                actor=e.actor_a,
+                actor=e.actor_staff,
                 referencia=e.documento.referencia_tramite,
                 archivo=archivo_pdf(),
                 tipo=e.documento.tipo,
-                procedencia="SOLICITANTE",
+                procedencia="INTERNO_COOPERADORA",
                 reemplaza_id=e.documento.pk,
             ).pk
         finally:

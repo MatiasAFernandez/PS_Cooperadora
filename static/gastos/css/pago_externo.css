@@ -249,104 +249,6 @@ div.registro-pago form textarea[aria-invalid="true"]:hover {
   width: auto;
 }
 
-/* Resumen de errores moderno (estándar Linear/Mercury/Notion) */
-.registro-pago .form-error-summary {
-  margin: 0 0 1.15rem;
-  padding: 0.9rem 1.1rem;
-  background: var(--bg-surface);
-  background: color-mix(in srgb, var(--st-danger-bg) 38%, var(--bg-surface));
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--st-danger-dot);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
-  color: var(--ink-primary);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-
-.registro-pago .form-error-summary:focus,
-.registro-pago .form-error-summary:focus-visible {
-  outline: 2px solid var(--brand-ring);
-  outline-offset: 2px;
-}
-
-.registro-pago .form-error-summary > p {
-  margin: 0 0 0.45rem;
-  color: var(--st-danger-fg);
-  font-weight: var(--font-semibold);
-  line-height: 1.35;
-}
-
-.registro-pago .form-error-summary > p:last-child {
-  margin-bottom: 0;
-}
-
-.registro-pago .form-error-summary ul {
-  margin: 0;
-  padding-left: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.registro-pago .form-error-summary li {
-  margin: 0;
-  color: var(--ink-primary);
-  overflow-wrap: anywhere;
-}
-
-.registro-pago .form-error-summary li:not(:has(> a)) {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 2px 0;
-}
-
-.registro-pago .form-error-summary li:not(:has(> a))::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex: none;
-  align-self: center;
-  background-color: var(--st-danger-dot);
-}
-
-.registro-pago .form-error-summary a {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 3px 6px;
-  margin-left: -6px;
-  border-radius: var(--radius-sm);
-  color: var(--ink-primary);
-  font-weight: var(--font-medium);
-  text-decoration: none;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-}
-
-.registro-pago .form-error-summary a::before {
-  content: "→";
-  flex: none;
-  color: var(--st-danger-dot);
-  font-weight: var(--font-semibold);
-  line-height: 1;
-}
-
-.registro-pago .form-error-summary a:hover {
-  background: var(--st-danger-bg);
-  color: var(--st-danger-fg);
-  text-decoration: none;
-}
-
-.registro-pago .form-error-summary a:focus-visible {
-  outline: 2px solid var(--brand-ring);
-  outline-offset: 1px;
-  background: var(--st-danger-bg);
-  color: var(--st-danger-fg);
-}
-
 /* Avisos y errores */
 .registro-pago .rp-note {
   margin: 0.75rem 0 0;
@@ -550,8 +452,7 @@ div.registro-pago form textarea[aria-invalid="true"]:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .registro-pago .btn-hoy,
-  .registro-pago .form-error-summary a {
+  .registro-pago .btn-hoy {
     transition: none;
   }
 }

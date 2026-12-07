@@ -12,14 +12,15 @@ from django.db.models import Q, Value
 from django.db.models.functions import Coalesce, Concat, NullIf, Trim
 
 from comunes.models import Circuito
-from facturacion.mora import motivo_bloqueo_por_mora
-from gastos.services import verificar_deuda_documental_solicitante
+from facturacion.mora import motivo_bloqueo_por_mora, motivos_bloqueo_por_mora_en_lote
+from gastos.services import evaluar_mora_gastos_en_lote, verificar_deuda_documental_solicitante
 from identidad.administracion_cuentas import CAPACIDAD_ADMINISTRAR, validar_motivo_administrativo
 from identidad.bloqueos_presentacion import (
     GRUPOS_POR_CIRCUITO,
     BloqueoPresentacionDesactualizado,
     PermisoPresentacion,
     calcular_permiso,
+    calcular_permisos_en_lote,
     circuitos_solicitante,
     guardar_observacion_mora,
     observar_mora,
@@ -110,10 +111,12 @@ class CambioPermiso:
     cupo: int | None = None
 
 
-def _evaluar_circuito(titular_id, circuito, permiso):
+def _evaluar_circuito(titular_id, circuito, permiso, *, limite_mora_gasto=None):
     if circuito == Circuito.GASTO:
         resumen = verificar_deuda_documental_solicitante(
-            Actor(titular_id, frozenset()), permiso=permiso,
+            Actor(titular_id, frozenset()),
+            permiso=permiso,
+            limite_mora=limite_mora_gasto,
         )
         return EstadoCircuito(
             circuito, permiso, resumen.motivo_bloqueo, resumen.excepcion_urgencia_hasta,
@@ -123,14 +126,76 @@ def _evaluar_circuito(titular_id, circuito, permiso):
     )
 
 
-def estado_circuito(titular_id, circuito, cambios):
+def estado_circuito(titular_id, circuito, cambios, *, limite_mora_gasto=None):
     permiso = calcular_permiso(titular_id, circuito, cambios)
-    return _evaluar_circuito(titular_id, circuito, permiso)
+    return _evaluar_circuito(
+        titular_id, circuito, permiso, limite_mora_gasto=limite_mora_gasto,
+    )
 
 
-def estados_cuenta(cuenta, cambios, *, registrar=False):
+def evaluar_estados_cuentas(
+    cuentas, *, limite_mora_gasto=None, limite_mora_facturacion=None,
+):
+    """Evalúa los estados de presentación de un lote de cuentas en O(1) consultas sin escribir."""
+    cuentas_lista = list(cuentas)
+    if not cuentas_lista:
+        return []
+    circuitos_por_titular = {cuenta.pk: circuitos_de_cuenta(cuenta) for cuenta in cuentas_lista}
+    ids_con_circuitos = [
+        titular_id for titular_id, circuitos in circuitos_por_titular.items() if circuitos
+    ]
+    if not ids_con_circuitos:
+        return [(cuenta, []) for cuenta in cuentas_lista]
+
+    cambios = ultimos_cambios(ids_con_circuitos)
+    permisos = calcular_permisos_en_lote(
+        {titular_id: circuitos_por_titular[titular_id] for titular_id in ids_con_circuitos},
+        cambios,
+    )
+    permisos_gasto = {
+        titular_id: permisos[(titular_id, Circuito.GASTO)]
+        for titular_id in ids_con_circuitos
+        if Circuito.GASTO in circuitos_por_titular[titular_id]
+    }
+    permisos_facturacion = {
+        titular_id: permisos[(titular_id, Circuito.FACTURACION)]
+        for titular_id in ids_con_circuitos
+        if Circuito.FACTURACION in circuitos_por_titular[titular_id]
+    }
+    mora_gastos = (
+        evaluar_mora_gastos_en_lote(permisos_gasto, limite_mora=limite_mora_gasto)
+        if permisos_gasto
+        else {}
+    )
+    mora_facturacion = (
+        motivos_bloqueo_por_mora_en_lote(
+            permisos_facturacion,
+            para_administracion=True,
+            limite=limite_mora_facturacion,
+        )
+        if permisos_facturacion
+        else {}
+    )
+
+    filas = []
+    for cuenta in cuentas_lista:
+        estados = []
+        for circuito in circuitos_por_titular[cuenta.pk]:
+            permiso = permisos[(cuenta.pk, circuito)]
+            if circuito == Circuito.GASTO:
+                motivo_mora, excepcion_hasta = mora_gastos[cuenta.pk]
+                estados.append(EstadoCircuito(circuito, permiso, motivo_mora, excepcion_hasta))
+            else:
+                estados.append(EstadoCircuito(circuito, permiso, mora_facturacion[cuenta.pk]))
+        filas.append((cuenta, estados))
+    return filas
+
+
+def estados_cuenta(cuenta, cambios, *, registrar=False, limite_mora_gasto=None):
     estados = [
-        estado_circuito(cuenta.pk, circuito, cambios)
+        estado_circuito(
+            cuenta.pk, circuito, cambios, limite_mora_gasto=limite_mora_gasto,
+        )
         for circuito in circuitos_de_cuenta(cuenta)
     ]
     if registrar:

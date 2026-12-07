@@ -14,7 +14,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test.client import Client
 from django.urls import reverse
 
-from documentos.models import Documento
+from documentos.models import Documento, RevisionDocumento
+from documentos.revision import revisar
 from documentos.services import incorporar
 from gastos.models import (
     CentroCosto,
@@ -117,22 +118,40 @@ def test_e2e_ux12_selector_comprobante_en_presentar_detalle_y_documentos(
         monto_estimado=Decimal("45000.00"),
         estado=EstadoSolicitud.PRESENTADA,
     )
-    actor_op = Actor(
+    actor_sol = Actor(
         subject_id=usuario.pk,
         capabilities=frozenset(
             {
-                "gastos.consultar_todas",
+                "gastos.consultar_propias",
                 "documentos.incorporar",
                 "documentos.consultar_metadatos",
             }
         ),
     )
-    incorporar(
-        actor=actor_op,
+    factura_v1 = incorporar(
+        actor=actor_sol,
         referencia=f"gastos:{gasto.pk}",
         archivo=SimpleUploadedFile("factura-v1.pdf", PDF_MINIMO, "application/pdf"),
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
-        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
+        procedencia=Documento.Procedencia.SOLICITANTE,
+    )
+    revisor_user, _ = create_actor("rev_e2e_1c", ["gastos.consultar_todas"])
+    actor_rev = Actor(
+        subject_id=revisor_user.pk,
+        capabilities=frozenset(
+            {
+                "gastos.consultar_todas",
+                "documentos.consultar_metadatos",
+                "documentos.revisar",
+            }
+        ),
+    )
+    revisar(
+        actor=actor_rev,
+        documento_id=factura_v1.pk,
+        resultado=RevisionDocumento.Resultado.OBSERVADO,
+        motivo="Subir comprobante legible",
+        revision_esperada=0,
     )
 
     url_presentar = f"{live_server.url}{reverse('gastos:presentar')}"

@@ -391,104 +391,6 @@ div.nueva-solicitud form .ns-field textarea[aria-invalid="true"]:hover {
   line-height: 1.5;
 }
 
-/* Resumen de errores moderno (estándar Linear/Mercury/Notion) */
-.nueva-solicitud .form-error-summary {
-  margin: 0 0 1.15rem;
-  padding: 0.9rem 1.1rem;
-  background: var(--bg-surface);
-  background: color-mix(in srgb, var(--st-danger-bg) 38%, var(--bg-surface));
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--st-danger-dot);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
-  color: var(--ink-primary);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-
-.nueva-solicitud .form-error-summary:focus,
-.nueva-solicitud .form-error-summary:focus-visible {
-  outline: 2px solid var(--brand-ring);
-  outline-offset: 2px;
-}
-
-.nueva-solicitud .form-error-summary > p {
-  margin: 0 0 0.45rem;
-  color: var(--st-danger-fg);
-  font-weight: var(--font-semibold);
-  line-height: 1.35;
-}
-
-.nueva-solicitud .form-error-summary > p:last-child {
-  margin-bottom: 0;
-}
-
-.nueva-solicitud .form-error-summary ul {
-  margin: 0;
-  padding-left: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.nueva-solicitud .form-error-summary li {
-  margin: 0;
-  color: var(--ink-primary);
-  overflow-wrap: anywhere;
-}
-
-.nueva-solicitud .form-error-summary li:not(:has(> a)) {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 2px 0;
-}
-
-.nueva-solicitud .form-error-summary li:not(:has(> a))::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex: none;
-  align-self: center;
-  background-color: var(--st-danger-dot);
-}
-
-.nueva-solicitud .form-error-summary a {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 3px 6px;
-  margin-left: -6px;
-  border-radius: var(--radius-sm);
-  color: var(--ink-primary);
-  font-weight: var(--font-medium);
-  text-decoration: none;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-}
-
-.nueva-solicitud .form-error-summary a::before {
-  content: "→";
-  flex: none;
-  color: var(--st-danger-dot);
-  font-weight: var(--font-semibold);
-  line-height: 1;
-}
-
-.nueva-solicitud .form-error-summary a:hover {
-  background: var(--st-danger-bg);
-  color: var(--st-danger-fg);
-  text-decoration: none;
-}
-
-.nueva-solicitud .form-error-summary a:focus-visible {
-  outline: 2px solid var(--brand-ring);
-  outline-offset: 1px;
-  background: var(--st-danger-bg);
-  color: var(--st-danger-fg);
-}
-
 /* Errores */
 .nueva-solicitud .ns-error-box {
   margin-bottom: 0.9rem;
@@ -636,8 +538,7 @@ div.nueva-solicitud form .ns-field textarea[aria-invalid="true"]:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .nueva-solicitud .ns-chevron,
-  .nueva-solicitud .ns-transfer-summary,
-  .nueva-solicitud .form-error-summary a {
+  .nueva-solicitud .ns-transfer-summary {
     transition: none;
   }
 }

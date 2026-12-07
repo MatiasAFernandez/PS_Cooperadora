@@ -5,62 +5,341 @@
 <header class="gestion-heading">
   <div>
     <h1 class="gestion-title">Configuración</h1>
-    <p class="gestion-intro">Administrá campos del formulario y parámetros operativos por circuito.</p>
+    <p class="gestion-intro">Administrá catálogos, parámetros de bloqueo y campos de los formularios.</p>
   </div>
 </header>
 
-{% include "gestion/tabs_configuracion.html" %}
-{% include "comunes/mensajes_flash.html" %}
+<div class="gestion-hub">
+  <nav class="gestion-subnav" aria-label="Secciones de configuración">
+    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=centros"{% if seccion == 'centros' %} aria-current="page"{% endif %}>
+      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+        <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+        <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+        <path d="M10 6h4"/>
+        <path d="M10 10h4"/>
+        <path d="M10 14h4"/>
+        <path d="M10 18h4"/>
+      </svg>
+      <span>Centros de costo</span>
+    </a>
 
-{% if circuito == 'GASTO' %}
-<details class="card gestion-card gestion-catalogos-details"{% if catalogos_abierto %} open{% endif %}>
-  <summary class="gestion-catalogos-summary">
-    <span>Catálogos y parámetros · Centros de costo y ATP</span>
-    <svg class="gestion-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
-  </summary>
-  <div class="catalog-admin gestion-catalogos-body">
-    {% include "gastos/_catalogos_contenido.html" %}
-  </div>
-</details>
-{% endif %}
+    {% if puede_administrar_proveedores %}
+    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=proveedores"{% if seccion == 'proveedores' %} aria-current="page"{% endif %}>
+      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <line x1="3" x2="21" y1="22" y2="22"/>
+        <line x1="6" x2="6" y1="18" y2="11"/>
+        <line x1="10" x2="10" y1="18" y2="11"/>
+        <line x1="14" x2="14" y1="18" y2="11"/>
+        <line x1="18" x2="18" y1="18" y2="11"/>
+        <polygon points="12 2 20 7 4 7"/>
+      </svg>
+      <span>Proveedores frecuentes</span>
+    </a>
+    {% endif %}
 
-<section class="card gestion-card" aria-labelledby="config-formulario-titulo">
-  <header class="gestion-section-head">
-    <div>
-      <h2 id="config-formulario-titulo">Formulario de {% if circuito == 'GASTO' %}gastos{% else %}facturación{% endif %}</h2>
-      <p class="gestion-section-sub font-tabular">Versión {{ revision }}. Los cambios rigen para nuevas presentaciones; las respuestas anteriores se conservan.</p>
-    </div>
-    <a class="btn btn-primary" href="{% url 'gestion:campo_nuevo' circuito %}">Agregar campo o sección</a>
-  </header>
+    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros"{% if seccion == 'parametros' %} aria-current="page"{% endif %}>
+      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <line x1="21" x2="14" y1="4" y2="4"/>
+        <line x1="10" x2="3" y1="4" y2="4"/>
+        <line x1="21" x2="12" y1="12" y2="12"/>
+        <line x1="8" x2="3" y1="12" y2="12"/>
+        <line x1="21" x2="16" y1="20" y2="20"/>
+        <line x1="12" x2="3" y1="20" y2="20"/>
+        <line x1="14" x2="14" y1="2" y2="6"/>
+        <line x1="8" x2="8" y1="10" y2="14"/>
+        <line x1="16" x2="16" y1="18" y2="22"/>
+      </svg>
+      <span>Parámetros y bloqueos</span>
+    </a>
 
-  <p class="gestion-note">Los campos esenciales están protegidos. Podés editar sus textos; los códigos que controlan el circuito se conservan. Retirar un campo adicional no borra su historial.</p>
+    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' circuito %}?seccion=formularios"{% if seccion == 'formularios' %} aria-current="page"{% endif %}>
+      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+        <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+        <path d="M9 13h6"/>
+        <path d="M9 17h6"/>
+      </svg>
+      <span>Formularios</span>
+    </a>
+  </nav>
 
-  <div class="gestion-field-list">
-    {% for campo in campos %}
-    <article class="gestion-field">
-      <div class="gestion-field-info">
-        <h3>{{ campo.etiqueta }}</h3>
-        {% if campo.ayuda %}<p>{{ campo.ayuda }}</p>{% endif %}
-        <div class="gestion-field-pills">
-          {% if campo.protegido %}
-            <span class="status-pill status-info">Esencial · protegido</span>
-          {% elif campo.requerido %}
-            <span class="status-pill status-neutral">Obligatorio</span>
-          {% else %}
-            <span class="status-pill status-neutral">Opcional</span>
+  <div class="gestion-hub-main">
+    {% include "comunes/mensajes_flash.html" %}
+
+    {% if seccion == 'centros' %}
+      <div class="catalog-admin gestion-hub-catalog">
+        {% include "gastos/_catalogos_centros.html" %}
+        {% include "gastos/_catalogos_dialogo.html" %}
+      </div>
+
+    {% elif seccion == 'proveedores' and puede_administrar_proveedores %}
+      <div class="catalog-admin gestion-hub-catalog">
+        {% include "gastos/_catalogos_proveedores.html" %}
+        {% include "gastos/_catalogos_dialogo.html" %}
+      </div>
+
+    {% elif seccion == 'parametros' %}
+      <div class="gestion-params-stack">
+        <div class="catalog-admin gestion-hub-catalog">
+          {% include "gastos/_catalogos_atp.html" %}
+        </div>
+
+        <section class="card gestion-card" id="bloqueo-mora-gastos" aria-labelledby="hub-mora-gastos-titulo">
+          <header class="gestion-section-head">
+            <div>
+              <h2 id="hub-mora-gastos-titulo">Bloqueo por mora — Gastos</h2>
+              <p class="gestion-section-sub">Máximo de compras directas con rendición de factura definitiva vencida antes de bloquear nuevas solicitudes. Con 0 se bloquea desde el primer vencimiento.</p>
+            </div>
+            <span class="badge badge-neutral font-tabular">Vigente: {{ limite_mora_gastos_actual }} trámite{{ limite_mora_gastos_actual|pluralize }}</span>
+          </header>
+
+          <form method="post" action="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros#bloqueo-mora-gastos" class="gestion-form gestion-param-form" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="actualizar_mora_gastos">
+            {% if mora_gastos_form.non_field_errors %}
+              <div class="catalog-field-error" role="alert">{{ mora_gastos_form.non_field_errors }}</div>
+            {% endif %}
+            <div class="form-group gestion-form-group gestion-param-field">
+              <label for="{{ mora_gastos_form.max_tramites_vencidos.id_for_label }}">{{ mora_gastos_form.max_tramites_vencidos.label }}</label>
+              {{ mora_gastos_form.max_tramites_vencidos }}
+              {% if mora_gastos_form.max_tramites_vencidos.help_text %}
+                <p class="gestion-help">{{ mora_gastos_form.max_tramites_vencidos.help_text }}</p>
+              {% endif %}
+              {% if mora_gastos_form.max_tramites_vencidos.errors %}
+                <div id="{{ mora_gastos_form.max_tramites_vencidos.id_for_label }}_error" class="catalog-field-error" role="alert">{{ mora_gastos_form.max_tramites_vencidos.errors }}</div>
+              {% endif %}
+            </div>
+            <div class="gestion-actions">
+              <button class="btn btn-primary" type="submit">Guardar límite de Gastos</button>
+            </div>
+          </form>
+
+          {% if historial_mora_gastos %}
+            <details class="ui-details gestion-param-historial"{% if abrir_historial_mora_gastos %} open{% endif %}>
+              <summary class="gestion-param-historial-summary">
+                <span>Historial de cambios</span>
+                <span class="gestion-count-pill font-tabular">{{ historial_mora_gastos.paginator.count }} cambio{{ historial_mora_gastos.paginator.count|pluralize }}</span>
+              </summary>
+              <ul class="gestion-param-historial-lista">
+                {% for cambio in historial_mora_gastos %}
+                  <li class="gestion-param-historial-item">
+                    <strong class="font-tabular">De {{ cambio.anterior }} a {{ cambio.nuevo }} trámite{{ cambio.nuevo|pluralize }}</strong>
+                    <span class="gestion-param-historial-meta">
+                      <time class="font-tabular" datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
+                    </span>
+                  </li>
+                {% endfor %}
+              </ul>
+              {% include "gestion/_paginacion_permisos.html" with pagina=historial_mora_gastos enlaces=enlaces_mora_gastos etiqueta="Páginas del historial de mora en Gastos" ancla="#bloqueo-mora-gastos" %}
+            </details>
           {% endif %}
-          {% if not campo.activo %}
-            <span class="status-pill status-warning">Retirado</span>
+        </section>
+
+        <section class="card gestion-card" id="bloqueo-mora-facturacion" aria-labelledby="hub-mora-facturacion-titulo">
+          <header class="gestion-section-head">
+            <div>
+              <h2 id="hub-mora-facturacion-titulo">Bloqueo por mora — Facturación</h2>
+              <p class="gestion-section-sub">Al alcanzar esta cantidad de solicitudes abiertas con factura emitida y sin cobros registrados, la cuenta debe regularizar cobros para volver a presentar.</p>
+            </div>
+            <span class="badge badge-neutral font-tabular">Vigente: {{ limite_mora_facturacion_actual }} solicitud{{ limite_mora_facturacion_actual|pluralize:"es" }}</span>
+          </header>
+
+          <form method="post" action="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros#bloqueo-mora-facturacion" class="gestion-form gestion-param-form" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="actualizar_mora_facturacion">
+            {% if mora_facturacion_form.non_field_errors %}
+              <div class="catalog-field-error" role="alert">{{ mora_facturacion_form.non_field_errors }}</div>
+            {% endif %}
+            <div class="form-group gestion-form-group gestion-param-field">
+              <label for="{{ mora_facturacion_form.limite_solicitudes.id_for_label }}">{{ mora_facturacion_form.limite_solicitudes.label }}</label>
+              {{ mora_facturacion_form.limite_solicitudes }}
+              <p class="gestion-help">Acepta enteros positivos (desde 1). Una habilitación temporal permite presentar hasta agotar el cupo.</p>
+              {% if mora_facturacion_form.limite_solicitudes.errors %}
+                <div id="{{ mora_facturacion_form.limite_solicitudes.id_for_label }}_error" class="catalog-field-error" role="alert">{{ mora_facturacion_form.limite_solicitudes.errors }}</div>
+              {% endif %}
+            </div>
+            <div class="gestion-actions">
+              <button class="btn btn-primary" type="submit">Guardar límite de Facturación</button>
+            </div>
+          </form>
+
+          {% if historial_mora_facturacion %}
+            <details class="ui-details gestion-param-historial"{% if abrir_historial_mora_facturacion %} open{% endif %}>
+              <summary class="gestion-param-historial-summary">
+                <span>Historial de cambios</span>
+                <span class="gestion-count-pill font-tabular">{{ historial_mora_facturacion.paginator.count }} cambio{{ historial_mora_facturacion.paginator.count|pluralize }}</span>
+              </summary>
+              <ul class="gestion-param-historial-lista">
+                {% for cambio in historial_mora_facturacion %}
+                  <li class="gestion-param-historial-item">
+                    <strong class="font-tabular">De {{ cambio.anterior }} a {{ cambio.nuevo }} solicitud{{ cambio.nuevo|pluralize:"es" }}</strong>
+                    <span class="gestion-param-historial-meta">
+                      <time class="font-tabular" datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
+                    </span>
+                  </li>
+                {% endfor %}
+              </ul>
+              {% include "gestion/_paginacion_permisos.html" with pagina=historial_mora_facturacion enlaces=enlaces_mora_facturacion etiqueta="Páginas del historial de mora en Facturación" ancla="#bloqueo-mora-facturacion" %}
+            </details>
+          {% endif %}
+        </section>
+      </div>
+
+    {% elif seccion == 'formularios' %}
+      <div class="gestion-circuit-bar">
+        <nav class="ui-tabs-segmented" aria-label="Circuito del formulario">
+          <a href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=formularios"{% if circuito == 'GASTO' %} aria-current="page"{% endif %}>Gastos</a>
+          <a href="{% url 'gestion:configuracion' 'FACTURACION' %}?seccion=formularios"{% if circuito == 'FACTURACION' %} aria-current="page"{% endif %}>Facturación</a>
+        </nav>
+      </div>
+
+      <section class="card gestion-card" aria-labelledby="config-formulario-titulo">
+        <header class="gestion-section-head gestion-form-section-head">
+          <div>
+            <div class="gestion-title-row">
+              <h2 id="config-formulario-titulo">Formulario de {% if circuito == 'GASTO' %}gastos{% else %}facturación{% endif %}</h2>
+              <span class="badge badge-neutral font-tabular">Versión {{ revision }}</span>
+            </div>
+            <p class="gestion-section-sub">Los cambios rigen para nuevas presentaciones; las respuestas históricas se conservan.</p>
+          </div>
+          <a class="btn btn-primary" href="{% url 'gestion:campo_nuevo' circuito %}">
+            <svg class="gestion-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+            Agregar campo
+          </a>
+        </header>
+
+        <div class="gestion-subsection">
+          <div class="gestion-subsection-head">
+            <h3 id="titulo-campos-adicionales">Campos adicionales de Cooperadora</h3>
+            <span class="gestion-count-pill font-tabular">{{ campos_adicionales|length }} campo{{ campos_adicionales|length|pluralize }}</span>
+          </div>
+
+          {% if campos_adicionales %}
+            <div class="gestion-fields-table-wrap">
+              <table class="gestion-fields-table" aria-labelledby="titulo-campos-adicionales">
+                <thead>
+                  <tr>
+                    <th scope="col">Campo</th>
+                    <th scope="col" class="gestion-col-type">Tipo</th>
+                    <th scope="col" class="gestion-col-state">Estado</th>
+                    <th scope="col" class="gestion-col-actions">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for campo in campos_adicionales %}
+                    <tr>
+                      <td class="gestion-td-name">
+                        <strong>{{ campo.etiqueta }}</strong>
+                        {% if campo.ayuda %}<p class="gestion-td-help">{{ campo.ayuda }}</p>{% endif %}
+                      </td>
+                      <td class="gestion-td-type" data-label="Tipo">
+                        <span class="badge badge-neutral">{{ campo.tipo_etiqueta }}</span>
+                      </td>
+                      <td class="gestion-td-state" data-label="Estado">
+                        <div class="gestion-pills-inline">
+                          {% if not campo.activo %}
+                            <span class="status-pill status-warning">Retirado</span>
+                          {% elif campo.requerido %}
+                            <span class="status-pill status-info">Obligatorio</span>
+                          {% else %}
+                            <span class="status-pill status-neutral">Opcional</span>
+                          {% endif %}
+                        </div>
+                      </td>
+                      <td class="gestion-td-actions">
+                        <a class="btn btn-ghost btn-row gestion-edit-link" href="{% url 'gestion:campo' circuito campo.clave %}" aria-label="Editar {{ campo.etiqueta }}">
+                          <svg class="gestion-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                            <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>
+                          </svg>
+                          <span>Editar</span>
+                        </a>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="gestion-empty-state">
+              <svg class="gestion-empty-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+                <path d="M9 15h6"/>
+                <path d="M12 18v-6"/>
+              </svg>
+              <p>Todavía no hay campos adicionales configurados para {% if circuito == 'GASTO' %}Gastos{% else %}Facturación{% endif %}.</p>
+              <a class="btn btn-secondary btn-row" href="{% url 'gestion:campo_nuevo' circuito %}">Agregar primer campo</a>
+            </div>
           {% endif %}
         </div>
-      </div>
-      <a class="btn btn-secondary btn-row" href="{% url 'gestion:campo' circuito campo.clave %}">Editar<span class="gestion-sr-only"> {{ campo.etiqueta }}</span></a>
-    </article>
-    {% endfor %}
-  </div>
-</section>
 
-{% if circuito == 'GASTO' %}
+        <details class="ui-details gestion-base-details">
+          <summary class="gestion-base-summary">
+            <span class="gestion-base-summary-copy">
+              <strong>Campos base del circuito</strong>
+              <span class="gestion-count-pill font-tabular">{{ campos_base|length }} campos base</span>
+            </span>
+          </summary>
+          <div class="gestion-base-body">
+            <p class="gestion-note">Los campos esenciales conservan sus reglas internas y códigos del circuito. Podés ajustar sus etiquetas, leyendas de ayuda y opciones admitidas.</p>
+            <div class="gestion-fields-table-wrap">
+              <table class="gestion-fields-table gestion-base-table" aria-label="Campos base del circuito">
+                <thead>
+                  <tr>
+                    <th scope="col">Campo</th>
+                    <th scope="col" class="gestion-col-state">Regla</th>
+                    <th scope="col" class="gestion-col-actions">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for campo in campos_base %}
+                    <tr>
+                      <td class="gestion-td-name">
+                        <strong>{{ campo.etiqueta }}</strong>
+                        {% if campo.ayuda %}<p class="gestion-td-help">{{ campo.ayuda }}</p>{% endif %}
+                      </td>
+                      <td class="gestion-td-state" data-label="Regla">
+                        <div class="gestion-pills-inline">
+                          {% if campo.protegido %}
+                            <span class="status-pill status-info">Protegido</span>
+                          {% elif campo.requerido %}
+                            <span class="status-pill status-neutral">Obligatorio</span>
+                          {% else %}
+                            <span class="status-pill status-neutral">Opcional</span>
+                          {% endif %}
+                          {% if not campo.activo %}
+                            <span class="status-pill status-warning">Retirado</span>
+                          {% endif %}
+                        </div>
+                      </td>
+                      <td class="gestion-td-actions">
+                        <a class="btn btn-ghost btn-row gestion-edit-link" href="{% url 'gestion:campo' circuito campo.clave %}" aria-label="Editar {{ campo.etiqueta }}">
+                          <svg class="gestion-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                            <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>
+                          </svg>
+                          <span>Editar</span>
+                        </a>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+    {% endif %}
+  </div>
+</div>
+
+{% if seccion == 'centros' or seccion == 'proveedores' or seccion == 'parametros' %}
 <script src="{% static 'gastos/js/gestion_catalogos.js' %}" defer></script>
 {% endif %}
 {% endblock %}

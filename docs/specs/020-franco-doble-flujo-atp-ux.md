@@ -105,7 +105,7 @@ Al guardar una nueva versión de la factura, se evalúa esa versión desde su es
 
 El plazo ordinario de la demo es de 15 días corridos a partir del pago original. Para pagos de los últimos siete días del mes, el vencimiento es la fecha más tardía entre el plazo ordinario y el día 15 del mes siguiente. Se puede rendir hasta esa fecha inclusive. La mora empieza al día siguiente. El cálculo aplica a las compras pagadas que siguen abiertas, incluidas las registradas antes del ajuste.
 
-El entorno permite cambiar el plazo ordinario con `GASTOS_RENDICION_DIAS_GRACIA`. La ventana `GASTOS_RENDICION_ULTIMOS_DIAS_MES` y el día `GASTOS_RENDICION_DIA_MES_SIGUIENTE` admiten enteros de 1 a 28. La gracia de fin de mes y el umbral de dos compras vencidas siguen como hipótesis de demo pendientes de validación institucional.
+El entorno permite cambiar el plazo ordinario con `GASTOS_RENDICION_DIAS_GRACIA`. La ventana `GASTOS_RENDICION_ULTIMOS_DIAS_MES` y el día `GASTOS_RENDICION_DIA_MES_SIGUIENTE` admiten enteros de 1 a 28. El máximo de trámites vencidos permitidos antes del bloqueo inicia en `2` y es administrable por perfiles con `gestion.configurar` desde **Configuración → Parámetros y bloqueos** y **Gestión → Permisos → Configuraciones de bloqueo → Gastos** (admite enteros `>= 0`, donde `0` bloquea desde el primer vencimiento, con historial auditable de cambios). La gracia de fin de mes y los valores iniciales de mora siguen como hipótesis de demo pendientes de validación institucional.
 
 Las concesiones administrativas por circuito se definen en
 [SPEC-014](014-matias-administracion-catalogos-capacidades.md). Las rendiciones

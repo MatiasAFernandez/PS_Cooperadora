@@ -44,7 +44,7 @@
                 <li><a href="{% url 'cuentas:usuarios' %}" title="Usuarios"{% if ns == 'cuentas' and name == 'usuarios' or ns == 'cuentas' and name == 'usuario_detalle' or ns == 'cuentas' and name == 'usuario_nuevo' or ns == 'cuentas' and name == 'usuario_editar' or ns == 'cuentas' and name == 'usuario_perfiles' or ns == 'cuentas' and name == 'usuario_actividad' %} aria-current="page"{% endif %}><svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="app-nl">Usuarios</span></a></li>
                 {% endif %}
                 {% if "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps %}
-                <li><a href="{% if 'gastos.consultar_todas' in caps %}{% url 'gestion:reporte_gastos' %}{% else %}{% url 'gestion:reporte_facturacion' %}{% endif %}" title="Reporte"{% if ns == 'gestion' and name == 'reporte_gastos' or ns == 'gestion' and name == 'reporte_facturacion' or ns == 'gastos' and 'reportes/' in route %} aria-current="page"{% endif %}><svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><span class="app-nl">Reporte</span></a></li>
+                <li><a href="{% if 'gastos.consultar_todas' in caps %}{% url 'gestion:reporte_gastos' %}{% else %}{% url 'gestion:reporte_facturacion' %}{% endif %}" title="Reportes"{% if ns == 'gestion' and name == 'reporte_gastos' or ns == 'gestion' and name == 'reporte_facturacion' or ns == 'gastos' and 'reportes/' in route %} aria-current="page"{% endif %}><svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><span class="app-nl">Reportes</span></a></li>
                 {% endif %}
                 {% if "identidad.administrar_cuentas" in caps or "gestion.configurar" in caps or "gestion.administrar_permisos" in caps %}
                 <li><a href="{% url 'gestion:permisos' %}" title="Permisos"{% if ns == 'gestion' and 'permisos' in route %} aria-current="page"{% endif %}><svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.68-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span class="app-nl">Permisos</span></a></li>
@@ -71,7 +71,7 @@
                 <span class="app-user-avatar" aria-hidden="true">{% if request.user %}{{ request.user.get_full_name|default:request.user.get_username|slice:":2"|upper }}{% else %}US{% endif %}</span>
                 <span class="app-user-meta">
                     <span class="app-user-name">{% if request.user %}{{ request.user.get_full_name|default:request.user.get_username }}{% else %}Cuenta activa{% endif %}</span>
-                    <span class="app-user-role">{% if "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps %}Cooperadora{% elif "gastos.presentar" in caps or "facturacion.presentar" in caps %}Solicitante{% else %}Consulta{% endif %}</span>
+                    <span class="app-user-role">{% if "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps %}Cooperadora{% elif "identidad.administrar_cuentas" in caps or "gestion.configurar" in caps or "gestion.administrar_permisos" in caps %}Administración{% elif "gastos.presentar" in caps or "facturacion.presentar" in caps %}Solicitante{% else %}Consulta{% endif %}</span>
                 </span>
                 <svg class="app-ic app-account-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
                 <span class="app-tip" aria-hidden="true">{% if request.user %}{{ request.user.get_full_name|default:request.user.get_username }}{% else %}Cuenta activa{% endif %} · Cuenta</span>
@@ -80,7 +80,7 @@
                 <div class="app-account-header">
                     <div class="app-account-header-top">
                         <span class="app-account-header-name">{% if request.user %}{{ request.user.get_full_name|default:request.user.get_username }}{% else %}Cuenta activa{% endif %}</span>
-                        <span class="app-account-role-tag">{% if "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps %}Cooperadora{% elif "gastos.presentar" in caps or "facturacion.presentar" in caps %}Solicitante{% else %}Consulta{% endif %}</span>
+                        <span class="app-account-role-tag">{% if "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps %}Cooperadora{% elif "identidad.administrar_cuentas" in caps or "gestion.configurar" in caps or "gestion.administrar_permisos" in caps %}Administración{% elif "gastos.presentar" in caps or "facturacion.presentar" in caps %}Solicitante{% else %}Consulta{% endif %}</span>
                     </div>
                     {% if request.user and request.user.email %}
                     <span class="app-account-header-email">{{ request.user.email }}</span>

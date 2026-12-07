@@ -209,39 +209,53 @@ def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenari
     titular.force_login(escenario.usuarios["a"])
     operador = escenario.usuarios["o"]
     admin.force_login(operador)
-    config_url = reverse("gestion:permisos")
+    config_url = reverse("gestion:configuracion", args=["GASTO"])
+    parametros_url = f"{config_url}?seccion=parametros"
     nueva_url = reverse("facturacion:presentar")
-    assert admin.post(config_url, {"limite_solicitudes": "2"}).status_code == 403
+    assert admin.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
+    ).status_code == 403
     operador.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
-    pagina = admin.get(config_url)
-    assert pagina.context["mora_form"]["limite_solicitudes"].value() == 3
-    assert not pagina.context["abrir_bloqueos"]
-    gastos = admin.get(config_url, {"bloqueos": "gastos"})
-    assert gastos.context["abrir_bloqueos"] and "mora_form" not in gastos.context
-    assert "más adelante" in gastos.content.decode()
+    redireccion = admin.get(reverse("gestion:permisos"))
+    assert redireccion.status_code == 302 and redireccion.url == parametros_url
+    pagina = admin.get(config_url, {"seccion": "parametros"})
+    assert pagina.status_code == 200
+    assert pagina.context["mora_facturacion_form"]["limite_solicitudes"].value() == 3
+    assert pagina.context["mora_gastos_form"]["max_tramites_vencidos"].value() == 2
+    assert "Bloqueo por mora — Gastos" in pagina.content.decode()
     csrf = Client(enforce_csrf_checks=True)
     csrf.force_login(operador)
-    assert csrf.post(config_url, {"limite_solicitudes": "2"}).status_code == 403
-    invalida = admin.post(config_url, {"limite_solicitudes": "0"})
-    assert invalida.status_code == 400 and invalida.context["abrir_bloqueos"]
-    assert admin.post(config_url, {"limite_solicitudes": "2.5"}).status_code == 400
+    assert csrf.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
+    ).status_code == 403
+    invalida = admin.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "0"},
+    )
+    assert invalida.status_code == 400 and invalida.context["seccion"] == "parametros"
+    assert admin.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2.5"},
+    ).status_code == 400
     assert not ConfiguracionMoraFacturacion.objects.exists()
 
     primera, segunda = _solicitudes_facturacion(escenario, datos, 2)
     respaldo = factura(escenario, primera, numero=1).documento
     factura(escenario, segunda, numero=2)
-    assert admin.post(config_url, {"limite_solicitudes": "2"}).url == (
-        f"{config_url}?bloqueos=facturacion#configuraciones-bloqueo"
-    )
+    assert admin.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
+    ).url == f"{parametros_url}#bloqueo-mora-facturacion"
     assert titular.get(nueva_url).status_code == 403
-    assert admin.post(config_url, {"limite_solicitudes": "4"}).status_code == 302
+    assert admin.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "4"},
+    ).status_code == 302
     assert titular.get(nueva_url).status_code == 200
-    assert admin.post(config_url, {"limite_solicitudes": "2"}).status_code == 302
+    assert admin.post(
+        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
+    ).status_code == 302
     assert ConfiguracionMoraFacturacion.objects.get().limite_solicitudes == 2
     assert list(CambioLimiteMoraFacturacion.objects.values_list("anterior", "nuevo")) == [
         (4, 2), (2, 4), (3, 2),
     ]
-    assert "Bloqueo por facturas sin cobro" not in admin.get(
+    assert "Bloqueo por mora — Facturación" not in admin.get(
         reverse("gestion:configuracion", args=["FACTURACION"]),
     ).content.decode()
 
@@ -352,7 +366,9 @@ def test_lista_desplazable_incluye_solicitantes_mas_alla_de_las_cinco_filas(cuen
         )
     respuesta = _cliente(cuentas["admin"]).get(reverse("gestion:permisos"))
     assert len(respuesta.context["filas"]) == 8
-    assert 'aria-label="Lista desplazable de solicitantes"' in respuesta.content.decode()
+    html = respuesta.content.decode()
+    assert 'aria-label="Listado de solicitantes"' in html
+    assert "Sintético 5" in html
 
 
 def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, datos):
@@ -498,6 +514,9 @@ def test_perdon_historico_de_gastos_preserva_pendientes(cuentas):
     assert "Bloqueado" in respuesta.content.decode()
     assert admin.get(gestion).context["estados"][0].bloqueado
     eventos_mora = CambioBloqueoPresentacion.objects.filter(titular=titular.user, tipo=Tipo.MORA)
+    # DB-03: las lecturas GET en Permisos no generan escrituras en base de datos.
+    assert eventos_mora.count() == 0
+    assert client.get(nueva).context["resumen_deuda"].tiene_bloqueo
     assert eventos_mora.count() == 1
 
     CambioBloqueoPresentacion.objects.create(
@@ -616,7 +635,10 @@ def test_administrador_demo_lista_y_gestiona_solicitantes_demo(escenario, settin
     assert pagina.status_code == 200
     assert {cuenta.pk for cuenta, _ in pagina.context["filas"]} == {titular.pk, otra.pk}
     html = pagina.content.decode()
-    assert all(texto in html for texto in ("Nombre", "Correo", "Permisos de cuenta", detalle))
+    assert all(
+        texto in html
+        for texto in ("Solicitante", "Permisos por circuito", titular.email, detalle)
+    )
     for filtro in ({"q": "ANA DE DEMO"}, {"q": titular.email.upper()},
                    {"circuito": Circuito.FACTURACION}):
         respuesta = admin.get(url, filtro)
@@ -627,7 +649,9 @@ def test_administrador_demo_lista_y_gestiona_solicitantes_demo(escenario, settin
     operador.groups.add(Group.objects.get(name="demo_administracion"))
     config = Client()
     config.force_login(operador)
-    assert "filas" not in config.get(url).context
+    resp_cfg = config.get(url)
+    assert resp_cfg.status_code == 302
+    assert resp_cfg.url == f"{reverse('gestion:configuracion', args=['GASTO'])}?seccion=parametros"
     assert config.get(detalle).status_code == 403
     assert _guardar(config, detalle, "AMBOS", 0).status_code == 403
 

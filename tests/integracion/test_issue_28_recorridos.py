@@ -141,12 +141,12 @@ def test_dos_recorridos_http_preservan_estados_documentos_e_historial(recorridos
 
     # Reemplazar no reescribe el pago ni hereda la revisión de la versión pagada.
     assert (
-        a.post(
+        o.post(
             documentos_url,
             {
                 "archivo": archivo_pdf(),
                 "tipo": "FACTURA_PROVEEDOR",
-                "procedencia": "SOLICITANTE",
+                "procedencia": "INTERNO_COOPERADORA",
                 "reemplaza_id": documento_gasto.pk,
             },
         ).status_code

@@ -79,8 +79,11 @@ ajustar la cantidad. Completá el motivo si corresponde, guardá los permisos y 
 historial. Si Gastos está habilitado por una excepción ante la mora, el detalle muestra su
 vencimiento.
 
-**Ajustar el límite de Facturación.** Con permiso de configuración, abrí **Configuraciones de
-bloqueo** en **Permisos**, elegí **Facturación** y guardá el límite de solicitudes sin cobro.
+**Ajustar los límites de bloqueo por circuito.** Con permiso de configuración, abrí
+**Configuración → Parámetros y bloqueos** (o **Configuraciones de bloqueo** en **Permisos**),
+elegí **Gastos** (máximo de compras directas con rendición vencida permitidas antes del bloqueo;
+admite `0` para bloquear desde el primer vencimiento) o **Facturación** (límite de solicitudes sin
+cobro) y guardá el nuevo valor. Cada cambio queda registrado en el historial correspondiente.
 
 **Desactivar o reactivar.** Abrí la acción en la ficha, verificá la cuenta e indicá el motivo.
 Al reactivarse, la persona debe volver a ingresar. La reactivación conserva el estado de

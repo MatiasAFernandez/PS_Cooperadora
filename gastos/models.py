@@ -1595,3 +1595,44 @@ class RecordatorioDeudaEnviado(models.Model):
 
     def __str__(self) -> str:
         return f"Recordatorio #{self.pk} solicitud #{self.solicitud_id} (hito {self.dias_antes}d)"
+
+
+class ConfiguracionMoraGastos(models.Model):
+    """Configuración vigente del umbral de mora documental en Gastos (GAST-R07)."""
+
+    LIMITE_PREDETERMINADO = 2
+
+    max_tramites_vencidos = models.PositiveIntegerField(
+        default=LIMITE_PREDETERMINADO,
+        validators=[MinValueValidator(0)],
+    )
+
+    class Meta:
+        verbose_name = "Configuración de mora de gastos"
+        verbose_name_plural = "Configuración de mora de gastos"
+        constraints = [
+            models.CheckConstraint(condition=Q(pk=1), name="gastos_mora_config_unica"),
+            models.CheckConstraint(
+                condition=Q(max_tramites_vencidos__gte=0),
+                name="gastos_mora_limite_no_negativo",
+            ),
+        ]
+
+
+class CambioLimiteMoraGastos(models.Model):
+    """Registro de auditoría por cambios en el límite de mora documental de Gastos."""
+
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cambios_limite_mora_gastos",
+    )
+    anterior = models.PositiveIntegerField()
+    nuevo = models.PositiveIntegerField()
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Cambio de límite de mora de gastos"
+        verbose_name_plural = "Cambios de límite de mora de gastos"
+        ordering = ["-pk"]
+

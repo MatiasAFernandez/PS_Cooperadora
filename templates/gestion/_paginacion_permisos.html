@@ -1,12 +1,12 @@
 {% if pagina.has_other_pages %}
 <nav class="usuarios-table-foot" aria-label="{{ etiqueta }}">
-  <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  <span class="font-tabular">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
   <div class="usuarios-paginacion-acciones">
     {% if enlaces.anterior %}
-      <a class="btn btn-secondary" href="{{ enlaces.anterior }}{{ ancla|default:'' }}">Anterior</a>
+      <a class="btn btn-secondary btn-row" rel="prev" href="{{ enlaces.anterior }}{{ ancla|default:'' }}">Anterior</a>
     {% endif %}
     {% if enlaces.siguiente %}
-      <a class="btn btn-secondary" href="{{ enlaces.siguiente }}{{ ancla|default:'' }}">Siguiente</a>
+      <a class="btn btn-secondary btn-row" rel="next" href="{{ enlaces.siguiente }}{{ ancla|default:'' }}">Siguiente</a>
     {% endif %}
   </div>
 </nav>

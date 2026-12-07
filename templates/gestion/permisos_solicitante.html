@@ -1,100 +1,222 @@
-{% extends "gestion/permisos.html" %}
-{% block title %}Permisos de presentación — {{ cuenta.nombre_visible }}{% endblock %}
+{% extends "gestion/base.html" %}
+{% load static %}
+{% block title %}Permisos de presentación — {{ cuenta.nombre_visible }} — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Permisos — Cooperadora UTN FRRe{% endblock %}
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'gestion/permisos.css' %}">
+{% endblock %}
 {% block gestion_content %}
-{% include "comunes/_page_back.html" with url=listado texto="Volver a permisos" only %}
-<header class="gestion-heading">
-  <h1 class="gestion-title">Permisos de presentación</h1>
-  <p class="gestion-intro gestion-permisos-identidad">
-    {{ cuenta.nombre_visible }}{% if cuenta.correo_visible %} · {{ cuenta.correo_visible }}{% endif %}
-    {% include "gestion/_estado_acceso_solicitante.html" with cuenta=cuenta only %}
-  </p>
-</header>
-{% include "comunes/mensajes_flash.html" %}
+<div class="permisos-page">
+  {% include "comunes/_page_back.html" with url=listado texto=texto_volver only %}
 
-<section class="card gestion-card" aria-labelledby="cambiar-permisos">
-  <header class="gestion-section-head">
-    <h2 id="cambiar-permisos">Cambiar permisos</h2>
-  </header>
-  {% if form.non_field_errors or form.revision.errors %}
-    <div class="form-error-summary" role="alert">
-      {{ form.non_field_errors }}
-      {{ form.revision.errors }}
-      {% if conflicto %}
-        <a class="btn btn-secondary" href="{{ request.get_full_path }}">Recargar permisos</a>
-      {% endif %}
+  <header class="permisos-head">
+    <div class="permisos-head-texto">
+      <h1 class="gestion-title">Permisos de presentación</h1>
+      <div class="permisos-identidad">
+        <span class="permisos-identidad-nombre">{{ cuenta.nombre_visible }}</span>
+        {% if cuenta.correo_visible and cuenta.correo_visible != cuenta.nombre_visible %}
+          <span class="permisos-sep" aria-hidden="true">·</span>
+          <span class="permisos-identidad-correo">{{ cuenta.correo_visible }}</span>
+        {% endif %}
+        {% include "gestion/_estado_acceso_solicitante.html" with cuenta=cuenta only %}
+      </div>
     </div>
-  {% endif %}
-  {% if not conflicto %}
-    <form method="post" class="gestion-form gestion-permisos-form">
-      {% csrf_token %}
-      {{ form.revision }}
-      <div class="gestion-permisos-campos">
-        {% for estado, edicion in paneles %}
-          <fieldset class="gestion-permisos-circuito">
-            <legend>{{ estado.circuito.label }}</legend>
-            <div class="gestion-permisos-contexto">
-              {% include "gestion/_estado_permiso.html" with estado=estado only %}
-              {% if estado.mora %}
-                <p class="gestion-section-sub">{{ estado.mora }}</p>
-              {% elif estado.permiso.cupo_restante %}
-                <p class="gestion-section-sub">Queda{{ estado.permiso.cupo_restante|pluralize:"n" }} {{ estado.permiso.cupo_restante }} solicitud{{ estado.permiso.cupo_restante|pluralize:"es" }} en el cupo temporal.</p>
-              {% endif %}
-              {% if estado.excepcion_urgencia_hasta %}
-                <p class="gestion-section-sub">Excepción por urgencia vigente hasta el {{ estado.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ estado.excepcion_urgencia_hasta|date:"H:i" }}.</p>
-              {% endif %}
-            </div>
-            {% for campo in edicion %}
-              <div class="form-group gestion-form-group">
-                {% if campo.name == "accion" %}
-                  <label class="gestion-check-label" for="{{ campo.id_for_label }}">
-                    {{ campo }}
-                    <span>{{ campo.label }}</span>
-                  </label>
-                  {{ campo.errors }}
-                {% else %}
-                  {{ campo.as_field_group }}
+    {% if url_ficha_usuario %}
+      <div class="permisos-head-acciones">
+        <a class="btn btn-secondary" href="{{ url_ficha_usuario }}">Ver ficha de usuario</a>
+      </div>
+    {% endif %}
+  </header>
+
+  {% include "comunes/mensajes_flash.html" %}
+
+  <section class="permisos-editor" aria-labelledby="cambiar-permisos">
+    <h2 class="gestion-sr-only" id="cambiar-permisos">Permisos por circuito</h2>
+
+    {% if form.non_field_errors or form.revision.errors %}
+      <div class="form-error-summary permisos-error-summary" role="alert">
+        {{ form.non_field_errors }}
+        {{ form.revision.errors }}
+        {% if conflicto %}
+          <div class="permisos-conflicto-accion">
+            <a class="btn btn-secondary" href="{{ request.get_full_path }}">Recargar permisos</a>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if not conflicto %}
+      <form method="post" class="permisos-form">
+        {% csrf_token %}
+        {{ form.revision }}
+        <div class="permisos-circuitos-grid{% if paneles|length == 1 %} permisos-circuitos-grid--unico{% endif %}">
+          {% for estado, edicion in paneles %}
+            <fieldset class="card permiso-circuito-card">
+              <legend class="gestion-sr-only">{{ estado.circuito.label }}</legend>
+
+              <div class="permiso-card-head">
+                <div class="permiso-card-titulo-wrap">
+                  {% if estado.circuito == "GASTO" %}
+                    <svg class="permiso-card-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
+                      <path d="M14 8H8"/>
+                      <path d="M16 12H8"/>
+                      <path d="M13 16H8"/>
+                    </svg>
+                  {% else %}
+                    <svg class="permiso-card-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                      <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+                      <path d="M10 9H8"/>
+                      <path d="M16 13H8"/>
+                      <path d="M16 17H8"/>
+                    </svg>
+                  {% endif %}
+                  <h3 class="permiso-card-titulo">{{ estado.circuito.label }}</h3>
+                </div>
+                {% include "gestion/_estado_permiso.html" with estado=estado only %}
+              </div>
+
+              <div class="permiso-contexto">
+                {% if estado.permiso.manual_impide_presentar %}
+                  <div class="permiso-aviso permiso-aviso--error">
+                    <p class="permiso-aviso-texto">
+                      Bloqueo manual vigente{% if estado.permiso.motivo_manual %}: {{ estado.permiso.motivo_manual }}{% endif %}.
+                    </p>
+                  </div>
+                {% endif %}
+                {% if estado.mora %}
+                  <div class="permiso-aviso permiso-aviso--warning">
+                    <p class="gestion-section-sub">{{ estado.mora }}</p>
+                  </div>
+                {% elif estado.permiso.cupo_restante %}
+                  <div class="permiso-aviso permiso-aviso--info">
+                    <p class="gestion-section-sub font-tabular">Queda{{ estado.permiso.cupo_restante|pluralize:"n" }} {{ estado.permiso.cupo_restante }} solicitud{{ estado.permiso.cupo_restante|pluralize:"es" }} en el cupo temporal.</p>
+                  </div>
+                {% endif %}
+                {% if estado.excepcion_urgencia_hasta %}
+                  <div class="permiso-aviso permiso-aviso--success">
+                    <p class="gestion-section-sub font-tabular">Excepción por urgencia vigente hasta el {{ estado.excepcion_urgencia_hasta|date:"d/m/Y" }} a las {{ estado.excepcion_urgencia_hasta|date:"H:i" }}.</p>
+                  </div>
+                {% endif %}
+                {% if not estado.permiso.manual_impide_presentar and not estado.mora and not estado.permiso.cupo_restante and not estado.excepcion_urgencia_hasta %}
+                  <p class="permiso-estado-normal">La cuenta puede presentar nuevas solicitudes en {{ estado.circuito.label }} sin restricciones.</p>
                 {% endif %}
               </div>
-            {% endfor %}
-          </fieldset>
-        {% endfor %}
-      </div>
-      <div class="gestion-actions">
-        <button class="btn btn-primary" type="submit">Guardar permisos</button>
-      </div>
-    </form>
-  {% else %}
-    {% include "gestion/_estados_permisos.html" with estados=estados only %}
-  {% endif %}
-</section>
 
-<section class="card gestion-card" aria-labelledby="historial-permisos" id="historial">
-  <header class="gestion-section-head"><h2 id="historial-permisos">Historial de permisos</h2></header>
-  {% if historial %}
-  <ul class="usuarios-historial-lista gestion-permisos-eventos">
-    {% for cambio in historial %}
-      <li class="usuarios-historial-item">
-        <div class="usuarios-historial-meta">
-          <strong>{{ cambio.get_tipo_display }}</strong>
-          <span>
-            {% if cambio.tipo == "ALCANCE" %}{{ cambio.get_alcance_display }}
-            {% elif cambio.alcance == "GASTO" %}Gastos
-            {% elif cambio.alcance == "FACTURACION" %}Facturación
-            {% else %}{{ cambio.get_alcance_display }}{% endif %}
-            {% if cambio.cupo %} · {{ cambio.cupo }} solicitud{{ cambio.cupo|pluralize:"es" }}{% endif %}
-          </span>
-          <time datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
-          {% if cambio.autor %}
-            <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
-          {% else %}<span>Sistema</span>{% endif %}
+              <div class="permiso-campos-stack">
+                {% for campo in edicion %}
+                  {% if campo.name == "accion" %}
+                    <div class="permiso-accion-grupo">
+                      <label class="permiso-accion-control" for="{{ campo.id_for_label }}">
+                        {{ campo }}
+                        <span class="permiso-accion-copy">
+                          <strong class="permiso-accion-titulo">{{ campo.label }} presentaciones</strong>
+                          <span class="permiso-accion-desc">
+                            {% if estado.bloqueado %}
+                              {% if estado.mora %}
+                                Habilitá temporalmente con cupo mientras persista la mora.
+                              {% else %}
+                                Retirá el bloqueo manual y volvé a habilitar las presentaciones.
+                              {% endif %}
+                            {% else %}
+                              Impedí nuevas presentaciones hasta volver a habilitar la cuenta.
+                            {% endif %}
+                          </span>
+                        </span>
+                      </label>
+                      {% if campo.errors %}
+                        <div class="permiso-field-error" role="alert">{{ campo.errors }}</div>
+                      {% endif %}
+                    </div>
+                  {% elif campo.name == "cupo" %}
+                    <div class="form-group gestion-form-group permiso-cupo-grupo">
+                      <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                      <div class="permiso-cupo-input">{{ campo }}</div>
+                      {% if campo.help_text %}
+                        <p class="gestion-help">{{ campo.help_text }}</p>
+                      {% endif %}
+                      {% if campo.errors %}
+                        <div class="permiso-field-error" role="alert">{{ campo.errors }}</div>
+                      {% endif %}
+                    </div>
+                  {% else %}
+                    <div class="form-group gestion-form-group permiso-motivo-grupo">
+                      <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                      {{ campo }}
+                      {% if campo.errors %}
+                        <div class="permiso-field-error" role="alert">{{ campo.errors }}</div>
+                      {% endif %}
+                    </div>
+                  {% endif %}
+                {% endfor %}
+              </div>
+            </fieldset>
+          {% endfor %}
         </div>
-        {% if cambio.motivo %}<p>{{ cambio.motivo|linebreaksbr }}</p>{% endif %}
-      </li>
-    {% endfor %}
-  </ul>
-  {% include "gestion/_paginacion_permisos.html" with pagina=historial enlaces=enlaces_historial etiqueta="Páginas del historial de permisos" ancla="#historial" %}
-  {% else %}
-    <p class="gestion-note">Todavía no hay cambios registrados.</p>
-  {% endif %}
-</section>
+
+        <div class="permisos-form-actions">
+          <button class="btn btn-primary" type="submit">Guardar permisos</button>
+          <a class="btn btn-secondary" href="{{ listado }}">Cancelar</a>
+        </div>
+      </form>
+    {% else %}
+      <section class="card gestion-card permisos-conflicto-estado" aria-label="Estado vigente de permisos">
+        {% include "gestion/_estados_permisos.html" with estados=estados only %}
+      </section>
+    {% endif %}
+  </section>
+
+  <section class="card gestion-card permisos-historial-card" aria-labelledby="historial-permisos" id="historial">
+    <header class="gestion-section-head">
+      <div class="gestion-title-row">
+        <h2 id="historial-permisos">Historial de permisos</h2>
+        {% if historial %}
+          <span class="gestion-count-pill font-tabular">{{ historial.paginator.count }} registro{{ historial.paginator.count|pluralize:"s" }}</span>
+        {% endif %}
+      </div>
+    </header>
+
+    {% if historial %}
+      <ul class="permisos-historial-lista">
+        {% for cambio in historial %}
+          <li class="permisos-historial-item">
+            <div class="permisos-historial-meta">
+              <div class="permisos-historial-evento">
+                <span class="badge {% if cambio.tipo == 'BLOQUEO' or cambio.tipo == 'MORA' %}badge-error{% elif cambio.tipo == 'RETIRO' or cambio.tipo == 'FIN_MORA' or cambio.tipo == 'PERDON' %}badge-success{% elif cambio.tipo == 'CUPO' %}badge-info{% elif cambio.tipo == 'FIN_CUPO' %}badge-warning{% else %}badge-neutral{% endif %}">{{ cambio.get_tipo_display }}</span>
+                <span class="permisos-historial-alcance">
+                  {% if cambio.tipo == "ALCANCE" %}{{ cambio.get_alcance_display }}
+                  {% elif cambio.alcance == "GASTO" %}Gastos
+                  {% elif cambio.alcance == "FACTURACION" %}Facturación
+                  {% else %}{{ cambio.get_alcance_display }}{% endif %}
+                </span>
+                {% if cambio.cupo %}
+                  <span class="permisos-historial-cupo font-tabular">· {{ cambio.cupo }} solicitud{{ cambio.cupo|pluralize:"es" }}</span>
+                {% endif %}
+              </div>
+              <div class="permisos-historial-autor">
+                <time class="font-tabular" datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
+                <span class="permisos-sep" aria-hidden="true">·</span>
+                {% if cambio.autor %}
+                  <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
+                {% else %}
+                  <span>Sistema</span>
+                {% endif %}
+              </div>
+            </div>
+            {% if cambio.motivo %}
+              <p class="permisos-historial-motivo">{{ cambio.motivo|linebreaksbr }}</p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="permisos-paginacion permisos-paginacion--historial">
+        {% include "gestion/_paginacion_permisos.html" with pagina=historial enlaces=enlaces_historial etiqueta="Páginas del historial de permisos" ancla="#historial" %}
+      </div>
+    {% else %}
+      <p class="gestion-note permisos-historial-vacio">Todavía no hay cambios registrados.</p>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

@@ -198,6 +198,12 @@ def test_personal_aporta_procedencias_admitidas_y_admite_multiples_versiones(esc
         cliente, gasto, tipo=Documento.Tipo.FACTURA_PROVEEDOR,
         procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
     ).status_code == 201
+    # SEC-02: COMPROBANTE_PAGO exige gastos.registrar_pago además de consulta global.
+    assert incorporar(
+        cliente, otro, tipo=Documento.Tipo.COMPROBANTE_PAGO,
+        procedencia=Documento.Procedencia.EXTERNO_BANCO,
+    ).status_code == 403
+    usuario.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
     assert incorporar(
         cliente, otro, tipo=Documento.Tipo.COMPROBANTE_PAGO,
         procedencia=Documento.Procedencia.EXTERNO_BANCO,

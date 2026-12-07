@@ -1,8 +1,11 @@
-<ul class="gestion-permisos-estados">
+<ul class="permisos-estados-lista">
   {% for estado in estados %}
-  <li>
-    <span>{{ estado.circuito.label }}</span>
+  <li class="permisos-estado-fila">
+    <span class="permisos-estado-circuito">{{ estado.circuito.label }}</span>
     {% include "gestion/_estado_permiso.html" with estado=estado only %}
+    {% if estado.permiso.cupo_restante and not estado.bloqueado %}
+      <span class="badge badge-info font-tabular">Cupo: {{ estado.permiso.cupo_restante }}</span>
+    {% endif %}
   </li>
   {% endfor %}
 </ul>

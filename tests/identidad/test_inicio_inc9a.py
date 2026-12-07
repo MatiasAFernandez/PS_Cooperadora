@@ -48,7 +48,7 @@ def test_inicio_corrige_hola_vacio_y_adapta_tarjetas_para_operadora(settings):
     assert resp.status_code == 200
     html = resp.content.decode()
     assert "Hola, ." not in html
-    assert "Hola, op_inicio_9a." in html
+    assert "Hola, op_inicio_9a" in html
     assert "Solicitudes de gasto" in html
     assert "Solicitudes de facturación" in html
     assert "Mis solicitudes de gasto" not in html
@@ -81,16 +81,19 @@ def test_inicio_solicitante_y_perfil_pocas_tarjetas(settings):
     c_sol = Client()
     c_sol.force_login(solicitante.user)
     html_sol = c_sol.get(reverse("cuentas:inicio")).content.decode()
-    assert "Hola, Ing. Ana Pérez." in html_sol
+    assert "Hola, Ing. Ana Pérez" in html_sol
     assert "Mis solicitudes de gasto" in html_sol
     assert "Mis solicitudes de facturación" in html_sol
+    assert "inicio-grid--four" in html_sol
 
     c_pocas = Client()
     c_pocas.force_login(solo_config.user)
     html_pocas = c_pocas.get(reverse("cuentas:inicio")).content.decode()
-    assert "inicio-grid--few" in html_pocas
+    assert "inicio-grid--few" not in html_pocas
+    assert "Permisos" in html_pocas
     assert "Configuración" in html_pocas
     assert "Mi cuenta" in html_pocas
+    assert "todavía no tiene circuitos operativos asignados" not in html_pocas
 
     c_una = Client()
     c_una.force_login(sin_circuitos.user)

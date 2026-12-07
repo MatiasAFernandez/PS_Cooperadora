@@ -80,7 +80,14 @@ def test_reemplazo_conserva_archivos_y_rechaza_version_obsoleta(
 ):
     e = escenario_comun
     anterior = cargar_gasto(e)
-    nuevo = cargar_gasto(e, reemplaza_id=anterior.pk)
+    nuevo = incorporar(
+        actor=e.actor_staff,
+        referencia=f"gastos:{e.gasto.pk}",
+        archivo=archivo_pdf(),
+        tipo=Documento.Tipo.FACTURA_PROVEEDOR,
+        procedencia="INTERNO_COOPERADORA",
+        reemplaza_id=anterior.pk,
+    )
     assert nuevo.version == 2 and anterior.version == 1
     assert nuevo.serie == anterior.serie
     assert nuevo.referencia_version != anterior.referencia_version

@@ -129,11 +129,11 @@ def test_carga_revision_pago_y_reemplazo_preservan_hechos(
     assert EventoPagoExterno.objects.filter(pago=pago).count() == 1
 
     respuesta_reemplazo = _subir(
-        cliente_solicitante,
+        cliente_staff,
         gasto_id,
         nombre="respaldo-v2.pdf",
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
-        procedencia=Documento.Procedencia.SOLICITANTE,
+        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
         reemplaza_id=str(anterior.pk),
     )
     assert respuesta_reemplazo.status_code == 302
@@ -270,6 +270,17 @@ def test_selector_marca_tipo_y_conserva_reemplazo_preseleccionado(escenario_comu
         archivo=_pdf("factura-sintetica.pdf"),
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
         procedencia=Documento.Procedencia.SOLICITANTE,
+    )
+    revisor = replace(
+        e.actor_staff,
+        capabilities=e.actor_staff.capabilities | {"documentos.revisar"},
+    )
+    revisar(
+        actor=revisor,
+        documento_id=factura.pk,
+        resultado=RevisionDocumento.Resultado.OBSERVADO,
+        motivo="Imagen incompleta",
+        revision_esperada=0,
     )
     if vista == "gastos:documentos":
         redir = _cliente(e.a).get(

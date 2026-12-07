@@ -1,6 +1,7 @@
 """Configuración declarativa: textos y respuestas, sin código ejecutable."""
 
 import copy
+import re
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -31,6 +32,7 @@ NO_EDITABLES = {
     "unidad_requirente",
     "proveedor_frecuente",
 }
+CLAVE_EXTRA_RE = re.compile(r"^extra_[a-z0-9_]{1,40}$")
 
 
 def clase_formulario(circuito):
@@ -208,9 +210,8 @@ def guardar_campo(actor, circuito, clave, datos):
     if form.cleaned_data["revision"] != config.revision:
         raise ValidationError("La configuración cambió. Recargá la pantalla antes de guardar.")
     clave = clave or f"extra_{uuid.uuid4().hex[:12]}"
-    if not any(c["clave"] == clave for c in esquema_editor(circuito)[1]) and not clave.startswith(
-        "extra_"
-    ):
+    es_existente = any(c["clave"] == clave for c in esquema_editor(circuito)[1])
+    if not es_existente and (not isinstance(clave, str) or not CLAVE_EXTRA_RE.fullmatch(clave)):
         raise ValidationError("Campo inexistente.")
     valor = {k: v for k, v in form.cleaned_data.items() if k != "revision"}
     valor["clave"] = clave
@@ -319,9 +320,13 @@ class FormularioConfigurableMixin:
 
 
 def guardar_respuesta(*, actor, tramite, form, escrituras=None):
-    config, _ = ConfiguracionFormulario.objects.get_or_create(circuito=form.circuito_config)
-    config = ConfiguracionFormulario.objects.select_for_update().get(pk=config.pk)
-    if config.revision != form.config_revision:
+    revision_actual = (
+        ConfiguracionFormulario.objects.filter(circuito=form.circuito_config)
+        .values_list("revision", flat=True)
+        .first()
+    )
+    revision_actual = 0 if revision_actual is None else revision_actual
+    if revision_actual != form.config_revision:
         raise ValidationError("El formulario cambió durante el envío. Volvé a abrirlo.")
     if not form.config_campos:
         return
@@ -385,7 +390,7 @@ def guardar_respuesta(*, actor, tramite, form, escrituras=None):
     RespuestaFormulario.objects.create(
         tramite=tramite,
         actor_id=actor.subject_id,
-        revision=config.revision,
+        revision=revision_actual,
         campos=form.config_campos,
         datos=datos,
     )

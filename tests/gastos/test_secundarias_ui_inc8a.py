@@ -47,6 +47,7 @@ def _preparar_gasto_listo_para_cierre(
         capabilities=frozenset(
             {
                 "gastos.consultar_todas",
+                "gastos.registrar_pago",
                 "documentos.incorporar",
                 "documentos.consultar_metadatos",
                 "documentos.revisar",

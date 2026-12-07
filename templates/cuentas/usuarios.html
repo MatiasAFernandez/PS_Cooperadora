@@ -38,7 +38,7 @@
     </div>
     {% endif %}
 
-    <form class="usuarios-toolbar" method="get" action="{% url 'cuentas:usuarios' %}">
+    <form class="usuarios-toolbar" method="get" action="{% url 'cuentas:usuarios' %}" data-live-filter data-live-target="#usuarios-resultados">
         <div class="usuarios-search-wrap">
             <svg class="usuarios-search-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <input type="search" id="id_q" name="q" value="{{ form.q.value|default:'' }}" maxlength="{{ form.q.field.max_length }}" placeholder="Buscar por nombre, correo o área" aria-label="Buscar por nombre, correo o área"{% if form.q.errors %} aria-invalid="true" aria-describedby="id_q_error"{% endif %}>
@@ -62,7 +62,7 @@
             {% endfor %}
         </select>
 
-        <div class="usuarios-toolbar-actions">
+        <div class="usuarios-toolbar-actions" data-live-actions>
             <button type="submit" class="btn btn-secondary">Filtrar</button>
             {% if filtros_query %}
             <a class="btn btn-ghost" href="{% url 'cuentas:usuarios' %}">Quitar filtros</a>
@@ -70,6 +70,8 @@
         </div>
     </form>
 
+    <div class="usuarios-sr-only" aria-live="polite" data-live-status></div>
+    <div id="usuarios-resultados">
     {% if form.errors %}
     <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
         <strong>Revisá los filtros marcados antes de consultar las cuentas</strong>
@@ -78,7 +80,7 @@
         </ul>
     </div>
     {% else %}
-    <p class="usuarios-resumen" aria-live="polite">
+    <p class="usuarios-resumen" data-live-summary>
         {{ total }} cuenta{{ total|pluralize:",s" }} local{{ total|pluralize:",es" }}{% if filtros_query %} con los filtros aplicados{% else %} en total{% endif %}
     </p>
 
@@ -104,6 +106,11 @@
                         <span class="usuarios-email" title="{{ cuenta_item.email }}">{{ cuenta_item.email }}</span>
                         {% else %}
                         <a class="usuarios-nombre-link" href="{% url 'cuentas:usuario_detalle' cuenta_item.pk %}{% if listado_query %}?{{ listado_query }}{% endif %}" title="{{ cuenta_item.email }}">{{ cuenta_item.email }}</a>
+                        {% endif %}
+                        {% if cuenta_item.pk in bloqueados_presentacion_ids %}
+                        <div class="usuarios-estado-presentacion">
+                            <span class="status-pill status-error">Presentación bloqueada</span>
+                        </div>
                         {% endif %}
                     </td>
                     <td class="usuarios-td-area">
@@ -171,6 +178,8 @@
     </section>
     {% endif %}
     {% endif %}
+    </div>
 </section>
 <script src="{% static 'js/foco_errores.js' %}"></script>
+<script src="{% static 'js/filtro_vivo.js' %}" defer></script>
 {% endblock %}

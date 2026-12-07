@@ -434,6 +434,7 @@ def test_ux13_formato_ars_en_bandeja_cierre_y_pago_form_sin_peso_guion(
         capabilities=frozenset(
             {
                 "gastos.consultar_todas",
+                "gastos.registrar_pago",
                 "documentos.incorporar",
                 "documentos.consultar_metadatos",
                 "documentos.revisar",
