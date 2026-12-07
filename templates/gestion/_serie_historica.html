@@ -1,0 +1,24 @@
+{% load formato_ars l10n %}
+<table class="gestion-hist-tabla" aria-labelledby="{{ titulo_id }}">
+  <thead>
+    <tr>
+      <th scope="col">{{ encabezado }}</th>
+      <th scope="col" class="gestion-hist-numero">Solicitudes</th>
+      {% if tipo == "centro" %}<th scope="col" class="gestion-hist-numero"><span aria-hidden="true">%</span><span class="gestion-sr-only">Participación en solicitudes</span></th>{% endif %}
+      <th scope="col" class="gestion-hist-numero">Importe</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for fila in filas %}
+      <tr>
+        <th scope="row">{% if tipo == "mes" %}{{ fila.etiqueta|date:"F"|capfirst }}{% else %}{{ fila.etiqueta|unlocalize }}{% endif %}</th>
+        <td class="gestion-hist-numero">{{ fila.cantidad }}</td>
+        {% if tipo == "centro" %}<td class="gestion-hist-numero">{{ fila.participacion }}&nbsp;%</td>{% endif %}
+        <td class="gestion-hist-numero">
+          {{ fila.monto|ars }}
+          {% if fila.escala %}<meter class="gestion-hist-barra" aria-hidden="true" max="100" value="{{ fila.escala|unlocalize }}"></meter>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

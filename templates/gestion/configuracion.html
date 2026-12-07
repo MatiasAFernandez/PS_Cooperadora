@@ -1,6 +1,10 @@
 {% extends "gestion/base.html" %}
 {% load static %}
 {% block title %}Configuración — Cooperadora UTN FRRe{% endblock %}
+{% block extra_css %}
+{{ block.super }}
+{% if seccion == 'historicos' %}<link rel="stylesheet" href="{% static 'gestion/historicos.css' %}">{% endif %}
+{% endblock %}
 {% block gestion_content %}
 <header class="gestion-heading">
   <div>
@@ -53,6 +57,13 @@
       <span>Parámetros y bloqueos</span>
     </a>
 
+    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion_historicos' %}"{% if seccion == 'historicos' %} aria-current="page"{% endif %}>
+      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M3 3v18h18M8 16v-3m5 3V8m5 8V5"/>
+      </svg>
+      <span>Históricos e IPC</span>
+    </a>
+
     <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' circuito %}?seccion=formularios"{% if seccion == 'formularios' %} aria-current="page"{% endif %}>
       <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
@@ -67,7 +78,9 @@
   <div class="gestion-hub-main">
     {% include "comunes/mensajes_flash.html" %}
 
-    {% if seccion == 'centros' %}
+    {% if seccion == 'historicos' %}
+      {% include "gestion/_configuracion_historicos.html" %}
+    {% elif seccion == 'centros' %}
       <div class="catalog-admin gestion-hub-catalog">
         {% include "gastos/_catalogos_centros.html" %}
         {% include "gastos/_catalogos_dialogo.html" %}

@@ -1,0 +1,164 @@
+{% load formato_ars l10n %}
+<div class="gestion-hist-heading">
+  <div>
+    <h2>Históricos e IPC</h2>
+    <p class="gestion-intro">Importá antecedentes de Gastos y mantené la serie mensual de IPC.</p>
+  </div>
+  {% if puede_consultar_reporte %}
+    <a class="btn btn-secondary" href="{% url 'gestion:reporte_historico' %}">Históricos y evolución</a>
+  {% endif %}
+</div>
+
+{% if previa %}
+  <section class="gestion-hist-seccion" aria-labelledby="historicos-previa">
+    <h3 id="historicos-previa">Vista previa de importación</h3>
+    <p class="gestion-hist-meta">{{ previa.archivo }}</p>
+    <dl class="gestion-hist-indicadores">
+      <div><dt>Filas leídas</dt><dd>{{ previa.leidas }}</dd></div>
+      <div><dt>Listas para importar</dt><dd>{{ previa.validas }}</dd></div>
+      <div><dt>Duplicadas</dt><dd>{{ previa.duplicadas }}</dd></div>
+      <div><dt>Con error</dt><dd>{{ previa.con_error }}</dd></div>
+    </dl>
+    {% if previa.anios %}<p>Años detectados: {{ previa.anios|join:", " }}.</p>{% endif %}
+    {% if previa.muestra %}
+      <table class="gestion-hist-tabla gestion-hist-apilable" aria-label="Primeras cinco filas listas para importar">
+        <thead>
+          <tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Centro de costo</th><th scope="col">Importe</th></tr>
+        </thead>
+        <tbody>
+          {% for fila in previa.muestra %}
+            <tr>
+              <th scope="row">{{ fila.fecha|date:"d/m/Y" }}</th>
+              <td data-etiqueta="Concepto">{{ fila.concepto|default:"—" }}</td>
+              <td data-etiqueta="Centro de costo">{{ fila.centro_mapeado|default:"Sin asignar" }}</td>
+              <td data-etiqueta="Importe" class="gestion-hist-numero">{{ fila.importe|ars }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    {% if previa.sin_asignar or previa.errores %}
+      <details class="ui-details gestion-hist-exclusiones">
+        <summary>Incidencias de la planilla</summary>
+        {% if previa.sin_asignar %}
+          <p>{{ previa.cantidad_sin_asignar }} filas quedarán en <strong>Sin asignar</strong>. Primeros centros sin coincidencia:</p>
+          <ul>{% for etiqueta, cantidad in previa.sin_asignar %}<li>{{ etiqueta }} ({{ cantidad }})</li>{% endfor %}</ul>
+        {% endif %}
+        {% if previa.errores %}
+          <p>Primeros errores a corregir:</p>
+          <ul>{% for error in previa.errores %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+      </details>
+    {% endif %}
+    {% if not token %}<p class="gestion-hist-meta">La planilla no tiene filas nuevas válidas para importar.</p>{% endif %}
+    <form method="post" class="gestion-hist-acciones">
+      {% csrf_token %}
+      {% if token %}<input type="hidden" name="token" value="{{ token }}"><button class="btn btn-primary" name="accion" value="confirmar">Confirmar importación</button>{% endif %}
+      <button class="btn btn-ghost" name="accion" value="cancelar">Cancelar</button>
+    </form>
+  </section>
+{% else %}
+  <section class="gestion-hist-seccion" aria-labelledby="historicos-importar">
+    <h3 id="historicos-importar">Importar gastos históricos</h3>
+    <p class="gestion-hist-meta" id="historicos-archivo-ayuda">CSV o XLSX de hasta 5 MiB con columnas de fecha e importe. Podés agregar centro de costo, concepto y estado.</p>
+    <form method="post" enctype="multipart/form-data" class="gestion-hist-form">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="previsualizar">
+      {% include "gestion/_campo_historicos.html" with campo=archivo_form.archivo %}
+      <div><button class="btn btn-primary" type="submit">Ver vista previa</button></div>
+    </form>
+  </section>
+{% endif %}
+
+<section class="gestion-hist-seccion" aria-labelledby="historicos-lotes">
+  <h3 id="historicos-lotes">Lotes importados</h3>
+  {% if lotes %}
+    <table class="gestion-hist-tabla gestion-hist-apilable" aria-labelledby="historicos-lotes">
+      <thead><tr><th scope="col">Archivo</th><th scope="col">Cobertura</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
+      <tbody>
+        {% for lote in lotes %}
+          <tr>
+            <th scope="row">
+              #{{ lote.pk }} · {{ lote.nombre_archivo }}
+              <small>{{ lote.importado_en|date:"d/m/Y H:i" }}{% if lote.importado_por %} · {{ lote.importado_por.get_username }}{% endif %}</small>
+            </th>
+            <td data-etiqueta="Cobertura">{{ lote.fecha_minima|date:"d/m/Y" }} – {{ lote.fecha_maxima|date:"d/m/Y" }}<small>{{ lote.filas_importadas }} importadas · {{ lote.filas_duplicadas }} duplicadas · {{ lote.filas_error }} con error</small></td>
+            <td data-etiqueta="Estado">
+              <span class="status-pill {% if lote.estado == 'activo' %}status-success{% else %}status-neutral{% endif %}">{{ lote.get_estado_display }}</span>
+              {% if lote.anulado_en %}<small>Anulado {{ lote.anulado_en|date:"d/m/Y H:i" }}{% if lote.anulado_por %} · {{ lote.anulado_por.get_username }}{% endif %}</small>{% endif %}
+              {% if lote.reactivado_en %}<small>Reactivado {{ lote.reactivado_en|date:"d/m/Y H:i" }}{% if lote.reactivado_por %} · {{ lote.reactivado_por.get_username }}{% endif %}</small>{% endif %}
+            </td>
+            <td>
+              <form method="post" action="{% url 'gestion:estado_lote_historico' lote.pk %}">
+                {% csrf_token %}
+                {% if lote.estado == 'activo' %}
+                  <button class="btn btn-danger btn-row" name="accion" value="anular" aria-label="Anular lote {{ lote.pk }}">Anular lote</button>
+                {% else %}
+                  <button class="btn btn-secondary btn-row" name="accion" value="reactivar" aria-label="Reactivar lote {{ lote.pk }}">Reactivar lote</button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if lotes.has_other_pages %}
+      <nav class="gestion-hist-acciones" aria-label="Páginas de lotes">
+        {% if lotes.has_previous %}<a class="btn btn-secondary btn-row" href="{% querystring lote_pagina=lotes.previous_page_number %}">Anterior</a>{% endif %}
+        {% if lotes.has_next %}<a class="btn btn-secondary btn-row" href="{% querystring lote_pagina=lotes.next_page_number %}">Siguiente</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="gestion-hist-meta">Todavía no hay lotes importados.</p>
+  {% endif %}
+</section>
+
+<section class="gestion-hist-seccion" aria-labelledby="historicos-ipc">
+  <h3 id="historicos-ipc">Serie mensual de IPC</h3>
+  <details class="ui-details gestion-hist-exclusiones"{% if series_form.errors %} open{% endif %}>
+    <summary>Importar IPC por CSV</summary>
+    <p class="gestion-hist-meta">Usá <code>periodo,indice_nivel</code> (AAAA-MM) o <code>anio,mes,indice_nivel</code>. Si el mes ya existe, se reemplazan sus datos.</p>
+    <form method="post" enctype="multipart/form-data" class="gestion-hist-form">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="ipc_csv">
+      <div class="gestion-hist-campos">
+        {% for campo in series_form %}{% include "gestion/_campo_historicos.html" %}{% endfor %}
+      </div>
+      <div><button type="submit" class="btn btn-primary">Importar IPC</button></div>
+    </form>
+  </details>
+  <details class="ui-details gestion-hist-exclusiones" id="mes-ipc"{% if mes_form.errors or mes_form.initial %} open{% endif %}>
+    <summary>Editar o agregar un mes</summary>
+    <form method="post" class="gestion-hist-form">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="ipc_mes">
+      <div class="gestion-hist-campos">
+        {% for campo in mes_form %}{% include "gestion/_campo_historicos.html" %}{% endfor %}
+      </div>
+      <div><button class="btn btn-primary" type="submit">Guardar mes de IPC</button></div>
+    </form>
+  </details>
+  {% if indices %}
+    <table class="gestion-hist-tabla" aria-labelledby="historicos-ipc">
+      <thead><tr><th scope="col">Mes</th><th scope="col">Índice</th><th scope="col">Fuente</th><th scope="col">Acción</th></tr></thead>
+      <tbody>
+        {% for indice in indices %}
+          <tr>
+            <th scope="row">{{ indice.mes|stringformat:"02d" }}/{{ indice.anio|unlocalize }}</th>
+            <td class="font-tabular">{{ indice.indice_nivel }}</td>
+            <td>{{ indice.fuente }}</td>
+            <td><a class="btn btn-ghost btn-row" href="{% querystring ipc=indice.pk %}#mes-ipc" aria-label="Editar IPC de {{ indice.mes }}/{{ indice.anio|unlocalize }}">Editar</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if indices.has_other_pages %}
+      <nav class="gestion-hist-acciones" aria-label="Páginas de IPC">
+        {% if indices.has_previous %}<a class="btn btn-secondary btn-row" href="{% querystring ipc_pagina=indices.previous_page_number %}">Anterior</a>{% endif %}
+        {% if indices.has_next %}<a class="btn btn-secondary btn-row" href="{% querystring ipc_pagina=indices.next_page_number %}">Siguiente</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="gestion-hist-meta">Todavía no hay índices cargados.</p>
+  {% endif %}
+</section>
