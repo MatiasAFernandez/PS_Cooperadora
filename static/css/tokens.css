@@ -33,7 +33,7 @@
   --ink-strong: #111827;
   --ink-primary: #374151;
   --ink-muted: #6b7280;
-  --ink-subtle: #9ca3af;
+  --ink-subtle: #646b78;
 
   --brand-navy: #263251;
   --brand-primary: #184c7b;
@@ -193,7 +193,7 @@
     --ink-strong: #f3f4f6;
     --ink-primary: #d1d5db;
     --ink-muted: #9ca3af;
-    --ink-subtle: #788296;
+    --ink-subtle: #949eb3;
 
     --brand-navy: #d8e4f0;
     --brand-primary: #25649e;
@@ -275,7 +275,7 @@
   --ink-strong: #f3f4f6;
   --ink-primary: #d1d5db;
   --ink-muted: #9ca3af;
-  --ink-subtle: #788296;
+  --ink-subtle: #949eb3;
 
   --brand-navy: #d8e4f0;
   --brand-primary: #25649e;
@@ -359,7 +359,7 @@
     --ink-strong: #111827;
     --ink-primary: #374151;
     --ink-muted: #6b7280;
-    --ink-subtle: #9ca3af;
+    --ink-subtle: #646b78;
 
     --brand-navy: #263251;
     --brand-primary: #184c7b;
@@ -844,6 +844,14 @@ select.form-control:not([multiple]):not([size]) {
 
 select::picker-icon {
   display: none;
+}
+
+select option,
+select optgroup {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-strong);
 }
 
 @media (max-width: 959px), (pointer: coarse) {

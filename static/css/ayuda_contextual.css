@@ -22,7 +22,7 @@
 
 .ayuda-contextual:has(.ayuda-contextual-globo:popover-open) > .ayuda-contextual-boton {
     background-color: var(--bg-subtle);
-    color: var(--brand-primary);
+    color: var(--brand-link);
 }
 
 .ayuda-contextual-boton:focus-visible {

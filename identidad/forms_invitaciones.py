@@ -51,6 +51,12 @@ class InvitacionAltaForm(forms.Form):
         return normalizar_correo(self.cleaned_data.get("email") or "")
 
 
+AYUDA_NUEVA_CLAVE = (
+    "Usá al menos 8 caracteres y evitá incluir datos personales, claves comunes o solo números."
+)
+AYUDA_CONFIRMAR_CLAVE = "Repetí la misma contraseña para confirmarla."
+
+
 class AceptarInvitacionForm(SetPasswordForm):
     """Formulario público para que el titular defina su contraseña al aceptar invitación."""
 
@@ -58,6 +64,8 @@ class AceptarInvitacionForm(SetPasswordForm):
 
     def __init__(self, user: Any, *args: Any, **kwargs: Any) -> None:
         super().__init__(user, *args, **kwargs)
+        self.fields["new_password1"].help_text = AYUDA_NUEVA_CLAVE
+        self.fields["new_password2"].help_text = AYUDA_CONFIRMAR_CLAVE
         self.fields["new_password1"].widget.attrs.update(
             {"autocomplete": "new-password", "class": "form-control"}
         )

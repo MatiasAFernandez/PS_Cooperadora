@@ -222,7 +222,7 @@
 
 .gestion-card input:disabled,
 .gestion-card select:disabled {
-  background: var(--bg-surface-muted);
+  background-color: var(--bg-surface-muted);
   color: var(--ink-muted);
   border-color: var(--border-subtle);
   cursor: not-allowed;
