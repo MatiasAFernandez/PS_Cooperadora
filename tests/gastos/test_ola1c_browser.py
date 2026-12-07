@@ -223,9 +223,11 @@ def test_e2e_ux12_selector_comprobante_en_presentar_detalle_y_documentos(
             page.locator("#cargar-respaldo [data-aporte-cancelar]").click()
             assert page.locator("#cargar-respaldo").get_attribute("open") is None
 
-            # 3. /gastos/<id>/documentos/
+            # 3. /gastos/<id>/documentos/ consolida al detalle con #cargar-respaldo abierto
             page.goto(url_documentos)
             page.wait_for_load_state("domcontentloaded")
+            assert f"/gastos/{gasto.pk}/?abrir=respaldo#cargar-respaldo" in page.url
+            assert page.locator("#cargar-respaldo").get_attribute("open") is not None
             assert page.locator(".sd-dropzone").count() == 0
             assert page.locator(".file-drop").count() == 0
             assert page.locator("#sd-respaldo-selector[data-selector-comprobante]").count() == 1
@@ -327,14 +329,18 @@ def test_e2e_ux12_ux13_ux19_sin_javascript_y_reportes_visuales(
             assert page_nojs.locator("#ns-respaldo-label").is_hidden()
 
             page_nojs.goto(url_documentos)
+            assert f"/gastos/{gasto.pk}/?abrir=respaldo#cargar-respaldo" in page_nojs.url
+            assert page_nojs.locator("#cargar-respaldo").get_attribute("open") is not None
             input_doc = page_nojs.locator('#sd-respaldo-selector input[type="file"]')
             assert input_doc.is_visible()
             assert page_nojs.locator("#sd-respaldo-label").is_hidden()
-            page_nojs.locator("select[name='tipo']").select_option(
+            page_nojs.locator("#cargar-respaldo select[name='tipo']").select_option(
                 Documento.Tipo.FACTURA_PROVEEDOR
             )
             input_doc.set_input_files(str(pdf_local))
-            page_nojs.locator('button[type="submit"]:has-text("Guardar documento")').click()
+            page_nojs.locator(
+                '#cargar-respaldo button[type="submit"]:has-text("Guardar documento")'
+            ).click()
             page_nojs.wait_for_load_state("domcontentloaded")
             assert f"/gastos/{gasto.pk}/" in page_nojs.url
 

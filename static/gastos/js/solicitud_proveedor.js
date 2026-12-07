@@ -1,5 +1,5 @@
 /**
- * Selector progresivo de proveedor frecuente en el alta de gasto.
+ * Selector progresivo de proveedor frecuente en alta y detalle de gasto.
  *
  * Oculta los campos manuales de transferencia cuando el solicitante elige un
  * proveedor frecuente del catálogo. Sin JavaScript el formulario sigue siendo
@@ -9,13 +9,19 @@
 (function () {
   'use strict';
 
-  function initProveedorFrecuente() {
-    const select = document.getElementById('id_proveedor_frecuente');
-    const manualBox = document.querySelector('[data-transfer-manual]');
-    const noteBox = document.querySelector('[data-prov-note]');
-    if (!select || !manualBox) {
+  function bindProveedorFrecuente(select) {
+    if (!select || select.dataset.provBound === '1') {
       return;
     }
+    const scope =
+      select.closest('[data-transfer-container], #ns-transfer-details, form') ||
+      document;
+    const manualBox = scope.querySelector('[data-transfer-manual]');
+    const noteBox = scope.querySelector('[data-prov-note]');
+    if (!manualBox) {
+      return;
+    }
+    select.dataset.provBound = '1';
 
     const manualInputs = Array.from(
       manualBox.querySelectorAll('input[type="text"], input[type="email"]')
@@ -29,7 +35,9 @@
             input.value = '';
           });
         }
-        const hasManualData = manualInputs.some((input) => (input.value || '').trim() !== '');
+        const hasManualData = manualInputs.some(
+          (input) => (input.value || '').trim() !== ''
+        );
         if (!hasManualData) {
           manualBox.hidden = true;
           if (noteBox) {
@@ -46,6 +54,12 @@
 
     select.addEventListener('change', () => sync(true));
     sync(false);
+  }
+
+  function initProveedorFrecuente() {
+    document
+      .querySelectorAll('select[name="proveedor_frecuente"]')
+      .forEach(bindProveedorFrecuente);
   }
 
   if (document.readyState === 'loading') {

@@ -66,7 +66,7 @@
                 {% else %}
                     <p class="rp-small">La solicitud no tiene datos de transferencia informados.</p>
                 {% endif %}
-                <p class="rp-small">Importe estimado de la solicitud: <span class="font-tabular">{{ solicitud.monto_estimado|ars }}</span>. El bruto del pago se precarga desde ese estimado y podés editarlo.</p>
+                <p class="rp-small">Importe estimado de la solicitud: <span class="font-tabular">{{ solicitud.monto_estimado|ars }}</span>.</p>
             </div>
         </details>
     </div>
@@ -96,9 +96,8 @@
                             {% if form.fecha_pago.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.fecha_pago.errors|join:", " }}</div>{% endif %}
                         </div>
                         <div>
-                            <div class="rp-label-row ayuda-contextual-titulo">
+                            <div class="rp-label-row">
                                 <label for="{{ form.monto_bruto.id_for_label }}">{{ form.monto_bruto.label }}</label>
-                                {% include "comunes/_ayuda_campo.html" with field=form.monto_bruto only %}
                             </div>
                             {{ form.monto_bruto }}
                             <div id="rp-bruto-inline-error" class="rp-error rp-field-error" role="alert" hidden></div>
@@ -141,7 +140,7 @@
                                     <input id="rp-rate" type="text" inputmode="decimal" placeholder="Ej.: 3,5" autocomplete="off">
                                 </div>
                             </div>
-                            <p class="rp-small">Usá la base y el porcentaje que informa ATP. Es una ayuda aritmética: no determina el impuesto ni reemplaza la constancia.</p>
+                            <p class="rp-small">Cálculo orientativo según la base y el porcentaje informados por ATP. No reemplaza la constancia.</p>
                             <div class="rp-actions">
                                 <button type="button" class="btn btn-secondary" id="rp-calc">Calcular sugerencia</button>
                                 <button type="button" class="btn btn-secondary" id="rp-use" hidden>Usar este importe</button>
@@ -153,7 +152,7 @@
 
                 <section class="card rp-section" aria-labelledby="rp-banco-title">
                     <h2 id="rp-banco-title">Comprobante bancario</h2>
-                    <p class="rp-small">PDF o imagen (JPG, PNG) de la transferencia ya realizada. No es el respaldo comercial.</p>
+                    <p class="rp-small">Comprobante de la transferencia realizada (PDF, JPG o PNG).</p>
                     {% if form.is_bound and form.errors and not form.comprobante_bancario.errors %}
                         {% include "comunes/selector_comprobante.html" with field=form.comprobante_bancario component_id="rp-banco" titulo_visor="Comprobante bancario" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." formatos="pdf-imagen" extra_status_class="rp-small" aviso_perdida="El navegador limpió el archivo al recargar el formulario. Seleccioná nuevamente el comprobante bancario." only %}
                     {% else %}
@@ -164,7 +163,7 @@
 
                 <section class="card rp-section" id="rp-atp-card" aria-labelledby="rp-atp-title" {% if not mostrar_atp_inicial %}hidden{% endif %}>
                     <h2 id="rp-atp-title">Constancia de retención ATP</h2>
-                    <p class="rp-small">Documento en formato PDF. Si la retención es positiva, podés adjuntarla ahora o dejar el pendiente visible.</p>
+                    <p class="rp-small">Constancia en PDF. Podés adjuntarla ahora o incorporarla después desde el detalle.</p>
                     <div role="radiogroup" aria-label="Momento de la constancia ATP">
                         {% for radio in form.atp_decision %}
                             <label class="rp-radio" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>
@@ -206,7 +205,7 @@
                         </p>
                         {% if puede_incorporar_documentos %}
                             <div class="rp-actions">
-                                <a class="btn btn-primary" href="{% url 'gastos:documentos' pk=solicitud.pk %}">Cargar o reemplazar respaldo comercial</a>
+                                <a class="btn btn-primary" href="{% url 'gastos:detalle' pk=solicitud.pk %}?abrir=respaldo#cargar-respaldo">Cargar o reemplazar respaldo comercial</a>
                             </div>
                         {% else %}
                             <p class="rp-small">Solicitá a un perfil con permiso de incorporación documental que aporte el respaldo comercial.</p>
@@ -227,10 +226,6 @@
                         <div><dt>Constancia ATP</dt><dd id="rp-sum-atp">{{ resumen_atp_inicial }}</dd></div>
                         <div><dt>Respaldo comercial</dt><dd id="rp-sum-respaldo">{% if not opciones_documentales %}<span class="badge badge-warning">Falta cargar</span>{% else %}{{ respaldo_seleccionado_etiqueta }}{% endif %}</dd></div>
                     </dl>
-                    <div class="rp-chips">
-                        <span class="badge badge-info">Pago externo documentado</span>
-                        <span class="badge badge-neutral">No ejecuta transferencias</span>
-                    </div>
                     <p class="rp-note rp-note-info" id="rp-aviso-atp" {% if not aplica_atp %}hidden{% endif %} role="status">
                         El bruto alcanza la base configurada. Revisá si corresponde retención ATP; no se aplica una alícuota automáticamente.
                     </p>
@@ -251,7 +246,7 @@
                         </button>
                         <a class="btn btn-secondary" href="{% url 'gastos:detalle' pk=solicitud.pk %}">Cancelar</a>
                     </div>
-                    <p class="rp-small rp-footnote">Compará el neto con el importe del comprobante bancario. Esta acción no ejecuta una transferencia ni cierra el trámite.</p>
+                    <p class="rp-small rp-footnote">Verificá que el neto coincida con el comprobante bancario. Este registro no ejecuta la transferencia ni cierra el trámite.</p>
                 </div>
             </aside>
         </div>

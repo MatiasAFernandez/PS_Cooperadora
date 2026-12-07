@@ -57,8 +57,8 @@
         </dl>
         <p class="sd-muted sd-small">
             Si necesitás corregir datos bancarios o archivos respaldatorios, hacelo desde
-            <a href="{% url 'gastos:datos-transferencia' pk=solicitud.pk %}">Datos de transferencia</a>
-            o <a href="{% url 'gastos:documentos' pk=solicitud.pk %}">Documentos del trámite</a>.
+            <a href="{% url 'gastos:detalle' pk=solicitud.pk %}?abrir=transferencia#datos-transferencia">Datos de transferencia</a>
+            o <a href="{% url 'gastos:detalle' pk=solicitud.pk %}?abrir=respaldo#cargar-respaldo">Documentos del trámite</a>.
         </p>
     </section>
 

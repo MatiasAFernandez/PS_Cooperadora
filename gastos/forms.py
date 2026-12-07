@@ -35,6 +35,7 @@ from gastos.models import (
     TipoFlujoGasto,
     generar_codigo_centro_costo,
 )
+from gastos.proveedores_frecuentes import datos_transferencia_desde_proveedor
 from gestion.formularios import FormularioConfigurableMixin
 
 
@@ -210,6 +211,27 @@ class OptionalCentroCostoChoiceField(forms.ModelChoiceField):
         return super().to_python(pk_valido)
 
 
+class OptionalProveedorFrecuenteChoiceField(forms.ModelChoiceField):
+    """Campo de proveedor frecuente activo opcional que rechaza PKs inválidos o inactivos."""
+
+    default_error_messages = {
+        **forms.ModelChoiceField.default_error_messages,
+        "invalid_choice": "Seleccioná un proveedor frecuente activo válido.",
+    }
+
+    def to_python(self, value: Any) -> Any:
+        if value in self.empty_values:
+            return None
+        if isinstance(value, self.queryset.model):
+            return super().to_python(value)
+        pk_valido = parse_pk_positivo_ascii(value)
+        if pk_valido is None:
+            raise ValidationError(
+                self.error_messages["invalid_choice"], code="invalid_choice"
+            )
+        return super().to_python(pk_valido)
+
+
 class MontoMonetarioField(forms.DecimalField):
     def to_python(self, value: Any) -> Decimal | None:
         if value in self.empty_values:
@@ -245,7 +267,7 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
             keywords_resolver=_keywords_centro_costo,
         ),
     )
-    proveedor_frecuente = forms.ModelChoiceField(
+    proveedor_frecuente = OptionalProveedorFrecuenteChoiceField(
         label="Proveedor frecuente",
         queryset=ProveedorFrecuente.objects.filter(activo=True).order_by(Lower("nombre"), "pk"),
         required=False,
@@ -403,11 +425,33 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
         widget=forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
     )
 
-    def __init__(self, *args: Any, centro_costo_default: str = "", **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        centro_costo_default: str = "",
+        incluir_proveedor_frecuente: bool = False,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.centro_costo_default = centro_costo_default
+        self.incluir_proveedor_frecuente = incluir_proveedor_frecuente
         self.datos_transferencia: dict[str, str] | None = None
+        self.origen_proveedor_frecuente: bool = False
         self.configurar("GASTO", solo_base=True, solo_textos=True)
+        if incluir_proveedor_frecuente:
+            self.fields["proveedor_frecuente"] = OptionalProveedorFrecuenteChoiceField(
+                label="Proveedor frecuente",
+                queryset=ProveedorFrecuente.objects.filter(activo=True).order_by(
+                    Lower("nombre"), "pk"
+                ),
+                required=False,
+                empty_label="Cargar datos bancarios manualmente…",
+                widget=ComboboxSelect(
+                    placeholder="Buscar por nombre o CUIT…",
+                    keywords_resolver=_keywords_proveedor_frecuente,
+                ),
+            )
+            self.order_fields(["proveedor_frecuente", *CAMPOS_DATOS_TRANSFERENCIA])
 
     def clean_cbu_alias(self) -> str:
         cbu_alias = self.cleaned_data.get("cbu_alias", "").strip()
@@ -429,9 +473,47 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
 
     def clean(self) -> dict[str, Any]:
         datos = super().clean()
+        self.origen_proveedor_frecuente = False
         tiene_datos_bancarios = any(
             (datos.get(campo) or "").strip() for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
         )
+        if self.incluir_proveedor_frecuente:
+            proveedor_raw = (
+                (self.data.get(self.add_prefix("proveedor_frecuente")) or "").strip()
+                if self.is_bound
+                else ""
+            )
+            tiene_datos_bancarios_raw = (
+                any(
+                    (self.data.get(self.add_prefix(campo)) or "").strip()
+                    for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
+                )
+                if self.is_bound
+                else tiene_datos_bancarios
+            )
+            if proveedor_raw and tiene_datos_bancarios_raw:
+                self.add_error(
+                    "proveedor_frecuente",
+                    "Elegí un proveedor frecuente o cargá los datos bancarios manualmente, "
+                    "no ambas opciones a la vez.",
+                )
+                self.datos_transferencia = None
+                return datos
+            proveedor = datos.get("proveedor_frecuente")
+            if proveedor is not None:
+                centro_costo_valor = (
+                    (datos.get("centro_costo") or "").strip()
+                    or self.centro_costo_default
+                )
+                self.datos_transferencia = datos_transferencia_desde_proveedor(
+                    proveedor, centro_costo_valor
+                )
+                self.origen_proveedor_frecuente = True
+                return datos
+            if "proveedor_frecuente" in self.errors:
+                self.datos_transferencia = None
+                return datos
+
         if (
             tiene_datos_bancarios
             and not (datos.get("centro_costo") or "").strip()
@@ -834,10 +916,6 @@ class PagoExternoForm(forms.Form):
                 "placeholder": "0,00",
                 "data-campo": "bruto",
             }
-        ),
-        help_text=(
-            "Se precarga desde el importe estimado y podés editarlo "
-            "si el monto real difiere."
         ),
     )
     monto_retencion_atp = forms.CharField(

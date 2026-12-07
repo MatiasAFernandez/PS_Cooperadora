@@ -195,6 +195,20 @@
   letter-spacing: 0.04em;
 }
 
+.catalog-admin select option,
+.catalog-admin select optgroup,
+.catalog-card select option,
+.catalog-card select optgroup,
+.catalog-tools select option,
+.catalog-tools select optgroup,
+.catalog-dialog select option,
+.catalog-dialog select optgroup {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-strong);
+}
+
 .catalog-count {
   margin: 0 0 8px;
   color: var(--ink-muted);

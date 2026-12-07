@@ -173,10 +173,15 @@ def test_sin_metadatos_puede_aportar_pero_no_reemplazar_por_id(
     cliente = _cliente(e.a)
     url = reverse("gastos:documentos", kwargs={"pk": e.gasto.pk})
 
-    formulario = cliente.get(url)
+    redir = cliente.get(url)
+    assert redir.status_code == 302
+    assert redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': e.gasto.pk})}?abrir=respaldo#cargar-respaldo"
+    )
+    formulario = cliente.get(url, follow=True)
     assert formulario.status_code == 200
     assert 'type="file"' in formulario.content.decode()
-    assert not formulario.context["versiones_reemplazables"]
+    assert not formulario.context["detalle_aporte_versiones"]
     assert "respaldo-viejo.pdf" not in formulario.content.decode()
 
     incorporado = _subir(cliente, e.gasto.pk, nombre="respaldo-viejo.pdf")
@@ -229,16 +234,30 @@ def test_selector_no_ofrece_tipos_que_el_actor_no_puede_incorporar(
     cliente = _cliente(usuario)
 
     detalle = cliente.get(reverse("gastos:detalle", kwargs={"pk": e.gasto.pk}))
-    formulario = cliente.get(reverse("gastos:documentos", kwargs={"pk": e.gasto.pk}))
+    url_documentos = reverse("gastos:documentos", kwargs={"pk": e.gasto.pk})
+    redir_doc = cliente.get(url_documentos)
+    formulario = cliente.get(url_documentos, follow=True)
 
     assert detalle.status_code == 200
     assert nombre in detalle.content.decode()
+    assert redir_doc.status_code == 302
+    assert redir_doc.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': e.gasto.pk})}?abrir=respaldo#cargar-respaldo"
+    )
     assert formulario.status_code == 200
-    assert nombre not in formulario.content.decode()
     valores_reemplazables = {
-        valor for valor, _etiqueta in formulario.context["form"].fields["reemplaza_id"].choices
+        valor
+        for valor, _etiqueta in formulario.context["detalle_aporte_form"]
+        .fields["reemplaza_id"]
+        .choices
     }
     assert str(documento.pk) not in valores_reemplazables
+    assert not any(
+        nombre in etiqueta
+        for _valor, etiqueta in formulario.context["detalle_aporte_form"]
+        .fields["reemplaza_id"]
+        .choices
+    )
 
 
 @pytest.mark.django_db
@@ -252,9 +271,22 @@ def test_selector_marca_tipo_y_conserva_reemplazo_preseleccionado(escenario_comu
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
         procedencia=Documento.Procedencia.SOLICITANTE,
     )
-    respuesta = _cliente(e.a).get(
-        reverse(vista, args=[e.gasto.pk]), {"reemplaza": str(factura.pk)}
-    )
+    if vista == "gastos:documentos":
+        redir = _cliente(e.a).get(
+            reverse(vista, args=[e.gasto.pk]), {"reemplaza": str(factura.pk)}
+        )
+        assert redir.status_code == 302
+        assert redir.url == (
+            f"{reverse('gastos:detalle', args=[e.gasto.pk])}"
+            f"?abrir=respaldo&reemplaza={factura.pk}#cargar-respaldo"
+        )
+        respuesta = _cliente(e.a).get(
+            reverse(vista, args=[e.gasto.pk]), {"reemplaza": str(factura.pk)}, follow=True
+        )
+    else:
+        respuesta = _cliente(e.a).get(
+            reverse(vista, args=[e.gasto.pk]), {"reemplaza": str(factura.pk)}
+        )
 
     assertContains(
         respuesta,

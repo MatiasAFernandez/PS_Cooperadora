@@ -429,13 +429,18 @@ def test_privacidad_actores_por_rol_sin_fugar_identidad_interna_al_solicitante(
         solicitud_id=gasto_sin_pago.pk,
         datos=_datos_transferencia_sinteticos("Cuenta 2"),
     )
-    resp_tr = client_sol.get(
-        reverse("gastos:datos-transferencia", kwargs={"pk": gasto_sin_pago.pk})
+    url_tr = reverse("gastos:datos-transferencia", kwargs={"pk": gasto_sin_pago.pk})
+    resp_tr_redir = client_sol.get(url_tr)
+    assert resp_tr_redir.status_code == 302
+    assert resp_tr_redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto_sin_pago.pk})}"
+        "?abrir=transferencia#datos-transferencia"
     )
+    resp_tr = client_sol.get(url_tr, follow=True)
     assert resp_tr.status_code == 200
     html_tr = resp_tr.content.decode("utf-8")
     assert "Usuario #" not in html_tr
-    assert "Revisión 1 — Titular —" in html_tr
+    assert "<strong>Revisión 1</strong> — Titular —" in html_tr
 
     # Operador interno ve nombres reales en el mismo detalle
     client_op = Client()
@@ -544,11 +549,17 @@ def test_preservacion_parametro_bandeja_al_subir_y_reemplazar_respaldo(
         f'?reemplaza={doc_inicial.pk}&amp;{bandeja_qs}#cargar-respaldo"'
     ) in html_det_obs
 
-    # 5. GET /documentos/?bandeja= conserva ?bandeja= en Volver al detalle y Cancelar
-    resp_doc_get = client.get(f"{url_doc}?{bandeja_qs}")
+    # 5. GET /documentos/?bandeja= redirige al detalle conservando ?bandeja= y abre respaldo
+    resp_doc_redir = client.get(f"{url_doc}?{bandeja_qs}")
+    assert resp_doc_redir.status_code == 302
+    assert resp_doc_redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto.pk})}"
+        f"?abrir=respaldo&{bandeja_qs}#cargar-respaldo"
+    )
+    resp_doc_get = client.get(f"{url_doc}?{bandeja_qs}", follow=True)
     assert resp_doc_get.status_code == 200
     html_doc_get = resp_doc_get.content.decode("utf-8")
-    assert f'href="{url_detalle_con_bandeja}"' in html_doc_get
+    assert f'href="{reverse("gastos:lista")}?{bandeja_html}"' in html_doc_get
     assert f'name="bandeja" value="{bandeja_html}"' in html_doc_get
 
     # 6. POST desde /documentos/ reemplaza y vuelve al detalle conservando ?bandeja=

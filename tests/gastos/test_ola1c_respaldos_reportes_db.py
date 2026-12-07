@@ -199,11 +199,18 @@ def test_ux12_presentar_detalle_y_documentos_usan_selector_comprobante_sin_sd_dr
     assert "sd-dropzone" not in html_det
     assert "data-aporte-upload" not in html_det
 
-    # 3. /gastos/<id>/documentos/
-    resp_doc = client.get(reverse("gastos:documentos", kwargs={"pk": gasto.pk}))
+    # 3. /gastos/<id>/documentos/ redirige 302 al detalle abriendo #cargar-respaldo
+    url_doc = reverse("gastos:documentos", kwargs={"pk": gasto.pk})
+    resp_doc_redir = client.get(url_doc)
+    assert resp_doc_redir.status_code == 302
+    assert resp_doc_redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto.pk})}?abrir=respaldo#cargar-respaldo"
+    )
+    resp_doc = client.get(url_doc, follow=True)
     assert resp_doc.status_code == 200
     html_doc = resp_doc.content.decode("utf-8")
 
+    assert 'id="cargar-respaldo" class="sd-details sd-details-aporte" open' in html_doc
     assert 'id="sd-respaldo-selector"' in html_doc
     assert "data-selector-comprobante" in html_doc
     assert "data-file-drop-custom" in html_doc

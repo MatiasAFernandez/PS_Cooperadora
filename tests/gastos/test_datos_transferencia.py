@@ -735,13 +735,21 @@ def test_get_correccion_inicializa_la_revision_actual(
     gasto = _crear_gasto(user)
     _registrar_datos(actor, gasto, DATOS_COMPLETOS)
 
-    response = auth_client(user, actor).get(
-        reverse("gastos:datos-transferencia", kwargs={"pk": gasto.pk})
+    url_transfer = reverse("gastos:datos-transferencia", kwargs={"pk": gasto.pk})
+    url_esperada = (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto.pk})}"
+        "?abrir=transferencia#datos-transferencia"
     )
+    client = auth_client(user, actor)
+    redirect_resp = client.get(url_transfer)
+    assert redirect_resp.status_code == 302
+    assert redirect_resp.url == url_esperada
 
+    response = client.get(url_transfer, follow=True)
     assert response.status_code == 200
-    assert response.context["revision_actual"].numero_revision == 1
-    assert response.context["form"].initial == DATOS_COMPLETOS
+    assert response.context["datos_transferencia_actual"].numero_revision == 1
+    assert response.context["abrir_transferencia"] is True
+    assert response.context["detalle_datos_transferencia_form"].initial == DATOS_COMPLETOS
 
 
 @pytest.mark.django_db
@@ -815,7 +823,8 @@ def test_post_correccion_parcial_conserva_valores_y_no_escribe(
 
     assert response.status_code == 400
     assert "Titular Parcial Conservado" in response.content.decode()
-    assert response.context["form"].errors
+    assert response.context["detalle_datos_transferencia_form"].errors
+    assert response.context["detalle_datos_transferencia_con_error"] is True
     assert RevisionDatosTransferencia.objects.filter(solicitud_id=gasto.pk).count() == 1
 
 

@@ -262,6 +262,7 @@ def registrar_revision_datos_transferencia(
     actor: Any,
     solicitud_id: int,
     datos: Mapping[str, Any] | None,
+    origen_proveedor_frecuente: bool = False,
 ) -> RevisionDatosTransferencia:
     """Registra una revisión nueva del titular, serializada con el pago.
 
@@ -337,5 +338,6 @@ def registrar_revision_datos_transferencia(
         solicitud=solicitud,
         numero_revision=ultimo_numero + 1,
         actor_id=actor.subject_id,
+        origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
         **valores,
     )

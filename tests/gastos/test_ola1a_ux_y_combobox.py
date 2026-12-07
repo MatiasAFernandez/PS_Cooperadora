@@ -121,16 +121,20 @@ def test_fn02_datos_transferencia_en_detalle_y_dedicado_sin_centro_ni_unidad(
     rev1 = RevisionDatosTransferencia.objects.get(solicitud=solicitud, numero_revision=1)
     assert rev1.centro_costo == CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
 
-    # El formulario dedicado marca centro_costo como (Opcional) en coherencia con FN-02
+    # GET /datos-transferencia/ consolida con redirect 302 al detalle abriendo el panel inline
     resp_get_dedicado = client.get(url_tr)
-    assert resp_get_dedicado.status_code == 200
-    html_dedicado = resp_get_dedicado.content.decode("utf-8")
-    assert (
-        'Centro de costo informado <span class="field-optional">(Opcional)</span>'
-        in html_dedicado
+    assert resp_get_dedicado.status_code == 302
+    assert resp_get_dedicado.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': solicitud.pk})}"
+        "?abrir=transferencia#datos-transferencia"
     )
+    resp_get_seguido = client.get(url_tr, follow=True)
+    assert resp_get_seguido.status_code == 200
+    html_seguido = resp_get_seguido.content.decode("utf-8")
+    assert 'id="editar-datos-transferencia"' in html_seguido
+    assert 'name="centro_costo" value="Sin centro de costo"' in html_seguido
 
-    # 2. Edición desde la vista dedicada omitiendo centro_costo
+    # 2. Edición directa vía POST omitiendo centro_costo conserva el fallback FN-02
     resp_dedicado = client.post(
         url_tr,
         {
@@ -395,7 +399,7 @@ def test_ux20_pago_form_conserva_tooltips_operativos_y_alineacion_rp_label_row(
     resp = client.get(reverse("gastos:pagar", kwargs={"pk": solicitud.pk}))
     assert resp.status_code == 200
     html = resp.content.decode("utf-8")
-    assert 'popovertarget="id_monto_bruto_helptext"' in html
+    assert 'popovertarget="id_monto_bruto_helptext"' not in html
     assert 'popovertarget="id_monto_retencion_atp_helptext"' in html
     assert 'class="rp-label-row ayuda-contextual-titulo"' in html
     assert 'class="rp-label-row rp-label-row--inline"' in html
