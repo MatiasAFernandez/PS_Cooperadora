@@ -51,7 +51,7 @@ def test_permisos_y_menu(escenario, administrador):
     assert pagina.status_code == 200
     nav = pagina.content.decode().split(">Gestión</h3>")[1].split(">Cuenta</h3>")[0]
     assert nav.count('class="app-nl"') == 3
-    assert ">Reporte<" in nav and ">Configuración<" in nav and ">Permisos<" in nav
+    assert ">Reportes<" in nav and ">Configuración<" in nav and ">Permisos<" in nav
     with pytest.raises(PermissionDenied):
         campo(escenario.actores["o"])
 
