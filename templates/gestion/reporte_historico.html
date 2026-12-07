@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% load static l10n formato_ars %}
+
+{% block title %}Histórico y evolución — Reporte directivo de gastos — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Reportes — Cooperadora UTN FRRe{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/reporte_cuatrimestral.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
+<link rel="stylesheet" href="{% static 'gestion/historicos.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="rep-wrap hist-wrap">
+  {% include "comunes/_encabezado_impresion.html" with titulo_impresion="Reporte directivo de gastos · Histórico y evolución" %}
+  <header class="top">
+    <div>
+      <h1 class="rep-title" id="repTitle" tabindex="-1">Reporte directivo de gastos</h1>
+      <p class="lead">Serie histórica y evolución viva de solicitudes · comparación interanual, estacionalidad y ajuste por IPC · ARS</p>
+    </div>
+    <div class="top-acts{% if puede_gestionar_historicos %} top-acts--has-links{% endif %}">
+      {% if puede_gestionar_historicos %}
+        <a class="btn btn-secondary" href="{% url 'gestion:configuracion_historicos' %}">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+          Gestionar históricos e IPC
+        </a>
+      {% endif %}
+      <button type="button" class="btn btn-secondary rep-print-btn" onclick="window.print()">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>Imprimir A4
+      </button>
+    </div>
+  </header>
+
+  {% include "gestion/tabs_reportes.html" with reporte_circuito="HISTORICO" %}
+
+  <form class="card control-bar hist-control-bar" method="get" action="{{ request.path }}" aria-label="Filtros del reporte histórico">
+    <input type="hidden" name="moneda" value="{{ moneda_actual }}">
+    <div class="control-main hist-control-main">
+      <div class="control-group hist-control-group">
+        <div class="fld">
+          <span class="fld-lbl" id="lblHistPeriodo">Período</span>
+          <div class="period-pills" role="group" aria-labelledby="lblHistPeriodo">
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=None anio_hasta=None %}" class="pill"{% if periodo_rapido == 'todos' %} aria-current="page"{% endif %}>Todos los años</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=desde_5_anios anio_hasta=None %}" class="pill"{% if periodo_rapido == 'ultimos_5' %} aria-current="page"{% endif %}>Últimos 5 años</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=desde_3_anios anio_hasta=None %}" class="pill"{% if periodo_rapido == 'ultimos_3' %} aria-current="page"{% endif %}>Últimos 3 años</a>
+          </div>
+        </div>
+
+        <div class="fld">
+          <span class="fld-lbl" id="lblHistMoneda">Valuación</span>
+          <div class="period-pills hist-pills-2" role="group" aria-labelledby="lblHistMoneda">
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring moneda='nominal' %}" class="pill"{% if moneda_actual == 'nominal' %} aria-current="page"{% endif %}>Pesos nominales</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring moneda='constante' %}" class="pill"{% if moneda_actual == 'constante' %} aria-current="page"{% endif %}>Pesos constantes (IPC)</a>
+          </div>
+        </div>
+
+        <div class="fld hist-fld-centro">
+          <label for="{{ form.centro.id_for_label }}">{{ form.centro.label }}</label>
+          {{ form.centro }}
+          {{ form.centro.errors }}
+        </div>
+      </div>
+
+      <div class="rep-filter-actions">
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+        <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-ghost">Limpiar filtros</a>
+      </div>
+    </div>
+
+    {% if form.non_field_errors or form.moneda.errors %}
+      <div class="hist-form-errors" role="alert">
+        {{ form.non_field_errors }}
+        {{ form.moneda.errors }}
+      </div>
+    {% endif %}
+
+    <details class="rep-filters"{% if abrir_mas_filtros %} open{% endif %}>
+      <summary>
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>
+        Más filtros
+        {% if filtros_avanzados_activos %}
+          <span class="hist-badge-count font-tabular">{{ filtros_avanzados_activos }}</span>
+        {% endif %}
+        <svg class="ic rep-filters-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="rep-filter-fields hist-advanced-fields">
+        <div class="fld">
+          <label for="{{ form.anio_desde.id_for_label }}">{{ form.anio_desde.label }}</label>
+          {{ form.anio_desde }}
+          {{ form.anio_desde.errors }}
+        </div>
+        <div class="fld">
+          <label for="{{ form.anio_hasta.id_for_label }}">{{ form.anio_hasta.label }}</label>
+          {{ form.anio_hasta }}
+          {{ form.anio_hasta.errors }}
+        </div>
+        <div class="fld">
+          <label for="{{ form.fuente.id_for_label }}">{{ form.fuente.label }}</label>
+          {{ form.fuente }}
+          {{ form.fuente.errors }}
+        </div>
+        {% if form.fields.excluir.choices %}
+          <fieldset class="hist-excluir-fieldset">
+            <legend>Excluir años atípicos</legend>
+            {{ form.excluir.errors }}
+            <div class="hist-excluir-lista">{{ form.excluir }}</div>
+          </fieldset>
+        {% endif %}
+      </div>
+    </details>
+
+    {% if reporte %}
+      <div class="control-meta">
+        <span class="hist-meta-origen">
+          {% if reporte.fuente == 'historico' %}
+            Fuente: <b>Solo histórico importado</b>.
+          {% elif reporte.fuente == 'sistema' %}
+            Fuente: <b>Solo solicitudes del sistema</b>.
+          {% elif reporte.corte %}
+            Serie combinada: histórico hasta el <b>{{ reporte.corte|date:"d/m/Y" }}</b> (inclusive) y sistema desde el día siguiente.
+          {% else %}
+            Sin lotes históricos activos · se muestran las solicitudes registradas en el sistema.
+          {% endif %}
+        </span>
+        <span class="font-tabular">
+          {% if reporte.moneda == 'constante' and reporte.base %}
+            Base IPC: <b>{{ reporte.base|date:"F Y"|capfirst }}</b> ·
+          {% endif %}
+          {{ reporte.cantidad_historico }} histórica{{ reporte.cantidad_historico|pluralize:"s" }} · {{ reporte.cantidad_sistema }} del sistema
+        </span>
+      </div>
+    {% endif %}
+  </form>
+
+  {% if reporte %}
+    {% if reporte.faltantes %}
+      {% if reporte.moneda == "constante" %}
+        <div class="hist-notice hist-notice--warning" role="status">
+          <div class="hist-notice-body">
+            <strong>IPC pendiente para ajustar los importes ({{ reporte.faltantes|length }} mes{{ reporte.faltantes|length|pluralize:"es" }})</strong>
+            <p>
+              Faltan índices de:
+              {% for mes in reporte.faltantes|slice:":12" %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if reporte.faltantes|length > 12 %} y {{ reporte.faltantes|length|add:"-12" }} más{% endif %}.
+              Los importes ajustados no se inventan ni se interpolan; los conteos y participaciones siguen disponibles.
+            </p>
+            {% if reporte.faltantes|length > 12 %}
+              <details class="ui-details hist-faltantes-details">
+                <summary>Ver todos los meses faltantes ({{ reporte.faltantes|length }})</summary>
+                <p class="font-tabular">{% for mes in reporte.faltantes %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+              </details>
+            {% endif %}
+          </div>
+          {% if puede_gestionar_historicos %}
+            <a class="btn btn-secondary btn-row" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Cargar índices IPC</a>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="hist-notice hist-notice--subtle" role="status">
+          <p>
+            <strong>IPC pendiente ({{ reporte.faltantes|length }} mes{{ reporte.faltantes|length|pluralize:"es" }}):</strong>
+            {% for mes in reporte.faltantes|slice:":6" %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if reporte.faltantes|length > 6 %} y {{ reporte.faltantes|length|add:"-6" }} más{% endif %}.
+            Completá esos meses para ver el reporte en pesos constantes.
+          </p>
+          {% if puede_gestionar_historicos %}
+            <a class="link-inline" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Gestionar índices del IPC</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endif %}
+
+    {% if reporte.cantidad %}
+      <div class="kpi-grid hist-kpi-grid" role="region" aria-label="Indicadores clave del período">
+        <article class="card kpi primary">
+          <div class="kpi-lbl">
+            <span>Total solicitado</span>
+            {% if reporte.moneda == "constante" %}
+              {% if reporte.total is not None %}
+                <span class="status-pill status-info">Constante · {{ reporte.base|date:"m/Y" }}</span>
+              {% else %}
+                <span class="status-pill status-warning">IPC pendiente</span>
+              {% endif %}
+            {% else %}
+              <span class="status-pill status-neutral">Nominal</span>
+            {% endif %}
+          </div>
+          <div class="kpi-num font-tabular rep-money" id="historico-total">{{ reporte.total|ars }}</div>
+          <div class="kpi-eq font-tabular" aria-label="Composición de la serie por origen">
+            <span class="kpi-eq-item"><span>Histórico importado</span><b>{{ reporte.cantidad_historico }} solic.</b></span>
+            <span class="kpi-eq-item"><span>Sistema operativo</span><b>{{ reporte.cantidad_sistema }} solic.</b></span>
+          </div>
+        </article>
+
+        <article class="card kpi">
+          <div class="kpi-lbl">
+            <span>Solicitudes</span>
+            <span class="status-pill status-success">Inmune a inflación</span>
+          </div>
+          <div class="kpi-num font-tabular" id="historico-cantidad">{{ reporte.cantidad }}</div>
+          <div class="kpi-sub font-tabular">
+            <span>Promedio: <b>{{ reporte.promedio_solicitudes_mes }}</b> por mes calendario</span>
+          </div>
+          <div class="kpi-sub">
+            <span>{{ reporte.cantidad_meses_activos }} mes{{ reporte.cantidad_meses_activos|pluralize:"es" }} con actividad de {{ reporte.cantidad_meses }} calendario</span>
+          </div>
+        </article>
+
+        <article class="card kpi">
+          <div class="kpi-lbl">
+            <span>Promedio mensual</span>
+          </div>
+          <div class="kpi-num font-tabular rep-money">{{ reporte.promedio|ars }}</div>
+          <div class="kpi-sub">
+            <span>Sobre {{ reporte.cantidad_meses }} mes{{ reporte.cantidad_meses|pluralize:"es" }} calendario del período</span>
+          </div>
+          <div class="kpi-sub">
+            {% if reporte.moneda == "constante" and reporte.base %}
+              <span>A precios constantes de {{ reporte.base|date:"F Y" }}</span>
+            {% elif reporte.moneda == "constante" %}
+              <span>Requiere serie IPC completa</span>
+            {% else %}
+              <span>Importes históricos sin ajustar</span>
+            {% endif %}
+          </div>
+        </article>
+
+        <article class="card kpi">
+          <div class="kpi-lbl">
+            <span>Pico del período</span>
+          </div>
+          <div class="kpi-num hist-kpi-pico">
+            {% if reporte.mes_destacado %}{{ reporte.mes_destacado|date:"F Y"|capfirst }}{% else %}—{% endif %}
+          </div>
+          <div class="kpi-sub font-tabular">
+            {% if reporte.mes_destacado_monto is not None %}
+              <span>Importe del mes: <b class="rep-money">{{ reporte.mes_destacado_monto|ars }}</b></span>
+            {% else %}
+              <span>Sin monto ajustado disponible</span>
+            {% endif %}
+          </div>
+          <div class="kpi-sub">
+            {% if reporte.centro_destacado %}
+              <span>Mayor peso: <b>{{ reporte.centro_destacado }}</b>{% if reporte.centro_destacado_participacion is not None %} ({{ reporte.centro_destacado_participacion }} %){% endif %}</span>
+            {% else %}
+              <span>—</span>
+            {% endif %}
+          </div>
+        </article>
+      </div>
+
+      <div class="charts-grid hist-charts-grid">
+        <article class="card chart-card" aria-labelledby="historico-anual">
+          <div class="chart-head">
+            <div>
+              <h2 id="historico-anual">Evolución anual</h2>
+              <p class="chart-q">
+                {% if reporte.total is None %}
+                  Volumen anual por cantidad de solicitudes (inmune a inflación).
+                {% elif reporte.moneda == "constante" %}
+                  Importes solicitados ajustados a pesos de {{ reporte.base|date:"F Y" }}.
+                {% else %}
+                  Importes solicitados nominales por año. Activá «Pesos constantes (IPC)» para comparar años en poder de compra homogéneo.
+                {% endif %}
+              </p>
+            </div>
+          </div>
+
+          <div class="hist-vchart-wrap">
+            <div class="vchart-yaxis font-tabular" aria-hidden="true">
+              {% if reporte.total is not None %}
+                <span>{{ reporte.max_anual|ars }}</span>
+                <span>{{ reporte.mitad_anual|ars }}</span>
+                <span>$ 0,00</span>
+              {% else %}
+                <span>{{ reporte.max_anual_cantidad }} solic.</span>
+                <span>0</span>
+              {% endif %}
+            </div>
+            <div class="hist-vchart-scroll">
+              <div class="hist-vchart-stage" style="--hist-cols: {{ reporte.anual|length }};">
+                <div class="hist-vchart-plot" aria-hidden="true">
+                  {% for fila in reporte.anual %}
+                    <div class="hist-vcol" title="{{ fila.etiqueta|unlocalize }}: {{ fila.cantidad }} solicitudes{% if fila.monto is not None %} · {{ fila.monto|ars }}{% endif %}">
+                      <span class="hist-vcol-val font-tabular">
+                        {% if fila.monto is not None %}{{ fila.monto_corto }}{% else %}{{ fila.cantidad }}{% endif %}
+                      </span>
+                      <span class="hist-vcol-bar" style="height: {{ fila.escala|unlocalize }}%;"></span>
+                    </div>
+                  {% endfor %}
+                </div>
+                <div class="hist-vchart-xaxis" aria-hidden="true">
+                  {% for fila in reporte.anual %}
+                    <div class="vx-item">
+                      <span class="vx-title font-tabular">{{ fila.etiqueta|unlocalize }}</span>
+                      <span class="vx-sub font-tabular">{{ fila.cantidad }} solic.</span>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <details class="ui-details hist-card-details">
+            <summary>Ver cifras exactas por año ({{ reporte.anual|length }})</summary>
+            {% include "gestion/_serie_historica.html" with filas=reporte.anual tipo="anio" encabezado="Año" titulo_id="historico-anual" %}
+          </details>
+        </article>
+
+        <article class="card chart-card" aria-labelledby="historico-centros">
+          <div class="chart-head">
+            <div>
+              <h2 id="historico-centros">Distribución por centro de costo</h2>
+              <p class="chart-q">
+                {% if reporte.disponible %}
+                  Top {{ reporte.centros_top|length }} centros por importe (% del gasto del período).
+                {% else %}
+                  Top {{ reporte.centros_top|length }} centros por cantidad de solicitudes (% inmune a inflación).
+                {% endif %}
+              </p>
+            </div>
+          </div>
+
+          <div class="hchart-list">
+            {% for fila in reporte.centros_top %}
+              <div class="hbar-row">
+                <div class="hbar-head">
+                  <span class="hbar-label">
+                    <b>{{ fila.etiqueta }}</b>
+                    <span class="hist-hbar-share font-tabular">
+                      {% if fila.participacion_monto is not None %}
+                        {{ fila.participacion_monto }}&nbsp;% · {{ fila.cantidad }} solic.
+                      {% else %}
+                        {{ fila.cantidad }} solic. · {{ fila.participacion }}&nbsp;%
+                      {% endif %}
+                    </span>
+                  </span>
+                  <span class="hbar-metric font-tabular">{% if fila.monto is not None %}{{ fila.monto|ars }}{% else %}{{ fila.participacion }}&nbsp;%{% endif %}</span>
+                </div>
+                <div class="hbar-track" aria-hidden="true">
+                  <span class="hbar-fill" style="width: {{ fila.escala|unlocalize }}%;"></span>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+
+          <details class="ui-details hist-card-details">
+            <summary>Ver tabla completa de centros ({{ reporte.centros|length }})</summary>
+            {% include "gestion/_serie_historica.html" with filas=reporte.centros tipo="centro" encabezado="Centro de costo" titulo_id="historico-centros" %}
+          </details>
+        </article>
+      </div>
+
+      <div class="charts-grid hist-secondary-grid">
+        <article class="card chart-card" aria-labelledby="historico-mensual">
+          <div class="chart-head">
+            <div>
+              <h2 id="historico-mensual">Estacionalidad por mes del año</h2>
+              <p class="chart-q">Acumulado histórico por mes calendario (Ene–Dic) para identificar picos de demanda en el año.</p>
+            </div>
+          </div>
+
+          <div class="hist-vchart-wrap hist-vchart-wrap--compact">
+            <div class="vchart-yaxis font-tabular" aria-hidden="true">
+              {% if reporte.total is not None %}
+                <span>{{ reporte.max_mensual|ars }}</span>
+                <span>{{ reporte.mitad_mensual|ars }}</span>
+                <span>$ 0,00</span>
+              {% else %}
+                <span>{{ reporte.max_mensual_cantidad }}</span>
+                <span>0</span>
+              {% endif %}
+            </div>
+            <div class="hist-vchart-scroll">
+              <div class="hist-vchart-stage hist-vchart-stage--meses">
+                <div class="hist-vchart-plot hist-vchart-plot--meses" aria-hidden="true">
+                  {% for m in reporte.estacionalidad_12 %}
+                    <div class="hist-vcol hist-vcol--mes" title="{{ m.etiqueta|date:'F'|capfirst }}: {{ m.peso_pct }} % · {{ m.cantidad }} solicitudes{% if m.monto is not None %} · {{ m.monto|ars }}{% endif %}">
+                      {% if m.cantidad %}
+                        <span class="hist-vcol-bar hist-vcol-bar--mes" style="height: {{ m.escala|unlocalize }}%;"></span>
+                      {% else %}
+                        <span class="hist-vcol-bar hist-vcol-bar--vacio"></span>
+                      {% endif %}
+                    </div>
+                  {% endfor %}
+                </div>
+                <div class="hist-vchart-xaxis hist-vchart-xaxis--meses" aria-hidden="true">
+                  {% for m in reporte.estacionalidad_12 %}
+                    <div class="vx-item">
+                      <span class="vx-title">{{ m.corto }}</span>
+                      <span class="vx-sub font-tabular">{{ m.cantidad }}</span>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <details class="ui-details hist-card-details">
+            <summary>Ver cifras exactas por mes ({{ reporte.mensual|length }})</summary>
+            {% include "gestion/_serie_historica.html" with filas=reporte.mensual tipo="mes" encabezado="Mes" titulo_id="historico-mensual" %}
+          </details>
+        </article>
+
+        <article class="card chart-card hist-ref-card" aria-labelledby="historico-referencia">
+          <div class="chart-head">
+            <div>
+              <h2 id="historico-referencia">Referencia orientativa a precios de hoy</h2>
+              <p class="chart-q">Escala el promedio mensual real del período filtrado a 3, 6 y 12 meses sin estimar inflación futura.</p>
+            </div>
+          </div>
+
+          {% if reporte.referencias %}
+            <dl class="hist-ref-grid" aria-label="Montos de referencia orientativa">
+              {% for meses, monto in reporte.referencias %}
+                <div class="hist-ref-item">
+                  <dt>{{ meses }} meses</dt>
+                  <dd class="font-tabular rep-money">{{ monto|ars }}</dd>
+                </div>
+              {% endfor %}
+            </dl>
+            <div class="hist-ref-notas">
+              <p>Calculada sobre <b>{{ reporte.cantidad_meses }} mes{{ reporte.cantidad_meses|pluralize:"es" }} calendario</b> del período filtrado ({{ reporte.cantidad_meses_activos }} con solicitudes).</p>
+              <p class="hist-ref-disclaimer">Referencia orientativa a precios constantes de {{ reporte.base|date:"F Y" }}, sin proyección de inflación futura. No constituye presupuesto aprobado ni compromiso.</p>
+            </div>
+          {% else %}
+            <div class="hist-ref-pendiente">
+              <p>Disponible cuando todos los meses con solicitudes del período filtrado tengan su índice IPC cargado.</p>
+              {% if puede_gestionar_historicos %}
+                <a class="btn btn-secondary btn-row" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Completar índices IPC</a>
+              {% endif %}
+            </div>
+          {% endif %}
+        </article>
+      </div>
+
+      <details class="card chart-card ui-details hist-metodologia">
+        <summary>Cómo se calculan los resultados</summary>
+        <div class="hist-metodologia-body">
+          <dl>
+            <dt>Serie combinada y fecha de corte</dt>
+            <dd>Incluye los registros de lotes históricos activos hasta la última fecha importada (inclusive) y las solicitudes operativas del sistema a partir del día siguiente, evitando doble conteo durante la migración. Podés inspeccionar cada fuente por separado desde «Más filtros».</dd>
+            <dt>Medida utilizada</dt>
+            <dd>En el histórico se toma el importe de la planilla. En el sistema se excluyen las solicitudes rechazadas y se usa el gasto bruto pagado cuando ya existe pago (o el monto estimado mientras está en trámite/aceptada), con un conteo por solicitud. Los pagos, retenciones ATP y deuda documental del año se consultan en «Ejecución del ejercicio».</dd>
+            <dt>Ajuste a pesos constantes (IPC)</dt>
+            <dd>Si el IPC cubre todos los meses del período filtrado, el reporte abre directamente en pesos constantes; cada importe se multiplica por el cociente entre el último índice cargado y el del mes del movimiento. Si falta algún mes, se informa sin interpolar ni inventar valores.</dd>
+            <dt>Promedio mensual y referencia orientativa</dt>
+            <dd>Se calculan sobre los meses calendario efectivos del período filtrado (no solo los meses con actividad) para evitar sobreestimar áreas esporádicas o meses de receso. Multiplica ese promedio mensual constante por 3, 6 y 12 meses: es un orden de magnitud a precios actuales, no una predicción de inflación ni un presupuesto aprobado.</dd>
+          </dl>
+        </div>
+      </details>
+    {% else %}
+      <div class="card empty-state" role="status" aria-live="polite">
+        <span class="status-pill status-neutral">Sin datos en el período</span>
+        <h2>No hay solicitudes para los filtros seleccionados</h2>
+        <p>
+          Probá ampliando el rango de años o quitando exclusiones.
+          {% if not reporte.corte and puede_gestionar_historicos %}
+            Si todavía no cargaste la planilla histórica de gastos, podés importarla desde Configuración.
+          {% endif %}
+        </p>
+        <div class="empty-acts">
+          <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-secondary">Limpiar filtros</a>
+          {% if not reporte.corte and puede_gestionar_historicos %}
+            <a href="{% url 'gestion:configuracion_historicos' %}" class="btn btn-primary">Importar gastos históricos</a>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+
+  <p class="foot">Reporte directivo de gastos · Histórico y evolución · Asociación Cooperadora · UTN FRRe</p>
+</div>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
+{% endblock %}

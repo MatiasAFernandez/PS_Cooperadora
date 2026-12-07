@@ -90,7 +90,12 @@
       <span id="periodSummaryTxt">
         Período consultado: <b>{{ periodo_label|default:"Año completo" }}</b> · {% if modalidad == 'COMPRA_DIRECTA' %}Modalidad: Compra directa{% elif modalidad == 'REINTEGRO' %}Modalidad: Reintegro{% else %}Todas las modalidades{% endif %}
       </span>
-      <span>Los montos pagados corresponden a erogaciones registradas en el período seleccionado.</span>
+      <span>
+        Los montos pagados corresponden a erogaciones registradas en el sistema.
+        {% if historicos_resumen %}
+          · <a class="link-inline" href="{% url 'gestion:reporte_historico' %}">Ver serie histórica ({{ historicos_resumen.fecha_minima|date:"Y" }}–{{ historicos_resumen.fecha_maxima|date:"Y" }})</a>
+        {% endif %}
+      </span>
     </div>
   </form>
 
@@ -160,8 +165,16 @@
   <div class="card empty-state" role="status" aria-live="polite">
     <span class="status-pill status-warning">Sin movimientos registrados</span>
     <h2>No se registraron movimientos con los criterios elegidos</h2>
-    <p>No existen solicitudes ni pagos para el ejercicio y filtros seleccionados. Los pendientes actuales al día de hoy se mantienen visibles por separado.</p>
+    <p>
+      No existen solicitudes ni pagos del sistema para el ejercicio y filtros seleccionados. Los pendientes actuales al día de hoy se mantienen visibles por separado.
+      {% if historicos_resumen %}
+        Hay <strong>{{ historicos_resumen.registros }} solicitud{{ historicos_resumen.registros|pluralize:"es" }} histórica{{ historicos_resumen.registros|pluralize:"s" }}</strong> cargada{{ historicos_resumen.registros|pluralize:"s" }} ({{ historicos_resumen.fecha_minima|date:"Y" }}–{{ historicos_resumen.fecha_maxima|date:"Y" }}) en la vista de evolución y ajuste por IPC.
+      {% endif %}
+    </p>
     <div class="empty-acts">
+      {% if historicos_resumen %}
+        <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-primary">Ver histórico y evolución</a>
+      {% endif %}
       {% if modalidad %}
         <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}" class="btn btn-secondary">Mostrar todas las modalidades</a>
       {% endif %}

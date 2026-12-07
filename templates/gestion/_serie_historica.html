@@ -1,0 +1,37 @@
+{% load formato_ars l10n %}
+<div class="tbl-wrap hist-tbl-wrap">
+  <table class="dense mob-cards" aria-labelledby="{{ titulo_id }}">
+    <thead>
+      <tr>
+        <th scope="col">{{ encabezado }}</th>
+        <th scope="col" class="cnt">Solicitudes</th>
+        {% if tipo == "centro" %}
+          <th scope="col" class="num">
+            {% if reporte.disponible %}
+              <span aria-hidden="true">% gasto</span><span class="rep-sr-only">Participación en el importe</span>
+            {% else %}
+              <span aria-hidden="true">% solic.</span><span class="rep-sr-only">Participación en solicitudes</span>
+            {% endif %}
+          </th>
+        {% endif %}
+        <th scope="col" class="num">Importe · ARS</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for fila in filas %}
+        <tr>
+          <th scope="row" data-label="{{ encabezado }}">{% if tipo == "mes" %}{{ fila.etiqueta|date:"F"|capfirst }}{% else %}{{ fila.etiqueta|unlocalize }}{% endif %}</th>
+          <td data-label="Solicitudes" class="cnt font-tabular">{{ fila.cantidad }}</td>
+          {% if tipo == "centro" %}
+            {% if fila.participacion_monto is not None %}
+              <td data-label="% del gasto" class="num font-tabular">{{ fila.participacion_monto }}&nbsp;%</td>
+            {% else %}
+              <td data-label="% solicitudes" class="num font-tabular">{{ fila.participacion }}&nbsp;%</td>
+            {% endif %}
+          {% endif %}
+          <td data-label="Importe · ARS" class="num font-tabular rep-money">{{ fila.monto|ars }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

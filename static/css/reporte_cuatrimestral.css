@@ -7,10 +7,19 @@
 }
 
 .rep-wrap .gestion-tabs {
-  margin: 0 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
 }
 
 .rep-wrap .gestion-tabs .ui-tabs-segmented {
+  margin: 0;
+}
+
+.rep-wrap .gestion-tabs .gestion-reporte-subtabs {
+  width: 100%;
   margin: 0;
 }
 
@@ -80,7 +89,8 @@
   flex: none;
 }
 
-html:not(.js) .rep-wrap .top-acts {
+html:not(.js) .rep-wrap .top-acts:not(.top-acts--has-links),
+html:not(.js) .rep-wrap .rep-print-btn {
   display: none;
 }
 

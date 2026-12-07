@@ -14,6 +14,9 @@ from django.utils.text import slugify
 
 from comunes.contracts import EventoHistorialDTO
 from comunes.models import Circuito, TramiteBase
+from gastos.models_historicos import IndiceIPCMensual as IndiceIPCMensual
+from gastos.models_historicos import LoteImportacionHistorica as LoteImportacionHistorica
+from gastos.models_historicos import RegistroGastoHistorico as RegistroGastoHistorico
 
 
 class EstadoSolicitud(models.TextChoices):
