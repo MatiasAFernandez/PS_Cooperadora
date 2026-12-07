@@ -1,21 +1,58 @@
-{% if detalle_datos_transferencia_form.non_field_errors %}
+{% if detalle_datos_transferencia_form.errors %}
     <div class="form-error-summary" role="alert" data-transferencia-error tabindex="-1">
         <p>No se pudieron guardar los datos:</p>
         <ul>
-            {% for error in detalle_datos_transferencia_form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+            {% for error in detalle_datos_transferencia_form.non_field_errors %}
+                <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in detalle_datos_transferencia_form.visible_fields %}
+                {% if field.name != "centro_costo" %}
+                    {% if field.name != "proveedor_frecuente" or tiene_proveedores_frecuentes %}
+                        {% for error in field.errors %}
+                            <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></li>
+                        {% endfor %}
+                    {% elif field.errors %}
+                        {% for error in field.errors %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    {% endif %}
+                {% endif %}
+            {% endfor %}
         </ul>
     </div>
 {% endif %}
 
-<form method="post" action="{% url 'gastos:datos-transferencia' pk=solicitud.pk %}" class="sd-form-aporte">
+<form method="post" action="{% url 'gastos:datos-transferencia' pk=solicitud.pk %}" class="sd-form-aporte" data-transfer-container novalidate>
     {% csrf_token %}
     <input type="hidden" name="origen_transferencia" value="detalle">
+    {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
 
-    <div class="sd-form-grid">
+    {% if tiene_proveedores_frecuentes and detalle_datos_transferencia_form.proveedor_frecuente %}
+        {% with prov_field=detalle_datos_transferencia_form.proveedor_frecuente %}
+        <div class="form-group sd-form-group sd-prov-picker{% if prov_field.errors %} has-error{% endif %}">
+            <label for="{{ prov_field.id_for_label }}" class="sd-form-label">
+                {{ prov_field.label }} <span class="field-optional">(Opcional)</span>
+            </label>
+            {{ prov_field }}
+            {% if prov_field.errors %}
+                <div id="{{ prov_field.id_for_label }}_error" class="sd-field-error" role="alert">
+                    {% for error in prov_field.errors %}<p>{{ error }}</p>{% endfor %}
+                </div>
+            {% endif %}
+            <p class="sd-prov-note" data-prov-note hidden>
+                <svg class="sd-prov-note-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="m9 12 2 2 4-4"/>
+                </svg>
+                <span>Se usarán los datos bancarios registrados para este proveedor.</span>
+            </p>
+        </div>
+        {% endwith %}
+    {% endif %}
+
+    <div class="sd-form-grid" data-transfer-manual>
         {% for field in detalle_datos_transferencia_form %}
-            {% if field.name == "centro_costo" %}
-                <input type="hidden" name="centro_costo" value="{% firstof solicitud.centro_costo.nombre field.value '' %}">
-                {{ field.errors }}
+            {% if field.name == "proveedor_frecuente" or field.name == "centro_costo" %}
             {% elif field.is_hidden %}
                 {{ field }}
             {% else %}
@@ -36,6 +73,13 @@
             {% endif %}
         {% endfor %}
     </div>
+
+    <input type="hidden" name="centro_costo" value="{% firstof solicitud.centro_costo.nombre detalle_datos_transferencia_form.centro_costo.value solicitud.unidad_requirente 'Sin centro de costo' %}">
+    {% if detalle_datos_transferencia_form.centro_costo.errors %}
+        <div class="sd-field-error" role="alert">
+            {% for error in detalle_datos_transferencia_form.centro_costo.errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+    {% endif %}
 
     <div class="sd-actions sd-form-actions">
         <button class="btn btn-primary" type="submit">Guardar</button>

@@ -6,10 +6,15 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_detail.css' %}">
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_form.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
 <script src="{% static 'gastos/js/solicitud_importe.js' %}" defer></script>
-<script src="{% static 'gastos/js/documento_aporte.js' %}" defer></script>
+<script src="{% static 'js/visor_documentos.js' %}" defer></script>
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_respaldo.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_proveedor.js' %}" defer></script>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -125,9 +130,8 @@
         </div>
     {% endif %}
 
-    <form method="post" action="{% url 'gastos:presentar' %}" enctype="multipart/form-data">
+    <form method="post" action="{% url 'gastos:presentar' %}" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
-        {{ form.unidad_requirente }}
 
         <div class="ns-section">
             <div class="ns-grid-primary">
@@ -193,7 +197,7 @@
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
                     <span>Respaldo del gasto</span>
-                    <span class="badge badge-neutral">Opcional</span>
+                    <span class="field-optional">(Opcional)</span>
                 </span>
                 <span class="ns-transfer-summary-right">
                     <span data-respaldo-tipo>{% if form.tipo_flujo.value == "REINTEGRO" %}Factura o ticket factura{% else %}Presupuesto o proforma{% endif %}</span>
@@ -206,17 +210,17 @@
             <div class="ns-transfer-body">
                 <noscript><p class="ns-transfer-context">Compra directa: presupuesto o proforma. Reintegro: factura o ticket factura.</p></noscript>
 
-                {% if respaldo_form.files %}
-                    <p class="ns-transfer-context" role="status">Volvé a elegir el archivo antes de enviar.</p>
-                {% endif %}
-
                 {% if respaldo_form.non_field_errors %}
                     <div class="ns-error-box" role="alert">
                         {{ respaldo_form.non_field_errors }}
                     </div>
                 {% endif %}
 
-                {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo %}
+                {% if respaldo_form.files %}
+                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" aviso_perdida="Volvé a elegir el archivo antes de enviar." %}
+                {% else %}
+                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" %}
+                {% endif %}
             </div>
         </details>
         {% endif %}
@@ -225,7 +229,7 @@
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
                     <span>Datos de transferencia bancaria</span>
-                    <span class="badge badge-neutral">Opcional</span>
+                    <span class="field-optional">(Opcional)</span>
                 </span>
                 <span class="ns-transfer-summary-right">
                     <span>Cuenta destino</span>
@@ -239,8 +243,7 @@
                 {% if tiene_proveedores_frecuentes %}
                     <div class="ns-field ns-prov-picker{% if form.proveedor_frecuente.errors %} has-error{% endif %}">
                         <div class="ns-label-row">
-                            <label for="{{ form.proveedor_frecuente.id_for_label }}">{{ form.proveedor_frecuente.label }}</label>
-                            {% include "comunes/_ayuda_contextual.html" with id="id_proveedor_frecuente_helptext" etiqueta=form.proveedor_frecuente.label texto="Si elegís un proveedor habitual del catálogo, Cooperadora usará los datos bancarios registrados para ese proveedor." only %}
+                            <label for="{{ form.proveedor_frecuente.id_for_label }}">{{ form.proveedor_frecuente.label }} <span class="field-optional">(Opcional)</span></label>
                         </div>
                         {{ form.proveedor_frecuente }}
                         {% if form.proveedor_frecuente.errors %}
@@ -248,7 +251,11 @@
                         {% endif %}
                     </div>
                     <p class="ns-prov-note" data-prov-note hidden>
-                        Se usarán los datos bancarios vigentes del proveedor seleccionado al registrar la solicitud (el CBU/alias no se expone en el selector).
+                        <svg class="ns-prov-note-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                        <span>Se usarán los datos bancarios registrados para este proveedor.</span>
                     </p>
                 {% endif %}
 
@@ -340,6 +347,9 @@
         </div>
     </form>
 </div>
+{% if puede_adjuntar_respaldo %}
+{% include "comunes/visor_documento_dialogo.html" only %}
+{% endif %}
 {% if form.errors or datos_form.errors or respaldo_form.errors %}
 <script src="{% static 'js/foco_errores.js' %}" defer></script>
 {% endif %}

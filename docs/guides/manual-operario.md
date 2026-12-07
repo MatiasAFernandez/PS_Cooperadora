@@ -54,8 +54,8 @@ Hacé el pago por el canal habitual de Cooperadora. El sistema guarda el registr
    comprobante bancario y/o la constancia ATP con trazabilidad de envíos. Esta acción no
    condiciona ni bloquea el cierre administrativo.
 
-La sugerencia de ATP usa los parámetros cargados por Cooperadora. Registrá el importe
-efectivamente retenido.
+El recordatorio preventivo de ATP usa la base imponible cargada por Cooperadora; no se aplica una
+alícuota automática. Registrá siempre el importe efectivamente retenido.
 
 ### Controlar la rendición y cerrar un gasto
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static formato_ars %}
 
 {% block title %}Confirmar cierre de solicitud #{{ solicitud.pk }} — Cooperadora UTN FRRe{% endblock %}
 
@@ -48,11 +48,11 @@
         <dl class="kv-list">
             <div><dt>Solicitud</dt><dd>#{{ solicitud.pk }} — {{ solicitud.concepto }}</dd></div>
             <div><dt>Modalidad</dt><dd>{{ solicitud.get_tipo_flujo_display }}</dd></div>
-            <div><dt>Monto estimado</dt><dd class="font-tabular">$ {{ monto_estimado_formateado }}</dd></div>
+            <div><dt>Monto estimado</dt><dd class="font-tabular">{{ solicitud.monto_estimado|ars }}</dd></div>
             {% if pago_importes %}
             <div>
                 <dt>Pago registrado</dt>
-                <dd class="font-tabular">Bruto $ {{ pago_importes.bruto }} · Retención ATP $ {{ pago_importes.retencion_atp }} · Neto $ {{ pago_importes.neto }}</dd>
+                <dd class="font-tabular">Bruto {{ pago_importes.bruto|ars }} · Retención ATP {{ pago_importes.retencion_atp|ars }} · Neto {{ pago_importes.neto|ars }}</dd>
             </div>
             {% endif %}
             {% if evaluacion.documento_fiscal %}

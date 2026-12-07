@@ -38,7 +38,7 @@ def test_alta_solicitud_valida(create_actor: Any, csrf_auth_client: Any) -> None
     assert response.url == reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
     assert solicitud.concepto == "Resmas de papel para secretaría"
     assert solicitud.monto_estimado == Decimal("45000.00")
-    assert solicitud.unidad_requirente == "Secretaría Académica"
+    assert solicitud.unidad_requirente == ""
     assert solicitud.solicitante == user
     assert solicitud.estado == EstadoSolicitud.PRESENTADA
     assert solicitud.version == 0

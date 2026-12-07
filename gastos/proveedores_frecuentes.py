@@ -8,6 +8,7 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 
 from gastos.datos_transferencia import (
+    CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR,
     LONGITUDES_DATOS_TRANSFERENCIA,
     MENSAJE_CBU_ALIAS_FRECUENTE,
     MENSAJE_CORREO_COMPROBANTE_INVALIDO,
@@ -104,6 +105,10 @@ class ProveedorFrecuenteForm(_BaseProveedorFrecuenteForm):
         model = ProveedorFrecuente
         fields = ["nombre", "identificacion", "cbu_alias", "correo_comprobante", "activo"]
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("auto_id", "id_proveedor_%s")
+        super().__init__(*args, **kwargs)
+
 
 class ProveedorFrecuenteEdicionForm(_BaseProveedorFrecuenteForm):
     """Edición de un proveedor frecuente existente."""
@@ -123,5 +128,7 @@ def datos_transferencia_desde_proveedor(
         "identificacion": proveedor.identificacion,
         "cbu_alias": proveedor.cbu_alias,
         "correo_comprobante": proveedor.correo_comprobante,
-        "centro_costo": (centro_costo_nombre or "").strip() or "Sin centro de costo",
+        "centro_costo": (
+            (centro_costo_nombre or "").strip() or CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
+        ),
     }

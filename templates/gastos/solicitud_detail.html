@@ -6,7 +6,11 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_detail.css' %}">
+{% if puede_editar_datos_transferencia and tiene_proveedores_frecuentes %}
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
+{% endif %}
 <link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -357,13 +361,9 @@
                                     {% endif %}
                                     <p class="sd-muted sd-small font-tabular">Fecha de incorporación: {{ respaldo.fecha|date:"d/m/Y H:i" }}</p>
                                 </div>
-                                {% if respaldo.puede_reemplazar %}
+                                {% if respaldo.puede_reemplazar and detalle_aporte_form %}
                                     <div class="sd-row-actions">
-                                        {% if detalle_aporte_form %}
-                                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
-                                        {% elif puede_incorporar_documentos %}
-                                            <a class="btn btn-secondary btn-row" href="{% url 'gastos:documentos' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
-                                        {% endif %}
+                                        <a class="btn btn-secondary btn-row" href="{% url 'gastos:detalle' pk=solicitud.pk %}?reemplaza={{ respaldo.documento_id }}{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" aria-label="Reemplazar {{ respaldo.nombre }}">Reemplazar</a>
                                     </div>
                                 {% endif %}
                             </li>
@@ -414,10 +414,6 @@
                         <p class="sd-small">Estado: <strong>Factura definitiva no incorporada.</strong></p>
                         {% if puede_incorporar_documentos and detalle_aporte_form %}
                             <p class="sd-muted sd-small">Adjuntala desde «+ Cargar respaldo comercial» a continuación.</p>
-                        {% elif puede_incorporar_documentos %}
-                            <div class="sd-actions">
-                                <a class="btn btn-secondary btn-row" href="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Cargar o reemplazar respaldo comercial</a>
-                            </div>
                         {% else %}
                             <p class="sd-muted sd-small">Acción no disponible: falta permiso de incorporación documental.</p>
                         {% endif %}
@@ -429,7 +425,7 @@
                 <p class="sd-note">{% if tiene_cierre %}El trámite fue cerrado y ya no admite nuevos respaldos en Gastos.{% else %}La solicitud fue rechazada y ya no admite nuevos respaldos.{% endif %}</p>
                 {% elif detalle_aporte_form %}
                 <div class="sd-subsection sd-aporte-section{% if not detalle_versiones_actuales and not detalle_respaldos_titular %} sd-aporte-section-flush{% endif %}">
-                    <details id="cargar-respaldo" class="sd-details sd-details-aporte"{% if detalle_aporte_con_error or preseleccionar_reemplaza_id %} open{% endif %}>
+                    <details id="cargar-respaldo" class="sd-details sd-details-aporte"{% if detalle_aporte_con_error or preseleccionar_reemplaza_id or abrir_respaldo %} open{% endif %}>
                         <summary class="sd-summary-compact" data-respaldo-focus>+ Cargar respaldo comercial</summary>
                         <div class="sd-details-content sd-aporte-panel">
                             <h3 class="sd-h3 sd-h3-flush">Cargar o reemplazar respaldo comercial</h3>
@@ -666,10 +662,6 @@
                             <div class="sd-actions">
                                 <a class="btn btn-secondary btn-row" href="#cargar-respaldo" data-abrir-respaldo>Ir a cargar respaldo</a>
                             </div>
-                        {% elif puede_incorporar_documentos %}
-                            <div class="sd-actions">
-                                <a class="btn btn-primary" href="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Cargar o reemplazar respaldo comercial</a>
-                            </div>
                         {% else %}
                             <p class="sd-muted sd-small">Acción no disponible: falta permiso de incorporación documental.</p>
                         {% endif %}
@@ -753,7 +745,7 @@
                         {% endif %}
 
                         {% if puede_editar_datos_transferencia %}
-                            <details id="editar-datos-transferencia" class="ui-details sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error %} open{% endif %}>
+                            <details id="editar-datos-transferencia" class="ui-details sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error or abrir_transferencia %} open{% endif %}>
                                 <summary>Corregir datos de transferencia</summary>
                                 <div class="sd-transfer-panel">
                                     {% include "gastos/_datos_transferencia_inline_form.html" %}
@@ -836,7 +828,7 @@
                             </div>
                         {% endif %}
                         {% if puede_editar_datos_transferencia %}
-                            <details id="editar-datos-transferencia" class="ui-details sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error %} open{% endif %}>
+                            <details id="editar-datos-transferencia" class="ui-details sd-details sd-details-transferencia"{% if detalle_datos_transferencia_con_error or abrir_transferencia %} open{% endif %}>
                                 <summary>Agregar datos de transferencia</summary>
                                 <div class="sd-transfer-panel">
                                     {% include "gastos/_datos_transferencia_inline_form.html" %}
@@ -865,5 +857,10 @@
 <script src="{% static 'js/copiar_portapapeles.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_detail.js' %}" defer></script>
 <script src="{% static 'js/visor_documentos.js' %}" defer></script>
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
 <script src="{% static 'gastos/js/documento_aporte.js' %}" defer></script>
+{% if puede_editar_datos_transferencia and tiene_proveedores_frecuentes %}
+<script src="{% static 'gastos/js/solicitud_proveedor.js' %}" defer></script>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
+{% endif %}
 {% endblock %}

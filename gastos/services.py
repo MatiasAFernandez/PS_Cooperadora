@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -520,6 +520,54 @@ def obtener_deuda_documental_por_titular(
     return tuple(titulares)
 
 
+def _validar_monto_estimado_solicitud(monto_estimado: Any) -> Decimal:
+    """Valida que monto_estimado sea un Decimal finito en [0.01, 9999999999.99]."""
+    if isinstance(monto_estimado, bool) or monto_estimado is None:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+        )
+    if isinstance(monto_estimado, Decimal):
+        monto = monto_estimado
+    elif isinstance(monto_estimado, (int, float)):
+        try:
+            monto = Decimal(str(monto_estimado))
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+            ) from exc
+    elif isinstance(monto_estimado, str):
+        texto = monto_estimado.strip()
+        if not texto:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+            )
+        try:
+            monto = Decimal(texto)
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+            ) from exc
+    else:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+        )
+
+    if not monto.is_finite() or monto <= Decimal("0") or monto < Decimal("0.01"):
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+        )
+    exponent = monto.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -2:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser positivo con hasta dos decimales."]}
+        )
+    if monto > MAX_PARAMETRO_DECIMAL:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado excede el máximo permitido."]}
+        )
+    return monto.quantize(Decimal("0.01"))
+
+
 def crear_solicitud_gasto(
     *,
     actor: Any,
@@ -546,14 +594,18 @@ def crear_solicitud_gasto(
     if not has_capability(actor, "gastos.presentar"):
         raise PermissionDenied("El actor no posee la capacidad 'gastos.presentar'.")
 
-    from django.core.exceptions import ValidationError
+    monto_validado = _validar_monto_estimado_solicitud(monto_estimado)
 
     from gastos.forms import SolicitudGastoForm
 
     entrada = datos_formulario.copy() if datos_formulario is not None else {}
-    entrada.update(concepto=concepto, monto_estimado=monto_estimado,
-                   unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
-                   centro_costo=getattr(centro_costo, "pk", centro_costo) or "")
+    entrada.update(
+        concepto=concepto,
+        monto_estimado=monto_validado,
+        unidad_requirente=unidad_requirente,
+        tipo_flujo=tipo_flujo,
+        centro_costo=getattr(centro_costo, "pk", centro_costo) or "",
+    )
     formulario = SolicitudGastoForm(entrada, archivos_formulario)
     if formulario.config_revision:
         if not formulario.is_valid():
@@ -567,7 +619,7 @@ def crear_solicitud_gasto(
         motivo = permiso.mensaje_bloqueo_automatico(resumen_deuda.motivo_bloqueo)
         if motivo is None:
             solicitud = _guardar_solicitud_gasto(
-                actor=actor, concepto=concepto, monto_estimado=monto_estimado,
+                actor=actor, concepto=concepto, monto_estimado=monto_validado,
                 unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
                 centro_costo=centro_costo, datos_transferencia=datos_transferencia,
                 origen_proveedor_frecuente=origen_proveedor_frecuente,
@@ -656,9 +708,9 @@ def _guardar_solicitud_gasto(
 
 
 CLAVE_PARAMETRO_ATP_BASE = "ATP_BASE_IMPONIBLE"
-CLAVE_PARAMETRO_ATP_ALICUOTA = "ATP_ALICUOTA_DEFECTO"
 VALOR_DEFECTO_ATP_BASE = Decimal("90000.00")
-VALOR_DEFECTO_ATP_ALICUOTA = Decimal("3.50")
+MIN_PARAMETRO_DECIMAL = Decimal("0.00")
+MAX_PARAMETRO_DECIMAL = Decimal("9999999999.99")
 
 
 def obtener_parametro_decimal(clave: str, default: Decimal) -> Decimal:
@@ -685,9 +737,27 @@ def obtener_base_imponible_atp() -> Decimal:
     return obtener_parametro_decimal(CLAVE_PARAMETRO_ATP_BASE, VALOR_DEFECTO_ATP_BASE)
 
 
-def obtener_alicuota_atp() -> Decimal:
-    """Devuelve la alícuota porcentual sugerida por defecto para retenciones de ATP."""
-    return obtener_parametro_decimal(CLAVE_PARAMETRO_ATP_ALICUOTA, VALOR_DEFECTO_ATP_ALICUOTA)
+def _validar_actor_parametros(actor: Any) -> Any:
+    """Exige un actor autorizado para modificar parámetros operativos de Gastos."""
+    if actor is None or not (
+        has_capability(actor, "gastos.decidir")
+        or has_capability(actor, "gastos.registrar_pago")
+    ):
+        raise PermissionDenied(
+            "El actor no posee permisos para modificar parámetros operativos de gastos."
+        )
+    return actor
+
+
+def _validar_valor_parametro_decimal(valor: Any) -> Decimal:
+    """Valida que el parámetro decimal sea finito y esté en [0.00, 9999999999.99]."""
+    if not isinstance(valor, Decimal) or not valor.is_finite():
+        raise ValidationError("El valor del parámetro debe ser un número decimal finito.")
+    if valor < MIN_PARAMETRO_DECIMAL or valor > MAX_PARAMETRO_DECIMAL:
+        raise ValidationError(
+            "El valor del parámetro debe estar entre 0,00 y 9.999.999.999,99."
+        )
+    return valor
 
 
 @transaction.atomic
@@ -698,12 +768,14 @@ def actualizar_parametro_decimal(
     actor: Any = None,
     descripcion: str = "",
 ) -> ParametroOperativo:
-    """Crea o actualiza un parámetro decimal operativo registrando al actor responsable."""
+    """Crea o actualiza un parámetro decimal operativo validando permiso y rango."""
+    _validar_actor_parametros(actor)
+    valor_validado = _validar_valor_parametro_decimal(valor)
     user_id = getattr(actor, "subject_id", None) or getattr(actor, "pk", None)
     param, _ = ParametroOperativo.objects.update_or_create(
         clave=clave,
         defaults={
-            "valor_decimal": valor,
+            "valor_decimal": valor_validado,
             "descripcion": descripcion,
             "modificado_por_id": user_id,
         },
@@ -712,26 +784,18 @@ def actualizar_parametro_decimal(
 
 
 @transaction.atomic
-def actualizar_parametros_atp(
+def actualizar_base_imponible_atp(
     *,
     base_imponible: Decimal,
-    alicuota: Decimal,
-    actor: Any = None,
-) -> tuple[ParametroOperativo, ParametroOperativo]:
-    """Actualiza de forma atómica y conjunta ambos parámetros operativos de ATP."""
-    p_base = actualizar_parametro_decimal(
+    actor: Any,
+) -> ParametroOperativo:
+    """Actualiza de forma atómica la base imponible vigente de retención ATP."""
+    return actualizar_parametro_decimal(
         clave=CLAVE_PARAMETRO_ATP_BASE,
         valor=base_imponible,
         actor=actor,
         descripcion="Base imponible mínima sujeta a retención ATP",
     )
-    p_alicuota = actualizar_parametro_decimal(
-        clave=CLAVE_PARAMETRO_ATP_ALICUOTA,
-        valor=alicuota,
-        actor=actor,
-        descripcion="Alícuota porcentual por defecto para retención ATP",
-    )
-    return p_base, p_alicuota
 
 
 def puede_corregir_solicitud(actor: Any, solicitud: SolicitudGasto | None) -> bool:

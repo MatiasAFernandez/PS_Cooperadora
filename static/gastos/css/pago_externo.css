@@ -132,8 +132,17 @@
 
 .registro-pago .rp-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 0.9rem 1rem;
+}
+
+.registro-pago .rp-fields > div:not(.rp-full) > label:not(.btn):not(.rp-radio) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 24px;
 }
 
 .registro-pago .rp-fields-spaced {
@@ -160,9 +169,12 @@
   font-weight: var(--font-medium);
 }
 
-.registro-pago input[aria-invalid="true"],
-.registro-pago select[aria-invalid="true"],
-.registro-pago textarea[aria-invalid="true"] {
+div.registro-pago form input[aria-invalid="true"]:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+div.registro-pago form input[aria-invalid="true"]:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+div.registro-pago form select[aria-invalid="true"],
+div.registro-pago form select[aria-invalid="true"]:hover,
+div.registro-pago form textarea[aria-invalid="true"],
+div.registro-pago form textarea[aria-invalid="true"]:hover {
   border-color: var(--st-danger-dot);
 }
 
@@ -235,6 +247,104 @@
 
 .registro-pago .rp-radio input {
   width: auto;
+}
+
+/* Resumen de errores moderno (estándar Linear/Mercury/Notion) */
+.registro-pago .form-error-summary {
+  margin: 0 0 1.15rem;
+  padding: 0.9rem 1.1rem;
+  background: var(--bg-surface);
+  background: color-mix(in srgb, var(--st-danger-bg) 38%, var(--bg-surface));
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--st-danger-dot);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.registro-pago .form-error-summary:focus,
+.registro-pago .form-error-summary:focus-visible {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+}
+
+.registro-pago .form-error-summary > p {
+  margin: 0 0 0.45rem;
+  color: var(--st-danger-fg);
+  font-weight: var(--font-semibold);
+  line-height: 1.35;
+}
+
+.registro-pago .form-error-summary > p:last-child {
+  margin-bottom: 0;
+}
+
+.registro-pago .form-error-summary ul {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.registro-pago .form-error-summary li {
+  margin: 0;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.registro-pago .form-error-summary li:not(:has(> a)) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.registro-pago .form-error-summary li:not(:has(> a))::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: none;
+  align-self: center;
+  background-color: var(--st-danger-dot);
+}
+
+.registro-pago .form-error-summary a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 6px;
+  margin-left: -6px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-primary);
+  font-weight: var(--font-medium);
+  text-decoration: none;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.registro-pago .form-error-summary a::before {
+  content: "→";
+  flex: none;
+  color: var(--st-danger-dot);
+  font-weight: var(--font-semibold);
+  line-height: 1;
+}
+
+.registro-pago .form-error-summary a:hover {
+  background: var(--st-danger-bg);
+  color: var(--st-danger-fg);
+  text-decoration: none;
+}
+
+.registro-pago .form-error-summary a:focus-visible {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 1px;
+  background: var(--st-danger-bg);
+  color: var(--st-danger-fg);
 }
 
 /* Avisos y errores */
@@ -333,13 +443,24 @@
   margin: 0.2rem 0;
 }
 
-/* Fila de etiqueta con botón rápido "Hoy" */
+/* Fila de etiqueta unificada en .rp-fields (Hoy, tooltips (i) y badge Calculado) */
 .registro-pago .rp-label-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-height: 34px;
   margin-bottom: 0.3rem;
+}
+
+.registro-pago .rp-label-row.ayuda-contextual-titulo {
+  justify-content: flex-start;
+  gap: 0.2rem;
+}
+
+.registro-pago .rp-label-row--inline {
+  justify-content: flex-start;
+  gap: 0.45rem;
 }
 
 .registro-pago .rp-label-row label {
@@ -391,10 +512,20 @@
 }
 
 /* Responsive */
+@media (min-width: 960px) and (pointer: coarse) {
+  .registro-pago .rp-label-row {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 959px) {
   .registro-pago .rp-layout,
   .registro-pago .rp-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .registro-pago .rp-label-row {
+    min-height: 0;
   }
 
   .registro-pago .rp-aside {
@@ -419,7 +550,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .registro-pago .btn-hoy {
+  .registro-pago .btn-hoy,
+  .registro-pago .form-error-summary a {
     transition: none;
   }
 }

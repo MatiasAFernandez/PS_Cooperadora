@@ -105,7 +105,8 @@ tras guardar.
 desactivar sin afectar trámites anteriores; la carga inicial de los 34 centros oficiales se realiza
 en el entorno con `manage.py precargar_centros_costo`), los **proveedores frecuentes** (disponibles
 con perfil de **Registro de pagos**, con resguardo de CBU/alias y correo bancario frente al
-solicitante) y los parámetros usados para sugerir la retención ATP.
+solicitante) y la base imponible de referencia para el recordatorio preventivo de retención ATP (la
+retención real siempre se carga manualmente en cada pago).
 
 Para la consulta y lectura de indicadores, usá la [sección de reportes del manual del
 operario](manual-operario.md#consultar-reportes). Si se necesita configurar el correo de la

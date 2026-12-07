@@ -1,3 +1,4 @@
+{% load formato_ars %}
 <tr data-resumen="{{ s.pk }}">
     <td class="bandeja-solicitud">
         <a class="bandeja-concepto" href="{{ detalle_href }}" data-vista-rapida="resumen-{{ s.pk }}" aria-controls="resumen-{{ s.pk }}" aria-haspopup="dialog">
@@ -5,7 +6,7 @@
             <span class="bandeja-meta"><strong>#{{ s.pk }}</strong> · {{ s.fecha_creacion|date:"d/m/Y" }}{% if es_operador %} · {{ s.solicitante.get_full_name|default:s.solicitante.get_username }}{% endif %}{% if s.proveedor_visible_bandeja %} · {{ s.proveedor_visible_bandeja }}{% endif %}</span>
         </a>
     </td>
-    <td class="bandeja-importe"><span class="bandeja-importe-etiqueta">Importe estimado</span> $ {{ s.monto_estimado|floatformat:"2g" }}</td>
+    <td class="bandeja-importe"><span class="bandeja-importe-etiqueta">Importe estimado</span> {{ s.monto_estimado|ars }}</td>
     <td class="bandeja-estado">
         <div class="bandeja-estado-stack">
             <div class="bandeja-chips">
@@ -43,7 +44,7 @@
                 </div>
                 <div class="bandeja-panel-importe">
                     <span>Importe estimado</span>
-                    <strong>$ {{ s.monto_estimado|floatformat:"2g" }}</strong>
+                    <strong>{{ s.monto_estimado|ars }}</strong>
                 </div>
                 {% if s.pendiente_bandeja %}
                     <p class="bandeja-pendiente{% if s.deuda_documental_bandeja.en_mora %} bandeja-pendiente--err{% endif %}">{{ s.pendiente_bandeja }}</p>

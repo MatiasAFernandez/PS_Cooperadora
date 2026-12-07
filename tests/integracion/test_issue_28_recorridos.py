@@ -107,7 +107,12 @@ def test_dos_recorridos_http_preservan_estados_documentos_e_historial(recorridos
     detalle = a.get(reverse("gastos:detalle", args=[e.gasto.pk]))
     assert 'id="cargar-respaldo"' in detalle.content.decode()
     assert "/static/js/adjuntar_archivos.js" in detalle.content.decode()
-    assert a.get(documentos_url).status_code == 200
+    resp_documentos = a.get(documentos_url)
+    assert resp_documentos.status_code == 302
+    assert resp_documentos.url == (
+        f"{reverse('gastos:detalle', args=[e.gasto.pk])}?abrir=respaldo#cargar-respaldo"
+    )
+    assert a.get(documentos_url, follow=True).status_code == 200
     respuesta = a.post(
         documentos_url,
         {"archivo": archivo_pdf(), "tipo": "FACTURA_PROVEEDOR", "procedencia": "SOLICITANTE"},

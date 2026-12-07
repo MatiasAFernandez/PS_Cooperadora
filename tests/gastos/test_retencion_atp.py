@@ -30,9 +30,7 @@ from gastos.payments import (
     validate_retencion_atp_input,
 )
 from gastos.services import (
-    CLAVE_PARAMETRO_ATP_ALICUOTA,
     CLAVE_PARAMETRO_ATP_BASE,
-    obtener_alicuota_atp,
     obtener_base_imponible_atp,
 )
 from tests.gastos.conftest import FakeDocumentVerificationPort, issue_csrf_credentials
@@ -50,21 +48,14 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def test_calculo_sugerido_parametros_default_y_personalizados(db: Any) -> None:
     """Verifica fallbacks seguros en Python y precedencia de valores en base de datos."""
     assert obtener_base_imponible_atp() == Decimal("90000.00")
-    assert obtener_alicuota_atp() == Decimal("3.50")
 
     ParametroOperativo.objects.create(
         clave=CLAVE_PARAMETRO_ATP_BASE,
         valor_decimal=Decimal("120000.00"),
         descripcion="Base imponible actualizada",
     )
-    ParametroOperativo.objects.create(
-        clave=CLAVE_PARAMETRO_ATP_ALICUOTA,
-        valor_decimal=Decimal("4.00"),
-        descripcion="Alícuota incrementada",
-    )
 
     assert obtener_base_imponible_atp() == Decimal("120000.00")
-    assert obtener_alicuota_atp() == Decimal("4.00")
 
 
 # ---------------------------------------------------------------------------

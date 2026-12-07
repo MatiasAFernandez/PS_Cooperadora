@@ -416,9 +416,15 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     assert cbu_secreto not in html_sol_det
     assert correo_secreto not in html_sol_det
 
-    # 2. Solicitante en la pantalla dedicada de edición (/datos-transferencia/): NO ve CBU ni correo
+    # 2. Solicitante en /datos-transferencia/: redirige 302 al detalle y NO ve CBU ni correo
     url_edit = reverse("gastos:datos-transferencia", kwargs={"pk": solicitud.pk})
-    resp_sol_edit = sol_client.get(url_edit)
+    resp_sol_edit_redir = sol_client.get(url_edit)
+    assert resp_sol_edit_redir.status_code == 302
+    assert resp_sol_edit_redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': solicitud.pk})}"
+        "?abrir=transferencia#datos-transferencia"
+    )
+    resp_sol_edit = sol_client.get(url_edit, follow=True)
     assert resp_sol_edit.status_code == 200
     html_sol_edit = resp_sol_edit.content.decode("utf-8")
     assert cbu_secreto not in html_sol_edit
@@ -447,7 +453,7 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     assert cbu_secreto not in html_sol_det2
     assert correo_secreto not in html_sol_det2
 
-    html_sol_edit2 = sol_client.get(url_edit).content.decode("utf-8")
+    html_sol_edit2 = sol_client.get(url_edit, follow=True).content.decode("utf-8")
     assert "alias.manual.titular" in html_sol_edit2
     assert cbu_secreto not in html_sol_edit2
     assert correo_secreto not in html_sol_edit2
