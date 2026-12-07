@@ -175,7 +175,10 @@ class SolicitudGasto(models.Model):
         ordering = ["-fecha_creacion", "-id"]
         constraints = [
             models.CheckConstraint(
-                condition=Q(monto_estimado__gt=0),
+                condition=Q(
+                    monto_estimado__gte=Decimal("0.01"),
+                    monto_estimado__lte=Decimal("9999999999.99"),
+                ),
                 name="solicitud_monto_estimado_positivo",
             ),
             models.CheckConstraint(
@@ -627,7 +630,10 @@ class PagoExterno(models.Model):
         ordering = ["-id"]
         constraints = [
             models.CheckConstraint(
-                condition=Q(importe__gt=0),
+                condition=Q(
+                    importe__gte=Decimal("0.01"),
+                    importe__lte=Decimal("9999999999.99"),
+                ),
                 name="pago_externo_importe_positivo",
             ),
             models.CheckConstraint(
@@ -637,7 +643,9 @@ class PagoExterno(models.Model):
             models.CheckConstraint(
                 condition=Q(importe=models.F("monto_bruto") - models.F("monto_retencion_atp"))
                 & Q(monto_retencion_atp__gte=Decimal("0.00"))
-                & Q(monto_bruto__gt=Decimal("0.00")),
+                & Q(monto_retencion_atp__lte=Decimal("9999999999.99"))
+                & Q(monto_bruto__gt=Decimal("0.00"))
+                & Q(monto_bruto__lte=Decimal("9999999999.99")),
                 name="pago_externo_identidad_neto_atp",
             ),
             models.CheckConstraint(
@@ -949,7 +957,13 @@ class PagoExternoOriginal(models.Model):
         verbose_name_plural = "Representaciones originales de pagos"
         constraints = [
             models.CheckConstraint(
-                condition=Q(importe=models.F("monto_bruto") - models.F("monto_retencion_atp")),
+                condition=Q(importe=models.F("monto_bruto") - models.F("monto_retencion_atp"))
+                & Q(importe__gte=Decimal("0.01"))
+                & Q(importe__lte=Decimal("9999999999.99"))
+                & Q(monto_retencion_atp__gte=Decimal("0.00"))
+                & Q(monto_retencion_atp__lte=Decimal("9999999999.99"))
+                & Q(monto_bruto__gt=Decimal("0.00"))
+                & Q(monto_bruto__lte=Decimal("9999999999.99")),
                 name="pago_original_identidad_neto_atp",
             ),
             models.CheckConstraint(
@@ -1304,11 +1318,17 @@ class SubsanacionGasto(models.Model):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(monto_anterior__gt=0),
+                condition=Q(
+                    monto_anterior__gte=Decimal("0.01"),
+                    monto_anterior__lte=Decimal("9999999999.99"),
+                ),
                 name="subsanacion_monto_anterior_positivo",
             ),
             models.CheckConstraint(
-                condition=Q(monto_nuevo__gt=0),
+                condition=Q(
+                    monto_nuevo__gte=Decimal("0.01"),
+                    monto_nuevo__lte=Decimal("9999999999.99"),
+                ),
                 name="subsanacion_monto_nuevo_positivo",
             ),
             models.CheckConstraint(

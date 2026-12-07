@@ -1471,20 +1471,20 @@ def _solicitud_detail_context(
     tiene_permiso_metadatos_cierre = puede_ver_revision_documental or has_capability(
         actor, "documentos.ver_metadatos"
     )
+    respaldo_cerrado = solicitud.estado == EstadoSolicitud.RECHAZADA or tiene_cierre
+    puede_incorporar_documentos = not respaldo_cerrado and has_capability(
+        actor, "documentos.incorporar"
+    )
     mostrar_visor_documental = (
         puede_descargar_constancia_atp
         or bool(
             pago_consulta and pago_consulta.comprobante_bancario_id and puede_descargar_documentos
         )
+        or (puede_descargar_documentos and puede_incorporar_documentos)
         or any(
             puede_descargar_documentos or version.documento_id in ids_adjuntos_lector
             for version in detalle_versiones_actuales
         )
-    )
-
-    respaldo_cerrado = solicitud.estado == EstadoSolicitud.RECHAZADA or tiene_cierre
-    puede_incorporar_documentos = not respaldo_cerrado and has_capability(
-        actor, "documentos.incorporar"
     )
     if puede_incorporar_documentos:
         if detalle_aporte_form is None or detalle_aporte_versiones is None:
@@ -1867,11 +1867,9 @@ class SolicitudGastoCerrarView(View):
         pago_consulta = consultar_pago_externo(actor=actor, solicitud_id=solicitud.pk)
         pago_importes = (
             {
-                "bruto": formatear_importe_es_ar(pago_consulta.monto_bruto),
-                "retencion_atp": formatear_importe_es_ar(
-                    pago_consulta.monto_retencion_atp
-                ),
-                "neto": formatear_importe_es_ar(pago_consulta.importe),
+                "bruto": pago_consulta.monto_bruto,
+                "retencion_atp": pago_consulta.monto_retencion_atp,
+                "neto": pago_consulta.importe,
             }
             if pago_consulta is not None
             else None
@@ -2828,17 +2826,9 @@ class SolicitudGastoPagoView(View):
             "base_imponible_atp": base_imponible,
             "base_imponible_atp_formateada": SolicitudGastoPagoView._fmt_ar(base_imponible),
             "aplica_atp": aplica_atp,
-            "bruto_inicial": SolicitudGastoPagoView._fmt_ar(bruto_valor),
-            "retencion_inicial": (
-                SolicitudGastoPagoView._fmt_ar(retencion_valor)
-                if retencion_valor is not None
-                else "—"
-            ),
-            "neto_inicial": (
-                SolicitudGastoPagoView._fmt_ar(neto_inicial)
-                if neto_inicial is not None
-                else "—"
-            ),
+            "bruto_inicial": bruto_valor,
+            "retencion_inicial": retencion_valor,
+            "neto_inicial": neto_inicial,
             "monto_estimado_formateado": SolicitudGastoPagoView._fmt_ar(
                 solicitud.monto_estimado
             ),

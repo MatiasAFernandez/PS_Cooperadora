@@ -119,7 +119,7 @@
                                 <span class="badge badge-neutral">Calculado</span>
                             </div>
                             <input id="rp-neto" type="text" readonly tabindex="-1" class="font-tabular"
-                                   value="{% if neto_inicial and neto_inicial != '—' %}$ {{ neto_inicial }}{% else %}—{% endif %}">
+                                   value="{{ neto_inicial|ars }}">
                         </div>
                         <div class="rp-full">
                             <label for="{{ form.referencia_externa.id_for_label }}">{{ form.referencia_externa.label }} <span class="field-optional">(Opcional)</span></label>
@@ -220,9 +220,9 @@
                     <h2 id="rp-summary-title">Revisá antes de registrar</h2>
                     <dl class="kv-list rp-summary-list">
                         <div><dt>Fecha</dt><dd class="font-tabular" id="rp-sum-fecha">—</dd></div>
-                        <div><dt>Bruto</dt><dd class="font-tabular" id="rp-sum-bruto">$ {{ bruto_inicial }}</dd></div>
-                        <div><dt>Retención</dt><dd class="font-tabular" id="rp-sum-retencion">$ {{ retencion_inicial|default_if_none:"—" }}</dd></div>
-                        <div class="rp-total"><dt>Neto</dt><dd class="font-tabular" id="rp-sum-neto">$ {{ neto_inicial|default_if_none:"—" }}</dd></div>
+                        <div><dt>Bruto</dt><dd class="font-tabular" id="rp-sum-bruto">{{ bruto_inicial|ars }}</dd></div>
+                        <div><dt>Retención</dt><dd class="font-tabular" id="rp-sum-retencion">{{ retencion_inicial|ars }}</dd></div>
+                        <div class="rp-total"><dt>Neto</dt><dd class="font-tabular" id="rp-sum-neto">{{ neto_inicial|ars }}</dd></div>
                         <div><dt>Comprobante</dt><dd id="rp-sum-banco"><span class="badge badge-warning">Falta adjuntar</span></dd></div>
                         <div><dt>Constancia ATP</dt><dd id="rp-sum-atp">{{ resumen_atp_inicial }}</dd></div>
                         <div><dt>Respaldo comercial</dt><dd id="rp-sum-respaldo">{% if not opciones_documentales %}<span class="badge badge-warning">Falta cargar</span>{% else %}{{ respaldo_seleccionado_etiqueta }}{% endif %}</dd></div>

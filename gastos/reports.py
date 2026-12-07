@@ -122,14 +122,16 @@ def obtener_anios_disponibles_gastos() -> tuple[int, ...]:
     """Obtiene los años con actividad registrada en gastos o el año en curso."""
     anio_actual = timezone.localdate().year
     anios_solicitudes = set(
-        SolicitudGasto.objects.annotate(y=ExtractYear("fecha_creacion")).values_list(
-            "y", flat=True
-        )
+        SolicitudGasto.objects.annotate(y=ExtractYear("fecha_creacion"))
+        .order_by()
+        .values_list("y", flat=True)
+        .distinct()
     )
     anios_pagos = set(
-        PagoExterno.objects.annotate(y=ExtractYear("fecha_pago")).values_list(
-            "y", flat=True
-        )
+        PagoExterno.objects.annotate(y=ExtractYear("fecha_pago"))
+        .order_by()
+        .values_list("y", flat=True)
+        .distinct()
     )
     todos = {int(y) for y in (anios_solicitudes | anios_pagos | {anio_actual}) if y is not None}
     return tuple(sorted(todos, reverse=True))
@@ -480,28 +482,54 @@ def obtener_reporte_cuatrimestral_gastos(
         ),
     )
 
-    cuatrimestres_dto: list[MetricasCuatrimestreDTO] = []
-    for numero, etiqueta, inicio_c, fin_c in rangos_cuatrimestres:
-        solicitudes_cuatrimestre = solicitudes.filter(
-            fecha_creacion__date__range=(inicio_c, fin_c)
+    inicio_anio = date(anio_elegido, 1, 1)
+    fin_anio = date(anio_elegido, 12, 31)
+    agregaciones_solicitudes_c: dict[str, Any] = {}
+    agregaciones_pagos_c: dict[str, Any] = {}
+    for numero, _etiqueta, inicio_c, fin_c in rangos_cuatrimestres:
+        cond_sol = Q(fecha_creacion__date__range=(inicio_c, fin_c))
+        agregaciones_solicitudes_c[f"cantidad_{numero}"] = Count("id", filter=cond_sol)
+        agregaciones_solicitudes_c[f"monto_{numero}"] = Coalesce(
+            Sum("monto_estimado", filter=cond_sol),
+            CERO,
         )
-        pagos_cuatrimestre = pagos.filter(fecha_pago__range=(inicio_c, fin_c))
-        solicitudes_c_agg = _agregar_solicitudes(solicitudes_cuatrimestre)
-        pagos_c_agg = _agregar_pagos(pagos_cuatrimestre)
-        cuatrimestres_dto.append(
-            MetricasCuatrimestreDTO(
-                cuatrimestre=numero,
-                etiqueta=etiqueta,
-                fecha_inicio=inicio_c,
-                fecha_fin=fin_c,
-                cantidad_solicitudes=solicitudes_c_agg["cantidad"] or 0,
-                monto_solicitado=solicitudes_c_agg["monto"],
-                cantidad_pagos=pagos_c_agg["cantidad"] or 0,
-                monto_erogado_bruto=pagos_c_agg["bruto"],
-                monto_retencion_atp=pagos_c_agg["atp"],
-                monto_neto_transferido=pagos_c_agg["neto"],
-            )
+        cond_pago = Q(fecha_pago__range=(inicio_c, fin_c))
+        agregaciones_pagos_c[f"cantidad_{numero}"] = Count("id", filter=cond_pago)
+        agregaciones_pagos_c[f"bruto_{numero}"] = Coalesce(
+            Sum("monto_bruto", filter=cond_pago),
+            CERO,
         )
+        agregaciones_pagos_c[f"atp_{numero}"] = Coalesce(
+            Sum("monto_retencion_atp", filter=cond_pago),
+            CERO,
+        )
+        agregaciones_pagos_c[f"neto_{numero}"] = Coalesce(
+            Sum("importe", filter=cond_pago),
+            CERO,
+        )
+
+    solicitudes_cuatrimestres_agg = solicitudes.filter(
+        fecha_creacion__date__range=(inicio_anio, fin_anio)
+    ).aggregate(**agregaciones_solicitudes_c)
+    pagos_cuatrimestres_agg = pagos.filter(
+        fecha_pago__range=(inicio_anio, fin_anio)
+    ).aggregate(**agregaciones_pagos_c)
+
+    cuatrimestres_dto: list[MetricasCuatrimestreDTO] = [
+        MetricasCuatrimestreDTO(
+            cuatrimestre=numero,
+            etiqueta=etiqueta,
+            fecha_inicio=inicio_c,
+            fecha_fin=fin_c,
+            cantidad_solicitudes=solicitudes_cuatrimestres_agg[f"cantidad_{numero}"] or 0,
+            monto_solicitado=solicitudes_cuatrimestres_agg[f"monto_{numero}"],
+            cantidad_pagos=pagos_cuatrimestres_agg[f"cantidad_{numero}"] or 0,
+            monto_erogado_bruto=pagos_cuatrimestres_agg[f"bruto_{numero}"],
+            monto_retencion_atp=pagos_cuatrimestres_agg[f"atp_{numero}"],
+            monto_neto_transferido=pagos_cuatrimestres_agg[f"neto_{numero}"],
+        )
+        for numero, etiqueta, inicio_c, fin_c in rangos_cuatrimestres
+    ]
 
     max_bruto_cuatrimestre = max(
         (dto.monto_erogado_bruto for dto in cuatrimestres_dto),

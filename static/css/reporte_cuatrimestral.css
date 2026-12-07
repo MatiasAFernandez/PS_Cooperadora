@@ -80,6 +80,10 @@
   flex: none;
 }
 
+html:not(.js) .rep-wrap .top-acts {
+  display: none;
+}
+
 .rep-wrap .rep-alert {
   margin: 0 0 16px;
 }
@@ -368,10 +372,14 @@
 }
 
 .rep-wrap .kpi-pend-count {
-  color: var(--st-danger-fg);
+  color: var(--ink-strong);
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
   line-height: 1.4;
+}
+
+.rep-wrap .kpi.alert-card.is-err .kpi-pend-count {
+  color: var(--st-danger-fg);
 }
 
 .rep-wrap .kpi-pend-count strong {
@@ -671,8 +679,6 @@
 
 .rep-wrap .hbar-label b {
   color: var(--ink-strong);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
   font-weight: var(--font-semibold);
 }
 
@@ -808,9 +814,15 @@
   color: var(--ink-strong);
 }
 
-.rep-wrap table.dense tfoot td {
+.rep-wrap table.dense tfoot td,
+.rep-wrap table.dense tfoot th {
   border-bottom: 0;
   color: var(--ink-strong);
+}
+
+.rep-wrap table.dense tfoot th {
+  text-align: left;
+  font-weight: var(--font-bold);
 }
 
 .rep-wrap .cc-cell-title {
@@ -914,7 +926,8 @@
   }
 
   .rep-wrap table.dense.mob-cards tbody td,
-  .rep-wrap table.dense.mob-cards tfoot td {
+  .rep-wrap table.dense.mob-cards tfoot td,
+  .rep-wrap table.dense.mob-cards tfoot th {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -928,7 +941,8 @@
   }
 
   .rep-wrap table.dense.mob-cards tbody td::before,
-  .rep-wrap table.dense.mob-cards tfoot td::before {
+  .rep-wrap table.dense.mob-cards tfoot td::before,
+  .rep-wrap table.dense.mob-cards tfoot th::before {
     content: attr(data-label);
     font-size: 11px;
     font-weight: var(--font-semibold);
@@ -941,7 +955,8 @@
   }
 
   .rep-wrap table.dense.mob-cards tbody td > *,
-  .rep-wrap table.dense.mob-cards tfoot td > * {
+  .rep-wrap table.dense.mob-cards tfoot td > *,
+  .rep-wrap table.dense.mob-cards tfoot th > * {
     min-width: 0;
     max-width: 100%;
   }

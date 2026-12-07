@@ -326,7 +326,7 @@ class RespaldoSolicitudForm(FormularioConfigurableMixin, forms.Form):
     respaldo_archivo = forms.FileField(
         label="Respaldo comercial",
         required=False,
-        widget=forms.ClearableFileInput(
+        widget=forms.FileInput(
             attrs={"accept": ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"}
         ),
     )
@@ -615,7 +615,7 @@ class DocumentoGastoForm(forms.Form):
     archivo = forms.FileField(
         label="Documento de respaldo",
         error_messages={"required": "Seleccioná un documento de respaldo."},
-        widget=forms.ClearableFileInput(
+        widget=forms.FileInput(
             attrs={"accept": ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"}
         ),
     )

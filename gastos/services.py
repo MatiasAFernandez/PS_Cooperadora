@@ -520,6 +520,54 @@ def obtener_deuda_documental_por_titular(
     return tuple(titulares)
 
 
+def _validar_monto_estimado_solicitud(monto_estimado: Any) -> Decimal:
+    """Valida que monto_estimado sea un Decimal finito en [0.01, 9999999999.99]."""
+    if isinstance(monto_estimado, bool) or monto_estimado is None:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+        )
+    if isinstance(monto_estimado, Decimal):
+        monto = monto_estimado
+    elif isinstance(monto_estimado, (int, float)):
+        try:
+            monto = Decimal(str(monto_estimado))
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+            ) from exc
+    elif isinstance(monto_estimado, str):
+        texto = monto_estimado.strip()
+        if not texto:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+            )
+        try:
+            monto = Decimal(texto)
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+            ) from exc
+    else:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+        )
+
+    if not monto.is_finite() or monto <= Decimal("0") or monto < Decimal("0.01"):
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+        )
+    exponent = monto.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -2:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser positivo con hasta dos decimales."]}
+        )
+    if monto > MAX_PARAMETRO_DECIMAL:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado excede el máximo permitido."]}
+        )
+    return monto.quantize(Decimal("0.01"))
+
+
 def crear_solicitud_gasto(
     *,
     actor: Any,
@@ -546,14 +594,18 @@ def crear_solicitud_gasto(
     if not has_capability(actor, "gastos.presentar"):
         raise PermissionDenied("El actor no posee la capacidad 'gastos.presentar'.")
 
-    from django.core.exceptions import ValidationError
+    monto_validado = _validar_monto_estimado_solicitud(monto_estimado)
 
     from gastos.forms import SolicitudGastoForm
 
     entrada = datos_formulario.copy() if datos_formulario is not None else {}
-    entrada.update(concepto=concepto, monto_estimado=monto_estimado,
-                   unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
-                   centro_costo=getattr(centro_costo, "pk", centro_costo) or "")
+    entrada.update(
+        concepto=concepto,
+        monto_estimado=monto_validado,
+        unidad_requirente=unidad_requirente,
+        tipo_flujo=tipo_flujo,
+        centro_costo=getattr(centro_costo, "pk", centro_costo) or "",
+    )
     formulario = SolicitudGastoForm(entrada, archivos_formulario)
     if formulario.config_revision:
         if not formulario.is_valid():
@@ -567,7 +619,7 @@ def crear_solicitud_gasto(
         motivo = permiso.mensaje_bloqueo_automatico(resumen_deuda.motivo_bloqueo)
         if motivo is None:
             solicitud = _guardar_solicitud_gasto(
-                actor=actor, concepto=concepto, monto_estimado=monto_estimado,
+                actor=actor, concepto=concepto, monto_estimado=monto_validado,
                 unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
                 centro_costo=centro_costo, datos_transferencia=datos_transferencia,
                 origen_proveedor_frecuente=origen_proveedor_frecuente,

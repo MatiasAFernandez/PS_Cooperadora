@@ -138,10 +138,10 @@
       </div>
     </div>
 
-    <div class="card kpi alert-card is-err" id="kpiPendCard">
+    <div class="card kpi{% if pendientes_actuales.sin_factura.cantidad > 0 or pendientes_actuales.sin_atp.cantidad > 0 %} alert-card is-err{% endif %}" id="kpiPendCard">
       <div class="kpi-lbl">
         <span>Pendientes hoy</span>
-        <span class="status-pill status-error">Alcance global</span>
+        <span class="status-pill {% if pendientes_actuales.sin_factura.cantidad > 0 or pendientes_actuales.sin_atp.cantidad > 0 %}status-error{% else %}status-neutral{% endif %}">Alcance global</span>
       </div>
       <div class="kpi-pend-count" id="kpiPendMain">
         {% with cantidad=pendientes_actuales.sin_factura.cantidad %}
@@ -338,7 +338,7 @@
             <th scope="col">Centro de costo</th>
             <th scope="col" class="cnt">Solicitudes</th>
             <th scope="col" class="num">Comprometido (por pagar)</th>
-            <th scope="col" class="num">Bruto Pagado</th>
+            <th scope="col" class="num">Bruto pagado</th>
             <th scope="col" class="num">Retención ATP</th>
             <th scope="col" class="num">Neto transferido</th>
           </tr>
@@ -368,7 +368,7 @@
                 {% endif %}
               </div>
             </td>
-            <td data-label="Bruto Pagado" class="num font-tabular rep-col-bruto">
+            <td data-label="Bruto pagado" class="num font-tabular rep-col-bruto">
               <div class="cc-cell-val">
                 <span class="rep-money">{{ cc.monto_erogado_bruto|ars }}</span>
                 <div class="cc-cell-sub">{{ cc.cantidad_pagos }} pago{{ cc.cantidad_pagos|pluralize }}</div>
@@ -389,14 +389,14 @@
         </tbody>
         <tfoot>
           <tr>
-            <td data-label="Total">TOTAL DEL PERÍODO</td>
+            <th scope="row" data-label="Total">TOTAL DEL PERÍODO</th>
             <td data-label="Solicitudes" class="cnt font-tabular">
               <span class="rep-money">{{ reporte.totales.cantidad_solicitudes }} ({{ reporte.totales.monto_solicitado|ars }})</span>
             </td>
             <td data-label="Comprometido (por pagar)" class="num font-tabular">
               <span class="rep-money">{{ reporte.totales.monto_comprometido|ars }}</span>
             </td>
-            <td data-label="Bruto Pagado" class="num font-tabular">
+            <td data-label="Bruto pagado" class="num font-tabular">
               <span class="rep-money">{{ reporte.totales.monto_erogado_bruto|ars }} ({{ reporte.totales.cantidad_pagos }})</span>
             </td>
             <td data-label="Retención ATP" class="num font-tabular">
