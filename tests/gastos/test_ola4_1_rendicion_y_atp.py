@@ -468,10 +468,13 @@ def test_rendicion_bordes_archivo_faltante_y_limite_bytes(settings, tmp_path, mo
     assert resp_tope.status_code == 302
 
 
-def test_pago_form_sin_atp_ni_referencia_y_fecha_precargada(settings, tmp_path):
+def test_pago_form_sin_atp_ni_referencia_y_fecha_precargada(
+    settings, tmp_path, fake_document_provider
+):
     from django.utils import timezone
 
     operario, _, _, _ = _crear_escenario_rendicion(settings, tmp_path)
+    settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(opciones=[])
     sol_compra = crear_gasto_sintetico(
         solicitante=operario,
         estado=EstadoSolicitud.ACEPTADA,
@@ -510,7 +513,9 @@ def test_pago_form_sin_atp_ni_referencia_y_fecha_precargada(settings, tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_ola4_1_rendicion_y_pago_browser_escritorio_movil_y_sin_js(live_server, settings, tmp_path):
+def test_ola4_1_rendicion_y_pago_browser_escritorio_movil_y_sin_js(
+    live_server, settings, tmp_path, fake_document_provider
+):
     from tests.test_ola2c_a_browser import (
         _cookie_sesion,
         _crear_contexto,
@@ -519,6 +524,7 @@ def test_ola4_1_rendicion_y_pago_browser_escritorio_movil_y_sin_js(live_server, 
     )
 
     operario, _, _, _ = _crear_escenario_rendicion(settings, tmp_path)
+    settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(opciones=[])
     sol_aceptada = crear_gasto_sintetico(
         solicitante=operario,
         estado=EstadoSolicitud.ACEPTADA,
