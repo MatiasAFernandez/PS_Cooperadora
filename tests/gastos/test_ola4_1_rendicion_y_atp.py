@@ -28,12 +28,6 @@ from gastos.models import (
 )
 from gastos.rendicion_mensual import sanitizar_celda_csv
 from tests.soporte_gastos import crear_gasto_sintetico
-from tests.test_ola2c_a_browser import (
-    _cookie_sesion,
-    _crear_contexto,
-    _lanzar_navegador,
-    sync_playwright,
-)
 
 pytestmark = pytest.mark.django_db
 
@@ -517,6 +511,13 @@ def test_pago_form_sin_atp_ni_referencia_y_fecha_precargada(settings, tmp_path):
 
 @pytest.mark.django_db(transaction=True)
 def test_ola4_1_rendicion_y_pago_browser_escritorio_movil_y_sin_js(live_server, settings, tmp_path):
+    from tests.test_ola2c_a_browser import (
+        _cookie_sesion,
+        _crear_contexto,
+        _lanzar_navegador,
+        sync_playwright,
+    )
+
     operario, _, _, _ = _crear_escenario_rendicion(settings, tmp_path)
     sol_aceptada = crear_gasto_sintetico(
         solicitante=operario,

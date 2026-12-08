@@ -331,9 +331,9 @@ def test_ux20_presentar_sin_tooltips_por_defecto_novalidate_opcionales_y_placeho
     assert 'enctype="multipart/form-data" novalidate>' in html
     assert 'name="unidad_requirente"' not in html
 
-    # Unificación de (Opcional) sin pills badge-neutral Opcional
+    # Unificación de (Opcional) / (Opcional al solicitar) sin pills badge-neutral Opcional
     assert '<span class="badge badge-neutral">Opcional</span>' not in html
-    assert html.count('<span class="field-optional">(Opcional)</span>') >= 3
+    assert html.count('<span class="field-optional">(Opcional') >= 3
     assert (
         'for="id_proveedor_frecuente">Proveedor frecuente '
         '<span class="field-optional">(Opcional)</span></label>'
