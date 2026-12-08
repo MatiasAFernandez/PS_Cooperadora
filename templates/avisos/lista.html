@@ -4,7 +4,7 @@
 {% block title %}Avisos — Cooperadora UTN FRRe{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'avisos/avisos.css' %}">
+<link rel="stylesheet" href="{% static 'avisos/avisos.css' %}?v=1">
 {% endblock %}
 
 {% block content %}
@@ -17,6 +17,10 @@
     </header>
 
     {% include "comunes/mensajes_flash.html" %}
+
+    {% if preferencias.fields %}
+    {% include "avisos/preferencias.html" %}
+    {% endif %}
 
     <nav class="ui-tabs-segmented avisos-tabs" aria-label="Filtrar avisos">
         <a href="{% url 'avisos:lista' %}?estado=todos"
@@ -57,6 +61,8 @@
                     <h2 class="avisos-evento">Factura observada (solicitud #{{ aviso.solicitud_id }})</h2>
                     {% elif item.es_observacion_facturacion %}
                     <h2 class="avisos-evento">Solicitud de facturación #{{ item.numero_visible }} observada</h2>
+                    {% elif item.titulo_facturacion %}
+                    <h2 class="avisos-evento">{{ item.titulo_facturacion }} (solicitud #{{ item.numero_visible }})</h2>
                     {% else %}
                     <h2 class="avisos-evento">Nueva solicitud de gasto #{{ aviso.solicitud_id }}</h2>
                     {% endif %}
@@ -87,6 +93,10 @@
                 {% elif item.es_observacion_facturacion and item.fecha_evento %}
                 <p class="avisos-fecha">
                     Observación del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
+                </p>
+                {% elif item.titulo_facturacion and item.fecha_evento %}
+                <p class="avisos-fecha">
+                    Evento del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
                 </p>
                 {% else %}
                 <p class="avisos-fecha">

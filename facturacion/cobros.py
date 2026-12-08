@@ -62,6 +62,14 @@ def respaldos_cobro(actor, solicitud):
     )
 
 
+def _avisar_cobro_informado(cobro):
+    if cobro.procedencia == "SOLICITANTE":
+        from avisos.models import TipoAviso
+        from avisos.services import programar_aviso_facturacion
+
+        programar_aviso_facturacion(TipoAviso.COBRO_INFORMADO, cobro.pk)
+
+
 def registrar_cobro(*, actor, numero, datos, archivo=None):
     solicitud = autorizar_cobro(actor, numero)
     puede_confirmar = puede_confirmar_al_registrar(actor)
@@ -153,6 +161,7 @@ def registrar_cobro(*, actor, numero, datos, archivo=None):
                         "motivo": "Ingreso externo cotejado y confirmado al registrar el cobro.",
                     },
                 )
+            _avisar_cobro_informado(cobro)
             return cobro
     except IntegrityError as exc:
         if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) in {
@@ -366,7 +375,7 @@ def corregir_cobro(
                 reemplaza_id=ultima_version.pk,
                 _escrituras=escrituras,
             )
-            return CobroExterno.objects.create(
+            cobro = CobroExterno.objects.create(
                 solicitud=solicitud,
                 **campos,
                 documento=documento,
@@ -375,6 +384,8 @@ def corregir_cobro(
                 reemplaza=previo,
                 motivo_correccion=d["motivo"],
             )
+            _avisar_cobro_informado(cobro)
+            return cobro
     except IntegrityError as exc:
         if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) in {
             "uq_cobro_operacion_global",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import cast
 from urllib.parse import urlencode
 
@@ -9,18 +10,19 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from avisos.configuracion import PreferenciasAvisosForm
+from avisos.eventos_facturacion import FUENTES_FACTURACION, hechos_facturacion_visibles
 from avisos.models import Aviso, TipoAviso
 from avisos.permisos import (
     TIPO_EVENTO_PAGO_REGISTRADO,
     avisos_autorizados_queryset,
-    eventos_observacion_facturacion_visibles,
     puede_acceder_bandeja_avisos,
 )
 from documentos.models import RevisionDocumento
@@ -125,21 +127,17 @@ def lista(request: HttpRequest) -> HttpResponse:
         if revisiones_ids
         else {}
     )
-    evento_facturacion_ids = [
-        aviso.evento_facturacion_id
-        for aviso in page_obj.object_list
-        if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
-    ]
-    observaciones_por_id = (
-        {
-            evento["pk"]: evento
-            for evento in eventos_observacion_facturacion_visibles(actor)
-            .filter(pk__in=evento_facturacion_ids)
-            .values("pk", "fecha_hora", "numero_visible")
-        }
-        if evento_facturacion_ids
-        else {}
-    )
+    ids_facturacion = defaultdict(list)
+    for aviso in page_obj.object_list:
+        if fuente := FUENTES_FACTURACION.get(aviso.tipo):
+            ids_facturacion[aviso.tipo].append(getattr(aviso, fuente.campo_aviso))
+    hechos_por_tipo_id = {
+        (tipo, hecho["pk"]): hecho
+        for tipo, ids in ids_facturacion.items()
+        for hecho in hechos_facturacion_visibles(tipo, actor)
+        .filter(pk__in=ids)
+        .values("pk", "fecha_evento", "numero_visible")
+    }
 
     items_pagina: list[dict[str, object]] = []
     for aviso in page_obj.object_list:
@@ -147,6 +145,7 @@ def lista(request: HttpRequest) -> HttpResponse:
         es_pago = aviso.tipo == TipoAviso.PAGO_EXTERNO_REGISTRADO
         es_factura_observada = aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO
         es_observacion_facturacion = aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+        fuente = FUENTES_FACTURACION.get(aviso.tipo)
         resultado_evento = ""
         fecha_evento = None
         numero_visible = aviso.solicitud_id
@@ -165,12 +164,12 @@ def lista(request: HttpRequest) -> HttpResponse:
                 fecha_evento = evento_pago["fecha_hora"]
         elif es_factura_observada:
             fecha_evento = fechas_revision_por_id.get(aviso.revision_documento_id)
-        elif es_observacion_facturacion:
-            observacion = observaciones_por_id.get(aviso.evento_facturacion_id)
-            if observacion is None:
+        elif fuente:
+            hecho = hechos_por_tipo_id.get((aviso.tipo, getattr(aviso, fuente.campo_aviso)))
+            if hecho is None:
                 continue
-            fecha_evento = observacion["fecha_hora"]
-            numero_visible = observacion["numero_visible"]
+            fecha_evento = hecho["fecha_evento"]
+            numero_visible = hecho["numero_visible"]
         items_pagina.append(
             {
                 "aviso": aviso,
@@ -178,6 +177,7 @@ def lista(request: HttpRequest) -> HttpResponse:
                 "es_pago": es_pago,
                 "es_factura_observada": es_factura_observada,
                 "es_observacion_facturacion": es_observacion_facturacion,
+                "titulo_facturacion": fuente.titulo if fuente else "",
                 "numero_visible": numero_visible,
                 "resultado_evento": resultado_evento,
                 "fecha_evento": fecha_evento,
@@ -195,8 +195,29 @@ def lista(request: HttpRequest) -> HttpResponse:
             "page_obj": page_obj,
             "total": paginator.count,
             "total_no_leidos": total_no_leidos,
+            "preferencias": PreferenciasAvisosForm(actor=actor),
+            "preferencias_abiertas": request.GET.get("seccion") == "preferencias",
         },
     )
+
+
+@never_cache
+@require_POST
+def guardar_preferencias(request: HttpRequest) -> HttpResponse:
+    actor = _autorizar(request)
+    form = PreferenciasAvisosForm(request.POST, actor=actor)
+    if not form.fields:
+        raise PermissionDenied("Tu cuenta no tiene avisos configurables.")
+    if not form.is_valid():
+        return HttpResponseBadRequest()
+    if form.guardar():
+        messages.success(request, "Guardaste tus preferencias de avisos.")
+    else:
+        messages.warning(
+            request, "El formulario de preferencias quedó desactualizado. "
+            "Revisá los valores actuales y volvé a guardar.",
+        )
+    return _volver_a_bandeja(request, preferencias=True)
 
 
 @never_cache
@@ -223,7 +244,7 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
     )
     referencia = (
         "de Facturación"
-        if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
+        if aviso.tipo in FUENTES_FACTURACION
         else f"de la solicitud #{aviso.solicitud_id}"
     )
 
@@ -238,6 +259,10 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
             f"El aviso {referencia} ya estaba marcado como leído.",
         )
 
+    return _volver_a_bandeja(request)
+
+
+def _volver_a_bandeja(request: HttpRequest, *, preferencias=False) -> HttpResponse:
     estado = request.POST.get("estado", "todos")
     if estado not in ESTADOS_VALIDOS:
         estado = "todos"
@@ -247,5 +272,7 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
     if page_num is not None and page_num > 1:
         params.append(("page", str(page_num)))
 
+    if preferencias:
+        params.append(("seccion", "preferencias"))
     destino = f"{reverse('avisos:lista')}?{urlencode(params)}"
-    return redirect(destino)
+    return redirect(f"{destino}#avisos-preferencias" if preferencias else destino)

@@ -8,11 +8,15 @@ from functools import reduce
 
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
 
-from avisos.models import Aviso, TipoAviso
+from avisos.eventos_facturacion import (
+    FUENTES_FACTURACION,
+    hechos_facturacion,
+    hechos_facturacion_visibles,
+)
+from avisos.models import TIPOS_FACTURACION, Aviso, TipoAviso
 from comunes.models import Circuito
 from documentos.models import Documento, RevisionDocumento
 from facturacion.models import EstadoSolicitudFacturacion, EventoFacturacion
-from facturacion.permissions import filtrar_solicitudes_visibles
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto, TipoFlujoGasto
 from gastos.queries import visible_expenses
 from identidad.services import Actor, has_capability
@@ -32,7 +36,7 @@ TIPOS_AVISO_POR_CIRCUITO: dict[Circuito, tuple[str, ...]] = {
         TipoAviso.PAGO_EXTERNO_REGISTRADO,
         TipoAviso.FACTURA_OBSERVADA_GASTO,
     ),
-    Circuito.FACTURACION: (TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,),
+    Circuito.FACTURACION: TIPOS_FACTURACION,
 }
 TIPOS_AVISO_ADMITIDOS = (
     TIPOS_AVISO_POR_CIRCUITO[Circuito.GASTO] + TIPOS_AVISO_POR_CIRCUITO[Circuito.FACTURACION]
@@ -106,43 +110,9 @@ def puede_acceder_bandeja_avisos(actor: Actor | None) -> bool:
     return puede_acceder_avisos_gastos(actor) or puede_acceder_avisos_facturacion(actor)
 
 
-def eventos_observacion_facturacion() -> QuerySet[EventoFacturacion]:
-    """Selecciona hechos confirmados de observación de una solicitud de Facturación."""
-    return EventoFacturacion.objects.filter(
-        tipo_evento=TIPO_EVENTO_OBSERVACION_FACTURACION,
-        estado_resultante=EstadoSolicitudFacturacion.OBSERVADA,
-        solicitud__tramite_base__circuito=Circuito.FACTURACION,
-        solicitud_id=F("solicitud__tramite_base__numero_publico"),
-    )
-
-
-def eventos_observacion_facturacion_visibles(actor: Actor) -> QuerySet[EventoFacturacion]:
-    solicitudes = filtrar_solicitudes_visibles(actor).filter(
-        tramite_base__solicitante_actor_id=str(actor.subject_id)
-    )
-    return eventos_observacion_facturacion().filter(
-        solicitud_id__in=solicitudes.values("pk")
-    ).annotate(
-        numero_visible=Subquery(
-            solicitudes.filter(pk=OuterRef("solicitud_id")).values("numero_visible")[:1]
-        )
-    )
-
-
-def observacion_facturacion_autorizada(
-    *,
-    actor: Actor | None,
-    destinatario_id: int,
-    solicitud_id: int,
-    evento_facturacion_id: int | None,
-) -> EventoFacturacion | None:
-    if actor is None or actor.subject_id != destinatario_id:
-        return None
-    return (
-        eventos_observacion_facturacion_visibles(actor)
-        .filter(pk=evento_facturacion_id, solicitud_id=solicitud_id)
-        .only("fecha_hora", "solicitud_id")
-        .first()
+def puede_recibir_aviso_nuevo_gasto(actor: Actor | None) -> bool:
+    return has_capability(actor, CAPACIDAD_CONSULTAR_TODAS) and has_capability(
+        actor, CAPACIDAD_DECIDIR,
     )
 
 
@@ -154,7 +124,7 @@ def observacion_facturacion_vigente(evento_id: int) -> bool:
         tipo_evento=TIPO_EVENTO_OBSERVACION_FACTURACION,
     )
     return (
-        eventos_observacion_facturacion()
+        hechos_facturacion(TipoAviso.SOLICITUD_FACTURACION_OBSERVADA)
         .filter(pk=evento_id, solicitud__estado=EstadoSolicitudFacturacion.OBSERVADA)
         .exclude(solicitud__observacion_vigente="")
         .filter(~Exists(observacion_posterior))
@@ -179,8 +149,7 @@ def evaluar_autorizacion_aviso(
         if (
             actor is None
             or actor.subject_id != destinatario_id
-            or not has_capability(actor, CAPACIDAD_CONSULTAR_TODAS)
-            or not has_capability(actor, CAPACIDAD_DECIDIR)
+            or not puede_recibir_aviso_nuevo_gasto(actor)
         ):
             return False, "sin_permisos"
         return True, ""
@@ -236,9 +205,7 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
 
     filtros_tipo: list[Q] = []
 
-    if has_capability(actor, CAPACIDAD_CONSULTAR_TODAS) and has_capability(
-        actor, CAPACIDAD_DECIDIR
-    ):
+    if puede_recibir_aviso_nuevo_gasto(actor):
         autor_es_titular = Exists(
             SolicitudGasto.objects.filter(
                 pk=OuterRef("solicitud_id"),
@@ -315,22 +282,13 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
         )
 
     if puede_acceder_avisos_facturacion(actor):
-        evento_facturacion_valido = Exists(
-            eventos_observacion_facturacion_visibles(actor).filter(
-                pk=OuterRef("evento_facturacion_id"),
-                solicitud_id=OuterRef("solicitud_id"),
+        for tipo, fuente in FUENTES_FACTURACION.items():
+            evento_valido = Exists(
+                hechos_facturacion_visibles(tipo, actor).filter(
+                    pk=OuterRef(fuente.campo_aviso), solicitud_aviso_id=OuterRef("solicitud_id"),
+                )
             )
-        )
-        filtros_tipo.append(
-            Q(
-                tipo=TipoAviso.SOLICITUD_FACTURACION_OBSERVADA,
-                decision_id__isnull=True,
-                evento_pago_id__isnull=True,
-                revision_documento_id__isnull=True,
-                evento_facturacion_id__isnull=False,
-            )
-            & evento_facturacion_valido
-        )
+            filtros_tipo.append(Q(tipo=tipo) & evento_valido)
 
     if not filtros_tipo:
         return Aviso.objects.none()

@@ -151,7 +151,10 @@ class ComandoCorreoAviso(BaseCommand):
         for intencion in intenciones:
             aviso = intencion.aviso
             if self.circuito == Circuito.FACTURACION:
-                fuente = f"evento_facturacion={aviso.evento_facturacion_id or '-'}"
+                fuente = (
+                    f"evento_facturacion={aviso.evento_facturacion_id or '-'} "
+                    f"origen_facturacion={aviso.origen_facturacion_id or '-'}"
+                )
             else:
                 fuente = (
                     f"decision={aviso.decision_id or '-'} "

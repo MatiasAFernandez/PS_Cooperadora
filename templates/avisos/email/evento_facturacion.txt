@@ -1,0 +1,7 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+{{ titulo }}
+Solicitud de facturación #{{ numero }}
+Fecha: {{ fecha_evento }}
+
+Ver solicitud: {{ enlace }}

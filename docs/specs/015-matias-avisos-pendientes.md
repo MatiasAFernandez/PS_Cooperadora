@@ -19,7 +19,37 @@
   conserva la fecha del hecho histórico mientras el titular tenga acceso.
 - La bandeja y el contador se comparten con Gastos. Los enlaces y las operaciones
   de correo usan circuito y número público para identificar el trámite.
-  El momento de aviso queda para validación en la demo.
+
+## Eventos y destinatarios de Avisos
+
+| Circuito | Solicitante titular | Operador de Cooperadora |
+|---|---|---|
+| Facturación | Factura registrada o modificada, respaldo de factura actualizado y solicitud observada | Solicitud nueva, cobro informado o corregido por el solicitante y corrección de una solicitud observada |
+| Gastos | Decisión sobre la solicitud, pago externo registrado y factura del proveedor observada | Solicitud nueva |
+
+El registro de la factura genera un aviso aunque el PDF se adjunte después. Si
+la factura se registra junto con el PDF, se genera un solo aviso. Actualizar el
+respaldo de una factura por separado constituye otro hecho. Cada aviso se vincula
+al trámite protegido sin adjuntar documentación ni reproducir observaciones.
+En Facturación, el evento se procesa al confirmar la transacción y se registra
+una vez por destinatario y hecho. Los operadores destinatarios tienen una
+identidad activa, acceso global al circuito y capacidad para intervenir en el
+evento. El autor de la acción queda fuera de la distribución a operadores.
+
+En **Avisos → Mis preferencias**, cada cuenta elige los eventos que quiere
+recibir en Gastos y Facturación. El panel muestra los eventos habilitados por
+sus permisos y su condición de titular u operador. Las opciones empiezan
+activas salvo que el evento tenga un valor inicial registrado en la versión
+anterior. La elección de la cuenta prevalece sobre ese valor y se aplica al
+aviso web y al correo si el canal está habilitado. Al desactivar un evento,
+la cuenta conserva su historial web y omite los correos pendientes o fallidos
+que se intenten procesar mientras siga desactivado. Al volver a activarlo,
+sólo se notifican los hechos ocurridos desde la reactivación, incluso al usar
+un comando de recuperación o reintento. Si las preferencias cambiaron desde
+que se abrió el panel, el guardado pide revisar los valores vigentes.
+
+Si un cobro ya fue reemplazado, un correo pendiente de la versión anterior
+se omite. El aviso web anterior sigue disponible en el historial.
 
 ## Resaltado de pendientes en la bandeja
 
@@ -67,7 +97,8 @@ tiene un paso que ejecutar y Cooperadora debe cargar la factura o verificar los
 cobros. La operadora ve si falta que el titular registre el cobro o corrija una
 observación. Las tarjetas de atención explican el siguiente paso junto al botón.
 
-- Estado: para validar eventos y destinatarios; necesidad confirmada.
+- Estado: eventos y destinatarios definidos para #78. La activación del correo
+  real depende de la configuración del entorno.
 - Issue: [#78](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/78).
 - Responsable principal: Matías Alejandro Fernández.
 - Rol del compañero: Franco Damián Sánchez revisa contratos compartidos y mantiene gastos/pagos.
@@ -81,11 +112,13 @@ Una solicitud nueva u observada puede pasar días sin atención si el usuario no
 
 ### Incluye
 
-Aviso a Cooperadora por solicitud nueva de facturación; aviso al titular por observación/cambio que requiere acción; acceso inicial a sus pendientes. Contrato mínimo compartido para futuros eventos de gastos.
+Avisos web y por correo por los eventos de Facturación de la tabla, acceso a
+pendientes y preferencias personales por evento para los dos circuitos.
 
 ### No incluye
 
-Enviar correos durante este trabajo documental; implementar deuda/bloqueos; emisión fiscal; asumir entrega del correo como aceptación. Envío de documentos de pagos/proveedor requiere el contrato de Franco.
+Deuda y bloqueos, emisión fiscal, envío de documentación adjunta y nuevos eventos
+de Gastos. La aceptación del correo por el canal de envío no acredita su lectura.
 
 ## Requisitos verificables
 
@@ -96,7 +129,12 @@ Enviar correos durante este trabajo documental; implementar deuda/bloqueos; emis
 
 ## Reglas de negocio
 
-El receptor administrativo será configurable; no publicar direcciones reales. Correo de agrupación, destinatario de factura y actor titular son conceptos distintos. La implementación elegirá el mecanismo más sencillo que cubra persistencia y fallo sin imponer infraestructura anticipada.
+Avisos confirma el acceso y la dirección de la identidad activa del destinatario
+después de abrir la conexión SMTP y antes de enviar. Si pierde acceso, se omite
+el envío. Si cambia la dirección, el intento usa la vigente cuando es válida.
+El correo de agrupación y el destinatario de la
+factura se usan para sus propios fines. La bandeja web funciona con el canal de
+correo deshabilitado.
 
 ## Criterios de aceptación
 
@@ -119,12 +157,15 @@ Correo simulado, acceso por objeto, reenvíos, fallo/reintento y preservación d
 
 ## Preguntas abiertas
 
-Eventos de corrección/cobro/cierre que notifican; direcciones/emisor; adjunto o vínculo; tratamiento de reintentos; alcance del envío al proveedor solicitado en gastos.
+Validación en la demo de la utilidad de los avisos y de la operación con el
+emisor del entorno. Cualquier aviso de cierre o correo a proveedores requiere
+su propia definición.
 
 ## Decisiones
 
 | Fecha | Fuente | Decisión | Consecuencia |
 |---|---|---|---|
 | 2026-10-29 | Demo; síntesis en [acta](../evidence/demo-2026-10-29.md) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
+| 2026-12-06 | Criterios de [#78](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/78) | Avisar por factura, observación, solicitud nueva, cobro informado y corrección. Cada cuenta elige qué avisos recibir por circuito. | Se usa una casilla personal por evento. Los avisos se emiten al destinatario habilitado para ese trámite. |
 
 Fuente: demo de Cooperadora del 29/10/2026, audio y dos transcripciones locales en `docs/fuentes/Demo/`. Matías identificó el 31/10/2026 la versión demostrada: `09095a6d472bfcceeab21a4b371c7880f35e98c4`. Las transcripciones corresponden al mismo audio. No se publica el audio ni su contenido incidental. Registro operativo y síntesis de evidencia: #29.
