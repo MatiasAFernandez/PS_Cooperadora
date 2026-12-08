@@ -1,20 +1,10 @@
 <section class="inicio-page" aria-labelledby="inicio-titulo">
     <header class="inicio-header">
-        <div class="inicio-header-copy">
-            {% if perfil_eyebrow %}
-            <p class="inicio-eyebrow">{{ perfil_eyebrow }}</p>
-            {% endif %}
-            <h1 id="inicio-titulo">{% if nombre_saludo %}Hola, {{ nombre_saludo }}{% else %}Inicio{% endif %}</h1>
-            <p class="inicio-intro">{{ subtitulo_inicio|default:"Accedé rápidamente a los módulos habilitados para tu cuenta." }}</p>
-        </div>
-        {% if accion_primaria %}
-        <div class="inicio-header-actions">
-            <a href="{{ accion_primaria.url }}" class="btn btn-primary">
-                {{ accion_primaria.etiqueta }}
-                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-            </a>
-        </div>
+        {% if perfil_eyebrow %}
+        <p class="inicio-eyebrow">{{ perfil_eyebrow }}</p>
         {% endif %}
+        <h1 id="inicio-titulo">{% if nombre_saludo %}Hola, {{ nombre_saludo }}{% else %}Inicio{% endif %}</h1>
+        <p class="inicio-intro">{{ subtitulo_inicio|default:"Accedé rápidamente a los módulos habilitados para tu cuenta." }}</p>
     </header>
 
     {% if kpis_inicio %}
