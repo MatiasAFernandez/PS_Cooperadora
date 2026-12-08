@@ -145,8 +145,8 @@ class PermisoCircuitoForm(forms.Form):
     accion = forms.ChoiceField(
         required=False,
         choices=[
-            (AccionPermiso.BLOQUEAR, "Bloquear"),
-            (AccionPermiso.HABILITAR, "Habilitar"),
+            (AccionPermiso.BLOQUEAR, "Bloquear solicitudes"),
+            (AccionPermiso.HABILITAR, "Habilitar presentaciones"),
         ],
     )
     cupo = forms.IntegerField(
