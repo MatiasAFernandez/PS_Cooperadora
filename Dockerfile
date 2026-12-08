@@ -1,5 +1,8 @@
 FROM python:3.11-slim
 
+LABEL org.opencontainers.image.source="https://github.com/MatiasAFernandez/PS_Cooperadora" \
+      org.opencontainers.image.description="PS_Cooperadora — Asociación Cooperadora UTN FRRe"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -7,10 +10,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN adduser --disabled-password --gecos "" appuser
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && adduser --disabled-password --gecos "" appuser
 
 COPY requirements/base.txt requirements/prod.txt ./requirements/
-RUN pip install --upgrade pip && pip install -r requirements/prod.txt
+RUN pip install --upgrade pip \
+    && pip install -r requirements/prod.txt \
+    && pip uninstall -y setuptools wheel pip \
+    && rm -rf /usr/local/lib/python3.11/ensurepip/_bundled
 
 COPY manage.py ./
 COPY avisos/ ./avisos/
