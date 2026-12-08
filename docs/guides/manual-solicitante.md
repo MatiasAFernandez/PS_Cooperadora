@@ -5,18 +5,19 @@
 Usá esta guía para pedir una compra, un reintegro o una factura, y para seguir tus trámites
 hasta que Cooperadora los resuelva.
 
-[Ingresar](#ingresar-y-solicitar-una-cuenta) · [Pedir un gasto](#presentar-un-gasto) · [Pedir una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes)
+[Ingresar](#ingresar-y-solicitar-una-cuenta) · [Pedir un gasto](#presentar-un-gasto) · [Pedir una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes) · [Avisos](#personalizar-avisos)
 
 ## Ingresar y solicitar una cuenta
 
-1. Abrí **Ingresar a Cooperadora** (`/cuentas/acceso/`) y usá tu correo electrónico y
-   contraseña.
-2. Si es tu primera vez, elegí **Solicitar cuenta**. Completá tu nombre, correo y contraseña.
-   Área habitual, CUIT/CUIL y legajo son opcionales.
-3. Abrí el enlace que recibas por correo y confirmá tu dirección. Luego aguardá la aprobación de
-   Cooperadora. Si ingresás mientras esperás, verás el estado de tu cuenta.
-4. Cuando te habiliten, **Inicio** mostrará la franja **Tu situación hoy** con tus indicadores
-   activos y los accesos directos disponibles para tu perfil.
+- Si ya tenés una cuenta, abrí la portada de Cooperadora, elegí **Iniciar sesión** e ingresá
+  con tu correo y contraseña.
+- Para dar de alta tu cuenta, elegí **Solicitar cuenta** en la portada. Completá tu nombre,
+  correo y contraseña. Área habitual, CUIT/CUIL y legajo son opcionales. Abrí el enlace
+  que recibas por correo, confirmá tu dirección y aguardá la aprobación de Cooperadora.
+  Si ingresás mientras esperás, vas a ver el estado de tu cuenta.
+
+Con la cuenta habilitada, abrí los circuitos desde **Accesos directos** o el menú.
+Si tenés indicadores activos, aparecen en **Tu situación hoy**.
 
 Si olvidaste tu contraseña, elegí **Olvidé mi contraseña** en la pantalla de ingreso. Si no
 recibís el correo de verificación, revisá correo no deseado y usá **Reenviar correo de
@@ -101,3 +102,10 @@ datos.
 
 En el celular, abrí el menú para cambiar de circuito. Desde la barra superior o el menú de cuenta,
 el selector de **Tema** permite alternar entre **Claro**, **Oscuro** y **Sistema**.
+
+## Personalizar avisos
+
+Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
+**Avisos → Mis preferencias**, elegí los eventos que querés recibir y seleccioná
+**Guardar preferencias**. La elección se aplica en la bandeja y también por
+correo si está habilitado.
