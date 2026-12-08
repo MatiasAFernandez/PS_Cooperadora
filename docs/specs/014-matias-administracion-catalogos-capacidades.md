@@ -92,7 +92,8 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
   con ambos circuitos aparece en cualquiera de esos filtros. El listado muestra
   hasta cinco filas simultáneas y permite acceder al resto mediante desplazamiento.
 - `ADM-R08`: cada circuito se muestra como Habilitado o Bloqueado. El formulario
-  ofrece Bloquear para un circuito habilitado y Habilitar para uno bloqueado.
+  ofrece «Bloquear solicitudes» para un circuito habilitado y «Habilitar
+  presentaciones» para uno bloqueado.
   Cuando una excepción por urgencia habilita Gastos ante la mora, Gestión
   identifica la excepción e informa su vencimiento en el detalle.
   Los cambios de Gastos y Facturación se seleccionan por separado y se guardan

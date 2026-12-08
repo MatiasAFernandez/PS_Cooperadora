@@ -188,8 +188,9 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     assert "Solicitante · Departamento Sistemas" in html_sol
     assert '<h1 id="inicio-titulo">Hola, Ing. Lucía Méndez</h1>' in html_sol
     assert "Elegí el módulo al que querés acceder." not in html_sol
-    assert f'href="{reverse("gastos:presentar")}" class="btn btn-primary"' in html_sol
-    assert f'href="{reverse("facturacion:presentar")}" class="btn btn-secondary"' in html_sol
+    assert 'class="inicio-header-actions"' not in html_sol
+    assert f'href="{reverse("gastos:lista")}" class="inicio-card' in html_sol
+    assert f'href="{reverse("facturacion:lista")}" class="inicio-card' in html_sol
     assert "Tu situación hoy" in html_sol
     assert len(resp_sol.context["kpis_inicio"]) == 4
     assert [k["clave"] for k in resp_sol.context["kpis_inicio"]] == [
@@ -211,7 +212,8 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     assert resp_coop.status_code == 200
     html_coop = resp_coop.content.decode("utf-8")
     assert "Cooperadora · Tesorería" in html_coop
-    assert f'href="{reverse("gastos:lista")}" class="btn btn-primary"' in html_coop
+    assert 'class="inicio-header-actions"' not in html_coop
+    assert f'href="{reverse("gastos:lista")}" class="inicio-card' in html_coop
     assert [k["clave"] for k in resp_coop.context["kpis_inicio"]] == [
         "gastos_por_decidir",
         "gastos_listos_para_pagar",
@@ -281,6 +283,7 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     resp_full = c_full.get(reverse("cuentas:inicio"))
     assert resp_full.status_code == 200
     html_full = resp_full.content.decode("utf-8")
+    assert 'class="inicio-header-actions"' not in html_full
     tarjetas_full = resp_full.context["tarjetas_inicio"]
     assert len(tarjetas_full) == 9
     assert "inicio-grid--few" not in html_full
@@ -574,6 +577,7 @@ def test_perfiles_parciales_lectura_coincidencia_1a1_h2_postergada_y_cta_pago(
     resp_lec = c_lec.get(reverse("cuentas:inicio"))
     html_lec = resp_lec.content.decode("utf-8")
     assert resp_lec.context["perfil_eyebrow"] == "Cooperadora · Consulta"
+    assert 'class="inicio-header-actions"' not in html_lec
     assert "Cooperadora · Cooperadora" not in html_lec
     kpis_lec = {k["clave"]: k for k in resp_lec.context["kpis_inicio"]}
     assert "gastos_listos_para_pagar" not in kpis_lec

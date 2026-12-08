@@ -112,7 +112,7 @@
                       <label class="permiso-accion-control" for="{{ campo.id_for_label }}">
                         {{ campo }}
                         <span class="permiso-accion-copy">
-                          <strong class="permiso-accion-titulo">{{ campo.label }} presentaciones</strong>
+                          <strong class="permiso-accion-titulo">{{ campo.label }}</strong>
                           <span class="permiso-accion-desc">
                             {% if estado.bloqueado %}
                               {% if estado.mora %}
@@ -121,7 +121,7 @@
                                 Retirá el bloqueo manual y volvé a habilitar las presentaciones.
                               {% endif %}
                             {% else %}
-                              Impedí nuevas presentaciones hasta volver a habilitar la cuenta.
+                              Impedí nuevas solicitudes hasta volver a habilitar la cuenta.
                             {% endif %}
                           </span>
                         </span>

@@ -637,6 +637,9 @@ def test_post_permisos_solicitante_conflicto_409_y_aislamiento_demo_local(
     assert c_demo.get(url_demo).status_code == 200
 
     # Bloqueo manual -> 302
+    resp_local = c_local.get(url_local)
+    assert resp_local.status_code == 200
+    assert b'>Bloquear solicitudes</strong>' in resp_local.content
     r_bloq = c_local.post(
         url_local,
         {

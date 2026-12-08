@@ -195,8 +195,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         const activeCols = getComputedStyle(grid)
             .gridTemplateColumns.split(' ')
             .filter(v => parseFloat(v) > 0).length;
-        const cta = document.querySelector('.inicio-header-actions a.btn');
-        const ctaRect = cta ? cta.getBoundingClientRect() : null;
         return {
             overflow: doc.scrollWidth > doc.clientWidth,
             kpiCount: kpis.length,
@@ -208,7 +206,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
             allKpisMin44: kpis.every(k => k.getBoundingClientRect().height >= 44),
             maxCardWidth: Math.max(...cards.map(c => c.getBoundingClientRect().width), 0),
             cols: activeCols,
-            ctaHeight: ctaRect ? ctaRect.height : 0,
         };
     }"""
 
@@ -239,6 +236,7 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 page.goto(url_inicio)
                 page.wait_for_load_state("domcontentloaded")
 
+                assert page.locator(".inicio-header-actions").count() == 0
                 metricas = page.evaluate(js_metricas)
                 assert metricas["overflow"] is False, (ancho, alto, esquema, metricas)
                 assert metricas["kpiCount"] == 4, metricas
@@ -253,7 +251,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                     assert metricas["cols"] == 3, (ancho, metricas)
                 elif ancho <= 640:
                     assert metricas["cols"] == 1, (ancho, metricas)
-                    assert metricas["ctaHeight"] >= 44.0, (ancho, metricas)
                 assert errores == []
                 ctx.close()
 
@@ -320,23 +317,9 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 p_nojs.goto(url_inicio)
                 p_nojs.wait_for_load_state("domcontentloaded")
 
-                assert p_nojs.locator(".inicio-header-actions a.btn-primary").is_visible()
+                assert p_nojs.locator(".inicio-header-actions").count() == 0
                 assert p_nojs.locator("a.inicio-kpi").count() == 4
                 assert p_nojs.locator("a.inicio-card").count() == 4
-                if ancho <= 640:
-                    orden_ctas = p_nojs.evaluate(
-                        """() => {
-                            const pri = document
-                                .querySelector('.inicio-header-actions a.btn-primary')
-                                .getBoundingClientRect();
-                            const sec = document
-                                .querySelector('.inicio-header-actions a.btn-secondary')
-                                .getBoundingClientRect();
-                            return { priTop: pri.top, secTop: sec.top, priH: pri.height };
-                        }"""
-                    )
-                    assert orden_ctas["priTop"] < orden_ctas["secTop"], orden_ctas
-                    assert orden_ctas["priH"] >= 44.0, orden_ctas
                 overflow_nojs = p_nojs.evaluate(
                     "() => document.documentElement.scrollWidth "
                     "> document.documentElement.clientWidth"
@@ -348,6 +331,11 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 p_nojs.wait_for_load_state("domcontentloaded")
                 assert reverse("gastos:lista") in p_nojs.url
                 assert "Compra browser 2B" in p_nojs.content()
+                assert p_nojs.get_by_role("link", name="Nueva solicitud", exact=True).is_visible()
+
+                p_nojs.goto(url_inicio)
+                p_nojs.locator(f'a.inicio-card[href="{reverse("facturacion:lista")}"]').click()
+                assert p_nojs.get_by_role("link", name="Nueva solicitud", exact=True).is_visible()
                 ctx_nojs.close()
         finally:
             browser.close()
