@@ -26,8 +26,14 @@ from .policy import ArchivoInvalido, ArchivoValidado, validar_archivo
 
 TIPOS_POR_CIRCUITO = {
     Circuito.GASTO: {
-        Documento.Tipo.ANEXO_SOLICITUD: {Documento.Procedencia.SOLICITANTE},
-        Documento.Tipo.PRESUPUESTO_PROFORMA: {Documento.Procedencia.SOLICITANTE},
+        Documento.Tipo.ANEXO_SOLICITUD: {
+            Documento.Procedencia.SOLICITANTE,
+            Documento.Procedencia.INTERNO_COOPERADORA,
+        },
+        Documento.Tipo.PRESUPUESTO_PROFORMA: {
+            Documento.Procedencia.SOLICITANTE,
+            Documento.Procedencia.INTERNO_COOPERADORA,
+        },
         Documento.Tipo.FACTURA_PROVEEDOR: {
             Documento.Procedencia.SOLICITANTE,
             Documento.Procedencia.INTERNO_COOPERADORA,
@@ -40,7 +46,10 @@ TIPOS_POR_CIRCUITO = {
         Documento.Tipo.CONSTANCIA_RETENCION_ATP: {Documento.Procedencia.EXTERNO_ATP},
     },
     Circuito.FACTURACION: {
-        Documento.Tipo.ANEXO_SOLICITUD: {Documento.Procedencia.SOLICITANTE},
+        Documento.Tipo.ANEXO_SOLICITUD: {
+            Documento.Procedencia.SOLICITANTE,
+            Documento.Procedencia.INTERNO_COOPERADORA,
+        },
         Documento.Tipo.FACTURA_EMITIDA_XUBIO: {
             Documento.Procedencia.EXTERNO_XUBIO,
             Documento.Procedencia.EXTERNO_OTRO,

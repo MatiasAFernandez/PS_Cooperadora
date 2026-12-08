@@ -252,13 +252,22 @@ def _combinaciones_documentales_para_aporte(
     """Limita las opciones visibles a respaldos comerciales ya admitidos."""
     combinaciones = TIPOS_POR_CIRCUITO[Circuito.GASTO]
     personal = has_capability(actor, "gastos.consultar_todas")
+    es_solicitante_propio = (
+        solicitud is not None
+        and actor is not None
+        and getattr(solicitud, "solicitante_id", None) is not None
+        and solicitud.solicitante_id == actor.subject_id
+    )
     resultado: dict[str, tuple[str, ...]] = {}
     for tipo, procedencias in combinaciones.items():
         if tipo not in TIPOS_RESPALDO_COMERCIAL:
             continue
         if (
             tipo == Documento.Tipo.PRESUPUESTO_PROFORMA
-            and getattr(solicitud, "tipo_flujo", None) == TipoFlujoGasto.REINTEGRO
+            and (
+                getattr(solicitud, "tipo_flujo", None) == TipoFlujoGasto.REINTEGRO
+                or (personal and not es_solicitante_propio)
+            )
         ):
             continue
         permitidas = tuple(
@@ -643,12 +652,17 @@ class SolicitudGastoCreateView(View):
                         _escrituras=escrituras,
                     )
                     if archivo is not None:
+                        procedencia_respaldo = (
+                            Documento.Procedencia.INTERNO_COOPERADORA
+                            if has_capability(actor, "gastos.consultar_todas")
+                            else Documento.Procedencia.SOLICITANTE
+                        )
                         incorporar(
                             actor=actor,
                             referencia=f"gastos:{solicitud.pk}",
                             archivo=archivo,
                             tipo=tipo_respaldo,
-                            procedencia=Documento.Procedencia.SOLICITANTE,
+                            procedencia=procedencia_respaldo,
                             _escrituras=escrituras,
                         )
         except ValidationError as exc:
