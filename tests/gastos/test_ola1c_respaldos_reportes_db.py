@@ -168,7 +168,7 @@ def test_ux12_presentar_detalle_y_documentos_usan_selector_comprobante_sin_sd_dr
             "respaldo_archivo": _pdf_sintetico("presupuesto-err.pdf"),
         },
     )
-    assert resp_pres_err.status_code == 200
+    assert resp_pres_err.status_code == 400
     html_pres_err = resp_pres_err.content.decode("utf-8")
     assert "data-sc-aviso-perdida" in html_pres_err
     assert html_pres_err.count("Volvé a elegir el archivo antes de enviar.") == 1

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import smtplib
 from collections.abc import Iterator
@@ -44,11 +45,10 @@ class ResumenRecordatoriosDTO:
 
 
 def _lock_key_recordatorio(solicitud_id: int, hito_dias: int) -> int:
-    return (
-        (RECORDATORIO_LOCK_NAMESPACE << 32)
-        | ((int(solicitud_id) & 0xFFFFFF) << 8)
-        | (int(hito_dias) & 0xFF)
-    )
+    """Clave firmada de 64 bits (PostgreSQL bigint) sin colisiones por truncamiento."""
+    payload = f"{RECORDATORIO_LOCK_NAMESPACE}:{int(solicitud_id)}:{int(hito_dias)}".encode()
+    digest = hashlib.blake2b(payload, digest_size=8).digest()
+    return int.from_bytes(digest, byteorder="big", signed=True)
 
 
 @contextmanager

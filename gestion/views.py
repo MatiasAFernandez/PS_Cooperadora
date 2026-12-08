@@ -374,12 +374,17 @@ class ReporteFacturacionView(FacturacionView):
             if cuatrimestre and trimestre:
                 raise ValueError
         except (ValueError, TypeError):
+            anio_actual = timezone.localdate().year
             return render(
                 request,
                 "gestion/reporte_facturacion.html",
                 dict(
                     actor=self.actor,
-                    anio=timezone.localdate().year,
+                    anio=anio_actual,
+                    cuatrimestres=range(1, 4),
+                    trimestres=range(1, 5),
+                    anios=range(anio_actual, 1999, -1),
+                    orden="cantidad",
                     error=(
                         "Revisá el año (2000–2100), el orden y elegí un solo trimestre "
                         "o cuatrimestre."

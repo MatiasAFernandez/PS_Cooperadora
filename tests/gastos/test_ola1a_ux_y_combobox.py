@@ -267,7 +267,7 @@ def test_fn04_presentar_rechaza_centro_costo_inactivo_inexistente_o_malformado(
                 "centro_costo": cc_payload,
             },
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 400
         assert "centro_costo" in resp.context["form"].errors
         assert SolicitudGasto.objects.count() == 0
 

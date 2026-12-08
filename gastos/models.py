@@ -176,6 +176,10 @@ class SolicitudGasto(models.Model):
         verbose_name = "Solicitud de gasto"
         verbose_name_plural = "Solicitudes de gasto"
         ordering = ["-fecha_creacion", "-id"]
+        indexes = [
+            models.Index(fields=["estado", "fecha_creacion"], name="gasto_sol_estado_fecha_idx"),
+            models.Index(fields=["-fecha_creacion", "-id"], name="gasto_sol_fecha_id_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(
@@ -415,6 +419,10 @@ class DecisionGasto(models.Model):
         ordering = ["fecha", "id"]
         indexes = [
             models.Index(fields=["solicitud", "fecha"]),
+            models.Index(
+                fields=["solicitud", "estado_resultante", "-fecha", "-id"],
+                name="gasto_dec_sol_est_fecha_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -631,6 +639,9 @@ class PagoExterno(models.Model):
         verbose_name = "Pago externo"
         verbose_name_plural = "Pagos externos"
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["fecha_pago"], name="gasto_pago_fecha_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(

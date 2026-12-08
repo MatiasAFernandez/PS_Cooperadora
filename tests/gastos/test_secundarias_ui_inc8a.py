@@ -238,7 +238,7 @@ def test_presentar_errores_enfocables_opcional_y_sentence_case(create_actor: Any
     resp_post = client.post(
         reverse("gastos:presentar"), {"tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA}
     )
-    assert resp_post.status_code == 200
+    assert resp_post.status_code == 400
     html_post = resp_post.content.decode()
     assert 'id="ns-error-summary"' in html_post
     assert "data-auto-focus-error" in html_post

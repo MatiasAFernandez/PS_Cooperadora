@@ -128,7 +128,15 @@ def _reversion_bloqueada(solicitud: SolicitudGasto) -> bool:
     ).exists()
 
 
-def can_decide_expense(actor: Any, expense: SolicitudGasto, action: str) -> bool:
+def can_decide_expense(
+    actor: Any,
+    expense: SolicitudGasto,
+    action: str,
+    *,
+    ya_visible: bool = False,
+    tiene_pago: bool | None = None,
+    tiene_cierre: bool | None = None,
+) -> bool:
     """Verifica si el actor puede ejecutar una acción de decisión sobre la solicitud.
 
     Garantías del contrato v1:
@@ -154,10 +162,14 @@ def can_decide_expense(actor: Any, expense: SolicitudGasto, action: str) -> bool
         return False
 
     # Comprobación de visibilidad efectiva
-    if not visible_expenses(actor).filter(pk=expense.pk).exists():
+    if not ya_visible and not visible_expenses(actor).filter(pk=expense.pk).exists():
         return False
 
-    return action != "revertir" or not _reversion_bloqueada(expense)
+    if action != "revertir":
+        return True
+    if tiene_pago is not None and tiene_cierre is not None:
+        return not (tiene_pago or tiene_cierre)
+    return not _reversion_bloqueada(expense)
 
 
 def _validar_version_entera(expected_version: Any, exc_cls: type[ExpenseError]) -> int:
@@ -1240,9 +1252,16 @@ def evaluar_requisitos_cierre(
     solicitud: SolicitudGasto,
     *,
     pago: PagoExterno | None = None,
+    pago_verificado: bool = False,
+    tiene_cierre: bool | None = None,
 ) -> EvaluacionCierreDTO:
     """Evalúa de forma determinista las precondiciones de RF-005 para el cierre."""
-    if CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists():
+    cerrada = (
+        tiene_cierre
+        if tiene_cierre is not None
+        else CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists()
+    )
+    if cerrada:
         return EvaluacionCierreDTO(ya_cerrada=True, puede_cerrar=False)
 
     pendientes: list[PendienteCierreDTO] = []
@@ -1256,7 +1275,7 @@ def evaluar_requisitos_cierre(
 
     pago_actual = (
         pago
-        if pago is not None
+        if (pago is not None or pago_verificado)
         else PagoExterno.objects.filter(solicitud_id=solicitud.pk).first()
     )
     if pago_actual is None:
@@ -1392,15 +1411,26 @@ def evaluar_requisitos_cierre(
     )
 
 
-def puede_cerrar_solicitud(actor: Any, solicitud: SolicitudGasto) -> bool:
+def puede_cerrar_solicitud(
+    actor: Any,
+    solicitud: SolicitudGasto,
+    *,
+    evaluacion_cierre: EvaluacionCierreDTO | None = None,
+    ya_visible: bool = False,
+) -> bool:
     """Indica si el actor tiene autoridad para acceder al cierre y el trámite es elegible."""
     if actor is None or solicitud is None:
         return False
     if not has_capability(actor, "gastos.cerrar") or not _actor_tiene_metadatos(actor):
         return False
-    if not visible_expenses(actor).filter(pk=solicitud.pk).exists():
+    if not ya_visible and not visible_expenses(actor).filter(pk=solicitud.pk).exists():
         return False
-    return evaluar_requisitos_cierre(solicitud).puede_cerrar
+    evaluacion = (
+        evaluacion_cierre
+        if evaluacion_cierre is not None
+        else evaluar_requisitos_cierre(solicitud)
+    )
+    return evaluacion.puede_cerrar
 
 
 @transaction.atomic

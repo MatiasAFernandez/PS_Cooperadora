@@ -183,7 +183,7 @@ def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert campo_faltante in response.context["datos_form"].errors
@@ -219,7 +219,7 @@ def test_formulario_inicial_rechaza_correo_de_destino_invalido(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert "correo_comprobante" in response.context["datos_form"].errors
@@ -249,7 +249,7 @@ def test_formulario_inicial_rechaza_literal_frecuente_como_cbu_alias(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert "cbu_alias" in response.context["datos_form"].errors

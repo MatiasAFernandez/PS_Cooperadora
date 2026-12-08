@@ -66,7 +66,10 @@ class Documento(models.Model):
 
     class Meta:
         ordering = ["id"]
-        indexes = [models.Index(fields=["solicitud_gasto", "id"])]
+        indexes = [
+            models.Index(fields=["solicitud_gasto", "id"]),
+            models.Index(fields=["sha256"], name="doc_sha256_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["serie", "version"], name="uq_documento_serie_version"),
             models.CheckConstraint(condition=models.Q(version__gt=0), name="ck_documento_version"),
