@@ -7,19 +7,9 @@
 
 /* Encabezado contextual */
 .inicio-header {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px 24px;
-    flex-wrap: wrap;
     padding-bottom: 18px;
     margin-bottom: 24px;
     border-bottom: 1px solid var(--border-hairline);
-}
-
-.inicio-header-copy {
-    min-width: 0;
-    flex: 1 1 320px;
 }
 
 .inicio-eyebrow {
@@ -48,25 +38,6 @@
     font-size: var(--text-body);
     line-height: 1.48;
     max-width: 62ch;
-}
-
-.inicio-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    flex: none;
-}
-
-.inicio-btn-ic {
-    width: 15px;
-    height: 15px;
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.85;
-    stroke-linecap: round;
-    stroke-linejoin: round;
 }
 
 /* Secciones */
@@ -494,31 +465,12 @@
 
 @media (max-width: 640px) {
     .inicio-header {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 14px;
         margin-bottom: 20px;
         padding-bottom: 16px;
     }
 
-    .inicio-header-copy {
-        flex: none;
-    }
-
     .inicio-header h1 {
         font-size: var(--text-xl);
-    }
-
-    .inicio-header-actions {
-        flex-direction: column-reverse;
-        align-items: stretch;
-        width: 100%;
-    }
-
-    .inicio-header-actions .btn {
-        width: 100%;
-        min-height: 44px;
-        justify-content: center;
     }
 
     .inicio-kpi-strip,
