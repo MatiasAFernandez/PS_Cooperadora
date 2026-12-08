@@ -4,6 +4,15 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def retirar_avisos_sin_fuente_en_esquema_anterior(apps, schema_editor):
+    aviso = apps.get_model('avisos', 'Aviso')
+    aviso.objects.using(schema_editor.connection.alias).filter(
+        origen_facturacion_id__isnull=False,
+    ).delete()
+    # Resolver los triggers de claves foráneas antes de revertir las restricciones.
+    schema_editor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -52,5 +61,9 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name='aviso',
             constraint=models.CheckConstraint(condition=models.Q(models.Q(('decision_id__isnull', True), ('evento_facturacion_id__isnull', True), ('evento_pago_id__isnull', True), ('revision_documento_id__isnull', True), ('tipo', 'nueva_solicitud_gasto')), models.Q(('decision_id__isnull', False), ('evento_facturacion_id__isnull', True), ('evento_pago_id__isnull', True), ('revision_documento_id__isnull', True), ('tipo', 'decision_solicitud_gasto')), models.Q(('decision_id__isnull', True), ('evento_facturacion_id__isnull', True), ('evento_pago_id__isnull', False), ('revision_documento_id__isnull', True), ('tipo', 'pago_externo_registrado')), models.Q(('decision_id__isnull', True), ('evento_facturacion_id__isnull', True), ('evento_pago_id__isnull', True), ('revision_documento_id__isnull', False), ('tipo', 'factura_observada_gasto')), models.Q(('decision_id__isnull', True), ('evento_facturacion_id__isnull', False), ('evento_pago_id__isnull', True), ('revision_documento_id__isnull', True), ('tipo', 'solicitud_facturacion_observada')), ('tipo__in', ('factura_registrada_facturacion', 'respaldo_factura_actualizado', 'nueva_solicitud_facturacion', 'cobro_informado_facturacion', 'solicitud_facturacion_corregida')), models.Q(('evento_facturacion_id__isnull', True), ('revision_documento_id__isnull', True), models.Q(('tipo__in', ['nueva_solicitud_gasto', 'decision_solicitud_gasto', 'pago_externo_registrado', 'factura_observada_gasto', 'solicitud_facturacion_observada', 'factura_registrada_facturacion', 'respaldo_factura_actualizado', 'nueva_solicitud_facturacion', 'cobro_informado_facturacion', 'solicitud_facturacion_corregida']), _negated=True)), _connector='OR'), name='check_aviso_tipo_fuente_coherente'),
+        ),
+        # El esquema anterior no representa dos avisos del mismo tipo para un trámite.
+        migrations.RunPython(
+            migrations.RunPython.noop, retirar_avisos_sin_fuente_en_esquema_anterior,
         ),
     ]

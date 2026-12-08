@@ -50,7 +50,7 @@ corresponde al evento registrado. La bandeja conserva ese historial al corregir.
 
 El titular también recibe un aviso cuando Cooperadora registra o modifica la
 factura externa o actualiza su respaldo. Los operadores habilitados reciben un
-aviso cuando el titular presenta la solicitud, informa un cobro o vuelve a
+aviso cuando el titular presenta la solicitud, informa o corrige un cobro o vuelve a
 presentarla después de atender una observación.
 
 Para elegir qué eventos recibir, entrar a **Avisos**, desplegar **Mis
@@ -69,6 +69,11 @@ de esa solicitud. Admite `--reintentar` para pendientes y fallidas, además de
 El reintento marca como omitida la intención de una observación que ya no está
 vigente. Los detalles del evento y del destinatario están en
 [SPEC-015](../specs/015-matias-avisos-pendientes.md).
+
+Para habilitar estos avisos, aplicá `avisos.0007` y `avisos.0008` mediante
+`manage.py migrate`. Revertir `0008` retira las preferencias personales. Revertir
+también `0007` retira los tipos nuevos de avisos de Facturación y sus intenciones
+de correo, y conserva los trámites y avisos que admite el esquema anterior.
 
 ## Recorrido base
 

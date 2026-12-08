@@ -54,6 +54,7 @@ class PreferenciasAvisosForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.destinatario_id = actor.subject_id
         self.grupos = tuple(_grupos_disponibles(actor))
+        tipos_disponibles = [tipo for _, tipos in self.grupos for tipo in tipos]
         if self.grupos and not self.is_bound:
             self.initial.update(
                 PreferenciaAviso.objects.filter(
@@ -61,11 +62,13 @@ class PreferenciasAvisosForm(forms.Form):
                 ).order_by(F("destinatario_id").asc(nulls_first=True))
                 .values_list("tipo", "habilitado")
             )
-        for _, tipos in self.grupos:
-            for tipo in tipos:
-                self.fields[tipo] = forms.BooleanField(
-                    label=tipo.label, required=False, initial=True,
-                )
+        for tipo in tipos_disponibles:
+            self.fields[tipo] = forms.BooleanField(label=tipo.label, required=False, initial=True)
+        if tipos_disponibles:
+            self.fields["eventos_presentados"] = forms.MultipleChoiceField(
+                choices=TipoAviso.choices, widget=forms.MultipleHiddenInput,
+                initial=tipos_disponibles,
+            )
 
     def campos_por_grupo(self):
         return [
@@ -73,12 +76,15 @@ class PreferenciasAvisosForm(forms.Form):
         ]
 
     def guardar(self) -> None:
+        presentados = set(self.cleaned_data["eventos_presentados"])
+        editables = presentados.intersection(self.fields)
         PreferenciaAviso.objects.bulk_create(
             [
                 PreferenciaAviso(
-                    destinatario_id=self.destinatario_id, tipo=tipo, habilitado=habilitado,
+                    destinatario_id=self.destinatario_id, tipo=tipo,
+                    habilitado=self.cleaned_data[tipo],
                 )
-                for tipo, habilitado in sorted(self.cleaned_data.items())
+                for tipo in sorted(editables)
             ],
             update_conflicts=True, update_fields=["habilitado"],
             unique_fields=["destinatario", "tipo"],

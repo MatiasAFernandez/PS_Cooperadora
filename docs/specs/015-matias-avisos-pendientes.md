@@ -24,7 +24,7 @@
 
 | Circuito | Solicitante titular | Operador de Cooperadora |
 |---|---|---|
-| Facturación | Factura registrada o modificada, respaldo de factura actualizado y solicitud observada | Solicitud nueva, cobro informado por el solicitante y corrección de una solicitud observada |
+| Facturación | Factura registrada o modificada, respaldo de factura actualizado y solicitud observada | Solicitud nueva, cobro informado o corregido por el solicitante y corrección de una solicitud observada |
 | Gastos | Decisión sobre la solicitud, pago externo registrado y factura del proveedor observada | Solicitud nueva |
 
 El registro de la factura genera un aviso aunque el PDF se adjunte después. Si

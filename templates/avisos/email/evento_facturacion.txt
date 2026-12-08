@@ -1,4 +1,4 @@
-UTN FRRe - Cooperadora | PS_Cooperadora
+Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 {{ titulo }}
 Solicitud de facturación #{{ numero }}

@@ -5,20 +5,23 @@ from unittest.mock import Mock, patch
 import pytest
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.migrations.executor import MigrationExecutor
 from django.test import Client, override_settings
 from django.urls import reverse
 
 from avisos.correo import enviar_correos_solicitud
-from avisos.models import Aviso, EstadoIntencionCorreo, PreferenciaAviso, TipoAviso
+from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, PreferenciaAviso, TipoAviso
 from avisos.services import generar_aviso_facturacion, programar_aviso_facturacion
 from comunes.models import Circuito
+from facturacion.cobros import verificar_cobro
 from facturacion.comprobantes import registrar_comprobante
 from facturacion.seguimiento import actualizar_respaldo, diagnostico
 from facturacion.workflow import emitir_token, presentar_solicitud_facturacion
 from gastos.services import crear_solicitud_gasto
 from tests.facturacion.test_avisos_observacion import _corregir, _observar, _presentar
 from tests.facturacion.test_cierre import cobro, operador, pdf
+from tests.facturacion.test_correccion_cobros import corregir
 
 pytestmark = pytest.mark.django_db(transaction=True)
 BASE_URL = "http://127.0.0.1:8000"
@@ -77,6 +80,7 @@ def test_cada_evento_avisara_al_perfil_correcto(escenario, datos, mailoutbox, co
         assert (aviso.origen_facturacion_id or aviso.evento_facturacion_id) == origen
         assert aviso.intencion_correo.estado == EstadoIntencionCorreo.ACEPTADO
         assert correo.to == [destinatario.email]
+        assert correo.subject.startswith("[Cooperadora UTN FRRe]")
         assert BASE_URL + aviso.get_absolute_url() in correo.body
         assert BASE_URL + aviso.get_absolute_url() in correo.alternatives[0].content
         assert not correo.attachments
@@ -112,6 +116,50 @@ def test_respaldo_factura_actualizado_avisa_al_titular(escenario, datos, mailout
     assert aviso.destinatario_id == escenario.usuarios["a"].pk
     assert mailoutbox[-1].to == [escenario.usuarios["a"].email]
     assert "Respaldo de factura actualizado" in mailoutbox[-1].subject
+
+
+def test_cobro_corregido_vuelve_a_avisar_a_cooperadora(escenario, datos, mailoutbox):
+    solicitud = _presentar(escenario, datos)
+    previo = cobro(escenario, solicitud, confirmar=False)
+    verificar_cobro(
+        actor=operador(escenario), numero=solicitud.pk, cobro_id=previo.pk,
+        datos={"resultado": "RECHAZADO", "motivo": "Importe incorrecto"},
+    )
+
+    nuevo = corregir(escenario, solicitud, previo, importe="100.25")
+    avisos = Aviso.objects.filter(tipo=TipoAviso.COBRO_INFORMADO)
+    assert set(avisos.values_list("origen_facturacion_id", flat=True)) == {previo.pk, nuevo.pk}
+    aviso = avisos.get(origen_facturacion_id=nuevo.pk)
+    assert aviso.destinatario_id == escenario.usuarios["o"].pk
+    assert aviso.intencion_correo.estado == EstadoIntencionCorreo.ACEPTADO
+    assert len(mailoutbox) == 3
+    assert generar_aviso_facturacion(TipoAviso.COBRO_INFORMADO, nuevo.pk) == 0
+
+
+def test_reintento_respeta_la_preferencia_cambiada_al_abrir_smtp(escenario, datos):
+    usuario = escenario.usuarios["o"]
+    tipo = TipoAviso.NUEVA_SOLICITUD_FACTURACION
+    backend = Mock()
+    backend.open.side_effect = OSError("Fallo SMTP sintético")
+    with patch("avisos.correo.get_connection", return_value=backend):
+        solicitud = _presentar(escenario, datos)
+    aviso = Aviso.objects.get(destinatario=usuario, tipo=tipo)
+    assert aviso.intencion_correo.estado == EstadoIntencionCorreo.FALLIDO
+
+    def desactivar():
+        PreferenciaAviso.objects.create(destinatario=usuario, tipo=tipo, habilitado=False)
+
+    reintento = Mock()
+    reintento.open.side_effect = desactivar
+    reintento.send_messages.return_value = 1
+    with patch("avisos.correo.get_connection", return_value=reintento):
+        [resultado] = enviar_correos_solicitud(
+            solicitud.pk, incluir_fallidos=True, circuito=Circuito.FACTURACION,
+        )
+    assert resultado.estado == EstadoIntencionCorreo.OMITIDO
+    assert resultado.codigo == "evento_deshabilitado"
+    assert _cliente(usuario).get(reverse("avisos:contador")).json()["no_leidos"] == 1
+    reintento.send_messages.assert_not_called()
 
 
 def test_solo_se_notifican_hechos_confirmados_y_el_reintento_es_idempotente(
@@ -150,10 +198,38 @@ def test_solo_se_notifican_hechos_confirmados_y_el_reintento_es_idempotente(
 
 def _preferencias(cliente, *excluir, **extra):
     form = cliente.get(reverse("avisos:lista")).context["preferencias"]
+    tipos = [campo.name for _, campos in form.campos_por_grupo() for campo in campos]
     return cliente.post(
         reverse("avisos:guardar_preferencias"),
-        {**{tipo: "on" for tipo in form.fields if tipo not in excluir}, **extra},
+        {
+            "eventos_presentados": tipos,
+            **{tipo: "on" for tipo in tipos if tipo not in excluir},
+            **extra,
+        },
     )
+
+
+def test_formulario_previo_no_desactiva_eventos_habilitados_por_un_cambio_de_perfil(escenario):
+    titular = escenario.usuarios["a"]
+    cliente = _cliente(titular)
+    form = cliente.get(reverse("avisos:lista")).context["preferencias"]
+    tipos = [campo.name for _, campos in form.campos_por_grupo() for campo in campos]
+    nuevo_tipo = TipoAviso.NUEVA_SOLICITUD_FACTURACION
+    desactivado = TipoAviso.FACTURA_REGISTRADA
+    assert nuevo_tipo not in tipos
+    assert desactivado in tipos
+    titular.groups.add(*escenario.usuarios["o"].groups.all())
+
+    respuesta = cliente.post(
+        reverse("avisos:guardar_preferencias"),
+        {"eventos_presentados": tipos, **{tipo: "on" for tipo in tipos if tipo != desactivado}},
+    )
+
+    assert respuesta.status_code == 302
+    preferencias = PreferenciaAviso.objects.filter(destinatario=titular)
+    assert not preferencias.filter(tipo=nuevo_tipo).exists()
+    assert not preferencias.get(tipo=desactivado).habilitado
+    assert cliente.get(reverse("avisos:lista")).context["preferencias"][nuevo_tipo].value()
 
 
 def test_preferencias_solo_permiten_editar_eventos_y_datos_de_la_cuenta(escenario):
@@ -175,7 +251,7 @@ def test_preferencias_solo_permiten_editar_eventos_y_datos_de_la_cuenta(escenari
     operador.groups.add(facultad)
     gestion = _cliente(operador)
     assert b'Mis preferencias' not in gestion.get(facturacion).content
-    assert gestion.post(facturacion).status_code == 405
+    assert gestion.post(facturacion, {"action": "guardar_preferencias"}).status_code == 400
 
     tipo_operador = TipoAviso.NUEVA_SOLICITUD_FACTURACION
     tipo_titular = TipoAviso.FACTURA_REGISTRADA
@@ -262,3 +338,44 @@ def test_solicitante_configura_sus_avisos_y_puede_cambiar_el_valor_inicial(
     assert not hasattr(aviso, "intencion_correo")
     otra_observacion = _observar(escenario, _presentar(escenario, datos, titular="b"))
     assert not Aviso.objects.filter(evento_facturacion_id=otra_observacion.pk).exists()
+
+
+def test_reversion_de_migraciones_preserva_avisos_anteriores(django_user_model):
+    titular = django_user_model.objects.create_user(username="titular-sintetico")
+    previo = Aviso.objects.create(
+        destinatario=titular, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=1,
+    )
+    intencion_previa = IntencionCorreo.objects.create(aviso=previo)
+    for origen_id in (10, 11):
+        nuevo = Aviso.objects.create(
+            destinatario=titular, tipo=TipoAviso.FACTURA_REGISTRADA, solicitud_id=1,
+            origen_facturacion_id=origen_id,
+        )
+        IntencionCorreo.objects.create(aviso=nuevo)
+    PreferenciaAviso.objects.create(tipo=TipoAviso.FACTURA_REGISTRADA, habilitado=False)
+    PreferenciaAviso.objects.create(tipo=TipoAviso.FACTURA_REGISTRADA, destinatario=titular)
+    finales = MigrationExecutor(connection).loader.graph.leaf_nodes()
+
+    try:
+        intermedio = [("avisos", "0007_eventos_facturacion_y_preferencias")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(intermedio)
+        apps = executor.loader.project_state(intermedio).apps
+        preferencia = apps.get_model("avisos", "PreferenciaAviso").objects.get()
+        assert preferencia.tipo == TipoAviso.FACTURA_REGISTRADA and not preferencia.habilitado
+
+        anterior = [("avisos", "0006_aviso_observacion_facturacion")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(anterior)
+        apps = executor.loader.project_state(anterior).apps
+        assert list(apps.get_model("avisos", "Aviso").objects.values_list("pk", flat=True)) == [
+            previo.pk,
+        ]
+        assert list(
+            apps.get_model("avisos", "IntencionCorreo").objects.values_list("pk", flat=True),
+        ) == [intencion_previa.pk]
+    finally:
+        MigrationExecutor(connection).migrate(finales)
+
+    assert Aviso.objects.get().pk == previo.pk
+    assert IntencionCorreo.objects.get().pk == intencion_previa.pk

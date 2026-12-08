@@ -229,6 +229,15 @@ def _omitir_observacion_vencida(intencion_id: int) -> ResultadoEnvio:
     )
 
 
+def _omitir_evento_deshabilitado(intencion_id: int) -> ResultadoEnvio:
+    codigo = "evento_deshabilitado"
+    _marcar_resultado_seguro(intencion_id, EstadoIntencionCorreo.OMITIDO, codigo)
+    return ResultadoEnvio(
+        intencion_id=intencion_id, estado=EstadoIntencionCorreo.OMITIDO,
+        ejecutado=True, codigo=codigo,
+    )
+
+
 def _construir_mensaje(
     *,
     solicitud: SolicitudGasto | None,
@@ -262,7 +271,7 @@ def _construir_mensaje(
             raise ValueError("Hecho de Facturación inconsistente.")
         titulo = FUENTES_FACTURACION[tipo].titulo
         numero = evento_facturacion.numero_visible
-        asunto = f"[PS_Cooperadora] {titulo} · solicitud #{numero}"
+        asunto = f"[Cooperadora UTN FRRe] {titulo} · solicitud #{numero}"
         contexto = {
             "titulo": titulo,
             "numero": numero,
@@ -404,14 +413,9 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             )
 
         destinatario = User.objects.filter(pk=aviso.destinatario_id)
-        if not destinatarios_habilitados(destinatario, aviso.tipo).exists():
-            _marcar_resultado_seguro(
-                intencion_id, EstadoIntencionCorreo.OMITIDO, "evento_deshabilitado",
-            )
-            return ResultadoEnvio(
-                intencion_id=intencion_id, estado=EstadoIntencionCorreo.OMITIDO,
-                ejecutado=True, codigo="evento_deshabilitado",
-            )
+        destinatario_habilitado = destinatarios_habilitados(destinatario, aviso.tipo)
+        if not destinatario_habilitado.exists():
+            return _omitir_evento_deshabilitado(intencion_id)
 
         es_facturacion = aviso.tipo in TIPOS_FACTURACION
         solicitud = (
@@ -695,15 +699,18 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                     codigo="smtp_conexion_error",
                 )
 
+            codigo = "db_preferencia_aviso_error"
             try:
+                if not destinatario_habilitado.exists():
+                    return _omitir_evento_deshabilitado(intencion_id)
+                codigo = "db_vigencia_observacion_error"
                 vigente, _ = _vigencia_observacion(aviso)
             except OperationalError:
-                codigo = "db_vigencia_observacion_error"
                 persistido = _marcar_resultado_seguro(
                     intencion_id, EstadoIntencionCorreo.FALLIDO, codigo
                 )
                 logger.warning(
-                    "No se pudo consultar la vigencia antes de enviar correo "
+                    "No se pudo revalidar el aviso antes de enviar correo "
                     "intencion_id=%s codigo=%s persistido=%s",
                     intencion_id,
                     codigo,
