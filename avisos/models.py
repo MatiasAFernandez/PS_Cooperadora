@@ -44,6 +44,7 @@ class PreferenciaAviso(models.Model):
     )
     tipo = models.CharField(max_length=50, choices=TipoAviso.choices)
     habilitado = models.BooleanField(default=True)
+    recibir_desde = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

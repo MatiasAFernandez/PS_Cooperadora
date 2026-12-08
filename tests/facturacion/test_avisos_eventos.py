@@ -202,7 +202,7 @@ def _preferencias(cliente, *excluir, **extra):
     return cliente.post(
         reverse("avisos:guardar_preferencias"),
         {
-            "eventos_presentados": tipos,
+            "estado_preferencias": form["estado_preferencias"].value(),
             **{tipo: "on" for tipo in tipos if tipo not in excluir},
             **extra,
         },
@@ -222,7 +222,10 @@ def test_formulario_previo_no_desactiva_eventos_habilitados_por_un_cambio_de_per
 
     respuesta = cliente.post(
         reverse("avisos:guardar_preferencias"),
-        {"eventos_presentados": tipos, **{tipo: "on" for tipo in tipos if tipo != desactivado}},
+        {
+            "estado_preferencias": form["estado_preferencias"].value(),
+            **{tipo: "on" for tipo in tipos if tipo != desactivado},
+        },
     )
 
     assert respuesta.status_code == 302

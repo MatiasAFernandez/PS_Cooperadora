@@ -37,6 +37,7 @@ from avisos.permisos import (
     observacion_facturacion_vigente,
 )
 from comunes.models import Circuito
+from facturacion.models import CobroExterno
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
 from identidad.services import actor_para_usuario
 
@@ -207,35 +208,36 @@ def _marcar_resultado_seguro(
         return False
 
 
-def _vigencia_observacion(aviso: Aviso) -> tuple[bool, datetime | None]:
-    """Verifica el hecho vigente y devuelve la fecha de revisión de Gastos, si aplica."""
+def _vigencia_correo(aviso: Aviso) -> tuple[str, datetime | None]:
+    """Devuelve el motivo de omisión y la fecha de revisión de Gastos, si aplica."""
     if aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
         fecha_revision = fecha_observacion_factura_vigente(aviso.revision_documento_id)
-        return fecha_revision is not None, fecha_revision
+        return ("" if fecha_revision else "observacion_vencida"), fecha_revision
     if aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
-        return observacion_facturacion_vigente(aviso.evento_facturacion_id), None
-    return True, None
+        vigente = observacion_facturacion_vigente(aviso.evento_facturacion_id)
+        return ("" if vigente else "observacion_vencida"), None
+    if aviso.tipo == TipoAviso.COBRO_INFORMADO and CobroExterno.todos.filter(
+        pk=aviso.origen_facturacion_id, sustituido=True,
+    ).exists():
+        return "cobro_reemplazado", None
+    return "", None
 
 
-def _omitir_observacion_vencida(intencion_id: int) -> ResultadoEnvio:
-    _marcar_resultado_seguro(
-        intencion_id, EstadoIntencionCorreo.OMITIDO, "observacion_vencida"
-    )
+def _terminar_antes_del_envio(intencion_id: int, estado: str, codigo: str) -> ResultadoEnvio:
+    persistido = _marcar_resultado_seguro(intencion_id, estado, codigo)
     return ResultadoEnvio(
         intencion_id=intencion_id,
-        estado=EstadoIntencionCorreo.OMITIDO,
-        ejecutado=True,
-        codigo="observacion_vencida",
-    )
-
-
-def _omitir_evento_deshabilitado(intencion_id: int) -> ResultadoEnvio:
-    codigo = "evento_deshabilitado"
-    _marcar_resultado_seguro(intencion_id, EstadoIntencionCorreo.OMITIDO, codigo)
-    return ResultadoEnvio(
-        intencion_id=intencion_id, estado=EstadoIntencionCorreo.OMITIDO,
+        estado=estado if persistido else EstadoIntencionCorreo.EN_PROCESO,
         ejecutado=True, codigo=codigo,
     )
+
+
+def _validar_direccion_intento(intencion_id: int, direccion: str) -> None:
+    IntencionCorreo.objects.filter(pk=intencion_id).update(
+        direccion_ultimo_intento=direccion[:254],
+        actualizada_en=timezone.now(),
+    )
+    validate_email(direccion)
 
 
 def _construir_mensaje(
@@ -413,10 +415,6 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             )
 
         destinatario = User.objects.filter(pk=aviso.destinatario_id)
-        destinatario_habilitado = destinatarios_habilitados(destinatario, aviso.tipo)
-        if not destinatario_habilitado.exists():
-            return _omitir_evento_deshabilitado(intencion_id)
-
         es_facturacion = aviso.tipo in TIPOS_FACTURACION
         solicitud = (
             None if es_facturacion else SolicitudGasto.objects.filter(pk=aviso.solicitud_id).first()
@@ -553,33 +551,14 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 codigo="aviso_inconsistente",
             )
 
-        user = (
-            destinatario
-            .select_related("cuenta_local")
-            .prefetch_related("groups")
-            .first()
-        )
-        if user is None:
-            _marcar_resultado_seguro(
-                intencion_id,
-                EstadoIntencionCorreo.OMITIDO,
-                "usuario_inexistente",
-            )
-            return ResultadoEnvio(
-                intencion_id=intencion_id,
-                estado=EstadoIntencionCorreo.OMITIDO,
-                ejecutado=True,
-                codigo="usuario_inexistente",
-            )
-
-        group_names = [group.name for group in user.groups.all()]
-        actor = actor_para_usuario(user, group_names=group_names)
-        evento_facturacion = None
-        if es_facturacion:
-            evento_facturacion = hecho_facturacion_autorizado(aviso, actor)
-            autorizado = evento_facturacion is not None
-            codigo_auth = "sin_permisos"
-        else:
+        def leer_destino_autorizado():
+            user = destinatario.select_related("cuenta_local").first()
+            if user is None:
+                return None, None, "usuario_inexistente"
+            actor = actor_para_usuario(user)
+            if es_facturacion:
+                hecho = hecho_facturacion_autorizado(aviso, actor)
+                return actor, hecho, "" if hecho is not None else "sin_permisos"
             autorizado, codigo_auth = evaluar_autorizacion_aviso(
                 tipo=aviso.tipo,
                 actor=actor,
@@ -589,43 +568,36 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 evento_pago=evento_pago,
                 revision_documento_id=aviso.revision_documento_id,
             )
-        if not autorizado:
-            _marcar_resultado_seguro(
-                intencion_id,
-                EstadoIntencionCorreo.OMITIDO,
-                codigo_auth,
-            )
-            return ResultadoEnvio(
-                intencion_id=intencion_id,
-                estado=EstadoIntencionCorreo.OMITIDO,
-                ejecutado=True,
-                codigo=codigo_auth,
-            )
+            return actor, None, "" if autorizado else codigo_auth
 
-        vigente, fecha_revision = _vigencia_observacion(aviso)
-        if not vigente:
-            return _omitir_observacion_vencida(intencion_id)
+        actor, evento_facturacion, motivo = leer_destino_autorizado()
+        if motivo:
+            return _terminar_antes_del_envio(intencion_id, EstadoIntencionCorreo.OMITIDO, motivo)
+
+        motivo, fecha_revision = _vigencia_correo(aviso)
+        if motivo:
+            return _terminar_antes_del_envio(intencion_id, EstadoIntencionCorreo.OMITIDO, motivo)
+
+        if evento_facturacion is not None:
+            fecha_evento = evento_facturacion.fecha_evento
+        elif decision is not None:
+            fecha_evento = decision.fecha
+        elif evento_pago is not None:
+            fecha_evento = evento_pago.fecha_hora
+        else:
+            fecha_evento = fecha_revision or solicitud.fecha_creacion
+        destinatario_habilitado = destinatarios_habilitados(destinatario, aviso.tipo, fecha_evento)
+        if not destinatario_habilitado.exists():
+            return _terminar_antes_del_envio(
+                intencion_id, EstadoIntencionCorreo.OMITIDO, "evento_deshabilitado",
+            )
 
         email_destinatario = (actor.email_registrado or "").strip()
-        if email_destinatario:
-            IntencionCorreo.objects.filter(pk=intencion_id).update(
-                direccion_ultimo_intento=email_destinatario[:254],
-                actualizada_en=timezone.now(),
-            )
-
         try:
-            validate_email(email_destinatario)
+            _validar_direccion_intento(intencion_id, email_destinatario)
         except ValidationError:
-            _marcar_resultado_seguro(
-                intencion_id,
-                EstadoIntencionCorreo.FALLIDO,
-                "correo_destinatario_invalido",
-            )
-            return ResultadoEnvio(
-                intencion_id=intencion_id,
-                estado=EstadoIntencionCorreo.FALLIDO,
-                ejecutado=True,
-                codigo="correo_destinatario_invalido",
+            return _terminar_antes_del_envio(
+                intencion_id, EstadoIntencionCorreo.FALLIDO, "correo_destinatario_invalido",
             )
 
         try:
@@ -702,9 +674,33 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             codigo = "db_preferencia_aviso_error"
             try:
                 if not destinatario_habilitado.exists():
-                    return _omitir_evento_deshabilitado(intencion_id)
-                codigo = "db_vigencia_observacion_error"
-                vigente, _ = _vigencia_observacion(aviso)
+                    return _terminar_antes_del_envio(
+                        intencion_id, EstadoIntencionCorreo.OMITIDO, "evento_deshabilitado",
+                    )
+                codigo = (
+                    "db_vigencia_cobro_error" if aviso.tipo == TipoAviso.COBRO_INFORMADO
+                    else "db_vigencia_observacion_error"
+                )
+                motivo, _ = _vigencia_correo(aviso)
+                if motivo:
+                    return _terminar_antes_del_envio(
+                        intencion_id, EstadoIntencionCorreo.OMITIDO, motivo,
+                    )
+                codigo = "db_autorizacion_aviso_error"
+                actor, _, motivo = leer_destino_autorizado()
+                if motivo:
+                    return _terminar_antes_del_envio(
+                        intencion_id, EstadoIntencionCorreo.OMITIDO, motivo,
+                    )
+                direccion_actual = (actor.email_registrado or "").strip()
+                if direccion_actual != email_destinatario:
+                    codigo = "db_direccion_aviso_error"
+                    _validar_direccion_intento(intencion_id, direccion_actual)
+                    mensaje.to = [direccion_actual]
+            except ValidationError:
+                return _terminar_antes_del_envio(
+                    intencion_id, EstadoIntencionCorreo.FALLIDO, "correo_destinatario_invalido",
+                )
             except OperationalError:
                 persistido = _marcar_resultado_seguro(
                     intencion_id, EstadoIntencionCorreo.FALLIDO, codigo
@@ -726,9 +722,6 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                     ejecutado=True,
                     codigo=codigo,
                 )
-            if not vigente:
-                return _omitir_observacion_vencida(intencion_id)
-
             try:
                 enviados = mail_conn.send_messages([mensaje])
             except Exception:

@@ -43,8 +43,13 @@ activas salvo que el evento tenga un valor inicial registrado en la versión
 anterior. La elección de la cuenta prevalece sobre ese valor y se aplica al
 aviso web y al correo si el canal está habilitado. Al desactivar un evento,
 la cuenta conserva su historial web y omite los correos pendientes o fallidos
-que se intenten procesar mientras siga desactivado. Volver a activarlo se
-aplica a hechos nuevos y no reconstruye avisos anteriores.
+que se intenten procesar mientras siga desactivado. Al volver a activarlo,
+sólo se notifican los hechos ocurridos desde la reactivación, incluso al usar
+un comando de recuperación o reintento. Si las preferencias cambiaron desde
+que se abrió el panel, el guardado pide revisar los valores vigentes.
+
+Si un cobro ya fue reemplazado, un correo pendiente de la versión anterior
+se omite. El aviso web anterior sigue disponible en el historial.
 
 ## Resaltado de pendientes en la bandeja
 
@@ -124,8 +129,10 @@ de Gastos. La aceptación del correo por el canal de envío no acredita su lectu
 
 ## Reglas de negocio
 
-Avisos usa la dirección de la identidad activa del destinatario autorizado y
-revalida su acceso al enviar. El correo de agrupación y el destinatario de la
+Avisos confirma el acceso y la dirección de la identidad activa del destinatario
+después de abrir la conexión SMTP y antes de enviar. Si pierde acceso, se omite
+el envío. Si cambia la dirección, el intento usa la vigente cuando es válida.
+El correo de agrupación y el destinatario de la
 factura se usan para sus propios fines. La bandeja web funciona con el canal de
 correo deshabilitado.
 

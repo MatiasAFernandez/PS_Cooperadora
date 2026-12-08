@@ -25,7 +25,9 @@ def _destinatarios_nueva_solicitud(solicitud: SolicitudGasto) -> list:
     """Devuelve usuarios activos autorizados a recibir el aviso de nueva solicitud."""
     candidatos = User.objects.filter(is_active=True).exclude(pk=solicitud.solicitante_id)
     usuarios = (
-        destinatarios_habilitados(candidatos, TipoAviso.NUEVA_SOLICITUD_GASTO)
+        destinatarios_habilitados(
+            candidatos, TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud.fecha_creacion,
+        )
         .select_related("cuenta_local")
         .prefetch_related("groups")
         .order_by("pk")
@@ -135,6 +137,7 @@ def generar_aviso_decision_gasto(
     titular = (
         destinatarios_habilitados(
             User.objects.filter(pk=solicitud.solicitante_id), TipoAviso.DECISION_SOLICITUD_GASTO,
+            decision.fecha,
         )
         .select_related("cuenta_local")
         .prefetch_related("groups")
@@ -222,6 +225,7 @@ def generar_aviso_pago_externo(
     titular = (
         destinatarios_habilitados(
             User.objects.filter(pk=solicitud.solicitante_id), TipoAviso.PAGO_EXTERNO_REGISTRADO,
+            evento.fecha_hora,
         )
         .select_related("cuenta_local")
         .prefetch_related("groups")
@@ -316,6 +320,7 @@ def generar_aviso_factura_observada(
     titular = (
         destinatarios_habilitados(
             User.objects.filter(pk=solicitud.solicitante_id), TipoAviso.FACTURA_OBSERVADA_GASTO,
+            revision.fecha,
         )
         .select_related("cuenta_local")
         .prefetch_related("groups")
@@ -413,7 +418,7 @@ def generar_aviso_facturacion(
 
     habilitar_correo = preparar_correo and settings.AVISOS_EMAIL_ENABLED
     destinatarios = (
-        destinatarios_habilitados(usuarios, tipo)
+        destinatarios_habilitados(usuarios, tipo, hecho.fecha_evento)
         .select_related("cuenta_local").prefetch_related("groups").order_by("pk")
     )
     creados = 0

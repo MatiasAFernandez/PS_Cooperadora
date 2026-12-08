@@ -57,6 +57,8 @@ Para elegir qué eventos recibir, entrar a **Avisos**, desplegar **Mis
 preferencias** y guardar las casillas. Las opciones se agrupan por circuito y
 rol. Los cambios se aplican a la cuenta conectada, al aviso web y al correo
 cuando el entorno lo habilita. La bandeja conserva los avisos ya registrados.
+Al reactivar un evento, los avisos se retoman desde ese momento. Si otra pestaña
+guardó cambios, revisá los valores actualizados antes de guardar de nuevo.
 
 El correo usa la dirección de la identidad activa del destinatario autorizado.
 Para probarlo con datos sintéticos, usar la configuración local de Mailpit de la
@@ -66,12 +68,14 @@ El comando `correo_aviso_facturacion <numero_publico>` consulta las intenciones
 de esa solicitud. Admite `--reintentar` para pendientes y fallidas, además de
 `--conciliar-envio` con los modos de la
 [operación común de correo](avisos-web-gastos.md#estados-de-envío-y-operación-correo_aviso_gasto).
-El reintento marca como omitida la intención de una observación que ya no está
-vigente. Los detalles del evento y del destinatario están en
+El reintento omite las observaciones que perdieron vigencia, los cobros
+reemplazados y los eventos anteriores a la última reactivación de la preferencia.
+Los detalles del evento y del destinatario están en
 [SPEC-015](../specs/015-matias-avisos-pendientes.md).
 
-Para habilitar estos avisos, aplicá `avisos.0007` y `avisos.0008` mediante
-`manage.py migrate`. Revertir `0008` retira las preferencias personales. Revertir
+Para habilitar estos avisos, aplicá las migraciones `avisos.0007` a `avisos.0009`
+mediante `manage.py migrate`. Revertir `0009` retira la fecha de reactivación de
+cada preferencia y revertir `0008` retira las preferencias personales. Revertir
 también `0007` retira los tipos nuevos de avisos de Facturación y sus intenciones
 de correo, y conserva los trámites y avisos que admite el esquema anterior.
 

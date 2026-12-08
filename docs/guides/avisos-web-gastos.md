@@ -52,7 +52,7 @@ python manage.py reintentar_aviso_pago_externo 789
 python manage.py reintentar_aviso_factura_observada 321
 ```
 
-Usar el ID de la solicitud, decisión, evento de pago o revisión documental, respectivamente. Cada comando evalúa los destinatarios actualmente autorizados y recupera sólo los avisos web faltantes para ese hecho.
+Usar el ID de la solicitud, decisión, evento de pago o revisión documental, respectivamente. Cada comando recupera los avisos web faltantes para los destinatarios autorizados cuya preferencia admite la fecha del hecho. Al reactivar un evento, sólo se recuperan hechos ocurridos desde la reactivación.
 
 ## Estados de envío y operación (`correo_aviso_gasto`)
 

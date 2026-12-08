@@ -4,7 +4,7 @@
         {% csrf_token %}
         <input type="hidden" name="estado" value="{{ estado }}">
         <input type="hidden" name="page" value="{{ page_obj.number }}">
-        {{ preferencias.eventos_presentados }}
+        {{ preferencias.estado_preferencias }}
         <p class="avisos-intro">Elegí qué avisos querés recibir en la bandeja y por correo, si está habilitado.</p>
         <div class="avisos-preferencias-grupos">
             {% for grupo, campos in preferencias.campos_por_grupo %}

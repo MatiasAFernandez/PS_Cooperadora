@@ -210,8 +210,13 @@ def guardar_preferencias(request: HttpRequest) -> HttpResponse:
         raise PermissionDenied("Tu cuenta no tiene avisos configurables.")
     if not form.is_valid():
         return HttpResponseBadRequest()
-    form.guardar()
-    messages.success(request, "Guardaste tus preferencias de avisos.")
+    if form.guardar():
+        messages.success(request, "Guardaste tus preferencias de avisos.")
+    else:
+        messages.warning(
+            request, "El formulario de preferencias quedó desactualizado. "
+            "Revisá los valores actuales y volvé a guardar.",
+        )
     return _volver_a_bandeja(request, preferencias=True)
 
 

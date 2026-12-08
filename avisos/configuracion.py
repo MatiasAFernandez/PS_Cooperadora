@@ -1,8 +1,12 @@
 """Preferencias de recepción por cuenta y tipo de aviso."""
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.core import signing
+from django.db import transaction
 from django.db.models import F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from avisos.eventos_facturacion import FUENTES_FACTURACION, puede_recibir_aviso_operador
 from avisos.models import PreferenciaAviso, TipoAviso
@@ -15,13 +19,20 @@ from facturacion.permissions import filtrar_solicitudes_visibles
 from gastos.queries import visible_expenses
 from identidad.services import Actor, has_capability
 
+_FIRMA_PREFERENCIAS = "avisos.preferencias"
 
-def destinatarios_habilitados(usuarios, tipo):
-    """Filtra en una consulta con prioridad para la elección de cada cuenta."""
+
+def destinatarios_habilitados(usuarios, tipo, fecha_evento):
+    """Respeta la elección de cada cuenta y la fecha del hecho original."""
     preferencias = PreferenciaAviso.objects.filter(tipo=tipo)
-    personal = preferencias.filter(destinatario_id=OuterRef("pk")).values("habilitado")
+    personal = preferencias.filter(destinatario_id=OuterRef("pk"))
     inicial = preferencias.filter(destinatario__isnull=True).values("habilitado")
-    return usuarios.filter(Coalesce(Subquery(personal), Subquery(inicial), Value(True)))
+    return usuarios.alias(
+        recibir_desde=Subquery(personal.values("recibir_desde")),
+    ).filter(
+        Coalesce(Subquery(personal.values("habilitado")), Subquery(inicial), Value(True)),
+        Q(recibir_desde__isnull=True) | Q(recibir_desde__lte=fecha_evento),
+    )
 
 
 def _grupos_disponibles(actor: Actor):
@@ -54,38 +65,77 @@ class PreferenciasAvisosForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.destinatario_id = actor.subject_id
         self.grupos = tuple(_grupos_disponibles(actor))
-        tipos_disponibles = [tipo for _, tipos in self.grupos for tipo in tipos]
-        if self.grupos and not self.is_bound:
-            self.initial.update(
-                PreferenciaAviso.objects.filter(
-                    Q(destinatario__isnull=True) | Q(destinatario_id=self.destinatario_id),
-                ).order_by(F("destinatario_id").asc(nulls_first=True))
-                .values_list("tipo", "habilitado")
-            )
-        for tipo in tipos_disponibles:
+        self.tipos_disponibles = tuple(tipo for _, tipos in self.grupos for tipo in tipos)
+        for tipo in self.tipos_disponibles:
             self.fields[tipo] = forms.BooleanField(label=tipo.label, required=False, initial=True)
-        if tipos_disponibles:
-            self.fields["eventos_presentados"] = forms.MultipleChoiceField(
-                choices=TipoAviso.choices, widget=forms.MultipleHiddenInput,
-                initial=tipos_disponibles,
+        if self.tipos_disponibles:
+            self.fields["estado_preferencias"] = forms.CharField(
+                required=False, widget=forms.HiddenInput,
             )
+            if not self.is_bound:
+                estado = self._preferencias_vigentes(self.tipos_disponibles)
+                self.initial.update({tipo: habilitado for tipo, (habilitado, _) in estado.items()})
+                self.initial["estado_preferencias"] = signing.dumps(
+                    [self.destinatario_id, self._estado_formulario(estado)],
+                    salt=_FIRMA_PREFERENCIAS,
+                )
+
+    def _preferencias_vigentes(self, tipos):
+        estado = dict.fromkeys(tipos, (True, None))
+        registros = PreferenciaAviso.objects.filter(
+            Q(destinatario__isnull=True) | Q(destinatario_id=self.destinatario_id), tipo__in=tipos,
+        ).order_by(F("destinatario_id").asc(nulls_first=True))
+        for tipo, habilitado, desde in registros.values_list("tipo", "habilitado", "recibir_desde"):
+            estado[tipo] = habilitado, desde
+        return estado
+
+    @staticmethod
+    def _estado_formulario(estado):
+        return {
+            tipo: [habilitado, desde.isoformat() if desde else None]
+            for tipo, (habilitado, desde) in estado.items()
+        }
+
+    def clean_estado_preferencias(self):
+        firmado = self.cleaned_data["estado_preferencias"]
+        if not firmado:
+            return {}
+        try:
+            destinatario_id, estado = signing.loads(firmado, salt=_FIRMA_PREFERENCIAS)
+        except signing.BadSignature as exc:
+            raise forms.ValidationError("Estado de preferencias inválido.") from exc
+        if destinatario_id != self.destinatario_id:
+            raise forms.ValidationError("Estado de preferencias inválido.")
+        return estado
 
     def campos_por_grupo(self):
         return [
             (grupo, [self[tipo] for tipo in tipos]) for grupo, tipos in self.grupos
         ]
 
-    def guardar(self) -> None:
-        presentados = set(self.cleaned_data["eventos_presentados"])
-        editables = presentados.intersection(self.fields)
+    @transaction.atomic
+    def guardar(self) -> bool:
+        presentados = self.cleaned_data["estado_preferencias"]
+        editables = sorted(presentados.keys() & set(self.tipos_disponibles))
+        if not editables:
+            return False
+        # Serializar los guardados de una cuenta aunque todavía no tenga preferencias propias.
+        get_user_model().objects.select_for_update().get(pk=self.destinatario_id)
+        actuales = self._preferencias_vigentes(editables)
+        if self._estado_formulario(actuales) != {tipo: presentados[tipo] for tipo in editables}:
+            return False
+
+        ahora = timezone.now()
         PreferenciaAviso.objects.bulk_create(
             [
                 PreferenciaAviso(
                     destinatario_id=self.destinatario_id, tipo=tipo,
                     habilitado=self.cleaned_data[tipo],
+                    recibir_desde=ahora if self.cleaned_data[tipo] and not habilitado else desde,
                 )
-                for tipo in sorted(editables)
+                for tipo, (habilitado, desde) in actuales.items()
             ],
-            update_conflicts=True, update_fields=["habilitado"],
+            update_conflicts=True, update_fields=["habilitado", "recibir_desde"],
             unique_fields=["destinatario", "tipo"],
         )
+        return True
