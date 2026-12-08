@@ -1583,8 +1583,11 @@ def test_cierre_ux_elementos_formulario_y_post_con_errores(
     assert get_resp.status_code == 200
     html_get = get_resp.content.decode("utf-8")
 
+    from django.utils import timezone
+
     assert 'class="registro-pago rp-alta"' in html_get
-    assert 'id="btn-fecha-hoy"' in html_get
+    assert 'id="btn-fecha-hoy"' not in html_get
+    assert f'value="{timezone.localdate().isoformat()}"' in html_get
     assert 'tabindex="-1"' in html_get
     assert 'rp-submit-error-notice' in html_get
     assert 'data-has-server-errors' not in html_get

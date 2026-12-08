@@ -1,5 +1,5 @@
 <div class="form-group sd-form-group sd-form-group-full{% if field.errors %} has-error{% endif %}">
-    <label for="{{ field.id_for_label }}" class="sd-form-label">
+    <label for="{{ field.id_for_label }}" class="{% if ocultar_label %}sr-only{% else %}sd-form-label{% endif %}">
         {{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}
     </label>
     {% include "comunes/selector_comprobante.html" with field=field component_id=component_id|default:"sd-respaldo" formatos="pdf-imagen" titulo_visor=titulo_visor|default:"Respaldo comercial" texto_arrastre="Arrastrá el archivo acá o elegilo con el botón." etiqueta_boton="Seleccionar archivo" aviso_perdida=aviso_perdida only %}

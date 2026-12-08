@@ -160,14 +160,18 @@
                                             <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' item.documento_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">Revisar</a>
                                         {% elif item.tipo_accion == "pago" and puede_registrar_pago and pago_provider_configurado and not pago_sin_respaldo_confirmado %}
                                             <a class="btn btn-secondary btn-row" href="{% url 'gastos:pagar' pk=solicitud.pk %}">Registrar pago</a>
+                                        {% elif item.tipo_accion == "pago" and pago_sin_respaldo_confirmado and puede_incorporar_documentos and detalle_aporte_form %}
+                                            <a class="btn btn-secondary btn-row" href="#cargar-respaldo" data-abrir-respaldo>Cargar respaldo</a>
                                         {% elif item.tipo_accion == "pago" %}
-                                            <a class="btn btn-secondary btn-row" href="#pago-externo">Ver sección</a>
+                                            {# La sección Pago externo ya detalla el estado de bloqueo sin enlace redundante. #}
                                         {% elif item.tipo_accion == "atp" and puede_incorporar_atp %}
                                             <a class="btn btn-secondary btn-row" href="{% url 'gastos:pago_atp' pk=solicitud.pk %}">Incorporar constancia ATP</a>
                                         {% elif item.tipo_accion == "rectificar_pago" and puede_rectificar_pago %}
                                             <a class="btn btn-secondary btn-row" href="{% url 'gastos:pago_rectificar' pk=solicitud.pk %}">Rectificar pago</a>
-                                        {% elif item.tipo_accion == "aporte" and puede_incorporar_documentos %}
+                                        {% elif item.tipo_accion == "aporte" and puede_incorporar_documentos and detalle_aporte_form %}
                                             <a class="btn btn-secondary btn-row" href="#cargar-respaldo" data-abrir-respaldo>Cargar respaldo</a>
+                                        {% elif item.tipo_accion == "aporte" %}
+                                            <a class="btn btn-secondary btn-row" href="#respaldo-documental">Ver respaldos</a>
                                         {% elif item.ancla %}
                                             <a class="btn btn-secondary btn-row" href="{{ item.ancla }}">Ver sección</a>
                                         {% endif %}
@@ -488,10 +492,12 @@
                             <dt>Fecha del hecho</dt>
                             <dd class="font-tabular">{{ pago_consulta.fecha_pago|date:"d/m/Y" }}</dd>
                         </div>
+                        {% if pago_consulta.referencia_externa %}
                         <div>
                             <dt>Referencia bancaria</dt>
-                            <dd class="font-mono">{% if pago_consulta.referencia_externa %}{{ pago_consulta.referencia_externa }}{% else %}<span class="sd-muted">Sin referencia informada</span>{% endif %}</dd>
+                            <dd class="font-mono">{{ pago_consulta.referencia_externa }}</dd>
                         </div>
+                        {% endif %}
                         <div>
                             <dt>Registrado el</dt>
                             <dd class="sd-small font-tabular">{% if pago_consulta.fecha_registro %}{{ pago_consulta.fecha_registro|date:"d/m/Y H:i:s" }}{% else %}No disponible{% endif %}</dd>

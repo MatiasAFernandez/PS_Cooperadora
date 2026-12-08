@@ -411,23 +411,6 @@
     respaldoSelect.addEventListener("change", actualizarResumen);
   }
 
-  function getFechaLocalISO() {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
-  const btnFechaHoy = $("btn-fecha-hoy");
-  if (btnFechaHoy && fechaInput && modo === "alta") {
-    btnFechaHoy.addEventListener("click", () => {
-      fechaInput.value = getFechaLocalISO();
-      fechaInput.dispatchEvent(new Event("input", { bubbles: true }));
-      actualizarResumen();
-    });
-  }
-
   const baseInput = $("rp-base");
   if (baseInput) {
     baseInput.addEventListener("input", () => {
