@@ -44,7 +44,7 @@ def env_positive_int(name: str, default: int, *, max_value: int | None = None) -
     return value
 
 
-_DEV_SECRET_KEY = "insecure-development-key"
+_DEV_SECRET_KEY = "insecure-development-key"  # noqa: S105
 DEBUG = env_bool("DJANGO_DEBUG", default=True)
 _secret_key = env_optional_str("DJANGO_SECRET_KEY")
 if not DEBUG and (_secret_key is None or _secret_key == _DEV_SECRET_KEY):
@@ -122,6 +122,7 @@ def _database_from_url(raw_url: str) -> dict:
         "HOST": parsed.hostname or "localhost",
         "PORT": str(parsed.port or 5432),
         "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0" if DEBUG else "60")),
+        "CONN_HEALTH_CHECKS": True,
     }
     if options:
         config["OPTIONS"] = options
@@ -132,15 +133,22 @@ _DATABASE_URL = env_optional_str("DATABASE_URL")
 if _DATABASE_URL:
     DATABASES = {"default": _database_from_url(_DATABASE_URL)}
 else:
+    _postgres_password = env_optional_str("POSTGRES_PASSWORD")
+    if not DEBUG and _postgres_password is None:
+        raise ImproperlyConfigured(
+            "POSTGRES_PASSWORD es obligatoria cuando DJANGO_DEBUG está desactivado "
+            "y no se define DATABASE_URL."
+        )
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": os.getenv("POSTGRES_DB", "cooperadora"),
             "USER": os.getenv("POSTGRES_USER", "cooperadora"),
-            "PASSWORD": os.getenv("POSTGRES_PASSWORD", "cooperadora_local"),
+            "PASSWORD": _postgres_password or "cooperadora_local",
             "HOST": os.getenv("POSTGRES_HOST", "localhost"),
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0" if DEBUG else "60")),
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 

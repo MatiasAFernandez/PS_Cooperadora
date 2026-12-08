@@ -25,6 +25,7 @@ def test_database_from_url_parsea_postgres_con_sslmode() -> None:
     assert cfg["HOST"] == "db.ejemplo.test"
     assert cfg["PORT"] == "5433"
     assert cfg["OPTIONS"] == {"sslmode": "require"}
+    assert cfg["CONN_HEALTH_CHECKS"] is True
 
 
 def test_database_from_url_rechaza_esquema_no_postgres() -> None:
@@ -45,6 +46,7 @@ def test_manage_check_deploy_sin_advertencias_con_entorno_prod_sintetico() -> No
             "LOCAL_PUBLIC_BASE_URL": "https://cooperadora.ejemplo.test",
             "AVISOS_PUBLIC_BASE_URL": "https://cooperadora.ejemplo.test",
             "POSTGRES_HOST": "127.0.0.1",
+            "POSTGRES_PASSWORD": "ci_synthetic_password",
         }
     )
     resultado = subprocess.run(
@@ -115,6 +117,7 @@ def test_secure_proxy_ssl_header_es_opt_in_en_produccion(
             "DJANGO_DEBUG": "0",
             "DJANGO_SECRET_KEY": "sintetica-clave-de-prueba-proxy-2026-!@#987654321",
             "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
+            "POSTGRES_PASSWORD": "ci_synthetic_password",
         }
     )
     if behind_proxy is not None:
@@ -140,11 +143,120 @@ def test_secure_proxy_ssl_header_es_opt_in_en_produccion(
     assert json.loads(resultado.stdout) == expected_header
 
 
+def test_debug_false_falla_si_falta_postgres_password_sin_database_url() -> None:
+    """Con DJANGO_DEBUG=false y sin DATABASE_URL debe exigirse POSTGRES_PASSWORD explícita."""
+    env = os.environ.copy()
+    env.pop("DATABASE_URL", None)
+    env.pop("POSTGRES_PASSWORD", None)
+    env.update(
+        {
+            "DJANGO_DEBUG": "0",
+            "DJANGO_SECRET_KEY": "sintetica-clave-de-prueba-pg-2026-!@#987654321098765",
+            "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
+        }
+    )
+    codigo = (
+        "import dotenv, os, django; "
+        "dotenv.load_dotenv = lambda *a, **k: False; "
+        "os.environ['DJANGO_SETTINGS_MODULE'] = 'cooperadora.settings'; "
+        "django.setup()"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert resultado.returncode != 0
+    assert "ImproperlyConfigured" in resultado.stderr
+    assert "POSTGRES_PASSWORD" in resultado.stderr
+
+
+def test_conn_health_checks_activo_sin_database_url() -> None:
+    """DATABASES['default'] activa CONN_HEALTH_CHECKS también por variables POSTGRES_*."""
+    env = os.environ.copy()
+    env.pop("DATABASE_URL", None)
+    env.update(
+        {
+            "DJANGO_DEBUG": "0",
+            "DJANGO_SECRET_KEY": "sintetica-clave-de-prueba-conn-2026-!@#98765432109876",
+            "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
+            "POSTGRES_PASSWORD": "ci_synthetic_password",
+        }
+    )
+    codigo = (
+        "import dotenv, json, os, django; "
+        "from django.conf import settings; "
+        "dotenv.load_dotenv = lambda *a, **k: False; "
+        "os.environ['DJANGO_SETTINGS_MODULE'] = 'cooperadora.settings'; "
+        "django.setup(); "
+        "print(json.dumps(settings.DATABASES['default']['CONN_HEALTH_CHECKS']))"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(resultado.stdout) is True
+
+
+@pytest.mark.parametrize(
+    ("debug_flag", "espera_admin"),
+    [
+        ("0", False),
+        ("1", True),
+    ],
+)
+def test_admin_url_solo_montada_en_debug_true(debug_flag: str, espera_admin: bool) -> None:
+    """/admin/ no debe quedar expuesto cuando DJANGO_DEBUG=false."""
+    env = os.environ.copy()
+    env.update(
+        {
+            "DJANGO_DEBUG": debug_flag,
+            "DJANGO_SECRET_KEY": "sintetica-clave-de-prueba-admin-2026-!@#9876543210987",
+            "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
+            "POSTGRES_PASSWORD": "ci_synthetic_password",
+        }
+    )
+    codigo = (
+        "import dotenv, json, os, django\n"
+        "dotenv.load_dotenv = lambda *a, **k: False\n"
+        "os.environ['DJANGO_SETTINGS_MODULE'] = 'cooperadora.settings'\n"
+        "django.setup()\n"
+        "from django.urls import Resolver404, resolve\n"
+        "try:\n"
+        "    resolve('/admin/')\n"
+        "    mounted = True\n"
+        "except Resolver404:\n"
+        "    mounted = False\n"
+        "print(json.dumps(mounted))\n"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(resultado.stdout) is espera_admin
+
+
 def test_dockerfile_copia_solo_rutas_de_aplicacion_y_dockerignore_excluye_locales() -> None:
     """El build de imagen no copia el contexto entero ni expone rutas locales del checkout."""
     dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY . ." not in dockerfile
     assert "COPY . /" not in dockerfile
+    assert "DJANGO_DEBUG=false" in dockerfile
+    assert "DJANGO_DEBUG=1" not in dockerfile
+    assert "HEALTHCHECK" in dockerfile
+    assert "exec gunicorn cooperadora.wsgi:application" in dockerfile
+    assert "--forwarded-allow-ips=" in dockerfile
     for ruta in ("manage.py", "cooperadora/", "gastos/", "static/", "templates/"):
         assert ruta in dockerfile
 

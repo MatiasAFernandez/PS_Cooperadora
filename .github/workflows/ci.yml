@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -23,7 +30,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DJANGO_SECRET_KEY: ci-only-secret
+      DJANGO_SECRET_KEY: ci-only-secret-key-0123456789abcdefghijklmnopqrstuvwxyz-987654321
       DJANGO_DEBUG: "false"
       DJANGO_ALLOWED_HOSTS: localhost
       POSTGRES_DB: cooperadora
@@ -45,15 +52,34 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements/dev.txt
+          pip install -r requirements/dev.txt -r requirements/prod.txt
 
-      - name: Lint
+      - name: Lint (incl. SAST Ruff S)
         run: ruff check .
 
-      - name: Django checks
+      - name: Django checks y smoke de producción
         run: |
           python manage.py check
+          python manage.py check --deploy --fail-level WARNING
           python manage.py makemigrations --check --dry-run
+          python manage.py collectstatic --noinput
 
       - name: Tests
         run: pytest
+
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Audit dependencies (pip-audit)
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit
+          pip-audit -r requirements/prod.txt -r requirements/dev.txt
