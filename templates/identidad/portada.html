@@ -10,63 +10,135 @@
 {% block content %}
 <div class="portada">
     <header class="portada-cabecera">
-        <div class="portada-marca">
-            {% include "comunes/_logo_utn.html" with logo_class="portada-isotipo" %}
-            <div class="portada-marca-texto">
-                <strong>Universidad<br>Tecnológica Nacional</strong>
-                <span>Facultad Regional<br>Resistencia</span>
+        <div class="portada-contenedor portada-cabecera-interna">
+            <div class="portada-marca">
+                {% include "comunes/_logo_utn.html" with logo_class="portada-isotipo" %}
+                <div class="portada-marca-texto">
+                    <span class="portada-marca-nombre">Asociación Cooperadora</span>
+                    <span class="portada-marca-inst">UTN · Facultad Regional Resistencia</span>
+                </div>
+            </div>
+            <div class="portada-cabecera-acciones">
+                {% if acceso_local %}
+                <a class="btn btn-ghost portada-cabecera-ingreso" href="{% url 'cuentas:login' %}">Iniciar sesión</a>
+                {% endif %}
+                {% include "comunes/_tema_publico.html" %}
             </div>
         </div>
-        {% include "comunes/_tema_publico.html" %}
     </header>
 
-    <div class="portada-columnas">
-        <section class="portada-intro" aria-labelledby="portada-titulo">
-            <h1 id="portada-titulo">Asociación Cooperadora</h1>
-            <p class="portada-descripcion">
-                Presentá solicitudes y consultá su estado, sus comprobantes y los avisos de Cooperadora.
-            </p>
-            {% if acceso_local or acceso_demo %}
-            <div class="portada-acciones">
-                {% if acceso_local %}
-                <a class="btn btn-primary" href="{% url 'cuentas:login' %}">Iniciar sesión</a>
-                <a class="btn btn-secondary" href="{% url 'cuentas:registro' %}">Solicitar cuenta</a>
-                {% else %}
-                <a class="btn btn-primary" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
-                {% endif %}
-            </div>
-            {% if acceso_local and acceso_demo %}
-            <a class="portada-demo" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
-            {% endif %}
-            {% else %}
-            <p class="portada-estado">El acceso al sistema todavía no está habilitado.</p>
-            {% endif %}
-        </section>
+    <div class="portada-cuerpo">
+        <div class="portada-contenedor portada-columnas">
+            <section class="portada-intro" aria-labelledby="portada-titulo">
+                <p class="portada-eyebrow">Portal institucional · UTN FRRe</p>
+                <h1 id="portada-titulo">Asociación Cooperadora</h1>
+                <p class="portada-descripcion">
+                    Presentá solicitudes y consultá su estado, sus comprobantes y los avisos de Cooperadora.
+                </p>
 
-        <section class="portada-tramites" aria-labelledby="portada-tramites-titulo">
-            <h2 id="portada-tramites-titulo">Trámites en línea</h2>
-            <ul class="portada-circuitos">
-                <li>
-                    <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
-                    </svg>
-                    <div>
-                        <h3>Gastos y reintegros</h3>
-                        <p>Solicitá compras o reintegros y seguí la revisión, el pago y la rendición.</p>
-                    </div>
-                </li>
-                <li>
-                    <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
-                        <path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>
-                    </svg>
-                    <div>
-                        <h3>Facturación y cobros</h3>
-                        <p>Pedí la emisión de facturas y consultá los comprobantes y cobros asociados.</p>
-                    </div>
-                </li>
-            </ul>
-        </section>
+                {% if acceso_local or acceso_demo %}
+                <div class="portada-acciones">
+                    {% if acceso_local %}
+                    <a class="btn btn-primary portada-cta" href="{% url 'cuentas:login' %}">
+                        <span>Iniciar sesión</span>
+                        <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+                        </svg>
+                    </a>
+                    <a class="btn btn-secondary portada-cta" href="{% url 'cuentas:registro' %}">Solicitar cuenta</a>
+                    {% else %}
+                    <a class="btn btn-primary portada-cta" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">
+                        <span>Acceso de demostración</span>
+                        <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+                        </svg>
+                    </a>
+                    {% endif %}
+                </div>
+                {% if acceso_local and acceso_demo %}
+                <a class="portada-demo" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
+                {% endif %}
+                {% else %}
+                <p class="portada-estado">El acceso al sistema todavía no está habilitado.</p>
+                {% endif %}
+
+                <ul class="portada-claves" aria-label="Características del portal">
+                    <li>
+                        <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                        </svg>
+                        <div>
+                            <strong>Respaldos privados</strong>
+                            <span>Comprobantes y adjuntos protegidos por trámite.</span>
+                        </div>
+                    </li>
+                    <li>
+                        <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>
+                        </svg>
+                        <div>
+                            <strong>Historial trazable</strong>
+                            <span>Cada revisión, pago y cobro queda registrado.</span>
+                        </div>
+                    </li>
+                    <li>
+                        <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>
+                        </svg>
+                        <div>
+                            <strong>Seguimiento en línea</strong>
+                            <span>Estado actualizado y avisos en un solo lugar.</span>
+                        </div>
+                    </li>
+                </ul>
+            </section>
+
+            <section class="portada-tramites" aria-labelledby="portada-tramites-titulo">
+                <div class="portada-tramites-cabecera">
+                    <h2 id="portada-tramites-titulo">Trámites en línea</h2>
+                    <p>Circuitos integrados con gestión documental y control por roles.</p>
+                </div>
+
+                <ul class="portada-circuitos">
+                    <li>
+                        <span class="portada-circuito-icono" aria-hidden="true">
+                            <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                            </svg>
+                        </span>
+                        <div class="portada-circuito-texto">
+                            <h3>Gastos y reintegros</h3>
+                            <p>Solicitá compras o reintegros y seguí la revisión, el pago y la rendición.</p>
+                            <p class="portada-circuito-etapas">Compras directas · Reintegros · Rendición documental</p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="portada-circuito-icono" aria-hidden="true">
+                            <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                                <path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>
+                            </svg>
+                        </span>
+                        <div class="portada-circuito-texto">
+                            <h3>Facturación y cobros</h3>
+                            <p>Pedí la emisión de facturas y consultá los comprobantes y cobros asociados.</p>
+                            <p class="portada-circuito-etapas">Pedidos de factura · Comprobantes · Verificación de cobros</p>
+                        </div>
+                    </li>
+                </ul>
+
+                <p class="portada-tramites-nota">
+                    Las transferencias, cobros y emisión fiscal se realizan por los canales habituales de Cooperadora; el portal registra cada operación y resguarda sus respaldos.
+                </p>
+            </section>
+        </div>
     </div>
+
+    <footer class="portada-pie">
+        <div class="portada-contenedor portada-pie-interno">
+            <span>Asociación Cooperadora · Universidad Tecnológica Nacional — Facultad Regional Resistencia</span>
+            <span>Sistema de gestión administrativa y financiera</span>
+        </div>
+    </footer>
 </div>
 {% endblock %}
