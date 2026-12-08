@@ -61,9 +61,14 @@ def test_portada_ofrece_solo_los_accesos_habilitados(
     assert "Asociación Cooperadora" in html
     assert "Gastos y reintegros" in html
     assert "Facturación y cobros" in html
+    assert "/static/identidad/portada.css?v=2" in html
     assert (f'href="{reverse("cuentas:login")}"' in html) == local
     assert (f'href="{reverse("cuentas:registro")}"' in html) == local
     assert ("portada-cabecera-ingreso" in html) == local
+    assert ("portada-pie-nav" in html) == (local or demo)
+    assert ("Cómo empezar" in html) == (local or demo)
+    assert ("Solicitá tu cuenta" in html) == local
+    assert ("Ingresá al portal" in html) == (demo and not local)
     demo_login = reverse("identidad:login")
     demo_inicio = reverse("identidad:inicio")
     assert (f'href="{demo_login}?next={demo_inicio}"' in html) == demo
