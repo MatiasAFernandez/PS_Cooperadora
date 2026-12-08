@@ -15,7 +15,8 @@ hasta que Cooperadora los resuelva.
    Área habitual, CUIT/CUIL y legajo son opcionales.
 3. Abrí el enlace que recibas por correo y confirmá tu dirección. Luego aguardá la aprobación de
    Cooperadora. Si ingresás mientras esperás, verás el estado de tu cuenta.
-4. Cuando te habiliten, **Inicio** mostrará los accesos disponibles para tu perfil.
+4. Cuando te habiliten, **Inicio** mostrará la franja **Tu situación hoy** con tus indicadores
+   activos y los accesos directos disponibles para tu perfil.
 
 Si olvidaste tu contraseña, elegí **Olvidé mi contraseña** en la pantalla de ingreso. Si no
 recibís el correo de verificación, revisá correo no deseado y usá **Reenviar correo de
@@ -40,8 +41,9 @@ hizo o hará el pago.
    Podés elegir un **Proveedor frecuente** del catálogo de Cooperadora (el selector muestra sólo
    nombre y CUIT/CUIL, y el CBU/alias y el correo bancario quedan resguardados para Tesorería
    también después de guardar) o completar manualmente el bloque con titular o beneficiario,
-   CUIT/CUIL, CBU o alias real y correo para el comprobante. También podés completar ese bloque
-   más adelante en el detalle, mientras el trámite lo permita.
+   CUIT/CUIL, CBU o alias real y correo para el comprobante. También podés cargar o corregir los
+   datos de transferencia (con proveedor frecuente o carga manual) y el respaldo comercial desde
+   las secciones desplegables del detalle del trámite, mientras el estado lo permita.
 4. Elegí **Enviar solicitud**. Guardá el número de trámite para consultarlo después.
 
 ![Formulario de gasto con los campos principales y las secciones de respaldo y transferencia.](manuales-img/solicitante.png)
@@ -97,5 +99,5 @@ datos.
 | **Bloqueo por facturas sin cobro** | Revisá las solicitudes de facturación anteriores e informá los ingresos que correspondan. Podés seguir la verificación de cada cobro en su detalle. |
 | **Bloqueo administrativo de presentación** | Contactá a Administración para revisar el bloqueo del circuito. Podés seguir usando las acciones habilitadas en tus trámites existentes. |
 
-En el celular, abrí el menú para cambiar de circuito. Desde el menú de cuenta, **Apariencia**
-permite elegir **Claro**, **Oscuro** o **Sistema**.
+En el celular, abrí el menú para cambiar de circuito. Desde la barra superior o el menú de cuenta,
+el selector de **Tema** permite alternar entre **Claro**, **Oscuro** y **Sistema**.
