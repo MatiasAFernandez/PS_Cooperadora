@@ -8,10 +8,10 @@ lectura global.
 
 [Gastos](#gestionar-gastos) · [Revisión de documentos](#revisar-documentos) · [Facturación y cobros](#gestionar-facturación-y-cobros) · [Reportes](#consultar-reportes)
 
-Ingresá con tu cuenta local. El menú y cada trámite muestran las acciones de tu perfil. Evaluar
-un gasto, revisar sus documentos, registrar el pago y cerrar son permisos distintos. Si falta
-una acción que necesitás, revisá primero el estado del trámite y consultá a Administración por
-tu perfil.
+Ingresá con tu cuenta local. En **Inicio** vas a ver la franja **Tu situación hoy** con los
+pendientes operativos de tu perfil y los accesos directos habilitados. Evaluar un gasto, revisar
+sus documentos, registrar el pago y cerrar son permisos distintos. Si falta una acción que
+necesitás, revisá primero el estado del trámite y consultá a Administración por tu perfil.
 
 ## Gestionar gastos
 
@@ -146,15 +146,28 @@ de confirmar.
 
 ## Consultar reportes
 
-Con consulta global, abrí **Reporte** y elegí la pestaña de **Gastos** o **Facturación** que
-tengas habilitada. Seleccioná el año y el período disponibles. En Facturación, el período se
-interpreta por la fecha de presentación indicada en el reporte. Revisá los filtros antes de
-comparar cifras.
+Con consulta global, abrí **Reportes** y elegí la pestaña de **Gastos**, **Facturación** o
+**Históricos y proyecciones** según tus permisos. Seleccioná el año y el período disponibles. En
+Facturación, el período se interpreta por la fecha de presentación indicada en el reporte. Revisá
+los filtros antes de comparar cifras.
 
 | Reporte | Qué mirar |
 | --- | --- |
-| **Gastos** | Gastos pagados, compromisos, retenciones y rendiciones pendientes. Consultá **Pendientes hoy** para ver qué requiere seguimiento. |
+| **Gastos** | Gastos pagados, compromisos, retenciones y rendiciones pendientes. Consultá **Pendientes hoy** para ver qué requiere seguimiento y **Rendición mensual** para armar el paquete documental del mes. |
 | **Facturación** | Facturado neto, cobrado confirmado, saldos y trámites que requieren acción. Usá las tablas por período, centro o correo según lo que quieras comparar. |
+| **Históricos y proyecciones** | Series históricas importadas (aisladas de las solicitudes activas), comparación en pesos nominales vs. constantes por IPC, filtro libre de años y proyecciones a 3, 6 y 12 meses. |
+
+### Descargar la rendición mensual en ZIP
+
+Desde **Reportes → Gastos → Rendición mensual**, con permiso de consulta global de gastos y
+descarga documental, podés generar un paquete ZIP por mes y año (con filtro opcional por centro de
+costo):
+
+1. Elegí cómo organizar las carpetas del archivo (**por gasto**, **por centro de costo** o **por
+   solicitante**) y qué tipos de respaldos incluir (comprobantes de pago, constancias ATP y/o
+   facturas o respaldos comerciales).
+2. Revisá la vista previa del período y elegí **Descargar paquete ZIP**. El archivo incluye siempre
+   un `indice.csv` con el detalle de los gastos del mes junto con los documentos seleccionados.
 
 En un perfil de lectura, consultá el detalle y los respaldos disponibles con tus permisos. Los
 datos bancarios se muestran sólo a los perfiles habilitados para verlos en ese trámite.
