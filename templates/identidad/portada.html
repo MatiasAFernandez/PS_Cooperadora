@@ -4,7 +4,7 @@
 {% block title %}Asociación Cooperadora · UTN FRRe{% endblock %}
 {% block public_header %}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'identidad/portada.css' %}">
+<link rel="stylesheet" href="{% static 'identidad/portada.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -30,10 +30,13 @@
     <div class="portada-cuerpo">
         <div class="portada-contenedor portada-columnas">
             <section class="portada-intro" aria-labelledby="portada-titulo">
-                <p class="portada-eyebrow">Portal institucional · UTN FRRe</p>
+                <p class="portada-eyebrow">
+                    <span class="portada-eyebrow-dot" aria-hidden="true"></span>
+                    Portal de gestión · UTN FRRe
+                </p>
                 <h1 id="portada-titulo">Asociación Cooperadora</h1>
                 <p class="portada-descripcion">
-                    Presentá solicitudes y consultá su estado, sus comprobantes y los avisos de Cooperadora.
+                    Gestioná compras, reintegros y facturación de forma ágil y 100 % en línea, con el seguimiento, los comprobantes y el historial de cada trámite en un solo lugar.
                 </p>
 
                 {% if acceso_local or acceso_demo %}
@@ -62,14 +65,14 @@
                 <p class="portada-estado">El acceso al sistema todavía no está habilitado.</p>
                 {% endif %}
 
-                <ul class="portada-claves" aria-label="Características del portal">
+                <ul class="portada-claves" aria-label="Ventajas del portal">
                     <li>
                         <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
                         </svg>
                         <div>
-                            <strong>Respaldos privados</strong>
-                            <span>Comprobantes y adjuntos protegidos por trámite.</span>
+                            <strong>Todo centralizado</strong>
+                            <span>Solicitudes, respaldos y rendiciones sin papeles dispersos.</span>
                         </div>
                     </li>
                     <li>
@@ -77,17 +80,17 @@
                             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>
                         </svg>
                         <div>
-                            <strong>Historial trazable</strong>
-                            <span>Cada revisión, pago y cobro queda registrado.</span>
+                            <strong>Trazabilidad completa</strong>
+                            <span>Cada revisión, pago y cobro queda documentado al instante.</span>
                         </div>
                     </li>
                     <li>
                         <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>
+                            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
                         </svg>
                         <div>
-                            <strong>Seguimiento en línea</strong>
-                            <span>Estado actualizado y avisos en un solo lugar.</span>
+                            <strong>Avisos a tu medida</strong>
+                            <span>Seguí cada novedad y elegí qué alertas querés recibir.</span>
                         </div>
                     </li>
                 </ul>
@@ -95,8 +98,11 @@
 
             <section class="portada-tramites" aria-labelledby="portada-tramites-titulo">
                 <div class="portada-tramites-cabecera">
-                    <h2 id="portada-tramites-titulo">Trámites en línea</h2>
-                    <p>Circuitos integrados con gestión documental y control por roles.</p>
+                    <div>
+                        <h2 id="portada-tramites-titulo">Trámites en línea</h2>
+                        <p>Circuito administrativo y documental integrado para toda la facultad.</p>
+                    </div>
+                    <span class="portada-tramites-chip font-tabular">2 circuitos</span>
                 </div>
 
                 <ul class="portada-circuitos">
@@ -108,8 +114,12 @@
                         </span>
                         <div class="portada-circuito-texto">
                             <h3>Gastos y reintegros</h3>
-                            <p>Solicitá compras o reintegros y seguí la revisión, el pago y la rendición.</p>
-                            <p class="portada-circuito-etapas">Compras directas · Reintegros · Rendición documental</p>
+                            <p>Presentá compras directas o reintegros, adjuntá presupuestos y rendí tus facturas en línea.</p>
+                            <ol class="portada-flujo" aria-label="Etapas del circuito de gastos">
+                                <li><span>Solicitud</span></li>
+                                <li><span>Revisión</span></li>
+                                <li><span>Pago y rendición</span></li>
+                            </ol>
                         </div>
                     </li>
                     <li>
@@ -121,23 +131,58 @@
                         </span>
                         <div class="portada-circuito-texto">
                             <h3>Facturación y cobros</h3>
-                            <p>Pedí la emisión de facturas y consultá los comprobantes y cobros asociados.</p>
-                            <p class="portada-circuito-etapas">Pedidos de factura · Comprobantes · Verificación de cobros</p>
+                            <p>Pedí la emisión de facturas y consultá en cualquier momento tus comprobantes y cobros verificados.</p>
+                            <ol class="portada-flujo" aria-label="Etapas del circuito de facturación">
+                                <li><span>Pedido</span></li>
+                                <li><span>Comprobante</span></li>
+                                <li><span>Cobro verificado</span></li>
+                            </ol>
                         </div>
                     </li>
                 </ul>
 
-                <p class="portada-tramites-nota">
-                    Las transferencias, cobros y emisión fiscal se realizan por los canales habituales de Cooperadora; el portal registra cada operación y resguarda sus respaldos.
-                </p>
+                {% if acceso_local or acceso_demo %}
+                <div class="portada-pasos">
+                    <p id="portada-pasos-titulo" class="portada-pasos-titulo">Cómo empezar</p>
+                    <ol class="portada-pasos-lista" aria-labelledby="portada-pasos-titulo">
+                        <li>
+                            <span class="portada-paso-num font-tabular">01</span>
+                            <span>{% if acceso_local %}Solicitá tu cuenta{% else %}Ingresá al portal{% endif %}</span>
+                        </li>
+                        <li>
+                            <span class="portada-paso-num font-tabular">02</span>
+                            <span>Cargá tu solicitud</span>
+                        </li>
+                        <li>
+                            <span class="portada-paso-num font-tabular">03</span>
+                            <span>Seguí el avance</span>
+                        </li>
+                    </ol>
+                </div>
+                {% endif %}
             </section>
         </div>
     </div>
 
     <footer class="portada-pie">
         <div class="portada-contenedor portada-pie-interno">
-            <span>Asociación Cooperadora · Universidad Tecnológica Nacional — Facultad Regional Resistencia</span>
-            <span>Sistema de gestión administrativa y financiera</span>
+            <div class="portada-pie-identidad">
+                <strong>Asociación Cooperadora · UTN FRRe</strong>
+                <span>Universidad Tecnológica Nacional · Facultad Regional Resistencia · Resistencia, Chaco</span>
+            </div>
+            <div class="portada-pie-meta">
+                {% if acceso_local %}
+                <nav class="portada-pie-nav" aria-label="Accesos del portal">
+                    <a href="{% url 'cuentas:login' %}">Iniciar sesión</a>
+                    <a href="{% url 'cuentas:registro' %}">Solicitar cuenta</a>
+                </nav>
+                {% elif acceso_demo %}
+                <nav class="portada-pie-nav" aria-label="Accesos del portal">
+                    <a href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
+                </nav>
+                {% endif %}
+                <span class="portada-pie-etiqueta">Portal de gestión administrativa y financiera</span>
+            </div>
         </div>
     </footer>
 </div>

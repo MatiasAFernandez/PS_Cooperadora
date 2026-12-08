@@ -124,7 +124,7 @@ def _extraer_referencia(html: str) -> str:
     return match.group(1)
 
 
-def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
+def test_inicio_perfiles_encabezado_kpis_y_ux11(settings: Any) -> None:
     """Comprueba Solicitante, Cooperadora, Admin puro, Configurador, Sin circuitos y Admin full."""
     settings.LOCAL_IDENTITY_ENABLED = True
     settings.DEMO_IDENTITY_ENABLED = False
@@ -188,8 +188,8 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     assert "Solicitante · Departamento Sistemas" in html_sol
     assert '<h1 id="inicio-titulo">Hola, Ing. Lucía Méndez</h1>' in html_sol
     assert "Elegí el módulo al que querés acceder." not in html_sol
-    assert f'href="{reverse("gastos:presentar")}" class="btn btn-primary"' in html_sol
-    assert f'href="{reverse("facturacion:presentar")}" class="btn btn-secondary"' in html_sol
+    assert f'href="{reverse("gastos:lista")}" class="inicio-card' in html_sol
+    assert f'href="{reverse("facturacion:lista")}" class="inicio-card' in html_sol
     assert "Tu situación hoy" in html_sol
     assert len(resp_sol.context["kpis_inicio"]) == 4
     assert [k["clave"] for k in resp_sol.context["kpis_inicio"]] == [
@@ -211,7 +211,7 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     assert resp_coop.status_code == 200
     html_coop = resp_coop.content.decode("utf-8")
     assert "Cooperadora · Tesorería" in html_coop
-    assert f'href="{reverse("gastos:lista")}" class="btn btn-primary"' in html_coop
+    assert f'href="{reverse("gastos:lista")}" class="inicio-card' in html_coop
     assert [k["clave"] for k in resp_coop.context["kpis_inicio"]] == [
         "gastos_por_decidir",
         "gastos_listos_para_pagar",
@@ -233,7 +233,7 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     assert "Administración · Administración" not in html_adm
     assert '<span class="app-user-role">Administración</span>' in html_adm
     assert '<span class="app-account-role-tag">Administración</span>' in html_adm
-    assert f'href="{reverse("cuentas:altas")}" class="btn btn-primary"' in html_adm
+    assert f'href="{reverse("cuentas:altas")}" class="inicio-card' in html_adm
     assert [k["clave"] for k in resp_adm.context["kpis_inicio"]] == [
         "cuentas_altas_pendientes",
         "cuentas_usuarios_activos",
@@ -270,7 +270,6 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
     assert resp_sin.context["sin_circuitos_operativos"] is True
     assert resp_sin.context["kpis_inicio"] == []
     assert "Tu situación hoy" not in html_sin
-    assert resp_sin.context["accion_primaria"] is None
     assert "inicio-grid--few" in html_sin
     assert [t["titulo"] for t in resp_sin.context["tarjetas_inicio"]] == ["Mi cuenta"]
     assert "todavía no tiene circuitos operativos asignados" in html_sin
@@ -304,6 +303,10 @@ def test_inicio_perfiles_encabezado_ctas_kpis_y_ux11(settings: Any) -> None:
         "facturacion_por_emitir",
         "cuentas_altas_pendientes",
     ]
+
+    for html in (html_sol, html_coop, html_adm, html_cfg, html_sin, html_full):
+        encabezado = html.split('<header class="inicio-header">', 1)[1].split("</header>", 1)[0]
+        assert re.search(r"<(a|button)\b", encabezado) is None
 
 
 def test_aislamiento_estricto_ux19_y_deeplinks_http_200(settings: Any) -> None:
@@ -493,10 +496,10 @@ def test_aislamiento_estricto_ux19_y_deeplinks_http_200(settings: Any) -> None:
     assert f"#{gasto_sg.pk}" in resp_avisos.content.decode("utf-8")
 
 
-def test_perfiles_parciales_lectura_coincidencia_1a1_h2_postergada_y_cta_pago(
+def test_perfiles_parciales_lectura_coincidencia_1a1_h2_postergada_y_configuracion(
     settings: Any,
 ) -> None:
-    """Valida coincidencia 1:1 en operadora sin pago y lectura, H2, POSTERGADA y CTA de pago."""
+    """Valida KPIs de operación y lectura, exclusión de tramitación propia y acceso a catálogos."""
     settings.LOCAL_IDENTITY_ENABLED = True
     settings.DEMO_IDENTITY_ENABLED = False
 
@@ -598,12 +601,13 @@ def test_perfiles_parciales_lectura_coincidencia_1a1_h2_postergada_y_cta_pago(
         == kpis_lec["gastos_aceptados"]["valor"]
     )
 
-    # Perfil demo_gastos_pago aislado sin consulta de listado: CTA primario va a catálogos
+    # El perfil de pago sin consulta del listado accede a catálogos desde su tarjeta.
     c_pago = Client()
     c_pago.force_login(solo_pago.user)
     resp_pago = c_pago.get(reverse("cuentas:inicio"))
     assert resp_pago.status_code == 200
-    assert resp_pago.context["accion_primaria"]["url"] == reverse("gastos:gestion_catalogos")
+    html_pago = resp_pago.content.decode("utf-8")
+    assert f'href="{reverse("gastos:gestion_catalogos")}" class="inicio-card' in html_pago
 
 
 def test_solo_facturacion_global_operadora_y_lectura_por_emitir_y_en_curso(

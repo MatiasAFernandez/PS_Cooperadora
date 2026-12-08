@@ -623,7 +623,7 @@ def test_pago_legado_sin_pdf_se_preserva_y_no_se_le_fabrica_comprobante(
     assert consulta.tiene_comprobante_bancario is False
     assert Documento.objects.count() == 0
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     contenido = auth_client(user, actor).get(
         reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
     ).content.decode()
@@ -687,7 +687,7 @@ def test_formulario_muestra_neto_readonly_y_no_infiere_alicuota(
     actor_factory, solicitud_factory, auth_client, monkeypatch, settings, fake_document_provider
 ) -> None:
     user, actor = actor_factory(CAPS_PAGO)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud = solicitud_factory(solicitante=user)
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(
         opciones=[]

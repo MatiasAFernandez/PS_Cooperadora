@@ -116,7 +116,7 @@ def test_vistas_bancarias_y_financieras_emiten_never_cache(
     assert resp_transfer.status_code in {200, 302}
     _assert_never_cache(resp_transfer)
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda req: actor_op_total)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda req: actor_op_total)
     client_op = auth_client(operadora)
     for url in (
         reverse("gastos:detalle", kwargs={"pk": gasto_pagado.pk}),
@@ -155,7 +155,7 @@ def test_decidir_400_texto_plano_sin_html_reflection(
     monkeypatch,
 ) -> None:
     """SEC-08(b): cuando decidir devuelve HttpResponse 400 crudo usa text/plain; charset=utf-8."""
-    import gastos.views as gastos_views
+    import gastos.views_tramite as vistas_tramite
     from gastos.services import InvalidDecisionInputError
 
     solicitante, _ = create_actor(
@@ -173,11 +173,11 @@ def test_decidir_400_texto_plano_sin_html_reflection(
     def _fallar_entrada(**kwargs):
         raise InvalidDecisionInputError("<script>alert(1)</script>")
 
-    monkeypatch.setattr(gastos_views, "decide_expense", _fallar_entrada)
+    monkeypatch.setattr(vistas_tramite, "decide_expense", _fallar_entrada)
     monkeypatch.setattr(
-        gastos_views,
+        vistas_tramite,
         "visible_expenses",
-        lambda actor: gastos_views.SolicitudGasto.objects.none(),
+        lambda actor: vistas_tramite.SolicitudGasto.objects.none(),
     )
 
     resp = client.post(

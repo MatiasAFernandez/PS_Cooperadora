@@ -1,35 +1,10 @@
 <section class="inicio-page" aria-labelledby="inicio-titulo">
     <header class="inicio-header">
-        <div class="inicio-header-copy">
-            {% if perfil_eyebrow %}
-            <p class="inicio-eyebrow">{{ perfil_eyebrow }}</p>
-            {% endif %}
-            <h1 id="inicio-titulo">{% if nombre_saludo %}Hola, {{ nombre_saludo }}{% else %}Inicio{% endif %}</h1>
-            <p class="inicio-intro">{{ subtitulo_inicio|default:"Accedé rápidamente a los módulos habilitados para tu cuenta." }}</p>
-        </div>
-        {% if accion_primaria or accion_secundaria %}
-        <div class="inicio-header-actions">
-            {% if accion_secundaria %}
-            <a href="{{ accion_secundaria.url }}" class="btn btn-secondary">
-                {% if accion_secundaria.icono == "plus" %}
-                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                {% endif %}
-                {{ accion_secundaria.etiqueta }}
-            </a>
-            {% endif %}
-            {% if accion_primaria %}
-            <a href="{{ accion_primaria.url }}" class="btn btn-primary">
-                {% if accion_primaria.icono == "plus" %}
-                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                {% endif %}
-                {{ accion_primaria.etiqueta }}
-                {% if accion_primaria.icono == "arrow-right" %}
-                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-                {% endif %}
-            </a>
-            {% endif %}
-        </div>
+        {% if perfil_eyebrow %}
+        <p class="inicio-eyebrow">{{ perfil_eyebrow }}</p>
         {% endif %}
+        <h1 id="inicio-titulo">{% if nombre_saludo %}Hola, {{ nombre_saludo }}{% else %}Inicio{% endif %}</h1>
+        <p class="inicio-intro">{{ subtitulo_inicio|default:"Accedé rápidamente a los módulos habilitados para tu cuenta." }}</p>
     </header>
 
     {% if kpis_inicio %}

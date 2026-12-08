@@ -130,6 +130,11 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         "Ing. Pablo Config",
         grupos=("demo_administracion",),
     )
+    admin = _crear_cuenta(
+        "admin_puro_e2e_2b",
+        "Lic. Clara Cuentas",
+        grupos=("local_administracion",),
+    )
     admin_full = _crear_cuenta(
         "admin_e2e_2b",
         "Mg. Sofía Completa",
@@ -171,6 +176,7 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
     )
 
     sesiones = {
+        "admin": _cookie_sesion(admin.user),
         "admin_full": _cookie_sesion(admin_full.user),
         "coop": _cookie_sesion(coop.user),
         "sol": _cookie_sesion(sol.user),
@@ -180,6 +186,7 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
     }
     url_inicio = f"{live_server.url}{reverse('cuentas:inicio')}"
     url_demo = f"{live_server.url}{reverse('identidad:inicio')}"
+    acciones_encabezado = ".inicio-header :is(a, button, [role='button'])"
 
     js_metricas = """() => {
         const doc = document.documentElement;
@@ -195,8 +202,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         const activeCols = getComputedStyle(grid)
             .gridTemplateColumns.split(' ')
             .filter(v => parseFloat(v) > 0).length;
-        const cta = document.querySelector('.inicio-header-actions a.btn');
-        const ctaRect = cta ? cta.getBoundingClientRect() : null;
         return {
             overflow: doc.scrollWidth > doc.clientWidth,
             kpiCount: kpis.length,
@@ -208,7 +213,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
             allKpisMin44: kpis.every(k => k.getBoundingClientRect().height >= 44),
             maxCardWidth: Math.max(...cards.map(c => c.getBoundingClientRect().width), 0),
             cols: activeCols,
-            ctaHeight: ctaRect ? ctaRect.height : 0,
         };
     }"""
 
@@ -239,6 +243,7 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 page.goto(url_inicio)
                 page.wait_for_load_state("domcontentloaded")
 
+                assert page.locator(acciones_encabezado).count() == 0
                 metricas = page.evaluate(js_metricas)
                 assert metricas["overflow"] is False, (ancho, alto, esquema, metricas)
                 assert metricas["kpiCount"] == 4, metricas
@@ -253,7 +258,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                     assert metricas["cols"] == 3, (ancho, metricas)
                 elif ancho <= 640:
                     assert metricas["cols"] == 1, (ancho, metricas)
-                    assert metricas["ctaHeight"] >= 44.0, (ancho, metricas)
                 assert errores == []
                 ctx.close()
 
@@ -262,6 +266,7 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 ("sin_circ", url_inicio, 1, 1, 0),
                 ("demo_dos", url_demo, 2, 2, 4),
                 ("solo_cfg", url_inicio, 3, 3, 0),
+                ("admin", url_inicio, 4, 2, 2),
                 ("sol", url_inicio, 4, 2, 4),
                 ("coop", url_inicio, 6, 3, 4),
             )
@@ -274,6 +279,7 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 page.on("pageerror", lambda err, errs=errores_p: errs.append(err))
                 page.goto(url_obj)
                 page.wait_for_load_state("domcontentloaded")
+                assert page.locator(acciones_encabezado).count() == 0
                 info = page.evaluate(js_metricas)
                 assert info["overflow"] is False, (perfil, info)
                 assert info["cardCount"] == tarjetas_esp, (perfil, info)
@@ -282,6 +288,13 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 assert info["allSvgsRendered"] is True, (perfil, info)
                 if tarjetas_esp <= 2:
                     assert info["maxCardWidth"] <= 360.0, (perfil, info)
+                if perfil == "admin":
+                    tarjeta_altas = page.locator(f'.inicio-card[href="{reverse("cuentas:altas")}"]')
+                    assert tarjeta_altas.is_visible()
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    assert page.locator(acciones_encabezado).count() == 0
+                    assert page.evaluate(js_metricas)["overflow"] is False
+                    assert tarjeta_altas.is_visible()
                 assert errores_p == []
                 ctx.close()
 
@@ -320,23 +333,9 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 p_nojs.goto(url_inicio)
                 p_nojs.wait_for_load_state("domcontentloaded")
 
-                assert p_nojs.locator(".inicio-header-actions a.btn-primary").is_visible()
+                assert p_nojs.locator(acciones_encabezado).count() == 0
                 assert p_nojs.locator("a.inicio-kpi").count() == 4
                 assert p_nojs.locator("a.inicio-card").count() == 4
-                if ancho <= 640:
-                    orden_ctas = p_nojs.evaluate(
-                        """() => {
-                            const pri = document
-                                .querySelector('.inicio-header-actions a.btn-primary')
-                                .getBoundingClientRect();
-                            const sec = document
-                                .querySelector('.inicio-header-actions a.btn-secondary')
-                                .getBoundingClientRect();
-                            return { priTop: pri.top, secTop: sec.top, priH: pri.height };
-                        }"""
-                    )
-                    assert orden_ctas["priTop"] < orden_ctas["secTop"], orden_ctas
-                    assert orden_ctas["priH"] >= 44.0, orden_ctas
                 overflow_nojs = p_nojs.evaluate(
                     "() => document.documentElement.scrollWidth "
                     "> document.documentElement.clientWidth"
@@ -348,6 +347,11 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 p_nojs.wait_for_load_state("domcontentloaded")
                 assert reverse("gastos:lista") in p_nojs.url
                 assert "Compra browser 2B" in p_nojs.content()
+                assert p_nojs.get_by_role("link", name="Nueva solicitud", exact=True).is_visible()
+
+                p_nojs.goto(url_inicio)
+                p_nojs.locator(f'a.inicio-card[href="{reverse("facturacion:lista")}"]').click()
+                assert p_nojs.get_by_role("link", name="Nueva solicitud", exact=True).is_visible()
                 ctx_nojs.close()
         finally:
             browser.close()

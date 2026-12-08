@@ -51,7 +51,7 @@
 {% else %}
 <div class="form-group"{% if field.name == "fecha_operacion_declarada" or field.name == "numero_operacion_declarado" or field.name == "archivo_comprobante" %} data-pago-declarado{% endif %}{% if field.name == "procedencia" or field.name == "origen_aclaracion" %} data-origen-comprobante{% endif %}>
     <div class="fac-field-label">
-        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required and field.name != "fecha_operacion_declarada" and field.name != "numero_operacion_declarado" %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
         {% if field.name != "presento_comprobante_pago" and field.name != "origen_aclaracion" and field.name != "motivo" %}
             {% include "comunes/_ayuda_campo.html" with field=field only %}
         {% endif %}

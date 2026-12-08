@@ -324,7 +324,7 @@ def test_vista_pago_muestra_aviso_y_calculo_sugerido_atp(
             "documentos.incorporar",
         )
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     client = auth_client(user, actor)
 
     solicitud = crear_gasto_sintetico(
@@ -373,7 +373,7 @@ def test_vista_pago_post_con_retencion_y_desglose_en_detalle(
             "documentos.incorporar",
         )
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     client = auth_client(user, actor)
 
     solicitud = crear_gasto_sintetico(

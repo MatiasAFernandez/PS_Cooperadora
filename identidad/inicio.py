@@ -33,22 +33,6 @@ _CAPACIDADES_CIRCUITOS = (
     "gestion.administrar_permisos",
 )
 
-_CAPACIDADES_GESTION = frozenset(
-    {
-        "gastos.consultar_todas",
-        "gastos.decidir",
-        "gastos.registrar_pago",
-        "facturacion.consultar_todas",
-        "facturacion.observar",
-        "facturacion.registrar_factura_externa",
-        "facturacion.verificar_cobro",
-        "facturacion.cerrar",
-        "identidad.administrar_cuentas",
-        "gestion.configurar",
-        "gestion.administrar_permisos",
-    }
-)
-
 _CAPACIDADES_OPERACION_COOPERADORA = frozenset(
     {
         "gastos.decidir",
@@ -546,7 +530,7 @@ def _encabezado_inicio(
     es_cuenta_local: bool,
     sin_circuitos_operativos: bool,
 ) -> dict[str, Any]:
-    """Construir eyebrow, subtítulo contextual y acciones del encabezado según perfil."""
+    """Construir el encabezado de Inicio según el perfil de la cuenta."""
     caps = actor.capabilities
     es_cooperadora = "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps
     es_operacion_cooperadora = bool(caps & _CAPACIDADES_OPERACION_COOPERADORA)
@@ -600,88 +584,13 @@ def _encabezado_inicio(
         else:
             subtitulo = "Administrá formularios, catálogos y permisos de presentación."
     elif es_solicitante:
-        subtitulo = (
-            "Seguí tus trámites en curso, resolvé observaciones y presentá nuevas solicitudes."
-        )
+        subtitulo = "Seguí tus trámites en curso y resolvé observaciones."
     else:
         subtitulo = "Accedé rápidamente a los módulos habilitados para tu cuenta."
-
-    accion_primaria: dict[str, str] | None = None
-    accion_secundaria: dict[str, str] | None = None
-
-    if not sin_circuitos_operativos:
-        if "gastos.presentar" in caps:
-            accion_primaria = {
-                "etiqueta": "Nueva solicitud de gasto",
-                "url": reverse("gastos:presentar"),
-                "icono": "plus",
-            }
-            if (
-                es_cuenta_local
-                and "facturacion.presentar" in caps
-                and not (caps & _CAPACIDADES_GESTION)
-            ):
-                accion_secundaria = {
-                    "etiqueta": "Nueva facturación",
-                    "url": reverse("facturacion:presentar"),
-                    "icono": "plus",
-                }
-        elif "facturacion.presentar" in caps:
-            accion_primaria = {
-                "etiqueta": "Nueva facturación",
-                "url": reverse("facturacion:presentar"),
-                "icono": "plus",
-            }
-        elif ("gastos.decidir" in caps or "gastos.registrar_pago" in caps) and (
-            "gastos.consultar_todas" in caps or "gastos.consultar_propias" in caps
-        ):
-            accion_primaria = {
-                "etiqueta": "Ir a bandeja de gastos",
-                "url": reverse("gastos:lista"),
-                "icono": "arrow-right",
-            }
-        elif "facturacion.consultar_todas" in caps:
-            accion_primaria = {
-                "etiqueta": "Ir a Facturación",
-                "url": reverse("facturacion:lista"),
-                "icono": "arrow-right",
-            }
-        elif "gastos.consultar_todas" in caps:
-            accion_primaria = {
-                "etiqueta": "Ir a bandeja de gastos",
-                "url": reverse("gastos:lista"),
-                "icono": "arrow-right",
-            }
-        elif es_cuenta_local and "identidad.administrar_cuentas" in caps:
-            accion_primaria = {
-                "etiqueta": "Revisar altas",
-                "url": reverse("cuentas:altas"),
-                "icono": "arrow-right",
-            }
-        elif "gestion.configurar" in caps:
-            accion_primaria = {
-                "etiqueta": "Abrir configuración",
-                "url": reverse("gestion:configuracion", args=["GASTO"]),
-                "icono": "arrow-right",
-            }
-        elif "gestion.administrar_permisos" in caps:
-            accion_primaria = {
-                "etiqueta": "Administrar permisos",
-                "url": reverse("gestion:permisos"),
-                "icono": "arrow-right",
-            }
-        elif "gastos.decidir" in caps or "gastos.registrar_pago" in caps:
-            accion_primaria = {
-                "etiqueta": "Abrir configuración",
-                "url": reverse("gastos:gestion_catalogos"),
-                "icono": "arrow-right",
-            }
 
     return {
         "perfil_eyebrow": eyebrow,
         "subtitulo_inicio": subtitulo,
-        "accion_primaria": accion_primaria,
-        "accion_secundaria": accion_secundaria,
     }
 
 

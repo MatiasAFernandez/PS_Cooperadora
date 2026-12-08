@@ -327,14 +327,14 @@ def test_guardado_simultaneo_revalida_los_dos_circuitos_en_una_transaccion(cuent
         return resultado
 
     assert acciones() == [
-        (circuito, "Bloquear", AccionPermiso.BLOQUEAR) for circuito in Circuito.values
+        (circuito, "Bloquear solicitudes", AccionPermiso.BLOQUEAR) for circuito in Circuito.values
     ]
     assert admin.post(detalle, {"revision": 0}).status_code == 302
     assert not CambioBloqueoPresentacion.objects.filter(titular=titular.user).exists()
     assert _guardar(admin, detalle, Circuito.GASTO, 0).status_code == 302
     assert acciones() == [
-        (Circuito.GASTO, "Habilitar", AccionPermiso.HABILITAR),
-        (Circuito.FACTURACION, "Bloquear", AccionPermiso.BLOQUEAR),
+        (Circuito.GASTO, "Habilitar presentaciones", AccionPermiso.HABILITAR),
+        (Circuito.FACTURACION, "Bloquear solicitudes", AccionPermiso.BLOQUEAR),
     ]
     edicion = {
         "revision": _revision(titular),
@@ -347,8 +347,8 @@ def test_guardado_simultaneo_revalida_los_dos_circuitos_en_una_transaccion(cuent
     edicion["facturacion-accion"] = AccionPermiso.BLOQUEAR
     assert admin.post(detalle, edicion).status_code == 302
     assert acciones() == [
-        (Circuito.GASTO, "Bloquear", AccionPermiso.BLOQUEAR),
-        (Circuito.FACTURACION, "Habilitar", AccionPermiso.HABILITAR),
+        (Circuito.GASTO, "Bloquear solicitudes", AccionPermiso.BLOQUEAR),
+        (Circuito.FACTURACION, "Habilitar presentaciones", AccionPermiso.HABILITAR),
     ]
     assert CambioBloqueoPresentacion.objects.filter(
         titular=titular.user, tipo=Tipo.RETIRO, motivo="Se resolvió la revisión",

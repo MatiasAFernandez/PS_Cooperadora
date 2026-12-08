@@ -1,0 +1,523 @@
+"""Bandeja, deuda documental y reporte cuatrimestral de gastos."""
+
+import re
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce, Concat, Lower, NullIf, Replace, Trim
+from django.http import (
+    HttpRequest,
+    HttpResponse,
+    QueryDict,
+)
+from django.shortcuts import render
+from django.urls import reverse
+from django.utils import timezone
+from django.views import View
+
+from gastos.auth import has_capability
+from gastos.catalogos_oficiales import palabras_clave_centro_costo
+from gastos.excepciones_deuda import puede_gestionar_excepciones_deuda
+from gastos.forms import FiltroEstadoGastoForm
+from gastos.models import (
+    CentroCosto,
+    DecisionGasto,
+    EstadoSolicitud,
+    RevisionDatosTransferencia,
+)
+from gastos.queries import visible_expenses
+from gastos.rendicion_mensual import puede_descargar_rendicion_mensual
+from gastos.reportes_historicos import resumen_historicos_activos
+from gastos.reports import (
+    obtener_pendientes_actuales_gastos,
+    obtener_reporte_cuatrimestral_gastos,
+)
+from gastos.services import (
+    obtener_deuda_documental_por_titular,
+    verificar_deuda_documental_solicitante,
+)
+from gastos.views_comunes import _enforce_actor
+
+_MAX_ID_SOLICITUD_GASTO = 9_223_372_036_854_775_807
+
+
+def _numero_de_solicitud_buscado(texto: str) -> int | None:
+    """Extrae un número de solicitud sólo si es seguro para el pk BigAutoField."""
+    digitos = texto[1:] if texto.startswith("#") else texto
+    if len(digitos) > 19 or not (digitos.isascii() and digitos.isdigit()):
+        return None
+    numero = int(digitos)
+    if not numero or numero > _MAX_ID_SOLICITUD_GASTO:
+        return None
+    return numero
+
+
+def _digitos_identificacion_buscados(texto: str) -> str | None:
+    """Normaliza una consulta tipo CUIT/CUIL quitando guiones, puntos y espacios."""
+    limpio = re.sub(r"[\s.\-/]", "", texto)
+    if len(limpio) >= 3 and limpio.isascii() and limpio.isdigit():
+        return limpio
+    return None
+
+
+def _construir_query_bandeja(
+    parametros: QueryDict,
+    *,
+    incluir_atencion: bool = False,
+    estados_compatibles: set[str] | None = None,
+    pendientes_compatibles: set[str] | None = None,
+    campos_excluidos: set[str] | None = None,
+) -> QueryDict:
+    """Arma parámetros de la bandeja sin paginación, vacíos ni criterios incompatibles."""
+    excluidos = campos_excluidos or set()
+    limpios = QueryDict(mutable=True)
+    if incluir_atencion:
+        limpios["atencion"] = "1"
+    for campo in ("q", "estado", "pendiente", "periodo", "dia", "mes", "anio"):
+        if campo in excluidos:
+            continue
+        valor = parametros.get(campo, "")
+        if not valor or (campo == "q" and not valor.strip()):
+            continue
+        if (
+            campo == "estado"
+            and estados_compatibles is not None
+            and valor not in estados_compatibles
+        ):
+            continue
+        if (
+            campo == "pendiente"
+            and pendientes_compatibles is not None
+            and valor not in pendientes_compatibles
+        ):
+            continue
+        limpios[campo] = valor
+    periodo = limpios.get("periodo", "")
+    activos_fecha = {"dia": {"dia"}, "mes": {"mes", "anio"}, "anio": {"anio"}}.get(
+        periodo, set()
+    )
+    for campo_fecha in {"dia", "mes", "anio"} - activos_fecha:
+        limpios.pop(campo_fecha, None)
+    return limpios
+
+
+class SolicitudGastoListView(View):
+    """Listado de solicitudes de gasto visibles para el actor (panel compacto Master-Detail)."""
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        result = _enforce_actor(request)
+        if isinstance(result, HttpResponse):
+            return result
+        actor = result
+
+        puede_decidir = has_capability(actor, "gastos.decidir")
+        puede_registrar_pago = has_capability(actor, "gastos.registrar_pago")
+        puede_pagar = puede_registrar_pago and all(
+            has_capability(actor, capacidad)
+            for capacidad in (
+                "gastos.consultar_todas",
+                "documentos.ver_metadatos",
+                "documentos.incorporar",
+            )
+        )
+        es_operador = puede_decidir or puede_registrar_pago
+        puede_presentar = has_capability(actor, "gastos.presentar")
+        puede_incorporar = has_capability(actor, "documentos.incorporar")
+        ofrece_atencion = puede_decidir or puede_pagar or puede_presentar
+
+        resumen_deuda = verificar_deuda_documental_solicitante(actor) if puede_presentar else None
+        deuda_por_solicitud = (
+            {item.solicitud_id: item for item in resumen_deuda.solicitudes_pendientes}
+            if resumen_deuda else {}
+        )
+
+        en_revision = Q(estado__in=(EstadoSolicitud.PRESENTADA, EstadoSolicitud.POSTERGADA))
+        sin_pago = Q(estado=EstadoSolicitud.ACEPTADA, pago_externo__isnull=True)
+        sin_atp = Q(
+            estado=EstadoSolicitud.ACEPTADA,
+            pago_externo__monto_retencion_atp__gt=0,
+            pago_externo__constancia_atp__isnull=True,
+        )
+        condiciones_pendiente: dict[str, Q] = {}
+        atencion = Q(pk__in=[])
+        if puede_decidir:
+            decision = en_revision & ~Q(solicitante_id=actor.subject_id)
+            condiciones_pendiente["decision"] = decision
+            atencion |= decision
+        if puede_pagar:
+            condiciones_pendiente["pago"] = sin_pago
+            condiciones_pendiente["atp"] = sin_atp
+            atencion |= sin_pago | sin_atp
+        if puede_presentar:
+            deuda_q = Q(pk__in=deuda_por_solicitud)
+            subsanacion_q = Q(
+                estado=EstadoSolicitud.OBSERVADA,
+                solicitante_id=actor.subject_id,
+                cierre__isnull=True,
+            )
+            condiciones_pendiente["deuda"] = deuda_q
+            condiciones_pendiente["subsanacion"] = subsanacion_q
+            atencion |= deuda_q | subsanacion_q
+
+        cualquier_pendiente = Q(pk__in=[])
+        for condicion in condiciones_pendiente.values():
+            cualquier_pendiente |= condicion
+        if condiciones_pendiente:
+            condiciones_pendiente["cualquiera"] = cualquier_pendiente
+
+        base_solicitudes = visible_expenses(actor)
+        total_atencion = (
+            base_solicitudes.filter(atencion).count() if ofrece_atencion else 0
+        )
+
+        motivo = DecisionGasto.objects.filter(
+            solicitud_id=OuterRef("pk"), estado_resultante=OuterRef("estado")
+        ).order_by("-fecha", "-pk").values("motivo")[:1]
+        ultima_transferencia = RevisionDatosTransferencia.objects.filter(
+            solicitud_id=OuterRef("pk")
+        ).order_by("-numero_revision", "-pk")
+        solicitudes = base_solicitudes.select_related(
+            "centro_costo", "pago_externo", "cierre", "solicitante"
+        ).annotate(
+            motivo_bandeja=Subquery(motivo),
+            proveedor_titular_vigente=Subquery(ultima_transferencia.values("titular_nombre")[:1]),
+            proveedor_cuit_vigente=Subquery(ultima_transferencia.values("identificacion")[:1]),
+        )
+        solo_atencion = request.GET.get("atencion") == "1"
+        if solo_atencion:
+            solicitudes = solicitudes.filter(atencion)
+        opciones_pendiente = [
+            (clave, etiqueta)
+            for clave, etiqueta in (
+                ("decision", "Pendiente de decisión"),
+                ("subsanacion", "Observada para corregir"),
+                ("pago", "Sin pago registrado"),
+                ("atp", "Constancia ATP pendiente"),
+                ("deuda", "Factura pendiente"),
+            )
+            if clave in condiciones_pendiente
+        ]
+        filtro_form = FiltroEstadoGastoForm(
+            request.GET,
+            pendientes=opciones_pendiente,
+            incluir_proveedor=puede_registrar_pago or puede_presentar,
+        )
+        if filtro_form.is_valid():
+            solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
+            estado = filtro_form.cleaned_data["estado"]
+            if estado == "pagada":
+                solicitudes = solicitudes.filter(
+                    estado=EstadoSolicitud.ACEPTADA, pago_externo__isnull=False
+                )
+            elif estado:
+                solicitudes = solicitudes.filter(estado=estado)
+            texto = filtro_form.cleaned_data["q"]
+            if texto:
+                nombre_completo = Trim(
+                    Concat("solicitante__first_name", Value(" "), "solicitante__last_name")
+                )
+                solicitudes = solicitudes.alias(
+                    nombre_solicitante=Coalesce(
+                        NullIf(nombre_completo, Value("")), "solicitante__username"
+                    )
+                )
+                criterio = Q(concepto__icontains=texto) | Q(nombre_solicitante__icontains=texto)
+                numero = _numero_de_solicitud_buscado(texto)
+                if numero is not None:
+                    criterio |= Q(pk=numero)
+
+                correo = Q(solicitante__email__icontains=texto)
+                if not puede_registrar_pago:
+                    # Mismo alcance que el correo del solicitante en el detalle.
+                    correo_visible = Q(solicitante_id=actor.subject_id)
+                    if puede_decidir:
+                        correo_visible |= condiciones_pendiente["decision"]
+                    correo &= correo_visible
+
+                # SPEC-013: buscar por proveedor/CUIT solo sobre revisiones visibles
+                # (titular propio o gastos.registrar_pago), nunca por CBU ni correo bancario.
+                criterio_proveedor = Q(proveedor_titular_vigente__icontains=texto) | Q(
+                    proveedor_cuit_vigente__icontains=texto
+                )
+                digitos_cuit = _digitos_identificacion_buscados(texto)
+                if digitos_cuit:
+                    solicitudes = solicitudes.alias(
+                        proveedor_cuit_limpio=Replace(
+                            Replace(
+                                Replace(
+                                    Coalesce(
+                                        Subquery(ultima_transferencia.values("identificacion")[:1]),
+                                        Value(""),
+                                    ),
+                                    Value("-"),
+                                    Value(""),
+                                ),
+                                Value("."),
+                                Value(""),
+                            ),
+                            Value(" "),
+                            Value(""),
+                        )
+                    )
+                    criterio_proveedor |= Q(proveedor_cuit_limpio__icontains=digitos_cuit)
+                if not puede_registrar_pago:
+                    criterio_proveedor &= Q(solicitante_id=actor.subject_id)
+
+                solicitudes = solicitudes.filter(criterio | correo | criterio_proveedor)
+            pendiente = filtro_form.cleaned_data["pendiente"]
+            if pendiente:
+                solicitudes = solicitudes.filter(condiciones_pendiente[pendiente])
+        else:
+            solicitudes = solicitudes.none()
+
+        paginator = Paginator(solicitudes, 25)
+        page_number = request.GET.get("page") or request.GET.get("pagina")
+        page_obj = paginator.get_page(page_number)
+
+        for s in page_obj:
+            puede_ver_proveedor_fila = (
+                puede_registrar_pago or s.solicitante_id == actor.subject_id
+            )
+            s.proveedor_visible_bandeja = (
+                s.proveedor_titular_vigente
+                if puede_ver_proveedor_fila and s.proveedor_titular_vigente
+                else ""
+            )
+            s.proveedor_cuit_visible_bandeja = (
+                s.proveedor_cuit_vigente
+                if puede_ver_proveedor_fila and s.proveedor_cuit_vigente
+                else ""
+            )
+            s.accion_bandeja = "Ver detalle"
+            s.ancla_bandeja = ""
+            s.pendiente_bandeja = ""
+            s.cerrada_bandeja = getattr(s, "cierre", None) is not None
+            s.pagada_bandeja = (
+                s.estado == EstadoSolicitud.ACEPTADA
+                and getattr(s, "pago_externo", None) is not None
+            )
+            if s.cerrada_bandeja:
+                continue
+            s.deuda_documental_bandeja = deuda_por_solicitud.get(s.pk)
+            if s.deuda_documental_bandeja:
+                s.pendiente_bandeja = "Factura pendiente"
+                if puede_incorporar:
+                    s.accion_bandeja = "Adjuntar factura"
+                    s.ancla_bandeja = "#cargar-respaldo"
+                else:
+                    s.ancla_bandeja = "#seguimiento-factura"
+            elif s.estado == EstadoSolicitud.OBSERVADA and s.solicitante_id == actor.subject_id:
+                s.pendiente_bandeja = "Observada para corregir"
+                s.accion_bandeja = "Corregir solicitud" if puede_presentar else "Ver detalle"
+                s.ancla_bandeja = "#observacion-solicitud"
+            elif puede_decidir and s.solicitante_id != actor.subject_id and s.estado in (
+                EstadoSolicitud.PRESENTADA, EstadoSolicitud.POSTERGADA,
+            ):
+                s.pendiente_bandeja = "Pendiente de decisión"
+                s.accion_bandeja = "Revisar solicitud"
+                s.ancla_bandeja = "#decision-solicitud"
+            elif puede_pagar and s.estado == EstadoSolicitud.ACEPTADA:
+                pago = getattr(s, "pago_externo", None)
+                if pago is None:
+                    s.pendiente_bandeja = "Sin pago registrado"
+                    s.accion_bandeja = "Revisar pago"
+                    s.ancla_bandeja = "#pago-externo"
+                elif pago.constancia_atp_pendiente:
+                    s.pendiente_bandeja = "Constancia ATP pendiente"
+                    s.accion_bandeja = "Ver pago"
+                    s.ancla_bandeja = "#pago-externo"
+
+        parametros = request.GET.copy()
+        parametros.pop("page", None)
+        parametros.pop("pagina", None)
+
+        campos_con_error = set(filtro_form.errors.keys())
+        if campos_con_error & {"periodo", "dia", "mes", "anio"}:
+            campos_con_error |= {"periodo", "dia", "mes", "anio"}
+
+        estados_compatibles_atencion: set[str] = set()
+        pendientes_compatibles_atencion: set[str] = set()
+        if puede_decidir:
+            estados_compatibles_atencion.update(
+                {EstadoSolicitud.PRESENTADA, EstadoSolicitud.POSTERGADA}
+            )
+            pendientes_compatibles_atencion.add("decision")
+        if puede_pagar:
+            estados_compatibles_atencion.update({EstadoSolicitud.ACEPTADA, "pagada"})
+            pendientes_compatibles_atencion.update({"pago", "atp"})
+        if puede_presentar:
+            estados_compatibles_atencion.update(
+                {EstadoSolicitud.OBSERVADA, EstadoSolicitud.ACEPTADA, "pagada"}
+            )
+            pendientes_compatibles_atencion.update({"subsanacion", "deuda"})
+        if pendientes_compatibles_atencion and "cualquiera" in condiciones_pendiente:
+            pendientes_compatibles_atencion.add("cualquiera")
+
+        base_url = reverse("gastos:lista")
+        query_criterios = _construir_query_bandeja(parametros)
+        tiene_filtros_activos = bool(query_criterios) or bool(filtro_form.errors)
+        limpiar_filtros_url = f"{base_url}?atencion=1" if solo_atencion else base_url
+
+        query_tab_todas = _construir_query_bandeja(
+            parametros, campos_excluidos=campos_con_error
+        )
+        query_tab_atencion = _construir_query_bandeja(
+            parametros,
+            incluir_atencion=True,
+            estados_compatibles=estados_compatibles_atencion,
+            pendientes_compatibles=pendientes_compatibles_atencion,
+            campos_excluidos=campos_con_error,
+        )
+        url_tab_todas = (
+            f"{base_url}?{query_tab_todas.urlencode()}" if query_tab_todas else base_url
+        )
+        url_tab_atencion = f"{base_url}?{query_tab_atencion.urlencode()}"
+
+        return render(
+            request,
+            "gastos/solicitud_list.html",
+            {
+                "solicitudes": page_obj,
+                "page_obj": page_obj,
+                "is_paginated": page_obj.has_other_pages(),
+                "filtros_query": parametros.urlencode(),
+                "actor": actor,
+                "filtro_form": filtro_form,
+                "resumen_deuda": resumen_deuda,
+                "es_operador": es_operador,
+                "puede_presentar": puede_presentar,
+                "solo_atencion": solo_atencion,
+                "ofrece_atencion": ofrece_atencion,
+                "total_atencion": total_atencion,
+                "tiene_filtros_activos": tiene_filtros_activos,
+                "limpiar_filtros_url": limpiar_filtros_url,
+                "url_tab_todas": url_tab_todas,
+                "url_tab_atencion": url_tab_atencion,
+                "consulta_bandeja": request.GET.urlencode(),
+            },
+        )
+
+
+class DeudaDocumentalGastosView(View):
+    """Rendiciones pendientes de compras directas para la consulta global."""
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        result = _enforce_actor(request)
+        if isinstance(result, HttpResponse):
+            return result
+        actor = result
+        if not has_capability(actor, "gastos.consultar_todas"):
+            raise PermissionDenied("No tenés permiso para consultar rendiciones por titular.")
+
+        titulares = obtener_deuda_documental_por_titular()
+        return render(
+            request,
+            "gastos/deuda_documental.html",
+            {
+                "actor": actor,
+                "titulares": titulares,
+                "puede_gestionar_excepciones": puede_gestionar_excepciones_deuda(actor),
+                "total_pendientes": sum(len(titular.tramites) for titular in titulares),
+                "total_vencidas": sum(titular.total_vencidas for titular in titulares),
+            },
+        )
+
+
+class ReporteCuatrimestralGastosView(View):
+    """Vista de agregación directiva de montos solicitados y erogados (GAST-R08)."""
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        result = _enforce_actor(request)
+        if isinstance(result, HttpResponse):
+            return result
+        actor = result
+
+        if not has_capability(actor, "gastos.consultar_todas"):
+            raise PermissionDenied(
+                "No posee capacidad para consultar el reporte directivo de gastos."
+            )
+
+        anio_param = request.GET.get("anio") or request.GET.get("year")
+        anio = None
+        if anio_param:
+            try:
+                anio = int(anio_param)
+            except (ValueError, TypeError):
+                anio = None
+
+        corte = request.GET.get("corte") or "ANIO"
+        modalidad = request.GET.get("modalidad") or ""
+        centros_costo_opciones = list(CentroCosto.objects.order_by(Lower("nombre"), "pk"))
+        for centro in centros_costo_opciones:
+            centro.palabras_clave_busqueda = palabras_clave_centro_costo(centro.codigo)
+        centro_param = request.GET.get("centro_costo", "").strip()
+        centro_costo_id = next(
+            (centro.pk for centro in centros_costo_opciones if str(centro.pk) == centro_param),
+            None,
+        )
+        mostrar_sin_actividad = request.GET.get("sin_actividad") == "1"
+        reporte = obtener_reporte_cuatrimestral_gastos(
+            anio,
+            corte=corte,
+            modalidad=modalidad,
+            centro_costo_id=centro_costo_id,
+        )
+        centros_costo_top = sorted(
+            (centro for centro in reporte.centros_costo if centro.monto_erogado_bruto > 0),
+            key=lambda centro: (
+                -centro.monto_erogado_bruto,
+                centro.nombre.casefold(),
+                centro.centro_costo_id or 0,
+            ),
+        )[:6]
+        centros_costo_tabla = [
+            centro
+            for centro in reporte.centros_costo
+            if centro.cantidad_solicitudes
+            or centro.cantidad_pagos
+            or (centro.centro_costo_id is not None and (mostrar_sin_actividad or centro_costo_id))
+        ]
+
+        max_bruto_cuatrimestre = max(
+            (c.monto_erogado_bruto for c in reporte.cuatrimestres),
+            default=Decimal("0.00"),
+        )
+        mitad_bruto_cuatrimestre = (max_bruto_cuatrimestre / Decimal("2")).quantize(
+            Decimal("0.01")
+        )
+
+        anios_selector = tuple(
+            sorted(set(reporte.anios_disponibles) | {reporte.anio}, reverse=True)
+        )
+        if reporte.corte == "MES_ANT":
+            hoy_local = timezone.localdate()
+            anio_periodo = (hoy_local.replace(day=1) - timezone.timedelta(days=1)).year
+        else:
+            anio_periodo = reporte.anio
+
+        return render(
+            request,
+            "gastos/reporte_cuatrimestral.html",
+            {
+                "actor": actor,
+                "reporte": reporte,
+                "anio_seleccionado": reporte.anio,
+                "anios_selector": anios_selector,
+                "anio_periodo": anio_periodo,
+                "corte": reporte.corte,
+                "modalidad": reporte.modalidad,
+                "centro_costo_seleccionado": str(centro_costo_id) if centro_costo_id else "",
+                "centros_costo_opciones": centros_costo_opciones,
+                "centros_costo_top": centros_costo_top,
+                "centros_costo_tabla": centros_costo_tabla,
+                "mostrar_sin_actividad": mostrar_sin_actividad,
+                "periodo_label": reporte.periodo_label,
+                "pendientes_actuales": obtener_pendientes_actuales_gastos(),
+                "historicos_resumen": resumen_historicos_activos(),
+                "puede_descargar_rendicion": puede_descargar_rendicion_mensual(actor),
+                "max_bruto_cuatrimestre": max_bruto_cuatrimestre,
+                "mitad_bruto_cuatrimestre": mitad_bruto_cuatrimestre,
+            },
+        )
