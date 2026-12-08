@@ -141,7 +141,7 @@ def test_solicitud_list_drawer_privacidad_ssr_sin_datos_bancarios(create_actor: 
 
 
 def test_solicitud_list_vista_rapida_sin_datos_bancarios_para_tesoreria(create_actor: Any) -> None:
-    """El perfil de pago recibe el resumen operativo sin datos bancarios."""
+    """El perfil de pago ve el proveedor en bandeja, pero sin CBU/alias ni botones bancarios."""
     user_titular, _ = create_actor("titular_real2", ["gastos.presentar"])
     user_pagador, _ = create_actor("operador_tesoreria", ["gastos.consultar_todas"])
     user_pagador.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
@@ -164,8 +164,8 @@ def test_solicitud_list_vista_rapida_sin_datos_bancarios_para_tesoreria(create_a
     html = response.content.decode()
 
     assert cbu_publico not in html
-    assert titular_publico not in html
     assert "Copiar CBU" not in html
+    assert titular_publico in html
     assert f'data-vista-rapida="resumen-{solicitud.pk}"' in html
 
 
@@ -772,6 +772,7 @@ def test_solicitante_ve_pestana_atencion_observada_y_deuda_con_cta_adjuntar(
         capabilities=frozenset(
             {
                 "gastos.consultar_todas",
+                "gastos.registrar_pago",
                 "documentos.incorporar",
                 "documentos.consultar_metadatos",
                 "documentos.revisar",

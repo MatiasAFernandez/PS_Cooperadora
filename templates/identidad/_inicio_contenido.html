@@ -1,29 +1,93 @@
 <section class="inicio-page" aria-labelledby="inicio-titulo">
     <header class="inicio-header">
-        <h1 id="inicio-titulo">Inicio</h1>
-        <p class="inicio-intro">
-            {% if nombre_saludo %}Hola, {{ nombre_saludo }}. {% else %}Te damos la bienvenida. {% endif %}Elegí el módulo al que querés acceder.
-        </p>
+        <div class="inicio-header-copy">
+            {% if perfil_eyebrow %}
+            <p class="inicio-eyebrow">{{ perfil_eyebrow }}</p>
+            {% endif %}
+            <h1 id="inicio-titulo">{% if nombre_saludo %}Hola, {{ nombre_saludo }}{% else %}Inicio{% endif %}</h1>
+            <p class="inicio-intro">{{ subtitulo_inicio|default:"Accedé rápidamente a los módulos habilitados para tu cuenta." }}</p>
+        </div>
+        {% if accion_primaria or accion_secundaria %}
+        <div class="inicio-header-actions">
+            {% if accion_secundaria %}
+            <a href="{{ accion_secundaria.url }}" class="btn btn-secondary">
+                {% if accion_secundaria.icono == "plus" %}
+                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                {% endif %}
+                {{ accion_secundaria.etiqueta }}
+            </a>
+            {% endif %}
+            {% if accion_primaria %}
+            <a href="{{ accion_primaria.url }}" class="btn btn-primary">
+                {% if accion_primaria.icono == "plus" %}
+                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                {% endif %}
+                {{ accion_primaria.etiqueta }}
+                {% if accion_primaria.icono == "arrow-right" %}
+                <svg class="inicio-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                {% endif %}
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
     </header>
 
+    {% if kpis_inicio %}
+    <section class="inicio-section" aria-labelledby="inicio-situacion-titulo">
+        <div class="inicio-section-head">
+            <h2 id="inicio-situacion-titulo" class="inicio-section-title">Tu situación hoy</h2>
+        </div>
+        <div class="inicio-kpi-strip inicio-kpi-strip--n{{ kpis_inicio|length }}">
+            {% for kpi in kpis_inicio %}
+            <a href="{{ kpi.url }}" class="inicio-kpi inicio-kpi--{{ kpi.tono }}" data-kpi-key="{{ kpi.clave }}">
+                <div class="inicio-kpi-top">
+                    <span class="inicio-kpi-label">{{ kpi.etiqueta }}</span>
+                    <svg class="inicio-kpi-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+                </div>
+                <div class="inicio-kpi-bottom">
+                    <span class="inicio-kpi-value font-tabular">{{ kpi.valor }}</span>
+                    <span class="inicio-kpi-status inicio-kpi-status--{{ kpi.tono }}">
+                        {% if kpi.tono != "neutral" %}<span class="inicio-kpi-dot" aria-hidden="true"></span>{% endif %}
+                        {{ kpi.estado_texto }}
+                    </span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
     {% if tarjetas_inicio %}
-    <div class="inicio-grid{% if tarjetas_inicio|length <= 2 %} inicio-grid--few{% endif %}">
-        {% for tarjeta in tarjetas_inicio %}
-        <article class="inicio-card">
-            <div>
-                <p class="inicio-card-eyebrow">{{ tarjeta.grupo }}</p>
-                <h2 class="inicio-card-title">{{ tarjeta.titulo }}</h2>
-                <p class="inicio-card-desc">{{ tarjeta.descripcion }}</p>
-            </div>
-            <div class="inicio-card-foot">
-                <a href="{{ tarjeta.url }}" class="btn btn-secondary">
-                    {{ tarjeta.cta }}
+    <section class="inicio-section" aria-labelledby="inicio-accesos-titulo">
+        <div class="inicio-section-head">
+            <h2 id="inicio-accesos-titulo" class="inicio-section-title">Accesos directos</h2>
+        </div>
+        <div class="inicio-grid{% if tarjetas_inicio|length <= 2 %} inicio-grid--few{% elif tarjetas_inicio|length == 4 %} inicio-grid--four{% endif %}">
+            {% for tarjeta in tarjetas_inicio %}
+            <a href="{{ tarjeta.url }}" class="inicio-card inicio-card--{{ tarjeta.grupo_slug }}">
+                <div class="inicio-card-top">
+                    <span class="inicio-card-icon inicio-card-icon--{{ tarjeta.grupo_slug }}" aria-hidden="true">
+                        {% include "identidad/_inicio_icono.html" with icono=tarjeta.icono only %}
+                    </span>
+                    <div class="inicio-card-meta">
+                        <span class="inicio-card-eyebrow">{{ tarjeta.grupo }}</span>
+                        {% if tarjeta.badge %}
+                        <span class="inicio-card-badge font-tabular" aria-label="{{ tarjeta.badge }} pendiente{{ tarjeta.badge|pluralize:'s' }}">{{ tarjeta.badge }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="inicio-card-body">
+                    <h3 class="inicio-card-title">{{ tarjeta.titulo }}</h3>
+                    <p class="inicio-card-desc">{{ tarjeta.descripcion }}</p>
+                </div>
+                <div class="inicio-card-foot">
+                    <span class="inicio-card-cta">{{ tarjeta.cta }}</span>
                     <svg class="inicio-card-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg>
-                </a>
-            </div>
-        </article>
-        {% endfor %}
-    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
     {% endif %}
 
     {% if sin_circuitos_operativos %}

@@ -19,7 +19,10 @@ from gastos.views import (
     SolicitudGastoPagoRectificarView,
     SolicitudGastoPagoView,
 )
+from gastos.views_envio_proveedor import SolicitudGastoEnviarProveedorView
 from gastos.views_excepciones import ExcepcionTitularView, TitularesExcepcionView
+from gastos.views_proveedores import ProveedorFrecuenteGestionView, ProveedorFrecuenteToggleView
+from gastos.views_rendicion import RendicionMensualGastosView
 
 app_name = "gastos"
 
@@ -30,6 +33,11 @@ urlpatterns = [
         "reportes/cuatrimestral/",
         ReporteCuatrimestralGastosView.as_view(),
         name="reporte_cuatrimestral",
+    ),
+    path(
+        "reportes/rendicion-mensual/",
+        RendicionMensualGastosView.as_view(),
+        name="rendicion_mensual",
     ),
     path(
         "reportes/deuda-documental/",
@@ -61,6 +69,16 @@ urlpatterns = [
         name="centro_costo_toggle",
     ),
     path(
+        "administracion/proveedores-frecuentes/",
+        ProveedorFrecuenteGestionView.as_view(),
+        name="proveedores_frecuentes_gestion",
+    ),
+    path(
+        "administracion/proveedores-frecuentes/<int:pk>/toggle/",
+        ProveedorFrecuenteToggleView.as_view(),
+        name="proveedor_frecuente_toggle",
+    ),
+    path(
         "<int:pk>/datos-transferencia/",
         SolicitudGastoDatosTransferenciaView.as_view(),
         name="datos-transferencia",
@@ -84,5 +102,10 @@ urlpatterns = [
         "<int:pk>/pagar/atp/",
         SolicitudGastoPagoATPView.as_view(),
         name="pago_atp",
+    ),
+    path(
+        "<int:pk>/pago/enviar-proveedor/",
+        SolicitudGastoEnviarProveedorView.as_view(),
+        name="pago_enviar_proveedor",
     ),
 ]

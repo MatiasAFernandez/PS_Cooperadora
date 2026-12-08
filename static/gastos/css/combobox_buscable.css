@@ -1,0 +1,275 @@
+/* Combobox buscable progresivo para selectores de Gastos — scoped a .gcb-*.
+   Consume tokens de static/css/tokens.css (claro/oscuro y ergonomía 36px / 44px).
+   Especificidad explícita (> (0,4,1) en input y > (0,3,1) en select nativo)
+   para superar reglas genéricas de tokens.css de forma limpia. */
+
+.gcb {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+div.gcb select.gcb-native[data-combobox="true"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.gcb .gcb-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+div.gcb div.gcb-control input.gcb-input[role="combobox"] {
+  width: 100%;
+  min-width: 0;
+  height: var(--ctrl-h);
+  min-height: var(--ctrl-h);
+  padding: 0 36px 0 11px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-normal);
+  line-height: 20px;
+  color: var(--ink-strong);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  text-overflow: ellipsis;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+div.gcb.gcb--has-value div.gcb-control input.gcb-input[role="combobox"] {
+  padding-right: 64px;
+}
+
+div.gcb div.gcb-control input.gcb-input[role="combobox"]::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+div.gcb div.gcb-control input.gcb-input[role="combobox"]:hover:not(:disabled) {
+  border-color: var(--border-control-hover);
+}
+
+div.gcb div.gcb-control input.gcb-input[role="combobox"]:focus,
+div.gcb div.gcb-control input.gcb-input[role="combobox"]:focus-visible {
+  border-color: var(--brand-ring);
+  box-shadow: 0 0 0 3px var(--focus-ring-soft);
+  outline: none;
+}
+
+.has-error div.gcb div.gcb-control input.gcb-input[role="combobox"],
+.has-error div.gcb div.gcb-control input.gcb-input[role="combobox"]:hover,
+div.gcb div.gcb-control input.gcb-input[role="combobox"][aria-invalid="true"],
+div.gcb div.gcb-control input.gcb-input[role="combobox"][aria-invalid="true"]:hover {
+  border-color: var(--st-danger-dot);
+}
+
+div.gcb div.gcb-control input.gcb-input[role="combobox"]:disabled,
+div.gcb div.gcb-control input.gcb-input[role="combobox"]:disabled:hover {
+  border-color: var(--border-control);
+  background-color: var(--bg-surface-muted);
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+.gcb .gcb-clear,
+.gcb .gcb-toggle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--ink-muted);
+  box-shadow: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.gcb .gcb-toggle {
+  right: 4px;
+  width: 28px;
+  height: 28px;
+}
+
+.gcb .gcb-clear {
+  right: 32px;
+  width: 26px;
+  height: 26px;
+}
+
+.gcb .gcb-clear:hover,
+.gcb .gcb-toggle:hover {
+  background-color: var(--bg-subtle);
+  color: var(--ink-strong);
+}
+
+.gcb .gcb-clear:focus-visible,
+.gcb .gcb-toggle:focus-visible {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 1px;
+}
+
+.gcb .gcb-clear:disabled,
+.gcb .gcb-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gcb .gcb-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.gcb .gcb-chevron {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  transition: transform var(--transition-fast);
+}
+
+.gcb.gcb--open .gcb-chevron {
+  transform: rotate(180deg);
+}
+
+.gcb .gcb-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 35;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: min(260px, 42vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.gcb.gcb--dropup .gcb-list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.gcb .gcb-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--ctrl-h-sm);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-normal);
+  line-height: 1.35;
+  color: var(--ink-primary);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.gcb .gcb-option-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gcb .gcb-option--empty-choice {
+  color: var(--ink-muted);
+}
+
+.gcb .gcb-option:hover,
+.gcb .gcb-option.gcb-option--active {
+  background-color: var(--bg-hover);
+  color: var(--ink-strong);
+}
+
+.gcb .gcb-option[aria-selected="true"] {
+  background-color: var(--brand-soft);
+  color: var(--ink-strong);
+  font-weight: var(--font-medium);
+}
+
+.gcb .gcb-option[aria-selected="true"].gcb-option--active {
+  background-color: var(--brand-soft);
+  outline: 1px solid var(--brand-ring);
+  outline-offset: -1px;
+}
+
+.gcb .gcb-option-check {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--brand-link);
+}
+
+.gcb .gcb-empty {
+  padding: 10px 12px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 959px), (pointer: coarse) {
+  div.gcb div.gcb-control input.gcb-input[role="combobox"] {
+    padding-right: 46px;
+  }
+
+  div.gcb.gcb--has-value div.gcb-control input.gcb-input[role="combobox"] {
+    padding-right: 90px;
+  }
+
+  .gcb .gcb-toggle {
+    right: 1px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .gcb .gcb-clear {
+    right: 44px;
+    width: 42px;
+    height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  div.gcb div.gcb-control input.gcb-input[role="combobox"],
+  .gcb .gcb-clear,
+  .gcb .gcb-toggle,
+  .gcb .gcb-chevron,
+  .gcb .gcb-option {
+    transition: none;
+  }
+}
+
+@media print {
+  .gcb .gcb-list {
+    display: none;
+  }
+}

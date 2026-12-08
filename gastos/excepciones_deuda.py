@@ -1,5 +1,6 @@
 """Autorización y vigencia de la excepción por urgencia en Gastos."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -17,9 +18,19 @@ DIAS_VIGENCIA_SUGERIDA = 7
 MAX_CARACTERES_MOTIVO = ExcepcionDeudaDocumental._meta.get_field("motivo").max_length
 
 
+def excepciones_deuda_habilitadas() -> bool:
+    """Habilita excepciones por urgencia en demo o con opt-in explícito en modo local."""
+    if settings.DEMO_IDENTITY_ENABLED:
+        return True
+    return bool(
+        settings.LOCAL_IDENTITY_ENABLED
+        and getattr(settings, "GASTOS_EXCEPCIONES_DEUDA_ENABLED", False)
+    )
+
+
 def puede_gestionar_excepciones_deuda(actor: Actor | None) -> bool:
     return (
-        settings.DEMO_IDENTITY_ENABLED
+        excepciones_deuda_habilitadas()
         and has_capability(actor, "gastos.consultar_todas")
         and has_capability(actor, "gastos.gestionar_excepciones_deuda")
     )
@@ -37,7 +48,7 @@ def bloquear_titular_excepcion(titular_id: int) -> Any:
 def excepcion_deuda_vigente(
     titular_id: int, *, instante: datetime | None = None
 ) -> ExcepcionDeudaDocumental | None:
-    if not settings.DEMO_IDENTITY_ENABLED:
+    if not excepciones_deuda_habilitadas():
         return None
     ahora = instante if instante is not None else timezone.now()
     return ExcepcionDeudaDocumental.objects.filter(
@@ -46,6 +57,26 @@ def excepcion_deuda_vigente(
         vence_en__gt=ahora,
         revocada_en__isnull=True,
     ).first()
+
+
+def excepciones_deuda_vigentes_en_lote(
+    titulares_ids: Iterable[int], *, instante: datetime | None = None
+) -> dict[int, datetime]:
+    """Devuelve {titular_id: vence_en} para las excepciones vigentes en 1 consulta."""
+    ids = list(titulares_ids)
+    if not ids or not excepciones_deuda_habilitadas():
+        return {}
+    ahora = instante if instante is not None else timezone.now()
+    resultado: dict[int, datetime] = {}
+    filas = ExcepcionDeudaDocumental.objects.filter(
+        titular_id__in=ids,
+        otorgada_en__lte=ahora,
+        vence_en__gt=ahora,
+        revocada_en__isnull=True,
+    ).values_list("titular_id", "vence_en")
+    for titular_id, vence_en in filas:
+        resultado.setdefault(titular_id, vence_en)
+    return resultado
 
 
 def _motivo_valido(motivo: str) -> str:

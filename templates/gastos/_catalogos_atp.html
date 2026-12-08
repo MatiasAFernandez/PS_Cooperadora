@@ -1,0 +1,29 @@
+    <section class="card catalog-card" aria-labelledby="catalog-atp">
+        <header class="catalog-section-head">
+            <div class="catalog-section-copy">
+                <h2 id="catalog-atp">Parámetro de retención ATP</h2>
+                <p>Base imponible vigente que dispara el recordatorio preventivo en nuevos registros de pago. Los pagos anteriores conservan sus valores y la retención real siempre se carga manualmente en cada pago.</p>
+            </div>
+        </header>
+        <form method="post" action="{% url 'gastos:gestion_catalogos' %}" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="actualizar_atp">
+            {% if catalogos_next_url %}<input type="hidden" name="next" value="{{ catalogos_next_url }}">{% endif %}
+            {% if atp_form.non_field_errors %}
+                <div class="catalog-field-error" role="alert">{{ atp_form.non_field_errors }}</div>
+            {% endif %}
+            <div class="catalog-fields catalog-fields--single">
+                <div>
+                    <label for="{{ atp_form.base_imponible_atp.id_for_label }}">{{ atp_form.base_imponible_atp.label }}</label>
+                    {{ atp_form.base_imponible_atp }}
+                    {% if atp_form.base_imponible_atp.help_text %}
+                        <small id="{{ atp_form.base_imponible_atp.auto_id }}_helptext">{{ atp_form.base_imponible_atp.help_text }}</small>
+                    {% endif %}
+                    {% if atp_form.base_imponible_atp.errors %}
+                        <div id="{{ atp_form.base_imponible_atp.id_for_label }}_error" class="catalog-field-error" role="alert">{{ atp_form.base_imponible_atp.errors }}</div>
+                    {% endif %}
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary catalog-atp-save">Guardar parámetro ATP</button>
+        </form>
+    </section>

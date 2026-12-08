@@ -51,7 +51,7 @@ def test_permisos_y_menu(escenario, administrador):
     assert pagina.status_code == 200
     nav = pagina.content.decode().split(">Gestión</h3>")[1].split(">Cuenta</h3>")[0]
     assert nav.count('class="app-nl"') == 3
-    assert ">Reporte<" in nav and ">Configuración<" in nav and ">Permisos<" in nav
+    assert ">Reportes<" in nav and ">Configuración<" in nav and ">Permisos<" in nav
     with pytest.raises(PermissionDenied):
         campo(escenario.actores["o"])
 
@@ -276,7 +276,10 @@ def test_archivo_facturacion_y_correccion_conservan_adjunto(escenario, administr
 def test_configuracion_gastos_incluye_atp(escenario, administrador):
     cliente = Client()
     cliente.force_login(administrador.user)
-    pagina = cliente.get(reverse("gestion:configuracion", args=["GASTO"]))
+    pagina = cliente.get(
+        reverse("gestion:configuracion", args=["GASTO"]),
+        {"seccion": "parametros"},
+    )
     assert pagina.status_code == 200
     assert 'name="base_imponible_atp"' in pagina.content.decode()
 

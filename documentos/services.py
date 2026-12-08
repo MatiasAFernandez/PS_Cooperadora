@@ -11,6 +11,7 @@ from django.db import transaction
 
 from comunes.models import Circuito
 from comunes.services import registrar_cabecera_gasto
+from gastos.models import TipoFlujoGasto
 from identidad.services import Actor, has_capability
 
 from .acceso import (
@@ -20,13 +21,19 @@ from .acceso import (
     destino_visible,
     documentos_visibles,
 )
-from .models import Documento
+from .models import Documento, RevisionDocumento
 from .policy import ArchivoInvalido, ArchivoValidado, validar_archivo
 
 TIPOS_POR_CIRCUITO = {
     Circuito.GASTO: {
-        Documento.Tipo.ANEXO_SOLICITUD: {Documento.Procedencia.SOLICITANTE},
-        Documento.Tipo.PRESUPUESTO_PROFORMA: {Documento.Procedencia.SOLICITANTE},
+        Documento.Tipo.ANEXO_SOLICITUD: {
+            Documento.Procedencia.SOLICITANTE,
+            Documento.Procedencia.INTERNO_COOPERADORA,
+        },
+        Documento.Tipo.PRESUPUESTO_PROFORMA: {
+            Documento.Procedencia.SOLICITANTE,
+            Documento.Procedencia.INTERNO_COOPERADORA,
+        },
         Documento.Tipo.FACTURA_PROVEEDOR: {
             Documento.Procedencia.SOLICITANTE,
             Documento.Procedencia.INTERNO_COOPERADORA,
@@ -39,7 +46,10 @@ TIPOS_POR_CIRCUITO = {
         Documento.Tipo.CONSTANCIA_RETENCION_ATP: {Documento.Procedencia.EXTERNO_ATP},
     },
     Circuito.FACTURACION: {
-        Documento.Tipo.ANEXO_SOLICITUD: {Documento.Procedencia.SOLICITANTE},
+        Documento.Tipo.ANEXO_SOLICITUD: {
+            Documento.Procedencia.SOLICITANTE,
+            Documento.Procedencia.INTERNO_COOPERADORA,
+        },
         Documento.Tipo.FACTURA_EMITIDA_XUBIO: {
             Documento.Procedencia.EXTERNO_XUBIO,
             Documento.Procedencia.EXTERNO_OTRO,
@@ -93,7 +103,9 @@ def _exigir(actor: Actor | None, capacidad: str) -> None:
         raise PermissionDenied("Capacidad documental insuficiente.")
 
 
-def _validar_clasificacion(actor: Actor, circuito: str, tipo: str, procedencia: str) -> None:
+def _validar_clasificacion(
+    actor: Actor, circuito: str, tipo: str, procedencia: str, *, gasto=None
+) -> None:
     if tipo not in Documento.Tipo.values or procedencia not in Documento.Procedencia.values:
         raise ArchivoInvalido("Tipo documental o procedencia no admitidos.")
     capacidad_global = (
@@ -110,8 +122,25 @@ def _validar_clasificacion(actor: Actor, circuito: str, tipo: str, procedencia: 
         Documento.Tipo.COMPROBANTE_COBRO,
     }:
         raise PermissionDenied("El solicitante no puede declarar ese tipo o procedencia.")
+    if (
+        circuito == Circuito.GASTO
+        and tipo in {Documento.Tipo.COMPROBANTE_PAGO, Documento.Tipo.CONSTANCIA_RETENCION_ATP}
+        and not has_capability(actor, "gastos.registrar_pago")
+    ):
+        raise PermissionDenied(
+            "Se requiere permiso de registro de pago para incorporar este tipo documental."
+        )
     if procedencia not in TIPOS_POR_CIRCUITO[circuito].get(tipo, set()):
         raise ArchivoInvalido("Tipo y procedencia incompatibles con el circuito.")
+    if (
+        circuito == Circuito.GASTO
+        and gasto is not None
+        and tipo == Documento.Tipo.PRESUPUESTO_PROFORMA
+        and gasto.tipo_flujo == TipoFlujoGasto.REINTEGRO
+    ):
+        raise ArchivoInvalido(
+            "Un trámite de reintegro no admite presupuesto o proforma como respaldo."
+        )
 
 
 def incorporar(
@@ -132,7 +161,7 @@ def incorporar(
     destino = destino_visible(actor, referencia)
     _exigir(actor, "documentos.incorporar")
     tipo = TIPOS_ANTERIORES.get(tipo, tipo)
-    _validar_clasificacion(actor, destino.ref.circuito, tipo, procedencia)
+    _validar_clasificacion(actor, destino.ref.circuito, tipo, procedencia, gasto=destino.gasto)
     validado = archivo if isinstance(archivo, ArchivoValidado) else validar_archivo(archivo)
     ruta = f"documentos/{uuid.uuid4().hex}"
     storage = almacenamiento()
@@ -153,6 +182,34 @@ def incorporar(
                 bloquear_serie(anterior)
                 if Documento.objects.filter(reemplaza=anterior).exists():
                     raise ArchivoInvalido("La versión ya fue reemplazada.")
+                # SEC-01: un solicitante en Gastos sólo puede reemplazar versiones propias
+                # (procedencia SOLICITANTE) cuya última revisión sea OBSERVADO o RECHAZADO.
+                # En Facturación, COMPROBANTE_COBRO conserva su reemplazo gobernado por
+                # facturacion.cobros/workflow (correcciones y rectificaciones del titular).
+                exige_revision_negativa = (
+                    destino.ref.circuito == Circuito.GASTO
+                    and not has_capability(actor, "gastos.consultar_todas")
+                ) or (
+                    destino.ref.circuito == Circuito.FACTURACION
+                    and not has_capability(actor, "facturacion.consultar_todas")
+                    and tipo != Documento.Tipo.COMPROBANTE_COBRO
+                )
+                if exige_revision_negativa:
+                    ultima = anterior.revisiones.order_by("-id").first()
+                    if (
+                        anterior.procedencia != Documento.Procedencia.SOLICITANTE
+                        or anterior.autor_id != actor.subject_id
+                        or ultima is None
+                        or ultima.resultado
+                        not in {
+                            RevisionDocumento.Resultado.OBSERVADO,
+                            RevisionDocumento.Resultado.RECHAZADO,
+                        }
+                    ):
+                        raise PermissionDenied(
+                            "Sólo podés reemplazar documentos propios que hayan sido "
+                            "observados o rechazados."
+                        )
             if _escrituras is not None:
                 _escrituras.registrar(storage, ruta)
             guardado = storage.save(ruta, ContentFile(validado.contenido))

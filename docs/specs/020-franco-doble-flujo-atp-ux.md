@@ -105,7 +105,7 @@ Al guardar una nueva versión de la factura, se evalúa esa versión desde su es
 
 El plazo ordinario de la demo es de 15 días corridos a partir del pago original. Para pagos de los últimos siete días del mes, el vencimiento es la fecha más tardía entre el plazo ordinario y el día 15 del mes siguiente. Se puede rendir hasta esa fecha inclusive. La mora empieza al día siguiente. El cálculo aplica a las compras pagadas que siguen abiertas, incluidas las registradas antes del ajuste.
 
-El entorno permite cambiar el plazo ordinario con `GASTOS_RENDICION_DIAS_GRACIA`. La ventana `GASTOS_RENDICION_ULTIMOS_DIAS_MES` y el día `GASTOS_RENDICION_DIA_MES_SIGUIENTE` admiten enteros de 1 a 28. La gracia de fin de mes y el umbral de dos compras vencidas siguen como hipótesis de demo pendientes de validación institucional.
+El entorno permite cambiar el plazo ordinario con `GASTOS_RENDICION_DIAS_GRACIA`. La ventana `GASTOS_RENDICION_ULTIMOS_DIAS_MES` y el día `GASTOS_RENDICION_DIA_MES_SIGUIENTE` admiten enteros de 1 a 28. El máximo de trámites vencidos permitidos antes del bloqueo inicia en `2` y es administrable por perfiles con `gestion.configurar` desde **Configuración → Parámetros y bloqueos** y **Gestión → Permisos → Configuraciones de bloqueo → Gastos** (admite enteros `>= 0`, donde `0` bloquea desde el primer vencimiento, con historial auditable de cambios). La gracia de fin de mes y los valores iniciales de mora siguen como hipótesis de demo pendientes de validación institucional.
 
 Las concesiones administrativas por circuito se definen en
 [SPEC-014](014-matias-administracion-catalogos-capacidades.md). Las rendiciones
@@ -121,7 +121,7 @@ Desde **Rendiciones pendientes por titular**, un perfil con consulta global de G
 
 La excepción permite presentar nuevas solicitudes de Gastos desde el otorgamiento hasta el instante de vencimiento, excluido. La mora y las rendiciones pendientes siguen visibles, y la subsanación conserva su recorrido habitual. Una revocación anticipada exige motivo y, como un vencimiento, hace que el próximo envío vuelva a evaluar la mora. Cada titular puede tener como máximo una excepción vigente. El historial por cuenta registra motivo, actor y fecha de otorgamiento, vencimiento previsto y, si se revoca, motivo, actor y fecha de revocación.
 
-La activación para la demo requiere `DEMO_IDENTITY_ENABLED` y una asignación explícita a una cuenta sintética con consulta global de Gastos. El grupo propuesto para otorgar esa capacidad es `demo_gastos_excepciones`. La asignación institucional y el contrato común de [#85](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/85) quedan sujetos a revisión con Matías y validación con Cooperadora.
+La activación para la demo requiere `DEMO_IDENTITY_ENABLED`, o bien en entornos con acceso local sin demo un opt-in explícito mediante `LOCAL_IDENTITY_ENABLED=true` y `GASTOS_EXCEPCIONES_DEUDA_ENABLED=true` (activar el acceso local por sí solo no habilita esta hipótesis). En ambos casos exige asignación explícita de la capacidad a una cuenta con consulta global de Gastos; el grupo propuesto es `demo_gastos_excepciones`. La asignación institucional y el contrato común de [#85](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/85) quedan sujetos a revisión con Matías y validación con Cooperadora.
 
 ### Regla Impositiva de Retención ATP
 

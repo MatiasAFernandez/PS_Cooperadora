@@ -17,10 +17,10 @@ con Cooperadora y Sistemas. Las hipótesis H1–H4 siguen en la
 
 | Circuito | Qué permite hacer |
 | --- | --- |
-| **Gastos y pagos** | Presentar compras directas y reintegros, evaluar y subsanar solicitudes, registrar pagos externos y retención ATP, rendir facturas y cerrar trámites. |
+| **Gastos y pagos** | Presentar compras directas y reintegros, evaluar y subsanar solicitudes, registrar pagos externos y retención ATP, rendir facturas, descargar rendiciones mensuales en ZIP y cerrar trámites. |
 | **Facturación y cobros** | Pedir facturas, observar y corregir solicitudes, registrar facturas y notas emitidas por fuera del sistema, informar y verificar cobros, y cerrar o anular trámites. |
 | **Cuentas y permisos** | Registrar, verificar, invitar y aprobar cuentas locales, gestionar perfiles y actividad, y bloquear nuevas presentaciones por circuito. |
-| **Documentos, avisos y gestión** | Incorporar, versionar y revisar archivos privados, consultar avisos, configurar formularios y catálogos, y consultar reportes según los permisos asignados. |
+| **Documentos, avisos y gestión** | Incorporar, versionar y revisar archivos privados, consultar avisos, configurar catálogos, bloqueos, formularios e históricos/IPC, y consultar reportes y proyecciones según los permisos asignados. |
 
 Las transferencias, la emisión fiscal y la operatoria bancaria se realizan por
 los canales de Cooperadora. El sistema registra esos hechos. También admite
@@ -169,7 +169,7 @@ ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva
 | Tema | Estado y decisión pendiente |
 | --- | --- |
 | **Acceso institucional** | Las cuentas locales están disponibles desde la portada. El [contrato preparatorio de identidad Sysadmin](docs/contracts/identidad-sysadmin.md) reúne las definiciones que Sistemas debe confirmar antes de conectar el acceso. Seguimiento en [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79). |
-| **Despliegue** | El arranque documentado es de desarrollo. La elección del servidor de aplicación, HTTPS y proxy, variables de producción, publicación de estáticos y monitoreo se sigue en [#164](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). La [PR #171](https://github.com/MatiasAFernandez/PS_Cooperadora/pull/171) propone un empaquetado para staging. |
+| **Despliegue** | El repositorio incluye un empaquetado de staging con Gunicorn, WhiteNoise y `HEALTHCHECK` (`requirements/prod.txt` y `Dockerfile`) para ensayos con datos sintéticos (`DJANGO_DEBUG=false`, `DJANGO_SECRET_KEY`, `DATABASE_URL` o `POSTGRES_PASSWORD` obligatoria, `python manage.py check --deploy`). Definí `DJANGO_BEHIND_PROXY=true` y `GUNICORN_FORWARDED_ALLOW_IPS` acorde a la red del proxy sólo cuando Gunicorn quede detrás de un proxy inverso de confianza que reescriba `X-Forwarded-Proto` y el backend no sea accesible directo desde internet (por defecto `DJANGO_BEHIND_PROXY=false` y `127.0.0.1`). `/admin/` queda deshabilitado cuando `DJANGO_DEBUG=false`. La infraestructura productiva institucional se coordina con Sistemas en [#164](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). |
 | **Correo** | El correo de cuentas y el de avisos requieren SMTP configurado. `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` determinan los enlaces. Los avisos web siguen disponibles según el perfil aunque `AVISOS_EMAIL_ENABLED` esté desactivado. Consultá la [guía de avisos y operación del correo](docs/guides/avisos-web-gastos.md). |
 | **Resguardo** | Definí almacenamiento persistente y privado para `DOCUMENT_STORAGE_ROOT`. Conservá y restaurá juntos la base y los archivos. La [guía de recuperación](docs/guides/entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra) contiene el ensayo con una muestra sintética. |
 | **Xubio** | La carga de referencias y respaldos es manual. La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne los datos a validar para una integración futura. |

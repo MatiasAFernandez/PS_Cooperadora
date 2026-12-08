@@ -93,6 +93,12 @@ class CambioBloqueoPresentacion(models.Model):
 
     class Meta:
         ordering = ["-pk"]
+        indexes = [
+            models.Index(
+                fields=["titular", "alcance", "tipo", "-id"],
+                name="ident_bloq_tit_alc_idx",
+            ),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(alcance__in=AlcanceBloqueoPresentacion.values),

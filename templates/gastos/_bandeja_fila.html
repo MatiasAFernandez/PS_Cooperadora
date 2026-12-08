@@ -1,11 +1,12 @@
+{% load formato_ars %}
 <tr data-resumen="{{ s.pk }}">
     <td class="bandeja-solicitud">
         <a class="bandeja-concepto" href="{{ detalle_href }}" data-vista-rapida="resumen-{{ s.pk }}" aria-controls="resumen-{{ s.pk }}" aria-haspopup="dialog">
             <span class="bandeja-concepto-texto">{{ s.concepto }}</span>
-            <span class="bandeja-meta"><strong>#{{ s.pk }}</strong> · {{ s.fecha_creacion|date:"d/m/Y" }}{% if es_operador %} · {{ s.solicitante.get_full_name|default:s.solicitante.get_username }}{% endif %}</span>
+            <span class="bandeja-meta"><strong>#{{ s.pk }}</strong> · {{ s.fecha_creacion|date:"d/m/Y" }}{% if es_operador %} · {{ s.solicitante.get_full_name|default:s.solicitante.get_username }}{% endif %}{% if s.proveedor_visible_bandeja %} · {{ s.proveedor_visible_bandeja }}{% endif %}</span>
         </a>
     </td>
-    <td class="bandeja-importe"><span class="bandeja-importe-etiqueta">Importe estimado</span> $ {{ s.monto_estimado|floatformat:"2g" }}</td>
+    <td class="bandeja-importe"><span class="bandeja-importe-etiqueta">Importe estimado</span> {{ s.monto_estimado|ars }}</td>
     <td class="bandeja-estado">
         <div class="bandeja-estado-stack">
             <div class="bandeja-chips">
@@ -43,7 +44,7 @@
                 </div>
                 <div class="bandeja-panel-importe">
                     <span>Importe estimado</span>
-                    <strong>$ {{ s.monto_estimado|floatformat:"2g" }}</strong>
+                    <strong>{{ s.monto_estimado|ars }}</strong>
                 </div>
                 {% if s.pendiente_bandeja %}
                     <p class="bandeja-pendiente{% if s.deuda_documental_bandeja.en_mora %} bandeja-pendiente--err{% endif %}">{{ s.pendiente_bandeja }}</p>
@@ -55,6 +56,9 @@
                     <div><dt>Solicitante</dt><dd>{{ s.solicitante.get_full_name|default:s.solicitante.get_username }}</dd></div>
                     <div><dt>Fecha</dt><dd>{{ s.fecha_creacion|date:"d/m/Y" }}</dd></div>
                     <div><dt>Centro de costo</dt><dd>{{ s.centro_costo.nombre|default:"Sin asignar" }}</dd></div>
+                    {% if s.proveedor_visible_bandeja %}
+                        <div><dt>Proveedor / titular</dt><dd>{{ s.proveedor_visible_bandeja }}{% if s.proveedor_cuit_visible_bandeja %} <span class="font-tabular">({{ s.proveedor_cuit_visible_bandeja }})</span>{% endif %}</dd></div>
+                    {% endif %}
                     <div><dt>Modalidad</dt><dd>{{ s.get_tipo_flujo_display }}</dd></div>
                 </dl>
             </div>

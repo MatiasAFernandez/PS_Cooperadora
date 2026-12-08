@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
@@ -14,13 +15,12 @@ from gastos.forms import CentroCostoForm, ParametrosATPForm
 from gastos.models import CentroCosto, ParametroOperativo
 from gastos.services import (
     CLAVE_PARAMETRO_ATP_BASE,
-    VALOR_DEFECTO_ATP_ALICUOTA,
     VALOR_DEFECTO_ATP_BASE,
     actualizar_parametro_decimal,
-    obtener_alicuota_atp,
     obtener_base_imponible_atp,
     obtener_parametro_decimal,
 )
+from identidad.services import actor_para_usuario
 from tests.gastos.conftest import issue_csrf_credentials
 
 User = get_user_model()
@@ -42,7 +42,7 @@ def test_creacion_centro_costo_valido() -> None:
     assert centro.codigo == "lab-quimica"
     assert centro.nombre == "Laboratorio de Química"
     assert centro.activo is True
-    assert str(centro) == "Laboratorio de Química (lab-quimica)"
+    assert str(centro) == "Laboratorio de Química"
 
 
 @pytest.mark.django_db
@@ -120,9 +120,8 @@ def test_obtener_parametro_decimal_existente() -> None:
 
 @pytest.mark.django_db
 def test_obtener_base_imponible_atp_defaults() -> None:
-    """Verifica los valores por defecto de retención ATP según SPEC-019."""
+    """Verifica el valor por defecto de base imponible ATP según SPEC-019."""
     assert obtener_base_imponible_atp() == VALOR_DEFECTO_ATP_BASE
-    assert obtener_alicuota_atp() == VALOR_DEFECTO_ATP_ALICUOTA
 
 
 @pytest.mark.django_db
@@ -130,12 +129,14 @@ def test_actualizar_parametro_decimal(demo_accounts: tuple[dict[str, Any], str])
     """Verifica la creación y actualización atómica de parámetros con registro del actor."""
     accounts, _ = demo_accounts
     operador = accounts["demo_o"]
+    actor_operador = actor_para_usuario(operador)
+    assert actor_operador is not None
 
     # 1. Crear nuevo
     param = actualizar_parametro_decimal(
         clave=CLAVE_PARAMETRO_ATP_BASE,
         valor=Decimal("120000.00"),
-        actor=operador,
+        actor=actor_operador,
         descripcion="Nueva base ATP",
     )
     assert param.valor_decimal == Decimal("120000.00")
@@ -146,7 +147,7 @@ def test_actualizar_parametro_decimal(demo_accounts: tuple[dict[str, Any], str])
     param2 = actualizar_parametro_decimal(
         clave=CLAVE_PARAMETRO_ATP_BASE,
         valor=Decimal("150000.00"),
-        actor=operador,
+        actor=actor_operador,
         descripcion="Actualización base ATP",
     )
     assert param2.pk == param.pk
@@ -161,7 +162,7 @@ def test_actualizar_parametro_decimal(demo_accounts: tuple[dict[str, Any], str])
 
 @pytest.mark.django_db
 def test_centro_costo_form_validacion() -> None:
-    """Verifica validación y normalización en CentroCostoForm."""
+    """Verifica validación, normalización y generación automática de código en CentroCostoForm."""
     form_valido = CentroCostoForm(
         data={"codigo": "LAB-QUIMICA", "nombre": "  Química  ", "activo": True}
     )
@@ -169,25 +170,71 @@ def test_centro_costo_form_validacion() -> None:
     assert form_valido.cleaned_data["codigo"] == "lab-quimica"
     assert form_valido.cleaned_data["nombre"] == "Química"
 
-    form_vacio = CentroCostoForm(data={"codigo": "", "nombre": ""})
+    # Sin informar código: se genera automáticamente en slug único a partir del nombre
+    form_auto = CentroCostoForm(data={"nombre": "  Laboratorio de Electrónica  ", "activo": True})
+    assert form_auto.is_valid()
+    creado = form_auto.save()
+    assert creado.codigo == "laboratorio-de-electronica"
+    assert creado.nombre == "Laboratorio de Electrónica"
+
+    # Un nombre duplicado case-insensitive es rechazado con error recuperable
+    form_duplicado = CentroCostoForm(
+        data={"nombre": "laboratorio de electrónica", "activo": True}
+    )
+    assert not form_duplicado.is_valid()
+    assert "nombre" in form_duplicado.errors
+
+    # Si otro nombre distinto normaliza al mismo slug, agrega sufijo incremental único
+    form_colision = CentroCostoForm(data={"nombre": "Laboratorio de Electronica", "activo": True})
+    assert form_colision.is_valid()
+    creado_2 = form_colision.save()
+    assert creado_2.codigo == "laboratorio-de-electronica-2"
+
+    # Dos altas intercaladas cuyos nombres normalizan al mismo slug (validación previa al guardado)
+    form_conc_1 = CentroCostoForm(data={"nombre": "Área Física", "activo": True})
+    form_conc_2 = CentroCostoForm(data={"nombre": "Area Fisica", "activo": True})
+    assert form_conc_1.is_valid()
+    assert form_conc_2.is_valid()
+    assert form_conc_1.cleaned_data["codigo"] == form_conc_2.cleaned_data["codigo"] == "area-fisica"
+    c1 = form_conc_1.save()
+    c2 = form_conc_2.save()
+    assert c1.codigo == "area-fisica"
+    assert c2.codigo == "area-fisica-2"
+
+    # Código explícito duplicado entre validación y guardado devuelve ValidationError recuperable
+    form_exp_1 = CentroCostoForm(
+        data={"codigo": "cod-conc", "nombre": "Centro Uno", "activo": True}
+    )
+    form_exp_2 = CentroCostoForm(
+        data={"codigo": "cod-conc", "nombre": "Centro Dos", "activo": True}
+    )
+    assert form_exp_1.is_valid()
+    assert form_exp_2.is_valid()
+    form_exp_1.save()
+    with pytest.raises(ValidationError):
+        form_exp_2.save()
+
+    form_vacio = CentroCostoForm(data={"nombre": ""})
     assert not form_vacio.is_valid()
-    assert "codigo" in form_vacio.errors
     assert "nombre" in form_vacio.errors
 
 
 def test_parametros_atp_form_validacion() -> None:
     """Verifica validación de rangos y valores en ParametrosATPForm."""
-    form_valido = ParametrosATPForm(data={"base_imponible_atp": "95000.00", "alicuota_atp": "4.00"})
+    assert list(ParametrosATPForm.base_fields) == ["base_imponible_atp"]
+
+    form_valido = ParametrosATPForm(data={"base_imponible_atp": "95000.00"})
     assert form_valido.is_valid()
     assert form_valido.cleaned_data["base_imponible_atp"] == Decimal("95000.00")
-    assert form_valido.cleaned_data["alicuota_atp"] == Decimal("4.00")
 
-    form_negativo = ParametrosATPForm(data={"base_imponible_atp": "-100", "alicuota_atp": "120"})
+    form_negativo = ParametrosATPForm(data={"base_imponible_atp": "-100"})
     assert not form_negativo.is_valid()
     assert "base_imponible_atp" in form_negativo.errors
-    assert "alicuota_atp" in form_negativo.errors
     assert "Ingresá un valor mayor o igual a 0." in form_negativo.errors["base_imponible_atp"]
-    assert "Ingresá un valor menor o igual a 100." in form_negativo.errors["alicuota_atp"]
+
+    form_excedido = ParametrosATPForm(data={"base_imponible_atp": "10000000000.00"})
+    assert not form_excedido.is_valid()
+    assert "base_imponible_atp" in form_excedido.errors
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +277,7 @@ def test_gestion_catalogos_permisos(
     client.login(username="demo_o", password=password)
     resp_operadora = client.get(url)
     assert resp_operadora.status_code == 200
-    assert "Parámetros de retención ATP" in resp_operadora.content.decode("utf-8")
+    assert "Parámetro de retención ATP" in resp_operadora.content.decode("utf-8")
 
     # 5. Usuario con gastos.registrar_pago -> 200 OK
     user_pago = User.objects.create_user(username="pagador", password=password)
@@ -265,6 +312,21 @@ def test_gestion_catalogos_crear_centro_post(
     centro = CentroCosto.objects.get(codigo="lab-sistemas")
     assert centro.nombre == "Laboratorio de Sistemas"
     assert centro.activo is True
+
+    # Alta sin enviar código (flujo habitual desde el formulario simplificado)
+    resp_auto = client.post(
+        url,
+        data={
+            "csrfmiddlewaretoken": issue_csrf_credentials(client),
+            "action": "crear_centro",
+            "nombre": "Extensión Universitaria",
+            "activo": "on",
+        },
+    )
+    assert resp_auto.status_code == 302
+    centro_auto = CentroCosto.objects.get(codigo="extension-universitaria")
+    assert centro_auto.nombre == "Extensión Universitaria"
+    assert centro_auto.activo is True
 
 
 @pytest.mark.django_db
@@ -352,14 +414,12 @@ def test_gestion_catalogos_actualizar_atp_post(
         "csrfmiddlewaretoken": csrf_token,
         "action": "actualizar_atp",
         "base_imponible_atp": "110000.00",
-        "alicuota_atp": "4.50",
     }
     resp = client.post(url, data=post_data)
     assert resp.status_code == 302
     assert resp.url == url
 
     assert obtener_base_imponible_atp() == Decimal("110000.00")
-    assert obtener_alicuota_atp() == Decimal("4.50")
 
 
 @pytest.mark.django_db
@@ -379,16 +439,40 @@ def test_centro_costo_toggle_activo(
     resp_get = client.get(toggle_url)
     assert resp_get.status_code == 405
 
-    # POST desactiva
+    # POST sin estado destino o con valor inválido → 400 sin mutar
     csrf_token = issue_csrf_credentials(client)
-    resp_post1 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token})
+    resp_bad = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token})
+    assert resp_bad.status_code == 400
+    resp_invalid = client.post(
+        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "talvez"}
+    )
+    assert resp_invalid.status_code == 400
+    centro.refresh_from_db()
+    assert centro.activo is True
+
+    # POST desactiva y repetir el mismo POST es idempotente (no vuelve a activar)
+    resp_post1 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "0"})
     assert resp_post1.status_code == 302
     centro.refresh_from_db()
     assert centro.activo is False
 
-    # POST reactiva
-    resp_post2 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token})
+    resp_post1_rep = client.post(
+        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "0"}
+    )
+    assert resp_post1_rep.status_code == 302
+    centro.refresh_from_db()
+    assert centro.activo is False
+
+    # POST reactiva y repetir el mismo POST conserva activo=True
+    resp_post2 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "1"})
     assert resp_post2.status_code == 302
+    centro.refresh_from_db()
+    assert centro.activo is True
+
+    resp_post2_rep = client.post(
+        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "1"}
+    )
+    assert resp_post2_rep.status_code == 302
     centro.refresh_from_db()
     assert centro.activo is True
 
@@ -413,21 +497,22 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
     assert "data-catalog-dialog" in html
     assert 'data-catalog-modal-source="editar"' in html
     assert 'data-modal-title="Editar centro de costo"' in html
-    assert (
-        "El código identifica al centro en trámites y reportes históricos y no se modifica."
-        in html
-    )
+    assert 'role="switch"' in html
+    assert 'aria-checked="true"' in html
+    assert 'aria-label="Desactivar Laboratorio UX 162"' in html
+    assert '<input type="hidden" name="activo" value="0">' in html
+    assert 'aria-label="Editar Laboratorio UX 162"' in html
     assert "Guardar cambios" in html
-    assert 'data-catalog-modal-source="desactivar"' in html
-    assert 'data-modal-title="Desactivar centro de costo"' in html
-    assert "El centro dejará de estar disponible en nuevas solicitudes." in html
-    assert "Confirmar baja" in html
     assert "data-catalog-cancel-create" in html
     assert "data-catalog-modal-cancel" in html
-    # Parámetros ATP intactos (sujetos a validación H1-H4 en demo)
-    assert "Parámetros de retención ATP" in html
+    # No exige ni muestra columna/input técnico de código al usuario
+    assert '<th scope="col">Código</th>' not in html
+    assert 'name="codigo"' not in html
+    # Parámetro ATP: solo base imponible vigente (alicuota_atp retirada)
+    assert "Parámetro de retención ATP" in html
     assert 'name="base_imponible_atp"' in html
-    assert 'name="alicuota_atp"' in html
+    assert 'name="alicuota_atp"' not in html
+    assert 'data-catalog-modal-source="crear"' in html
 
     # Error de edición reabre el modal automáticamente y mantiene respaldo open sin JS
     resp_err = client.post(
@@ -445,7 +530,7 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
     assert f'id="catalog-error-{centro.pk}"' in html_err
     assert 'aria-invalid="true"' in html_err
 
-    # Error de alta mantiene abierto el panel + Nuevo centro sin JS
+    # Error de alta mantiene abierto el panel + Nuevo centro sin JS y marca auto-open para <dialog>
     resp_alta_err = client.post(
         url,
         {
@@ -456,6 +541,10 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
         },
     )
     assert resp_alta_err.status_code == 400
-    assert '<details class="catalog-add" open data-catalog-create>' in resp_alta_err.content.decode(
-        "utf-8"
-    )
+    html_alta_err = resp_alta_err.content.decode("utf-8")
+    assert (
+        '<details class="catalog-add" data-catalog-create '
+        'data-catalog-modal-source="crear" data-modal-title="Nuevo centro de costo" '
+        'open data-modal-auto-open="1">'
+    ) in html_alta_err
+    assert 'aria-invalid="true"' in html_alta_err

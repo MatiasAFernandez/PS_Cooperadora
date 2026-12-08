@@ -185,8 +185,8 @@ def test_recorrido_2_alta_interactiva_novalidate_y_correcciones(
         assert sum_respaldo.is_visible()
         assert opcion_pago.etiqueta in sum_respaldo.inner_text()
 
-        # Completar fecha para aislar el error de comprobante bancario
-        page.click("#btn-fecha-hoy")
+        # Fecha precargada automáticamente con la fecha actual
+        assert page.locator("#id_fecha_pago").input_value() != ""
 
         # 2. Submit inválido: sin comprobante bancario
         submit_btn = page.locator("button[type='submit']:has-text('Registrar pago externo')")

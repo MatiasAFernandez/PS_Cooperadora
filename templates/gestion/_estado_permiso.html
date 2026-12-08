@@ -1,5 +1,9 @@
 {% if estado.bloqueado %}
-  <span class="status-pill status-error">Bloqueado</span>
+  {% if estado.mora and not estado.permiso.manual_impide_presentar %}
+    <span class="status-pill status-error">Bloqueado por mora</span>
+  {% else %}
+    <span class="status-pill status-error">Bloqueado</span>
+  {% endif %}
 {% elif estado.excepcion_urgencia_hasta %}
   <span class="status-pill status-success">Habilitado por excepción</span>
 {% else %}

@@ -85,9 +85,9 @@ def test_editar_datos_cuenta_guarda_y_registra_evento_exacto():
     assert cuenta_actualizada.cuit_cuil == "27-99887766-1"
     assert cuenta_actualizada.legajo == ""
 
-    # User legado permanece intacto
-    assert cuenta_actualizada.user.first_name == "Legado"
-    assert cuenta_actualizada.user.last_name == "SinTocar"
+    # FN-03: sincroniza User.first_name y limpia last_name al editar nombre_completo
+    assert cuenta_actualizada.user.first_name == "Ana María García"
+    assert cuenta_actualizada.user.last_name == ""
 
     assert evento.cuenta_id == cuenta.pk
     assert evento.autor_id == admin_user.pk
@@ -205,6 +205,10 @@ def test_editar_datos_cuenta_no_impone_checksum_cuit():
 
     assert evento is not None
     assert cuenta_actualizada.cuit_cuil == "sin-checksum-123"
+    # Si nombre_completo no cambia, User permanece intacto
+    cuenta_actualizada.user.refresh_from_db()
+    assert cuenta_actualizada.user.first_name == "Legado"
+    assert cuenta_actualizada.user.last_name == "SinTocar"
 
 
 def test_editar_datos_cuenta_deniega_sin_capacidad_antes_de_consultar(monkeypatch):
@@ -350,8 +354,11 @@ def test_editar_datos_cuenta_hace_rollback_si_falla_evento(monkeypatch):
         )
 
     cuenta.refresh_from_db()
+    cuenta.user.refresh_from_db()
     assert cuenta.nombre_completo == "Ana García"
     assert cuenta.area_habitual == "Tesorería"
+    assert cuenta.user.first_name == "Legado"
+    assert cuenta.user.last_name == "SinTocar"
     assert CambioDatosCuentaLocal.objects.count() == 0
 
 

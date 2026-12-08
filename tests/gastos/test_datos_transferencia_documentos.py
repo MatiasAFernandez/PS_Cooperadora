@@ -199,6 +199,7 @@ def test_pagina_de_pago_sin_permiso_de_incorporacion_indica_a_quien_acudir(
     assert "No hay opciones documentales disponibles" in contenido
     assert "Solicitá a un perfil con permiso de incorporación documental" in contenido
     assert reverse("gastos:documentos", kwargs={"pk": e.gasto.pk}) not in contenido
+    assert "?abrir=respaldo#cargar-respaldo" not in contenido
 
 
 def test_pagina_de_pago_sin_opciones_muestra_camino(
@@ -220,5 +221,8 @@ def test_pagina_de_pago_sin_opciones_muestra_camino(
     contenido = response.content.decode()
     assert "No hay opciones documentales disponibles" in contenido
     assert "Cargar o reemplazar respaldo comercial" in contenido
-    assert reverse("gastos:documentos", kwargs={"pk": e.gasto.pk}) in contenido
+    assert (
+        f'{reverse("gastos:detalle", kwargs={"pk": e.gasto.pk})}?abrir=respaldo#cargar-respaldo'
+        in contenido
+    )
     assert "disabled" in contenido

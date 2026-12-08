@@ -9,9 +9,9 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Subquery
 from django.utils import timezone
 
 from comunes.models import Circuito, TramiteBase
@@ -19,10 +19,15 @@ from documentos.models import Documento, RevisionDocumento
 from documentos.services import bloquear_serie
 from gastos.auth import has_capability
 from gastos.datos_transferencia import validar_datos_transferencia
-from gastos.excepciones_deuda import excepcion_deuda_vigente
+from gastos.excepciones_deuda import (
+    excepcion_deuda_vigente,
+    excepciones_deuda_vigentes_en_lote,
+)
 from gastos.models import (
+    CambioLimiteMoraGastos,
     CentroCosto,
     CierreGasto,
+    ConfiguracionMoraGastos,
     DecisionGasto,
     EstadoSolicitud,
     PagoExterno,
@@ -123,7 +128,15 @@ def _reversion_bloqueada(solicitud: SolicitudGasto) -> bool:
     ).exists()
 
 
-def can_decide_expense(actor: Any, expense: SolicitudGasto, action: str) -> bool:
+def can_decide_expense(
+    actor: Any,
+    expense: SolicitudGasto,
+    action: str,
+    *,
+    ya_visible: bool = False,
+    tiene_pago: bool | None = None,
+    tiene_cierre: bool | None = None,
+) -> bool:
     """Verifica si el actor puede ejecutar una acción de decisión sobre la solicitud.
 
     Garantías del contrato v1:
@@ -149,10 +162,14 @@ def can_decide_expense(actor: Any, expense: SolicitudGasto, action: str) -> bool
         return False
 
     # Comprobación de visibilidad efectiva
-    if not visible_expenses(actor).filter(pk=expense.pk).exists():
+    if not ya_visible and not visible_expenses(actor).filter(pk=expense.pk).exists():
         return False
 
-    return action != "revertir" or not _reversion_bloqueada(expense)
+    if action != "revertir":
+        return True
+    if tiene_pago is not None and tiene_cierre is not None:
+        return not (tiene_pago or tiene_cierre)
+    return not _reversion_bloqueada(expense)
 
 
 def _validar_version_entera(expected_version: Any, exc_cls: type[ExpenseError]) -> int:
@@ -314,7 +331,36 @@ def _reservar_numero_solicitud_gasto() -> int:
                 return numero
 
 
-MAX_TRAMITES_MORA_PERMITIDOS = 2
+MAX_TRAMITES_MORA_PERMITIDOS = ConfiguracionMoraGastos.LIMITE_PREDETERMINADO
+
+
+def limite_mora_gastos() -> int:
+    """Devuelve el máximo vigente de trámites vencidos permitidos en Gastos."""
+    valor = (
+        ConfiguracionMoraGastos.objects.filter(pk=1)
+        .values_list("max_tramites_vencidos", flat=True)
+        .first()
+    )
+    return MAX_TRAMITES_MORA_PERMITIDOS if valor is None else valor
+
+
+@transaction.atomic
+def cambiar_limite_mora_gastos(actor: Any, limite: int) -> None:
+    """Actualiza el límite de trámites vencidos de Gastos y registra auditoría si cambia."""
+    if not has_capability(actor, "gestion.configurar"):
+        raise PermissionDenied("No posee permisos para configurar bloqueos.")
+    if type(limite) is not int or not 0 <= limite <= 2_147_483_647:
+        raise ValidationError("Ingresá un número entero mayor o igual a 0.")
+    configuracion, _ = ConfiguracionMoraGastos.objects.select_for_update().get_or_create(pk=1)
+    anterior = configuracion.max_tramites_vencidos
+    if anterior != limite:
+        configuracion.max_tramites_vencidos = limite
+        configuracion.save(update_fields=["max_tramites_vencidos"])
+        CambioLimiteMoraGastos.objects.create(
+            autor_id=actor.subject_id,
+            anterior=anterior,
+            nuevo=limite,
+        )
 
 
 @dataclass(frozen=True)
@@ -379,11 +425,17 @@ class ResumenDeudaDocumentalDTO:
     def motivo_bloqueo(self) -> str | None:
         if not self.tiene_bloqueo:
             return None
-        return (
-            f"El solicitante registra {len(self.en_mora_para_bloqueo)} trámites con rendición de "
-            f"factura definitiva vencida (límite permitido: {self.max_mora_permitida}). "
-            "Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes."
+        return _formatear_motivo_bloqueo_gastos(
+            len(self.en_mora_para_bloqueo), self.max_mora_permitida
         )
+
+
+def _formatear_motivo_bloqueo_gastos(cantidad_en_mora: int, limite: int) -> str:
+    return (
+        f"El solicitante registra {cantidad_en_mora} trámites con rendición de "
+        f"factura definitiva vencida (límite permitido: {limite}). "
+        "Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes."
+    )
 
 
 @dataclass(frozen=True)
@@ -432,6 +484,7 @@ def verificar_deuda_documental_solicitante(
     fecha_referencia: date | None = None,
     permiso: PermisoPresentacion | None = None,
     registrar: bool = False,
+    limite_mora: int | None = None,
 ) -> ResumenDeudaDocumentalDTO:
     """Evalúa los vencimientos de rendición del titular según GAST-R07."""
     user_id = (
@@ -444,12 +497,19 @@ def verificar_deuda_documental_solicitante(
 
     fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
 
-    solicitudes = (
+    solicitudes_qs = (
         compras_directas_con_deuda_documental()
         .filter(solicitante_id=user_id)
         .select_related("pago_externo", "tramite_base")
         .order_by("pago_externo__fecha_pago", "pk")
     )
+    if limite_mora is None:
+        solicitudes_qs = solicitudes_qs.annotate(
+            limite_mora_vigente=Subquery(
+                ConfiguracionMoraGastos.objects.filter(pk=1).values("max_tramites_vencidos")[:1]
+            )
+        )
+    solicitudes = list(solicitudes_qs)
 
     pendientes: list[TramiteDeudaDocumentalDTO] = []
     en_mora: list[TramiteDeudaDocumentalDTO] = []
@@ -460,10 +520,22 @@ def verificar_deuda_documental_solicitante(
         if item.en_mora:
             en_mora.append(item)
 
-    supera_limite = len(en_mora) > MAX_TRAMITES_MORA_PERMITIDOS
+    if limite_mora is not None:
+        limite = limite_mora
+    elif solicitudes:
+        valor_config = solicitudes[0].limite_mora_vigente
+        limite = MAX_TRAMITES_MORA_PERMITIDOS if valor_config is None else valor_config
+    else:
+        # Sin solicitudes pendientes no se emite una consulta extra a ConfiguracionMoraGastos
+        # para preservar el presupuesto de 1 query; no afecta al bloqueo (tiene_bloqueo=False).
+        limite = MAX_TRAMITES_MORA_PERMITIDOS
+
+    supera_limite = len(en_mora) > limite
     if permiso is None and not registrar and not supera_limite:
         return ResumenDeudaDocumentalDTO(
-            solicitudes_pendientes=tuple(pendientes), solicitudes_en_mora=tuple(en_mora),
+            solicitudes_pendientes=tuple(pendientes),
+            solicitudes_en_mora=tuple(en_mora),
+            max_mora_permitida=limite,
         )
     if permiso is None:
         permiso = permiso_para_actor(Actor(user_id, frozenset()), Circuito.GASTO)
@@ -476,6 +548,7 @@ def verificar_deuda_documental_solicitante(
     resumen = ResumenDeudaDocumentalDTO(
         solicitudes_pendientes=tuple(pendientes),
         solicitudes_en_mora=tuple(en_mora),
+        max_mora_permitida=limite,
         excepcion_urgencia_hasta=excepcion.vence_en if excepcion else None,
         mora_computable=computables,
         cupo_restante=permiso.cupo_restante,
@@ -485,10 +558,59 @@ def verificar_deuda_documental_solicitante(
         observar_mora(
             actor, Circuito.GASTO, permiso, resumen.motivo_bloqueo,
             lambda vigente: verificar_deuda_documental_solicitante(
-                actor, fecha_referencia=fecha_referencia, permiso=vigente,
+                actor,
+                fecha_referencia=fecha_referencia,
+                permiso=vigente,
+                limite_mora=limite,
             ).motivo_bloqueo,
         )
     return resumen
+
+
+def evaluar_mora_gastos_en_lote(
+    permisos_por_titular: Mapping[int, PermisoPresentacion],
+    *,
+    fecha_referencia: date | None = None,
+    limite_mora: int | None = None,
+) -> dict[int, tuple[str | None, datetime | None]]:
+    """Evalúa mora documental y excepciones vigentes de múltiples titulares en O(1) consultas."""
+    if not permisos_por_titular:
+        return {}
+    limite = limite_mora if limite_mora is not None else limite_mora_gastos()
+    fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
+    titulares_ids = list(permisos_por_titular.keys())
+
+    filas = (
+        compras_directas_con_deuda_documental()
+        .filter(solicitante_id__in=titulares_ids)
+        .values_list("solicitante_id", "pago_externo__fecha_pago", "tramite_base__creado_en")
+    )
+    total_en_mora: dict[int, int] = {}
+    computables: dict[int, int] = {}
+    for solicitante_id, fecha_pago, creado_en in filas:
+        if fecha_actual > _vencimiento_factura_definitiva(fecha_pago):
+            total_en_mora[solicitante_id] = total_en_mora.get(solicitante_id, 0) + 1
+            permiso = permisos_por_titular[solicitante_id]
+            if permiso.perdon_desde is None or creado_en > permiso.perdon_desde:
+                computables[solicitante_id] = computables.get(solicitante_id, 0) + 1
+
+    superan_limite = [
+        titular_id for titular_id in titulares_ids if total_en_mora.get(titular_id, 0) > limite
+    ]
+    excepciones = excepciones_deuda_vigentes_en_lote(superan_limite)
+
+    resultado: dict[int, tuple[str | None, datetime | None]] = {}
+    for titular_id, permiso in permisos_por_titular.items():
+        excepcion_hasta = excepciones.get(titular_id)
+        en_mora_comp = computables.get(titular_id, 0)
+        tiene_bloqueo = (
+            en_mora_comp > limite and excepcion_hasta is None and not permiso.cupo_restante
+        )
+        motivo = (
+            _formatear_motivo_bloqueo_gastos(en_mora_comp, limite) if tiene_bloqueo else None
+        )
+        resultado[titular_id] = (motivo, excepcion_hasta)
+    return resultado
 
 
 def obtener_deuda_documental_por_titular(
@@ -520,15 +642,64 @@ def obtener_deuda_documental_por_titular(
     return tuple(titulares)
 
 
+def _validar_monto_estimado_solicitud(monto_estimado: Any) -> Decimal:
+    """Valida que monto_estimado sea un Decimal finito en [0.01, 9999999999.99]."""
+    if isinstance(monto_estimado, bool) or monto_estimado is None:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+        )
+    if isinstance(monto_estimado, Decimal):
+        monto = monto_estimado
+    elif isinstance(monto_estimado, (int, float)):
+        try:
+            monto = Decimal(str(monto_estimado))
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+            ) from exc
+    elif isinstance(monto_estimado, str):
+        texto = monto_estimado.strip()
+        if not texto:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+            )
+        try:
+            monto = Decimal(texto)
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(
+                {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+            ) from exc
+    else:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto válido en ARS."]}
+        )
+
+    if not monto.is_finite() or monto <= Decimal("0") or monto < Decimal("0.01"):
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser un monto positivo en ARS."]}
+        )
+    exponent = monto.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -2:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado debe ser positivo con hasta dos decimales."]}
+        )
+    if monto > MAX_PARAMETRO_DECIMAL:
+        raise ValidationError(
+            {"monto_estimado": ["El importe estimado excede el máximo permitido."]}
+        )
+    return monto.quantize(Decimal("0.01"))
+
+
 def crear_solicitud_gasto(
     *,
     actor: Any,
     concepto: str,
     monto_estimado: Any,
-    unidad_requirente: str,
+    unidad_requirente: str = "",
     tipo_flujo: str = TipoFlujoGasto.COMPRA_DIRECTA,
     centro_costo: Any = None,
     datos_transferencia: Mapping[str, Any] | None = None,
+    origen_proveedor_frecuente: bool = False,
     fecha_referencia: date | None = None,
     datos_formulario=None, archivos_formulario=None, _escrituras=None,
 ) -> SolicitudGasto:
@@ -545,14 +716,18 @@ def crear_solicitud_gasto(
     if not has_capability(actor, "gastos.presentar"):
         raise PermissionDenied("El actor no posee la capacidad 'gastos.presentar'.")
 
-    from django.core.exceptions import ValidationError
+    monto_validado = _validar_monto_estimado_solicitud(monto_estimado)
 
     from gastos.forms import SolicitudGastoForm
 
     entrada = datos_formulario.copy() if datos_formulario is not None else {}
-    entrada.update(concepto=concepto, monto_estimado=monto_estimado,
-                   unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
-                   centro_costo=getattr(centro_costo, "pk", centro_costo) or "")
+    entrada.update(
+        concepto=concepto,
+        monto_estimado=monto_validado,
+        unidad_requirente=unidad_requirente,
+        tipo_flujo=tipo_flujo,
+        centro_costo=getattr(centro_costo, "pk", centro_costo) or "",
+    )
     formulario = SolicitudGastoForm(entrada, archivos_formulario)
     if formulario.config_revision:
         if not formulario.is_valid():
@@ -566,9 +741,10 @@ def crear_solicitud_gasto(
         motivo = permiso.mensaje_bloqueo_automatico(resumen_deuda.motivo_bloqueo)
         if motivo is None:
             solicitud = _guardar_solicitud_gasto(
-                actor=actor, concepto=concepto, monto_estimado=monto_estimado,
+                actor=actor, concepto=concepto, monto_estimado=monto_validado,
                 unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
                 centro_costo=centro_costo, datos_transferencia=datos_transferencia,
+                origen_proveedor_frecuente=origen_proveedor_frecuente,
                 formulario=formulario, escrituras=_escrituras,
             )
             if permiso.cupo_restante == 1:
@@ -586,7 +762,8 @@ def crear_solicitud_gasto(
 
 def _guardar_solicitud_gasto(
     *, actor, concepto, monto_estimado, unidad_requirente, tipo_flujo,
-    centro_costo, datos_transferencia, formulario, escrituras,
+    centro_costo, datos_transferencia, origen_proveedor_frecuente,
+    formulario, escrituras,
 ) -> SolicitudGasto:
     from gestion.formularios import guardar_respuesta
 
@@ -641,6 +818,7 @@ def _guardar_solicitud_gasto(
             solicitud=solicitud,
             numero_revision=1,
             actor_id=actor.subject_id,
+            origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
             **datos_validos,
         )
     guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=escrituras)
@@ -652,9 +830,9 @@ def _guardar_solicitud_gasto(
 
 
 CLAVE_PARAMETRO_ATP_BASE = "ATP_BASE_IMPONIBLE"
-CLAVE_PARAMETRO_ATP_ALICUOTA = "ATP_ALICUOTA_DEFECTO"
 VALOR_DEFECTO_ATP_BASE = Decimal("90000.00")
-VALOR_DEFECTO_ATP_ALICUOTA = Decimal("3.50")
+MIN_PARAMETRO_DECIMAL = Decimal("0.00")
+MAX_PARAMETRO_DECIMAL = Decimal("9999999999.99")
 
 
 def obtener_parametro_decimal(clave: str, default: Decimal) -> Decimal:
@@ -681,9 +859,28 @@ def obtener_base_imponible_atp() -> Decimal:
     return obtener_parametro_decimal(CLAVE_PARAMETRO_ATP_BASE, VALOR_DEFECTO_ATP_BASE)
 
 
-def obtener_alicuota_atp() -> Decimal:
-    """Devuelve la alícuota porcentual sugerida por defecto para retenciones de ATP."""
-    return obtener_parametro_decimal(CLAVE_PARAMETRO_ATP_ALICUOTA, VALOR_DEFECTO_ATP_ALICUOTA)
+def _validar_actor_parametros(actor: Any) -> Any:
+    """Exige un actor autorizado para modificar parámetros operativos de Gastos."""
+    if actor is None or not (
+        has_capability(actor, "gastos.decidir")
+        or has_capability(actor, "gastos.registrar_pago")
+        or has_capability(actor, "gestion.configurar")
+    ):
+        raise PermissionDenied(
+            "El actor no posee permisos para modificar parámetros operativos de gastos."
+        )
+    return actor
+
+
+def _validar_valor_parametro_decimal(valor: Any) -> Decimal:
+    """Valida que el parámetro decimal sea finito y esté en [0.00, 9999999999.99]."""
+    if not isinstance(valor, Decimal) or not valor.is_finite():
+        raise ValidationError("El valor del parámetro debe ser un número decimal finito.")
+    if valor < MIN_PARAMETRO_DECIMAL or valor > MAX_PARAMETRO_DECIMAL:
+        raise ValidationError(
+            "El valor del parámetro debe estar entre 0,00 y 9.999.999.999,99."
+        )
+    return valor
 
 
 @transaction.atomic
@@ -694,12 +891,14 @@ def actualizar_parametro_decimal(
     actor: Any = None,
     descripcion: str = "",
 ) -> ParametroOperativo:
-    """Crea o actualiza un parámetro decimal operativo registrando al actor responsable."""
+    """Crea o actualiza un parámetro decimal operativo validando permiso y rango."""
+    _validar_actor_parametros(actor)
+    valor_validado = _validar_valor_parametro_decimal(valor)
     user_id = getattr(actor, "subject_id", None) or getattr(actor, "pk", None)
     param, _ = ParametroOperativo.objects.update_or_create(
         clave=clave,
         defaults={
-            "valor_decimal": valor,
+            "valor_decimal": valor_validado,
             "descripcion": descripcion,
             "modificado_por_id": user_id,
         },
@@ -708,26 +907,18 @@ def actualizar_parametro_decimal(
 
 
 @transaction.atomic
-def actualizar_parametros_atp(
+def actualizar_base_imponible_atp(
     *,
     base_imponible: Decimal,
-    alicuota: Decimal,
-    actor: Any = None,
-) -> tuple[ParametroOperativo, ParametroOperativo]:
-    """Actualiza de forma atómica y conjunta ambos parámetros operativos de ATP."""
-    p_base = actualizar_parametro_decimal(
+    actor: Any,
+) -> ParametroOperativo:
+    """Actualiza de forma atómica la base imponible vigente de retención ATP."""
+    return actualizar_parametro_decimal(
         clave=CLAVE_PARAMETRO_ATP_BASE,
         valor=base_imponible,
         actor=actor,
         descripcion="Base imponible mínima sujeta a retención ATP",
     )
-    p_alicuota = actualizar_parametro_decimal(
-        clave=CLAVE_PARAMETRO_ATP_ALICUOTA,
-        valor=alicuota,
-        actor=actor,
-        descripcion="Alícuota porcentual por defecto para retención ATP",
-    )
-    return p_base, p_alicuota
 
 
 def puede_corregir_solicitud(actor: Any, solicitud: SolicitudGasto | None) -> bool:
@@ -1061,9 +1252,16 @@ def evaluar_requisitos_cierre(
     solicitud: SolicitudGasto,
     *,
     pago: PagoExterno | None = None,
+    pago_verificado: bool = False,
+    tiene_cierre: bool | None = None,
 ) -> EvaluacionCierreDTO:
     """Evalúa de forma determinista las precondiciones de RF-005 para el cierre."""
-    if CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists():
+    cerrada = (
+        tiene_cierre
+        if tiene_cierre is not None
+        else CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists()
+    )
+    if cerrada:
         return EvaluacionCierreDTO(ya_cerrada=True, puede_cerrar=False)
 
     pendientes: list[PendienteCierreDTO] = []
@@ -1077,7 +1275,7 @@ def evaluar_requisitos_cierre(
 
     pago_actual = (
         pago
-        if pago is not None
+        if (pago is not None or pago_verificado)
         else PagoExterno.objects.filter(solicitud_id=solicitud.pk).first()
     )
     if pago_actual is None:
@@ -1213,15 +1411,26 @@ def evaluar_requisitos_cierre(
     )
 
 
-def puede_cerrar_solicitud(actor: Any, solicitud: SolicitudGasto) -> bool:
+def puede_cerrar_solicitud(
+    actor: Any,
+    solicitud: SolicitudGasto,
+    *,
+    evaluacion_cierre: EvaluacionCierreDTO | None = None,
+    ya_visible: bool = False,
+) -> bool:
     """Indica si el actor tiene autoridad para acceder al cierre y el trámite es elegible."""
     if actor is None or solicitud is None:
         return False
     if not has_capability(actor, "gastos.cerrar") or not _actor_tiene_metadatos(actor):
         return False
-    if not visible_expenses(actor).filter(pk=solicitud.pk).exists():
+    if not ya_visible and not visible_expenses(actor).filter(pk=solicitud.pk).exists():
         return False
-    return evaluar_requisitos_cierre(solicitud).puede_cerrar
+    evaluacion = (
+        evaluacion_cierre
+        if evaluacion_cierre is not None
+        else evaluar_requisitos_cierre(solicitud)
+    )
+    return evaluacion.puede_cerrar
 
 
 @transaction.atomic
@@ -1316,10 +1525,15 @@ def cerrar_solicitud_gasto(
             "La documentación o el pago cambiaron antes de confirmar el cierre."
         )
 
-    assert evaluacion.documento_fiscal is not None
-    assert evaluacion.revision_fiscal is not None
-    assert evaluacion.documento_comprobante_pago is not None
-    assert evaluacion.revision_comprobante_pago is not None
+    if (
+        evaluacion.documento_fiscal is None
+        or evaluacion.revision_fiscal is None
+        or evaluacion.documento_comprobante_pago is None
+        or evaluacion.revision_comprobante_pago is None
+    ):
+        raise InvalidTransitionError(
+            "La solicitud no reúne los requisitos documentales para el cierre."
+        )
 
     cierre = CierreGasto.objects.create(
         solicitud=solicitud,

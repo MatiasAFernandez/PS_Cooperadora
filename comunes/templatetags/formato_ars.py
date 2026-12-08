@@ -1,6 +1,6 @@
 import math
 import re
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 from django import template
 
@@ -78,13 +78,15 @@ def ars(valor):
     if numero is None:
         return "—"
 
-    cuantizado = numero.quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
+    with localcontext() as contexto:
+        contexto.prec = max(contexto.prec, numero.adjusted() + 4)
+        cuantizado = numero.quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
     if cuantizado == 0:
         return "$ 0,00"
 
     es_negativo = cuantizado < 0
-    entero, decimales = f"{abs(cuantizado):.2f}".split(".")
-    entero_con_miles = f"{int(entero):,}".replace(",", ".")
+    entero, decimales = f"{cuantizado.copy_abs():,.2f}".split(".")
+    entero_con_miles = entero.replace(",", ".")
     importe = f"$ {entero_con_miles},{decimales}"
     return f"-{importe}" if es_negativo else importe
 

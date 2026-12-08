@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% load static l10n formato_ars %}
 
-{% block title %}Reporte directivo de gastos — PS Cooperadora{% endblock %}
-{% block titulo_modulo %}Reportes — PS Cooperadora{% endblock %}
+{% block title %}Reporte directivo de gastos — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Reportes — Cooperadora UTN FRRe{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/reporte_cuatrimestral.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -16,8 +17,13 @@
       <h1 class="rep-title" id="repTitle" tabindex="-1">Reporte directivo de gastos</h1>
       <p class="lead">Ejecución financiera (bruto = neto transferido + retención ATP), compromisos y distribución por centro de costo · ARS</p>
     </div>
-    <div class="top-acts">
-      <button type="button" class="btn btn-secondary" onclick="window.print()">
+    <div class="top-acts{% if puede_descargar_rendicion %} top-acts--has-links{% endif %}">
+      {% if puede_descargar_rendicion %}
+        <a class="btn btn-secondary" href="{% url 'gastos:rendicion_mensual' %}">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Rendición mensual (ZIP)
+        </a>
+      {% endif %}
+      <button type="button" class="btn btn-secondary rep-print-btn" onclick="window.print()">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>Imprimir A4
       </button>
     </div>
@@ -33,7 +39,7 @@
         <div class="fld">
           <label for="fAnio">Ejercicio</label>
           <select id="fAnio" name="anio">
-            {% for a in reporte.anios_disponibles %}
+            {% for a in anios_selector|default:reporte.anios_disponibles %}
               <option value="{{ a }}" {% if a == reporte.anio %}selected{% endif %}>{{ a }}</option>
             {% endfor %}
           </select>
@@ -73,11 +79,11 @@
         </div>
         <div class="fld">
           <label for="fCentroCosto">Centro de costo</label>
-          <select id="fCentroCosto" name="centro_costo">
+          <select id="fCentroCosto" name="centro_costo" data-combobox="true" data-combobox-placeholder="Buscar centro de costo…">
             <option value="">Todos los centros de costo</option>
             {% for centro in centros_costo_opciones %}
               {% with id=centro.id|stringformat:"s" %}
-                <option value="{{ id }}" {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.codigo }} · {{ centro.nombre }}</option>
+                <option value="{{ id }}"{% if centro.palabras_clave_busqueda %} data-keywords="{{ centro.palabras_clave_busqueda }}"{% endif %} {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.nombre }}</option>
               {% endwith %}
             {% endfor %}
           </select>
@@ -89,7 +95,12 @@
       <span id="periodSummaryTxt">
         Período consultado: <b>{{ periodo_label|default:"Año completo" }}</b> · {% if modalidad == 'COMPRA_DIRECTA' %}Modalidad: Compra directa{% elif modalidad == 'REINTEGRO' %}Modalidad: Reintegro{% else %}Todas las modalidades{% endif %}
       </span>
-      <span>Los montos pagados corresponden a erogaciones registradas en el período seleccionado.</span>
+      <span>
+        Los montos pagados corresponden a erogaciones registradas en el sistema.
+        {% if historicos_resumen %}
+          · <a class="link-inline" href="{% url 'gestion:reporte_historico' %}">Ver serie histórica ({{ historicos_resumen.fecha_minima|date:"Y" }}–{{ historicos_resumen.fecha_maxima|date:"Y" }})</a>
+        {% endif %}
+      </span>
     </div>
   </form>
 
@@ -137,10 +148,10 @@
       </div>
     </div>
 
-    <div class="card kpi alert-card is-err" id="kpiPendCard">
+    <div class="card kpi{% if pendientes_actuales.sin_factura.cantidad > 0 or pendientes_actuales.sin_atp.cantidad > 0 %} alert-card is-err{% endif %}" id="kpiPendCard">
       <div class="kpi-lbl">
         <span>Pendientes hoy</span>
-        <span class="status-pill status-error">Alcance global</span>
+        <span class="status-pill {% if pendientes_actuales.sin_factura.cantidad > 0 or pendientes_actuales.sin_atp.cantidad > 0 %}status-error{% else %}status-neutral{% endif %}">Alcance global</span>
       </div>
       <div class="kpi-pend-count" id="kpiPendMain">
         {% with cantidad=pendientes_actuales.sin_factura.cantidad %}
@@ -159,8 +170,16 @@
   <div class="card empty-state" role="status" aria-live="polite">
     <span class="status-pill status-warning">Sin movimientos registrados</span>
     <h2>No se registraron movimientos con los criterios elegidos</h2>
-    <p>No existen solicitudes ni pagos para el ejercicio y filtros seleccionados. Los pendientes actuales al día de hoy se mantienen visibles por separado.</p>
+    <p>
+      No existen solicitudes ni pagos del sistema para el ejercicio y filtros seleccionados. Los pendientes actuales al día de hoy se mantienen visibles por separado.
+      {% if historicos_resumen %}
+        Hay <strong>{{ historicos_resumen.registros }} solicitud{{ historicos_resumen.registros|pluralize:"es" }} histórica{{ historicos_resumen.registros|pluralize:"s" }}</strong> cargada{{ historicos_resumen.registros|pluralize:"s" }} ({{ historicos_resumen.fecha_minima|date:"Y" }}–{{ historicos_resumen.fecha_maxima|date:"Y" }}) en la vista de evolución y ajuste por IPC.
+      {% endif %}
+    </p>
     <div class="empty-acts">
+      {% if historicos_resumen %}
+        <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-primary">Ver histórico y evolución</a>
+      {% endif %}
       {% if modalidad %}
         <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}" class="btn btn-secondary">Mostrar todas las modalidades</a>
       {% endif %}
@@ -255,7 +274,7 @@
       </div>
 
       <div class="chart-foot font-tabular">
-        <span>Acumulado período ({{ reporte.anio }}): <b>{{ reporte.totales.monto_erogado_bruto|ars }}</b> ({{ reporte.totales.cantidad_pagos }} pago{{ reporte.totales.cantidad_pagos|pluralize }})</span>
+        <span>Acumulado período ({{ anio_periodo|default:reporte.anio }}): <b>{{ reporte.totales.monto_erogado_bruto|ars }}</b> ({{ reporte.totales.cantidad_pagos }} pago{{ reporte.totales.cantidad_pagos|pluralize }})</span>
         <span>Neto: {{ reporte.totales.monto_neto_transferido|ars }} · ATP: {{ reporte.totales.monto_retencion_atp|ars }}</span>
       </div>
 
@@ -298,7 +317,7 @@
         {% for cc in centros_costo_top %}
           <div class="hbar-row">
             <div class="hbar-head">
-              <span class="hbar-label"><b>{{ cc.codigo }}</b> · {{ cc.nombre }}</span>
+              <span class="hbar-label"><b>{{ cc.nombre }}</b></span>
               <span class="hbar-metric font-tabular">{{ cc.monto_erogado_bruto|ars }}</span>
             </div>
             <div class="hbar-track" aria-hidden="true">
@@ -337,7 +356,7 @@
             <th scope="col">Centro de costo</th>
             <th scope="col" class="cnt">Solicitudes</th>
             <th scope="col" class="num">Comprometido (por pagar)</th>
-            <th scope="col" class="num">Bruto Pagado</th>
+            <th scope="col" class="num">Bruto pagado</th>
             <th scope="col" class="num">Retención ATP</th>
             <th scope="col" class="num">Neto transferido</th>
           </tr>
@@ -347,7 +366,6 @@
           <tr>
             <td data-label="Centro de costo">
               <div class="cc-cell-title">
-                <span class="cc-cell-code">{{ cc.codigo }}</span>
                 <span>{{ cc.nombre }}</span>
                 {% if not cc.activo %}
                   <span class="status-pill status-neutral">Inactivo</span>
@@ -368,7 +386,7 @@
                 {% endif %}
               </div>
             </td>
-            <td data-label="Bruto Pagado" class="num font-tabular rep-col-bruto">
+            <td data-label="Bruto pagado" class="num font-tabular rep-col-bruto">
               <div class="cc-cell-val">
                 <span class="rep-money">{{ cc.monto_erogado_bruto|ars }}</span>
                 <div class="cc-cell-sub">{{ cc.cantidad_pagos }} pago{{ cc.cantidad_pagos|pluralize }}</div>
@@ -389,14 +407,14 @@
         </tbody>
         <tfoot>
           <tr>
-            <td data-label="Total">TOTAL DEL PERÍODO</td>
+            <th scope="row" data-label="Total">TOTAL DEL PERÍODO</th>
             <td data-label="Solicitudes" class="cnt font-tabular">
               <span class="rep-money">{{ reporte.totales.cantidad_solicitudes }} ({{ reporte.totales.monto_solicitado|ars }})</span>
             </td>
             <td data-label="Comprometido (por pagar)" class="num font-tabular">
               <span class="rep-money">{{ reporte.totales.monto_comprometido|ars }}</span>
             </td>
-            <td data-label="Bruto Pagado" class="num font-tabular">
+            <td data-label="Bruto pagado" class="num font-tabular">
               <span class="rep-money">{{ reporte.totales.monto_erogado_bruto|ars }} ({{ reporte.totales.cantidad_pagos }})</span>
             </td>
             <td data-label="Retención ATP" class="num font-tabular">
@@ -411,7 +429,8 @@
     </div>
   </div>
 
-  <p class="foot">Reporte directivo de gastos · PS Cooperadora · UTN FRRe</p>
+  <p class="foot">Reporte directivo de gastos · Asociación Cooperadora · UTN FRRe</p>
 </div>
 <script src="{% static 'gestion/filtros_reporte.js' %}" defer></script>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endblock %}

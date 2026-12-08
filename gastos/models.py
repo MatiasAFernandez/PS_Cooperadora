@@ -8,10 +8,15 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils.formats import date_format
+from django.utils.text import slugify
 
 from comunes.contracts import EventoHistorialDTO
 from comunes.models import Circuito, TramiteBase
+from gastos.models_historicos import IndiceIPCMensual as IndiceIPCMensual
+from gastos.models_historicos import LoteImportacionHistorica as LoteImportacionHistorica
+from gastos.models_historicos import RegistroGastoHistorico as RegistroGastoHistorico
 
 
 class EstadoSolicitud(models.TextChoices):
@@ -125,7 +130,9 @@ class SolicitudGasto(models.Model):
     )
     unidad_requirente = models.CharField(
         max_length=100,
-        help_text="Unidad sintética requirente de prueba.",
+        blank=True,
+        default="",
+        help_text="Campo histórico heredado; las nuevas solicitudes usan Centro de costo.",
     )
     solicitante = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -169,9 +176,16 @@ class SolicitudGasto(models.Model):
         verbose_name = "Solicitud de gasto"
         verbose_name_plural = "Solicitudes de gasto"
         ordering = ["-fecha_creacion", "-id"]
+        indexes = [
+            models.Index(fields=["estado", "fecha_creacion"], name="gasto_sol_estado_fecha_idx"),
+            models.Index(fields=["-fecha_creacion", "-id"], name="gasto_sol_fecha_id_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(monto_estimado__gt=0),
+                condition=Q(
+                    monto_estimado__gte=Decimal("0.01"),
+                    monto_estimado__lte=Decimal("9999999999.99"),
+                ),
                 name="solicitud_monto_estimado_positivo",
             ),
             models.CheckConstraint(
@@ -308,6 +322,14 @@ class RevisionDatosTransferencia(models.Model):
         max_length=100,
         help_text="Centro de costo informado; no se confunde con la unidad requirente.",
     )
+    origen_proveedor_frecuente = models.BooleanField(
+        default=False,
+        help_text=(
+            "Indica si los datos bancarios se copiaron desde el catálogo de proveedores "
+            "frecuentes; en ese caso CBU/alias y correo bancario permanecen reservados "
+            "a Tesorería (SPEC-013)."
+        ),
+    )
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -397,6 +419,10 @@ class DecisionGasto(models.Model):
         ordering = ["fecha", "id"]
         indexes = [
             models.Index(fields=["solicitud", "fecha"]),
+            models.Index(
+                fields=["solicitud", "estado_resultante", "-fecha", "-id"],
+                name="gasto_dec_sol_est_fecha_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -613,9 +639,15 @@ class PagoExterno(models.Model):
         verbose_name = "Pago externo"
         verbose_name_plural = "Pagos externos"
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["fecha_pago"], name="gasto_pago_fecha_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(importe__gt=0),
+                condition=Q(
+                    importe__gte=Decimal("0.01"),
+                    importe__lte=Decimal("9999999999.99"),
+                ),
                 name="pago_externo_importe_positivo",
             ),
             models.CheckConstraint(
@@ -625,7 +657,9 @@ class PagoExterno(models.Model):
             models.CheckConstraint(
                 condition=Q(importe=models.F("monto_bruto") - models.F("monto_retencion_atp"))
                 & Q(monto_retencion_atp__gte=Decimal("0.00"))
-                & Q(monto_bruto__gt=Decimal("0.00")),
+                & Q(monto_retencion_atp__lte=Decimal("9999999999.99"))
+                & Q(monto_bruto__gt=Decimal("0.00"))
+                & Q(monto_bruto__lte=Decimal("9999999999.99")),
                 name="pago_externo_identidad_neto_atp",
             ),
             models.CheckConstraint(
@@ -937,7 +971,13 @@ class PagoExternoOriginal(models.Model):
         verbose_name_plural = "Representaciones originales de pagos"
         constraints = [
             models.CheckConstraint(
-                condition=Q(importe=models.F("monto_bruto") - models.F("monto_retencion_atp")),
+                condition=Q(importe=models.F("monto_bruto") - models.F("monto_retencion_atp"))
+                & Q(importe__gte=Decimal("0.01"))
+                & Q(importe__lte=Decimal("9999999999.99"))
+                & Q(monto_retencion_atp__gte=Decimal("0.00"))
+                & Q(monto_retencion_atp__lte=Decimal("9999999999.99"))
+                & Q(monto_bruto__gt=Decimal("0.00"))
+                & Q(monto_bruto__lte=Decimal("9999999999.99")),
                 name="pago_original_identidad_neto_atp",
             ),
             models.CheckConstraint(
@@ -1080,16 +1120,81 @@ class CentroCosto(models.Model):
     class Meta:
         verbose_name = "Centro de costo"
         verbose_name_plural = "Centros de costo"
-        ordering = ["nombre"]
+        ordering = [Lower("nombre"), "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="uq_gasto_centro_costo_nombre",
+            ),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.nombre} ({self.codigo})"
+        return self.nombre
+
+
+def generar_codigo_centro_costo(nombre: str) -> str:
+    """Genera un código slug interno único a partir del nombre descriptivo."""
+    base = (slugify(nombre) or "centro")[:50].strip("-") or "centro"
+    candidato = base
+    sufijo = 2
+    while CentroCosto.objects.filter(codigo=candidato).exists():
+        marca = f"-{sufijo}"
+        prefijo = base[: 50 - len(marca)].rstrip("-") or "centro"
+        candidato = f"{prefijo}{marca}"
+        sufijo += 1
+    return candidato
+
+
+class ProveedorFrecuente(models.Model):
+    """Catálogo administrable de proveedores frecuentes de Cooperadora (SPEC-013 safe).
+
+    En el alta de solicitudes solo se expone nombre y CUIT/CUIL; el CBU/alias y el
+    correo bancario se resuelven del lado del servidor al crear la instantánea de
+    datos de transferencia.
+    """
+
+    nombre = models.CharField(
+        max_length=200,
+        help_text="Nombre o razón social del proveedor frecuente.",
+    )
+    identificacion = models.CharField(
+        max_length=100,
+        help_text="CUIT o CUIL del proveedor.",
+    )
+    cbu_alias = models.CharField(
+        max_length=128,
+        help_text="CBU o alias bancario vigente (no expuesto en HTML al solicitante).",
+    )
+    correo_comprobante = models.EmailField(
+        max_length=254,
+        help_text="Correo de destino del comprobante de transferencia.",
+    )
+    activo = models.BooleanField(
+        default=True,
+        help_text="Indica si está habilitado para seleccionarse en nuevas solicitudes.",
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Proveedor frecuente"
+        verbose_name_plural = "Proveedores frecuentes"
+        ordering = [Lower("nombre"), "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="uq_gasto_proveedor_frecuente_nombre",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.nombre} · CUIT {self.identificacion}"
 
 
 class ParametroOperativo(models.Model):
     """Parámetro operativo configurable de la Asociación Cooperadora.
 
-    Permite al administrador editar valores como la base imponible y alícuota
+    Permite al administrador editar valores como la base imponible
     de retención ATP sin hardcodearlos en el código ni exigir migraciones.
     """
 
@@ -1131,6 +1236,18 @@ class ParametroOperativo(models.Model):
         verbose_name = "Parámetro operativo"
         verbose_name_plural = "Parámetros operativos"
         ordering = ["clave"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(valor_decimal__isnull=True)
+                    | (
+                        Q(valor_decimal__gte=Decimal("0.00"))
+                        & Q(valor_decimal__lte=Decimal("9999999999.99"))
+                    )
+                ),
+                name="parametro_operativo_valor_decimal_rango",
+            ),
+        ]
 
     def __str__(self) -> str:
         valor = self.valor_decimal if self.valor_decimal is not None else self.valor_texto
@@ -1215,11 +1332,17 @@ class SubsanacionGasto(models.Model):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(monto_anterior__gt=0),
+                condition=Q(
+                    monto_anterior__gte=Decimal("0.01"),
+                    monto_anterior__lte=Decimal("9999999999.99"),
+                ),
                 name="subsanacion_monto_anterior_positivo",
             ),
             models.CheckConstraint(
-                condition=Q(monto_nuevo__gt=0),
+                condition=Q(
+                    monto_nuevo__gte=Decimal("0.01"),
+                    monto_nuevo__lte=Decimal("9999999999.99"),
+                ),
                 name="subsanacion_monto_nuevo_positivo",
             ),
             models.CheckConstraint(
@@ -1404,3 +1527,126 @@ class CierreGasto(models.Model):
             estado_resultante="Cerrada",
             motivo_o_detalle=detalle,
         )
+
+
+class EnvioComprobanteProveedor(models.Model):
+    """Registro auditable de envíos manuales de comprobantes de pago al proveedor.
+
+    Es estrictamente optativo y jamás condiciona ni bloquea el cierre
+    administrativo del gasto (SPEC-033).
+    """
+
+    class Estado(models.TextChoices):
+        ENVIADO = "ENVIADO", "Enviado"
+        FALLIDO = "FALLIDO", "Fallido"
+
+    pago = models.ForeignKey(
+        PagoExterno,
+        on_delete=models.PROTECT,
+        related_name="envios_proveedor",
+        help_text="Pago externo cuyos comprobantes se remitieron al proveedor.",
+    )
+    correo_destino = models.EmailField(
+        max_length=254,
+        help_text="Correo del proveedor al que se intentó enviar la documentación.",
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        help_text="Resultado del intento de envío por correo electrónico.",
+    )
+    enviado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="envios_comprobantes_proveedor",
+        help_text="Actor que disparó manualmente el envío desde el detalle del gasto.",
+    )
+    enviado_en = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Fecha y hora de servidor del intento de envío.",
+    )
+    incluyo_comprobante_bancario = models.BooleanField(default=False)
+    incluyo_constancia_atp = models.BooleanField(default=False)
+    detalle_error = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Envío de comprobante al proveedor"
+        verbose_name_plural = "Envíos de comprobantes a proveedores"
+        ordering = ["-enviado_en", "-pk"]
+        indexes = [
+            models.Index(fields=["pago", "-enviado_en"], name="gasto_envio_prov_pago_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Envío #{self.pk} ({self.estado}) -> {self.correo_destino}"
+
+
+class RecordatorioDeudaEnviado(models.Model):
+    """Trazabilidad e idempotencia de recordatorios de rendición documental (GAST-R07)."""
+
+    solicitud = models.ForeignKey(
+        SolicitudGasto,
+        on_delete=models.PROTECT,
+        related_name="recordatorios_deuda",
+        help_text="Solicitud de compra directa con factura definitiva pendiente.",
+    )
+    dias_antes = models.IntegerField(
+        help_text="Hito de anticipación en días (0 representa vencido o vence hoy).",
+    )
+    correo_destino = models.EmailField(max_length=254)
+    enviado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Recordatorio de deuda enviado"
+        verbose_name_plural = "Recordatorios de deuda enviados"
+        ordering = ["-enviado_en", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["solicitud", "dias_antes"],
+                name="uniq_gasto_recordatorio_deuda_solicitud_hito",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Recordatorio #{self.pk} solicitud #{self.solicitud_id} (hito {self.dias_antes}d)"
+
+
+class ConfiguracionMoraGastos(models.Model):
+    """Configuración vigente del umbral de mora documental en Gastos (GAST-R07)."""
+
+    LIMITE_PREDETERMINADO = 2
+
+    max_tramites_vencidos = models.PositiveIntegerField(
+        default=LIMITE_PREDETERMINADO,
+        validators=[MinValueValidator(0)],
+    )
+
+    class Meta:
+        verbose_name = "Configuración de mora de gastos"
+        verbose_name_plural = "Configuración de mora de gastos"
+        constraints = [
+            models.CheckConstraint(condition=Q(pk=1), name="gastos_mora_config_unica"),
+            models.CheckConstraint(
+                condition=Q(max_tramites_vencidos__gte=0),
+                name="gastos_mora_limite_no_negativo",
+            ),
+        ]
+
+
+class CambioLimiteMoraGastos(models.Model):
+    """Registro de auditoría por cambios en el límite de mora documental de Gastos."""
+
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cambios_limite_mora_gastos",
+    )
+    anterior = models.PositiveIntegerField()
+    nuevo = models.PositiveIntegerField()
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Cambio de límite de mora de gastos"
+        verbose_name_plural = "Cambios de límite de mora de gastos"
+        ordering = ["-pk"]
+

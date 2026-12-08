@@ -1,6 +1,7 @@
 """Configuración declarativa: textos y respuestas, sin código ejecutable."""
 
 import copy
+import re
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -10,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from documentos.policy import ArchivoInvalido, limite_archivo, validar_archivo
+from identidad.services import has_capability
 
 from .models import ConfiguracionFormulario, RespuestaFormulario, VersionFormulario
 
@@ -25,7 +27,13 @@ TIPOS = (
     ("seccion", "Título y leyenda"),
 )
 OPCIONES_LIBRES = {"producto_servicio", "centro_costo", "condicion_iva"}
-NO_EDITABLES = {"retirar_comprobante", "configuracion_revision"}
+NO_EDITABLES = {
+    "retirar_comprobante",
+    "configuracion_revision",
+    "unidad_requirente",
+    "proveedor_frecuente",
+}
+CLAVE_EXTRA_RE = re.compile(r"^extra_[a-z0-9_]{1,40}$")
 
 
 def clase_formulario(circuito):
@@ -77,7 +85,7 @@ def opciones_campo(campo):
 
 def esquema_editor(circuito):
     revision, guardados = configuracion(circuito)
-    por_clave = {c["clave"]: c for c in guardados}
+    por_clave = {c["clave"]: c for c in guardados if c["clave"] not in NO_EDITABLES}
     resultado = []
     for clave, campo in campos_base(circuito).items():
         valor = dict(
@@ -203,9 +211,8 @@ def guardar_campo(actor, circuito, clave, datos):
     if form.cleaned_data["revision"] != config.revision:
         raise ValidationError("La configuración cambió. Recargá la pantalla antes de guardar.")
     clave = clave or f"extra_{uuid.uuid4().hex[:12]}"
-    if not any(c["clave"] == clave for c in esquema_editor(circuito)[1]) and not clave.startswith(
-        "extra_"
-    ):
+    es_existente = any(c["clave"] == clave for c in esquema_editor(circuito)[1])
+    if not es_existente and (not isinstance(clave, str) or not CLAVE_EXTRA_RE.fullmatch(clave)):
         raise ValidationError("Campo inexistente.")
     valor = {k: v for k, v in form.cleaned_data.items() if k != "revision"}
     valor["clave"] = clave
@@ -241,6 +248,8 @@ class FormularioConfigurableMixin:
         self.respuestas_previas = anterior.datos if anterior else {}
         for c in sorted(self.config_campos, key=lambda c: c["orden"]):
             clave = c["clave"]
+            if clave in NO_EDITABLES:
+                continue
             if c["tipo"] == "base":
                 campo = self.fields.get(clave)
                 if campo is None:
@@ -312,9 +321,13 @@ class FormularioConfigurableMixin:
 
 
 def guardar_respuesta(*, actor, tramite, form, escrituras=None):
-    config, _ = ConfiguracionFormulario.objects.get_or_create(circuito=form.circuito_config)
-    config = ConfiguracionFormulario.objects.select_for_update().get(pk=config.pk)
-    if config.revision != form.config_revision:
+    revision_actual = (
+        ConfiguracionFormulario.objects.filter(circuito=form.circuito_config)
+        .values_list("revision", flat=True)
+        .first()
+    )
+    revision_actual = 0 if revision_actual is None else revision_actual
+    if revision_actual != form.config_revision:
         raise ValidationError("El formulario cambió durante el envío. Volvé a abrirlo.")
     if not form.config_campos:
         return
@@ -326,6 +339,7 @@ def guardar_respuesta(*, actor, tramite, form, escrituras=None):
         for c in form.config_campos
         if c["tipo"] == "base"
         and c["activo"]
+        and c["clave"] not in NO_EDITABLES
         and c["clave"] in form.fields
         and not isinstance(form.fields[c["clave"]], forms.FileField)
     ]
@@ -349,12 +363,22 @@ def guardar_respuesta(*, actor, tramite, form, escrituras=None):
             else:
                 if escrituras is None:
                     raise ValidationError("El adjunto requiere una operación documental completa.")
+                capacidad_global = (
+                    "gastos.consultar_todas"
+                    if tramite.circuito == "GASTO"
+                    else "facturacion.consultar_todas"
+                )
+                procedencia_anexo = (
+                    "INTERNO_COOPERADORA"
+                    if has_capability(actor, capacidad_global)
+                    else "SOLICITANTE"
+                )
                 documento = incorporar(
                     actor=actor,
                     referencia=str(tramite.referencia),
                     archivo=valor,
                     tipo="ANEXO_SOLICITUD",
-                    procedencia="SOLICITANTE",
+                    procedencia=procedencia_anexo,
                     _escrituras=escrituras,
                 )
                 item.update(
@@ -377,7 +401,7 @@ def guardar_respuesta(*, actor, tramite, form, escrituras=None):
     RespuestaFormulario.objects.create(
         tramite=tramite,
         actor_id=actor.subject_id,
-        revision=config.revision,
+        revision=revision_actual,
         campos=form.config_campos,
         datos=datos,
     )

@@ -112,11 +112,11 @@ def crear():
         document_provider=ProveedorDocumentalGastos(),
     )
     incorporar(
-        actor=a,
+        actor=o,
         referencia=f"gastos:{gasto.pk}",
         archivo=pdf(),
         tipo="FACTURA_PROVEEDOR",
-        procedencia="SOLICITANTE",
+        procedencia="INTERNO_COOPERADORA",
         reemplaza_id=documento.pk,
     )
     solicitud = presentar_solicitud_facturacion(

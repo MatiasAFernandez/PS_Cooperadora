@@ -1,41 +1,8 @@
-{% load documentos_adjuntos l10n %}
-{% limite_archivo as limite %}
 <div class="form-group sd-form-group sd-form-group-full{% if field.errors %} has-error{% endif %}">
-    <label for="{{ field.id_for_label }}" class="sd-form-label">
+    <label for="{{ field.id_for_label }}" class="{% if ocultar_label %}sr-only{% else %}sd-form-label{% endif %}">
         {{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}
     </label>
-    <div class="sd-aporte-upload" data-aporte-upload data-max-bytes="{{ limite.bytes|unlocalize }}" data-error-peso="{{ limite.mensaje_exceso }}">
-        <div class="sd-dropzone" data-aporte-drop>
-            {{ field }}
-            <p>Arrastrá el archivo acá o elegilo con el botón.</p>
-            <label for="{{ field.id_for_label }}" class="btn btn-secondary" data-aporte-label tabindex="0">Seleccionar archivo</label>
-            <span class="sd-small sd-muted">PDF, JPG o PNG · hasta {{ limite.etiqueta }}</span>
-        </div>
-        <div class="sd-file-card" data-aporte-card hidden>
-            <div class="sd-file-card-content">
-                <div class="sd-file-icon-wrap" aria-hidden="true">
-                    <svg class="sd-file-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
-                        <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
-                        <path d="M10 9H8"/>
-                        <path d="M16 13H8"/>
-                        <path d="M16 17H8"/>
-                    </svg>
-                </div>
-                <div class="sd-file-info">
-                    <p class="sd-file-name" data-aporte-nombre></p>
-                    <p class="sd-file-meta" data-aporte-tamano></p>
-                </div>
-                <span class="status-pill status-success sd-ready-chip">Listo para guardar</span>
-            </div>
-            <div class="sd-actions sd-file-actions">
-                <a class="btn btn-secondary btn-row" data-aporte-abrir href="#" target="_blank" rel="noopener">Abrir</a>
-                <button type="button" class="btn btn-secondary btn-row" data-aporte-cambiar>Cambiar</button>
-                <button type="button" class="btn btn-ghost btn-row" data-aporte-quitar>Quitar</button>
-            </div>
-        </div>
-        <p class="sd-small" data-aporte-estado role="status" hidden></p>
-    </div>
+    {% include "comunes/selector_comprobante.html" with field=field component_id=component_id|default:"sd-respaldo" formatos="pdf-imagen" titulo_visor=titulo_visor|default:"Respaldo comercial" texto_arrastre="Arrastrá el archivo acá o elegilo con el botón." etiqueta_boton="Seleccionar archivo" aviso_perdida=aviso_perdida only %}
     {% if field.help_text %}
         <p class="sd-field-help" id="{{ field.id_for_label }}_help">{{ field.help_text }}</p>
     {% endif %}

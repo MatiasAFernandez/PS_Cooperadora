@@ -47,6 +47,7 @@ def _preparar_gasto_listo_para_cierre(
         capabilities=frozenset(
             {
                 "gastos.consultar_todas",
+                "gastos.registrar_pago",
                 "documentos.incorporar",
                 "documentos.consultar_metadatos",
                 "documentos.revisar",
@@ -237,7 +238,7 @@ def test_presentar_errores_enfocables_opcional_y_sentence_case(create_actor: Any
     resp_post = client.post(
         reverse("gastos:presentar"), {"tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA}
     )
-    assert resp_post.status_code == 200
+    assert resp_post.status_code == 400
     html_post = resp_post.content.decode()
     assert 'id="ns-error-summary"' in html_post
     assert "data-auto-focus-error" in html_post
@@ -276,18 +277,31 @@ def test_datos_transferencia_atp_y_documento_form_limpios(create_actor: Any) -> 
     client = Client()
     client.force_login(solicitante)
     url_tr = reverse("gastos:datos-transferencia", kwargs={"pk": gasto_sin_pago.pk})
-    html_tr = client.get(url_tr).content.decode()
-    assert "<h1>" in html_tr
+    resp_tr_redir = client.get(url_tr)
+    assert resp_tr_redir.status_code == 302
+    assert resp_tr_redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto_sin_pago.pk})}"
+        "?abrir=transferencia#datos-transferencia"
+    )
+    html_tr = client.get(url_tr, follow=True).content.decode()
+    assert "<h1" in html_tr
     assert 'class="page-back' in html_tr
+    assert 'id="editar-datos-transferencia"' in html_tr
     assert "C03" not in html_tr
     assert "ns-req" not in html_tr
 
-    html_doc = client.get(
-        reverse("gastos:documentos", kwargs={"pk": gasto_sin_pago.pk})
-    ).content.decode()
-    assert "— PS Cooperadora" in html_doc
-    assert "<h1>" in html_doc
+    url_doc = reverse("gastos:documentos", kwargs={"pk": gasto_sin_pago.pk})
+    resp_doc_redir = client.get(url_doc)
+    assert resp_doc_redir.status_code == 302
+    assert resp_doc_redir.url == (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto_sin_pago.pk})}"
+        "?abrir=respaldo#cargar-respaldo"
+    )
+    html_doc = client.get(url_doc, follow=True).content.decode()
+    assert "— Cooperadora UTN FRRe" in html_doc
+    assert "<h1" in html_doc
     assert 'class="page-back' in html_doc
+    assert 'id="cargar-respaldo" class="sd-details sd-details-aporte" open' in html_doc
     assert html_doc.count("PDF, JPG o PNG") == 1
     assert html_doc.count('class="sd-field-help"') <= 1
 

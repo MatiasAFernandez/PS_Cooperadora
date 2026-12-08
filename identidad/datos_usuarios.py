@@ -144,6 +144,13 @@ def editar_datos_cuenta(
             setattr(cuenta, campo, diff["nuevo"])
         cuenta.save(update_fields=list(cambios.keys()))
 
+        if "nombre_completo" in cambios and cuenta.user_id is not None:
+            user = getattr(cuenta, "user", None)
+            if user is not None:
+                user.first_name = cambios["nombre_completo"]["nuevo"][:150]
+                user.last_name = ""
+                user.save(update_fields=["first_name", "last_name"])
+
         evento = CambioDatosCuentaLocal.objects.create(
             cuenta=cuenta,
             autor_id=actor.subject_id,

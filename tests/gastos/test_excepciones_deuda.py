@@ -5,7 +5,7 @@ from threading import Barrier
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connections
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +13,7 @@ from django.utils import timezone
 from gastos.excepciones_deuda import (
     excepcion_deuda_vigente,
     otorgar_excepcion_deuda,
+    puede_gestionar_excepciones_deuda,
     revocar_excepcion_deuda,
 )
 from gastos.models import ExcepcionDeudaDocumental, SolicitudGasto, TipoFlujoGasto
@@ -362,3 +363,88 @@ def test_dos_concesiones_concurrentes_crean_una_sola_excepcion(administrador, ti
 
     assert sorted(resultados) == [False, True]
     assert ExcepcionDeudaDocumental.objects.filter(titular=usuario).count() == 1
+
+
+def test_excepciones_requieren_opt_in_explicito_en_modo_local_puro(settings, instante):
+    settings.DEMO_IDENTITY_ENABLED = False
+    settings.LOCAL_IDENTITY_ENABLED = True
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = False
+    user_model = get_user_model()
+    now = timezone.now()
+
+    g_op, _ = Group.objects.get_or_create(name="demo_operadora")
+    g_exc, _ = Group.objects.get_or_create(name="demo_gastos_excepciones")
+    g_sol, _ = Group.objects.get_or_create(name="local_solicitante")
+
+    admin_user = user_model.objects.create_user(
+        username="local_exc_admin", email="local_exc_admin@example.invalid"
+    )
+    admin_user.groups.add(g_op, g_exc)
+    CuentaLocal.objects.create(
+        user=admin_user,
+        email=admin_user.email,
+        nombre_completo="Admin Local Excepciones",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=now,
+    )
+
+    titular_user = user_model.objects.create_user(
+        username="local_exc_titular", email="local_exc_titular@example.invalid"
+    )
+    titular_user.groups.add(g_sol)
+    CuentaLocal.objects.create(
+        user=titular_user,
+        email=titular_user.email,
+        nombre_completo="Titular Local",
+        estado=CuentaLocal.Estado.APROBADA,
+        email_verificado_en=now,
+    )
+
+    pago = timezone.localdate() - timedelta(days=45)
+    for i in range(3):
+        _crear_compra_directa_pagada(titular_user, f"Deuda local {i}", pago)
+
+    actor_admin = actor_para_usuario(admin_user)
+    actor_titular = actor_para_usuario(titular_user)
+    assert verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo
+
+    # Sin opt-in explícito, LOCAL_IDENTITY_ENABLED por sí solo no habilita excepciones.
+    assert not puede_gestionar_excepciones_deuda(actor_admin)
+    with pytest.raises(PermissionDenied):
+        otorgar_excepcion_deuda(
+            actor=actor_admin,
+            titular_id=titular_user.pk,
+            motivo="Intento sin opt-in",
+            vence_en=instante + timedelta(days=3),
+        )
+
+    # Con opt-in explícito en modo local, otorga, aplica y revoca normalmente.
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = True
+    assert puede_gestionar_excepciones_deuda(actor_admin)
+    excepcion = otorgar_excepcion_deuda(
+        actor=actor_admin,
+        titular_id=titular_user.pk,
+        motivo="Urgencia operativa en modo local",
+        vence_en=instante + timedelta(days=3),
+    )
+    assert excepcion_deuda_vigente(titular_user.pk, instante=instante) == excepcion
+    assert not verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo
+
+    # Si se desactiva el opt-in (o ambos orígenes), la excepción deja de aplicarse.
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = False
+    assert excepcion_deuda_vigente(titular_user.pk, instante=instante) is None
+    assert verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo
+
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = True
+    settings.LOCAL_IDENTITY_ENABLED = False
+    assert not puede_gestionar_excepciones_deuda(actor_admin)
+    assert excepcion_deuda_vigente(titular_user.pk, instante=instante) is None
+
+    settings.LOCAL_IDENTITY_ENABLED = True
+    revocar_excepcion_deuda(
+        actor=actor_admin,
+        titular_id=titular_user.pk,
+        excepcion_id=excepcion.pk,
+        motivo="Regularizado",
+    )
+    assert verificar_deuda_documental_solicitante(actor_titular).tiene_bloqueo

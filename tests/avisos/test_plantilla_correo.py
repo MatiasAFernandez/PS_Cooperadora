@@ -45,7 +45,7 @@ def test_construir_mensaje_y_salida_locmem_texto_html_y_asunto_exacto():
         )
 
     assert isinstance(mensaje, EmailMultiAlternatives)
-    assert mensaje.subject == "[PS_Cooperadora] Nueva solicitud de gasto #42"
+    assert mensaje.subject == "[Cooperadora UTN FRRe] Nueva solicitud de gasto #42"
     assert mensaje.to == ["operadora@sintetico.test"]
     assert mensaje.cc == []
     assert mensaje.bcc == []
@@ -56,7 +56,7 @@ def test_construir_mensaje_y_salida_locmem_texto_html_y_asunto_exacto():
     assert len(mail.outbox) == 1
 
     enviado = mail.outbox[0]
-    assert enviado.subject == "[PS_Cooperadora] Nueva solicitud de gasto #42"
+    assert enviado.subject == "[Cooperadora UTN FRRe] Nueva solicitud de gasto #42"
     assert enviado.to == ["operadora@sintetico.test"]
     assert enviado.cc == []
     assert enviado.bcc == []

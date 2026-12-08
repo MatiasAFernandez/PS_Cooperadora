@@ -23,18 +23,24 @@ from gastos.models import (
 )
 from gastos.queries import visible_expenses
 
-CAMPOS_DATOS_TRANSFERENCIA: tuple[str, ...] = (
+CAMPOS_BANCARIOS_TRANSFERENCIA: tuple[str, ...] = (
     "titular_nombre",
     "identificacion",
     "cbu_alias",
     "correo_comprobante",
+)
+
+CAMPOS_DATOS_TRANSFERENCIA: tuple[str, ...] = (
+    *CAMPOS_BANCARIOS_TRANSFERENCIA,
     "centro_costo",
 )
 
+CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR = "Sin centro de costo"
+
 ETIQUETAS_DATOS_TRANSFERENCIA: dict[str, str] = {
-    "titular_nombre": "Titular o beneficiario",
-    "identificacion": "CUIT / CUIL",
-    "cbu_alias": "CBU o alias",
+    "titular_nombre": "Titular o empresa de la cuenta",
+    "identificacion": "CUIT / CUIL del titular o empresa",
+    "cbu_alias": "CBU o alias de la cuenta",
     "correo_comprobante": "Correo para el comprobante",
     "centro_costo": "Centro de costo informado",
 }
@@ -48,7 +54,8 @@ LONGITUDES_DATOS_TRANSFERENCIA: dict[str, int] = {
 }
 
 MENSAJE_CBU_ALIAS_FRECUENTE = (
-    "«frecuente» no es un CBU ni un alias: ingresá el CBU o alias real informado."
+    "«frecuente» no es un CBU ni un alias: elegí un proveedor frecuente del listado "
+    "o ingresá el CBU o alias real informado."
 )
 MENSAJE_CORREO_COMPROBANTE_INVALIDO = (
     "Ingresá un correo de destino válido, por ejemplo nombre@dominio.test."
@@ -150,9 +157,33 @@ def validar_datos_transferencia(
     return valores
 
 
-def datos_de_revision(revision: RevisionDatosTransferencia) -> dict[str, str]:
-    """Devuelve sólo los campos operativos de una revisión para un formulario."""
-    return {campo: getattr(revision, campo) for campo in CAMPOS_DATOS_TRANSFERENCIA}
+def puede_ver_bancarios_revision(
+    actor: Any, revision: RevisionDatosTransferencia | None
+) -> bool:
+    """Autoriza lectura de CBU/alias y correo bancario de una revisión (SPEC-013).
+
+    Tesorería (``gastos.registrar_pago``) siempre accede. El titular propio ve
+    CBU/alias y correo únicamente cuando fueron cargados manualmente, nunca
+    cuando provienen del catálogo reservado de proveedores frecuentes.
+    """
+    if revision is None:
+        return False
+    if not revision.origen_proveedor_frecuente:
+        return True
+    return has_capability(actor, "gastos.registrar_pago")
+
+
+def datos_de_revision(
+    revision: RevisionDatosTransferencia,
+    *,
+    incluir_bancarios: bool = True,
+) -> dict[str, str]:
+    """Devuelve los campos operativos de una revisión para precargar un formulario."""
+    datos = {campo: getattr(revision, campo) for campo in CAMPOS_DATOS_TRANSFERENCIA}
+    if not incluir_bancarios:
+        datos["cbu_alias"] = ""
+        datos["correo_comprobante"] = ""
+    return datos
 
 
 def puede_consultar_datos_transferencia(actor: Any, gasto: SolicitudGasto) -> bool:
@@ -218,7 +249,11 @@ def centro_costo_transferencia_por_defecto(solicitud: SolicitudGasto) -> str:
     if solicitud.centro_costo_id:
         return solicitud.centro_costo.nombre
     anterior = solicitud.revisiones_datos_transferencia.order_by("-numero_revision").first()
-    return (anterior.centro_costo if anterior else "") or solicitud.unidad_requirente
+    return (
+        (anterior.centro_costo if anterior else "")
+        or solicitud.unidad_requirente
+        or CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
+    )
 
 
 @transaction.atomic
@@ -227,6 +262,7 @@ def registrar_revision_datos_transferencia(
     actor: Any,
     solicitud_id: int,
     datos: Mapping[str, Any] | None,
+    origen_proveedor_frecuente: bool = False,
 ) -> RevisionDatosTransferencia:
     """Registra una revisión nueva del titular, serializada con el pago.
 
@@ -271,9 +307,19 @@ def registrar_revision_datos_transferencia(
         )
 
     if datos and isinstance(datos, Mapping):
+        tiene_bancarios = any(
+            isinstance(datos.get(campo), str) and datos.get(campo).strip()
+            for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
+        )
         centro_costo = datos.get("centro_costo")
-        if centro_costo is None or (isinstance(centro_costo, str) and not centro_costo.strip()):
-            datos = {**datos, "centro_costo": centro_costo_transferencia_por_defecto(solicitud)}
+        if tiene_bancarios and (
+            centro_costo is None
+            or (isinstance(centro_costo, str) and not centro_costo.strip())
+        ):
+            datos = {
+                **datos,
+                "centro_costo": centro_costo_transferencia_por_defecto(solicitud),
+            }
 
     valores = validar_datos_transferencia(datos)
     if valores is None:
@@ -292,5 +338,6 @@ def registrar_revision_datos_transferencia(
         solicitud=solicitud,
         numero_revision=ultimo_numero + 1,
         actor_id=actor.subject_id,
+        origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
         **valores,
     )

@@ -1583,8 +1583,11 @@ def test_cierre_ux_elementos_formulario_y_post_con_errores(
     assert get_resp.status_code == 200
     html_get = get_resp.content.decode("utf-8")
 
+    from django.utils import timezone
+
     assert 'class="registro-pago rp-alta"' in html_get
-    assert 'id="btn-fecha-hoy"' in html_get
+    assert 'id="btn-fecha-hoy"' not in html_get
+    assert f'value="{timezone.localdate().isoformat()}"' in html_get
     assert 'tabindex="-1"' in html_get
     assert 'rp-submit-error-notice' in html_get
     assert 'data-has-server-errors' not in html_get
@@ -1641,3 +1644,125 @@ def test_pago_form_usa_selector_compartido_y_aviso_perdida_si_falla_post(
     html_post = post_resp.content.decode("utf-8")
     assert "data-sc-aviso-perdida" in html_post
     assert "Seleccioná nuevamente el comprobante bancario." in html_post
+
+
+@pytest.mark.parametrize("valor_no_finito", ["NaN", "sNaN", "Infinity", "-Infinity"])
+def test_pago_y_rectificacion_toleran_importes_no_finitos_sin_invalid_operation(
+    valor_no_finito: str,
+) -> None:
+    """Importes decimales no finitos no interrumpen clean() con InvalidOperation."""
+    from gastos.forms import PagoExternoForm, RectificacionPagoForm
+
+    opcion = OpcionDocumental(
+        referencia_documental="doc-opaco-1",
+        tipo_documento="factura",
+        etiqueta="Factura sintética",
+    )
+    form_pago_bruto = PagoExternoForm(
+        data={
+            "monto_bruto": valor_no_finito,
+            "monto_retencion_atp": "0.00",
+            "fecha_pago": "2026-10-14",
+            "referencia_documental": "doc-opaco-1",
+            "atp_decision": "ahora",
+        },
+        files={"comprobante_bancario": pdf_comprobante()},
+        opciones_documentales=[opcion],
+    )
+    assert form_pago_bruto.is_valid() is True
+
+    form_pago_retencion = PagoExternoForm(
+        data={
+            "monto_bruto": "1000.00",
+            "monto_retencion_atp": valor_no_finito,
+            "fecha_pago": "2026-10-14",
+            "referencia_documental": "doc-opaco-1",
+            "atp_decision": "ahora",
+        },
+        files={
+            "comprobante_bancario": pdf_comprobante(),
+            "constancia_atp": pdf_comprobante(),
+        },
+        opciones_documentales=[opcion],
+    )
+    assert form_pago_retencion.is_valid() is True
+
+    form_rect = RectificacionPagoForm(
+        data={
+            "version_esperada": "1",
+            "motivo": "Corrección sintética",
+            "fecha_pago": "2026-10-14",
+            "monto_bruto": valor_no_finito,
+            "monto_retencion_atp": "10.00",
+        }
+    )
+    assert form_rect.is_valid() is True
+
+    form_rect_ret = RectificacionPagoForm(
+        data={
+            "version_esperada": "1",
+            "motivo": "Corrección sintética",
+            "fecha_pago": "2026-10-14",
+            "monto_bruto": "1000.00",
+            "monto_retencion_atp": valor_no_finito,
+        }
+    )
+    assert form_rect_ret.is_valid() is True
+
+
+def test_post_pago_con_importe_nan_retorna_400_en_lugar_de_error_servidor(
+    actor_pago: Any,
+    csrf_auth_client: Any,
+    solicitud_factory: Any,
+    provider_pago: Any,
+    capacidad_registrar_pago: Any,
+) -> None:
+    """En el flujo HTTP real, un monto 'NaN' devuelve error corregible 400 vía C03."""
+    user, actor = actor_pago
+    solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+    client, token = csrf_auth_client(user, actor)
+
+    response = client.post(
+        _url_pagar(solicitud),
+        {
+            **_payload_pago(),
+            "monto_bruto": "NaN",
+            "csrfmiddlewaretoken": token,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.context["form"].non_field_errors()
+    assert PagoExterno.objects.count() == 0
+    assert provider_pago.llamadas == []
+
+
+def test_post_rectificacion_con_importe_nan_retorna_400_en_lugar_de_error_servidor(
+    actor_pago: Any,
+    csrf_auth_client: Any,
+    solicitud_factory: Any,
+    provider_pago: Any,
+    capacidad_registrar_pago: Any,
+) -> None:
+    """En rectificación HTTP real, un monto 'NaN' devuelve 400 sin InvalidOperation."""
+    user, actor = actor_pago
+    solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+    pago = _registrar_pago_previo(actor, solicitud, provider_pago)
+    client, token = csrf_auth_client(user, actor)
+
+    response = client.post(
+        _url_rectificar(solicitud),
+        {
+            "version_esperada": str(pago.version),
+            "motivo": "Corrección sintética con importe inválido",
+            "fecha_pago": "2026-10-14",
+            "monto_bruto": "NaN",
+            "monto_retencion_atp": "0.00",
+            "csrfmiddlewaretoken": token,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.context["form"].non_field_errors()
+    pago.refresh_from_db()
+    assert pago.version == 1

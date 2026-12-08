@@ -16,7 +16,9 @@ Los perfiles exponen grupos ya reconocidos por identidad, sin crear nuevas facul
 | Configuración de formularios | demo_administracion | Configuración mediante gestion.configurar. |
 | Operación de gastos | demo_operadora | Consulta global y decisión de gastos. |
 | Registro de pagos | demo_gastos_pago | Registro de pagos externos. |
-| Lectura global de gastos | demo_lectura | Consulta global de gastos. |
+| Cierre de gastos | demo_gastos_cierre | Cierre administrativo de gastos (`gastos.cerrar`). Para ejecutar el cierre requiere además visibilidad del trámite (p. ej. `gastos.consultar_todas`) y consulta de metadatos documentales (`documentos.consultar_metadatos` o `documentos.ver_metadatos`). |
+| Excepciones por urgencia de gastos | demo_gastos_excepciones | Otorgamiento y revocación de excepciones temporales por mora documental (`gastos.gestionar_excepciones_deuda`). Para gestionarlas requiere además consulta global de gastos (`gastos.consultar_todas`). |
+| Lectura global de gastos | demo_lectura | Consulta global de gastos y lectura de adjuntos autorizados. |
 | Operación de facturación | demo_facturacion_operadora | Consulta global, observación y registro externo de facturas/cobros. |
 | Lectura global de facturación | demo_facturacion_lectura | Consulta global de facturación. |
 | Aporte documental | demo_documentos_aporte | Incorporación según las autorizaciones por objeto vigentes. |

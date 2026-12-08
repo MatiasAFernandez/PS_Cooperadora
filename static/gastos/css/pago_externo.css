@@ -132,8 +132,17 @@
 
 .registro-pago .rp-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 0.9rem 1rem;
+}
+
+.registro-pago .rp-fields > div:not(.rp-full) > label:not(.btn):not(.rp-radio) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 24px;
 }
 
 .registro-pago .rp-fields-spaced {
@@ -160,9 +169,12 @@
   font-weight: var(--font-medium);
 }
 
-.registro-pago input[aria-invalid="true"],
-.registro-pago select[aria-invalid="true"],
-.registro-pago textarea[aria-invalid="true"] {
+div.registro-pago form input[aria-invalid="true"]:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+div.registro-pago form input[aria-invalid="true"]:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+div.registro-pago form select[aria-invalid="true"],
+div.registro-pago form select[aria-invalid="true"]:hover,
+div.registro-pago form textarea[aria-invalid="true"],
+div.registro-pago form textarea[aria-invalid="true"]:hover {
   border-color: var(--st-danger-dot);
 }
 
@@ -333,40 +345,28 @@
   margin: 0.2rem 0;
 }
 
-/* Fila de etiqueta con botón rápido "Hoy" */
+/* Fila de etiqueta unificada en .rp-fields (Hoy, tooltips (i) y badge Calculado) */
 .registro-pago .rp-label-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-height: 34px;
   margin-bottom: 0.3rem;
+}
+
+.registro-pago .rp-label-row.ayuda-contextual-titulo {
+  justify-content: flex-start;
+  gap: 0.2rem;
+}
+
+.registro-pago .rp-label-row--inline {
+  justify-content: flex-start;
+  gap: 0.45rem;
 }
 
 .registro-pago .rp-label-row label {
   margin-bottom: 0;
-}
-
-.registro-pago .btn-hoy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0.15rem 0.55rem;
-  font-size: var(--text-xs);
-  font-weight: var(--font-medium);
-  color: var(--ink-primary);
-  cursor: pointer;
-  min-height: 24px;
-  line-height: 1;
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
-}
-
-.registro-pago .btn-hoy:hover {
-  background: var(--bg-hover-strong);
-  color: var(--ink-strong);
-  border-color: var(--border-control);
 }
 
 /* Feedback accesible calculadora */
@@ -391,19 +391,24 @@
 }
 
 /* Responsive */
+@media (min-width: 960px) and (pointer: coarse) {
+  .registro-pago .rp-label-row {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 959px) {
   .registro-pago .rp-layout,
   .registro-pago .rp-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .registro-pago .rp-aside {
-    position: static;
+  .registro-pago .rp-label-row {
+    min-height: 0;
   }
 
-  .registro-pago .btn-hoy {
-    min-height: 32px;
-    padding: 0.25rem 0.7rem;
+  .registro-pago .rp-aside {
+    position: static;
   }
 }
 
@@ -415,11 +420,5 @@
 
   .registro-pago .rp-actions .btn {
     flex: 1 1 8rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .registro-pago .btn-hoy {
-    transition: none;
   }
 }

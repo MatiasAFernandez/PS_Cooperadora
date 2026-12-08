@@ -14,7 +14,7 @@ from comunes.actores import presentar_historial, resolver_actores_visibles
 from comunes.models import Circuito
 from facturacion.choices import ModalidadCobro
 from facturacion.models import CobroExterno
-from gastos.models import CierreGasto
+from gastos.models import CierreGasto, EstadoSolicitud, SolicitudGasto
 from gastos.proyeccion_documental import proyectar_archivos_repetidos
 from identidad.services import has_capability, resolve_actor
 
@@ -32,12 +32,20 @@ from .services import (
     obtener_archivo,
 )
 
+_MAX_BIGINT = 9_223_372_036_854_775_807
+
 
 def _actor(request):
     actor = resolve_actor(request)
     if actor is None:
         raise PermissionDenied("Identidad no disponible.")
     return actor
+
+
+def _json_privado(datos: dict, *, status: int = 200) -> JsonResponse:
+    respuesta = JsonResponse(datos, status=status)
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
 
 
 @require_http_methods(["GET", "POST"])
@@ -47,27 +55,45 @@ def documentos_tramite(request, modulo: str, tramite_id: int):
     try:
         if request.method == "GET":
             documentos = [metadatos(d) for d in listar(actor=actor, referencia=referencia)]
-            respuesta = JsonResponse({"documentos": documentos})
-        else:
-            archivo = request.FILES.get("archivo")
-            if archivo is None:
-                return JsonResponse({"error": "Archivo requerido."}, status=400)
-            documento = incorporar(
-                actor=actor,
-                referencia=referencia,
-                archivo=archivo,
-                tipo=request.POST.get("tipo"),
-                procedencia=request.POST.get("procedencia"),
-            )
-            respuesta = JsonResponse(metadatos(documento), status=201)
+            return _json_privado({"documentos": documentos})
+        archivo = request.FILES.get("archivo")
+        if archivo is None:
+            return _json_privado({"error": "Archivo requerido."}, status=400)
+        raw_reemplaza = (request.POST.get("reemplaza_id") or "").strip()
+        reemplaza_id = None
+        if raw_reemplaza:
+            if modulo != "gastos":
+                raise PermissionDenied(
+                    "El reemplazo de versiones debe realizarse desde el flujo del trámite."
+                )
+            if not (
+                raw_reemplaza.isascii()
+                and raw_reemplaza.isdigit()
+                and len(raw_reemplaza) <= 19
+            ):
+                return _json_privado(
+                    {"error": "Identificador de versión inválido."}, status=400
+                )
+            reemplaza_id = int(raw_reemplaza)
+            if reemplaza_id <= 0 or reemplaza_id > _MAX_BIGINT:
+                return _json_privado(
+                    {"error": "Identificador de versión inválido."}, status=400
+                )
+        documento = incorporar(
+            actor=actor,
+            referencia=referencia,
+            archivo=archivo,
+            tipo=request.POST.get("tipo"),
+            procedencia=request.POST.get("procedencia"),
+            reemplaza_id=reemplaza_id,
+        )
+        return _json_privado(metadatos(documento), status=201)
     except DocumentoNoVisible as exc:
         raise Http404(str(exc)) from exc
     except ArchivoInvalido as exc:
-        return JsonResponse({"error": str(exc)}, status=400)
+        return _json_privado({"error": str(exc)}, status=400)
     except AlmacenamientoNoDisponible:
-        return JsonResponse({"error": "Almacenamiento no disponible."}, status=503)
-    respuesta["Cache-Control"] = "private, no-store"
-    return respuesta
+        return _json_privado({"error": "Almacenamiento no disponible."}, status=503)
 
 
 @require_http_methods(["GET"])
@@ -125,7 +151,12 @@ def documento_revision(request, documento_id: int):
         else:
             numero_solicitud = base.numero_publico
             solicitud_url = reverse("gastos:detalle", args=[base.numero_publico])
-            terminal = CierreGasto.objects.filter(solicitud_id=base.numero_publico).exists()
+            terminal = (
+                CierreGasto.objects.filter(solicitud_id=base.numero_publico).exists()
+                or SolicitudGasto.objects.filter(
+                    pk=base.numero_publico, estado=EstadoSolicitud.RECHAZADA
+                ).exists()
+            )
         if bandeja:
             solicitud_url = f"{solicitud_url}?{urlencode({'bandeja': bandeja})}"
         puede_revisar = has_capability(actor, "documentos.revisar") and vigente and not terminal

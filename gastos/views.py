@@ -1,22 +1,33 @@
 """Vistas para el circuito de gastos."""
 
-from decimal import Decimal
+import re
+from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce, Concat, NullIf, Trim
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, QueryDict
+from django.db.models.functions import Coalesce, Concat, Lower, NullIf, Replace, Trim
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    JsonResponse,
+    QueryDict,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
+from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
+from django.views.decorators.cache import never_cache
 
 from comunes.actores import presentar_historial, resolver_actores_visibles
 from comunes.models import Circuito
@@ -31,12 +42,15 @@ from documentos.services import (
     incorporar,
 )
 from gastos.auth import has_capability, resolve_actor
+from gastos.catalogos_oficiales import palabras_clave_centro_costo
 from gastos.contracts import (
     DocumentVerificationError,
     OpcionDocumental,
     tipos_documento_admitidos_para_flujo,
 )
 from gastos.datos_transferencia import (
+    CAMPOS_BANCARIOS_TRANSFERENCIA,
+    CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR,
     DatosTransferenciaBloqueadaError,
     DatosTransferenciaInvalidInputError,
     DatosTransferenciaNotFoundError,
@@ -45,11 +59,17 @@ from gastos.datos_transferencia import (
     consultar_revisiones_datos_transferencia,
     datos_de_revision,
     puede_editar_datos_transferencia,
+    puede_ver_bancarios_revision,
     registrar_revision_datos_transferencia,
 )
 from gastos.document_provider import cargar_proveedor_documental
+from gastos.envio_proveedor import (
+    EnvioComprobanteProveedorForm,
+    correo_proveedor_sugerido,
+)
 from gastos.excepciones_deuda import puede_gestionar_excepciones_deuda
 from gastos.forms import (
+    CentroCostoEdicionForm,
     CentroCostoForm,
     CerrarSolicitudGastoForm,
     ConstanciaATPForm,
@@ -64,14 +84,18 @@ from gastos.forms import (
     RespaldoSolicitudForm,
     ReversionDecisionGastoForm,
     SolicitudGastoForm,
+    parse_pk_positivo_ascii,
 )
 from gastos.models import (
     CentroCosto,
     CierreGasto,
     DecisionGasto,
+    EnvioComprobanteProveedor,
     EstadoSolicitud,
     EventoPagoExterno,
     PagoExterno,
+    ProveedorFrecuente,
+    RevisionDatosTransferencia,
     SolicitudGasto,
     TipoFlujoGasto,
     formatear_importe_es_ar,
@@ -90,6 +114,10 @@ from gastos.payments import (
     rectificar_pago_externo,
     registrar_pago_externo,
 )
+from gastos.proveedores_frecuentes import (
+    ProveedorFrecuenteForm,
+    datos_transferencia_desde_proveedor,
+)
 from gastos.proyeccion_documental import (
     TIPOS_RESPALDO_COMERCIAL,
     obtener_versiones_reemplazables_titular,
@@ -97,6 +125,8 @@ from gastos.proyeccion_documental import (
     proyectar_respaldos_titular,
 )
 from gastos.queries import visible_expenses
+from gastos.rendicion_mensual import puede_descargar_rendicion_mensual
+from gastos.reportes_historicos import resumen_historicos_activos
 from gastos.reports import (
     obtener_pendientes_actuales_gastos,
     obtener_reporte_cuatrimestral_gastos,
@@ -110,14 +140,13 @@ from gastos.services import (
     InvalidDecisionInputError,
     InvalidSubsanacionInputError,
     InvalidTransitionError,
-    actualizar_parametros_atp,
+    actualizar_base_imponible_atp,
     can_decide_expense,
     cerrar_solicitud_gasto,
     corregir_solicitud_gasto,
     crear_solicitud_gasto,
     decide_expense,
     evaluar_requisitos_cierre,
-    obtener_alicuota_atp,
     obtener_base_imponible_atp,
     obtener_deuda_documental_por_titular,
     puede_cerrar_solicitud,
@@ -155,6 +184,7 @@ def _servicio_pago_no_disponible() -> HttpResponse:
     return HttpResponse(
         "El registro de pago no está disponible en este entorno.",
         status=503,
+        content_type="text/plain; charset=utf-8",
     )
 
 
@@ -222,13 +252,22 @@ def _combinaciones_documentales_para_aporte(
     """Limita las opciones visibles a respaldos comerciales ya admitidos."""
     combinaciones = TIPOS_POR_CIRCUITO[Circuito.GASTO]
     personal = has_capability(actor, "gastos.consultar_todas")
+    es_solicitante_propio = (
+        solicitud is not None
+        and actor is not None
+        and getattr(solicitud, "solicitante_id", None) is not None
+        and solicitud.solicitante_id == actor.subject_id
+    )
     resultado: dict[str, tuple[str, ...]] = {}
     for tipo, procedencias in combinaciones.items():
         if tipo not in TIPOS_RESPALDO_COMERCIAL:
             continue
         if (
             tipo == Documento.Tipo.PRESUPUESTO_PROFORMA
-            and getattr(solicitud, "tipo_flujo", None) == TipoFlujoGasto.REINTEGRO
+            and (
+                getattr(solicitud, "tipo_flujo", None) == TipoFlujoGasto.REINTEGRO
+                or (personal and not es_solicitante_propio)
+            )
         ):
             continue
         permitidas = tuple(
@@ -245,6 +284,9 @@ def _combinaciones_documentales_para_aporte(
     return resultado
 
 
+_PROYECCION_NO_PROVISTA = object()
+
+
 def _formulario_aporte_documental(
     actor: Any,
     solicitud: Any,
@@ -252,16 +294,21 @@ def _formulario_aporte_documental(
     data: Any = None,
     files: Any = None,
     preseleccionar_reemplaza_id: Any = None,
+    proyeccion: Any = _PROYECCION_NO_PROVISTA,
 ) -> tuple[DocumentoGastoForm, tuple[Any, ...]]:
     """Arma opciones de reemplazo sólo desde la proyección documental autorizada."""
     combinaciones = _combinaciones_documentales_para_aporte(actor, solicitud)
-    proyeccion = proyectar_documentos(actor, solicitud)
-    if proyeccion is not None:
-        versiones_reemplazables = tuple(
-            version
-            for version in proyeccion.versiones
-            if version.vigente
-            and version.tipo in combinaciones
+    if has_capability(actor, "gastos.consultar_todas"):
+        if proyeccion is _PROYECCION_NO_PROVISTA:
+            proyeccion = proyectar_documentos(actor, solicitud)
+        versiones_reemplazables = (
+            tuple(
+                version
+                for version in proyeccion.versiones
+                if version.vigente and version.tipo in combinaciones
+            )
+            if proyeccion is not None
+            else ()
         )
     elif actor is not None and getattr(actor, "subject_id", None) == solicitud.solicitante_id:
         versiones_reemplazables = obtener_versiones_reemplazables_titular(
@@ -300,35 +347,27 @@ def _bandeja_param(request: HttpRequest) -> str:
 
 
 def _url_detalle_gasto(
-    pk: int, *, bandeja: str = "", fragment: str = ""
+    pk: int,
+    *,
+    bandeja: str = "",
+    abrir: str = "",
+    reemplaza: str = "",
+    fragment: str = "",
 ) -> str:
-    """Arma la URL del detalle preservando `bandeja` y el ancla opcional."""
+    """Arma la URL del detalle preservando parámetros de apertura/retorno y ancla."""
     url = reverse("gastos:detalle", kwargs={"pk": pk})
+    params: dict[str, str] = {}
+    if abrir:
+        params["abrir"] = abrir
+    if reemplaza:
+        params["reemplaza"] = reemplaza
     if bandeja:
-        url = f"{url}?{urlencode({'bandeja': bandeja})}"
+        params["bandeja"] = bandeja
+    if params:
+        url = f"{url}?{urlencode(params)}"
     if fragment:
         url = f"{url}#{fragment}"
     return url
-
-
-def _contexto_formulario_aporte(
-    actor: Any,
-    solicitud: Any,
-    form: DocumentoGastoForm,
-    versiones_reemplazables: tuple[Any, ...],
-    *,
-    bandeja: str = "",
-) -> dict[str, Any]:
-    _marcar_campos_invalidos(form)
-    return {
-        "actor": actor,
-        "solicitud": solicitud,
-        "form": form,
-        "versiones_reemplazables": versiones_reemplazables,
-        "puede_ver_documentos": has_capability(actor, "documentos.consultar_metadatos"),
-        "bandeja_actual": bandeja,
-        "bandeja_detalle_query": urlencode({"bandeja": bandeja}) if bandeja else "",
-    }
 
 
 def _puede_adjuntar_respaldo(actor: Any) -> bool:
@@ -385,6 +424,9 @@ class SolicitudGastoCreateView(View):
             "actor": actor,
             "resumen_deuda": resumen_deuda,
             "puede_adjuntar_respaldo": _puede_adjuntar_respaldo(actor),
+            "tiene_proveedores_frecuentes": ProveedorFrecuente.objects.filter(
+                activo=True
+            ).exists(),
         }
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -433,6 +475,10 @@ class SolicitudGastoCreateView(View):
             actor, permiso=permiso, registrar=True,
         )
 
+        tiene_datos_bancarios = any(
+            (request.POST.get(c) or "").strip() for c in CAMPOS_BANCARIOS_TRANSFERENCIA
+        )
+
         cc_list = request.POST.getlist("centro_costo")
         cc_catalog_raw = ""
         cc_transfer_raw = ""
@@ -443,22 +489,20 @@ class SolicitudGastoCreateView(View):
             val = (cc_list[0] or "").strip()
             if (
                 val
-                and val.isdigit()
-                and CentroCosto.objects.filter(pk=int(val), activo=True).exists()
+                and tiene_datos_bancarios
+                and not re.fullmatch(r"[+-]?\d+", val)
             ):
-                cc_catalog_raw = val
-            else:
                 cc_transfer_raw = val
+            else:
+                cc_catalog_raw = val
 
         cc = None
         centro_costo_nombre = ""
-        if cc_catalog_raw and cc_catalog_raw.isdigit():
-            try:
-                cc = CentroCosto.objects.filter(pk=int(cc_catalog_raw), activo=True).first()
-                if cc:
-                    centro_costo_nombre = cc.nombre
-            except (ValueError, TypeError):
-                cc = None
+        numero_cc = parse_pk_positivo_ascii(cc_catalog_raw)
+        if numero_cc is not None:
+            cc = CentroCosto.objects.filter(pk=numero_cc, activo=True).first()
+            if cc:
+                centro_costo_nombre = cc.nombre
 
         solicitud_post = request.POST.copy()
         if cc is not None:
@@ -470,11 +514,9 @@ class SolicitudGastoCreateView(View):
 
         form = SolicitudGastoForm(solicitud_post, request.FILES)
 
-        tiene_datos_bancarios = any(
-            (request.POST.get(c) or "").strip()
-            for c in ("titular_nombre", "identificacion", "cbu_alias", "correo_comprobante")
-        )
-        if tiene_datos_bancarios:
+        proveedor_raw = (request.POST.get("proveedor_frecuente") or "").strip()
+        conflicto_proveedor_manual = bool(proveedor_raw and tiene_datos_bancarios)
+        if tiene_datos_bancarios and not conflicto_proveedor_manual:
             datos_post = request.POST.copy()
             if cc_transfer_raw and (cc is None or cc_transfer_raw != str(cc.pk)):
                 datos_post["centro_costo"] = cc_transfer_raw
@@ -485,8 +527,12 @@ class SolicitudGastoCreateView(View):
 
             datos_form = DatosTransferenciaForm(
                 datos_post,
-                centro_costo_default=centro_costo_nombre,
+                centro_costo_default=(
+                    centro_costo_nombre or CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
+                ),
             )
+        elif conflicto_proveedor_manual:
+            datos_form = DatosTransferenciaForm(request.POST.copy())
         else:
             datos_form = DatosTransferenciaForm({})
 
@@ -518,13 +564,21 @@ class SolicitudGastoCreateView(View):
             )
 
         form_valido = form.is_valid()
-        datos_valido = datos_form.is_valid()
-        if error_carga or not (form_valido and datos_valido):
+        if conflicto_proveedor_manual:
+            form.add_error(
+                "proveedor_frecuente",
+                "Elegí un proveedor frecuente o cargá los datos bancarios manualmente, "
+                "no ambas opciones a la vez.",
+            )
+            datos_valido = False
+        else:
+            datos_valido = datos_form.is_valid()
+        if error_carga or conflicto_proveedor_manual or not (form_valido and datos_valido):
             return render(
                 request,
                 "gastos/solicitud_form.html",
                 self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
-                status=400 if error_carga else 200,
+                status=400,
             )
 
         if not respaldo_form.is_valid():
@@ -549,18 +603,30 @@ class SolicitudGastoCreateView(View):
                     status=400,
                 )
 
+        proveedor_elegido = form.cleaned_data.get("proveedor_frecuente")
+        cc_validado = form.cleaned_data.get("centro_costo")
+        datos_transferencia_final = (
+            datos_transferencia_desde_proveedor(
+                proveedor_elegido,
+                cc_validado.nombre if cc_validado else "",
+            )
+            if proveedor_elegido is not None
+            else datos_form.datos_transferencia
+        )
+
         try:
             if archivo is None and not request.FILES:
                 solicitud = crear_solicitud_gasto(
                     actor=actor,
                     concepto=form.cleaned_data["concepto"],
                     monto_estimado=form.cleaned_data["monto_estimado"],
-                    unidad_requirente=form.cleaned_data["unidad_requirente"],
+                    unidad_requirente="",
                     tipo_flujo=form.cleaned_data.get(
                         "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
                     ),
                     centro_costo=form.cleaned_data.get("centro_costo"),
-                    datos_transferencia=datos_form.datos_transferencia,
+                    datos_transferencia=datos_transferencia_final,
+                    origen_proveedor_frecuente=proveedor_elegido is not None,
                     datos_formulario=solicitud_post, archivos_formulario=request.FILES,
                 )
             else:
@@ -575,22 +641,28 @@ class SolicitudGastoCreateView(View):
                         actor=actor,
                         concepto=form.cleaned_data["concepto"],
                         monto_estimado=form.cleaned_data["monto_estimado"],
-                        unidad_requirente=form.cleaned_data["unidad_requirente"],
+                        unidad_requirente="",
                         tipo_flujo=form.cleaned_data.get(
                             "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
                         ),
                         centro_costo=form.cleaned_data.get("centro_costo"),
-                        datos_transferencia=datos_form.datos_transferencia,
+                        datos_transferencia=datos_transferencia_final,
+                        origen_proveedor_frecuente=proveedor_elegido is not None,
                         datos_formulario=solicitud_post, archivos_formulario=request.FILES,
                         _escrituras=escrituras,
                     )
                     if archivo is not None:
+                        procedencia_respaldo = (
+                            Documento.Procedencia.INTERNO_COOPERADORA
+                            if has_capability(actor, "gastos.consultar_todas")
+                            else Documento.Procedencia.SOLICITANTE
+                        )
                         incorporar(
                             actor=actor,
                             referencia=f"gastos:{solicitud.pk}",
                             archivo=archivo,
                             tipo=tipo_respaldo,
-                            procedencia=Documento.Procedencia.SOLICITANTE,
+                            procedencia=procedencia_respaldo,
                             _escrituras=escrituras,
                         )
         except ValidationError as exc:
@@ -657,6 +729,14 @@ def _numero_de_solicitud_buscado(texto: str) -> int | None:
     if not numero or numero > _MAX_ID_SOLICITUD_GASTO:
         return None
     return numero
+
+
+def _digitos_identificacion_buscados(texto: str) -> str | None:
+    """Normaliza una consulta tipo CUIT/CUIL quitando guiones, puntos y espacios."""
+    limpio = re.sub(r"[\s.\-/]", "", texto)
+    if len(limpio) >= 3 and limpio.isascii() and limpio.isdigit():
+        return limpio
+    return None
 
 
 def _construir_query_bandeja(
@@ -772,9 +852,16 @@ class SolicitudGastoListView(View):
         motivo = DecisionGasto.objects.filter(
             solicitud_id=OuterRef("pk"), estado_resultante=OuterRef("estado")
         ).order_by("-fecha", "-pk").values("motivo")[:1]
+        ultima_transferencia = RevisionDatosTransferencia.objects.filter(
+            solicitud_id=OuterRef("pk")
+        ).order_by("-numero_revision", "-pk")
         solicitudes = base_solicitudes.select_related(
             "centro_costo", "pago_externo", "cierre", "solicitante"
-        ).annotate(motivo_bandeja=Subquery(motivo))
+        ).annotate(
+            motivo_bandeja=Subquery(motivo),
+            proveedor_titular_vigente=Subquery(ultima_transferencia.values("titular_nombre")[:1]),
+            proveedor_cuit_vigente=Subquery(ultima_transferencia.values("identificacion")[:1]),
+        )
         solo_atencion = request.GET.get("atencion") == "1"
         if solo_atencion:
             solicitudes = solicitudes.filter(atencion)
@@ -789,7 +876,11 @@ class SolicitudGastoListView(View):
             )
             if clave in condiciones_pendiente
         ]
-        filtro_form = FiltroEstadoGastoForm(request.GET, pendientes=opciones_pendiente)
+        filtro_form = FiltroEstadoGastoForm(
+            request.GET,
+            pendientes=opciones_pendiente,
+            incluir_proveedor=puede_registrar_pago or puede_presentar,
+        )
         if filtro_form.is_valid():
             solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
             estado = filtro_form.cleaned_data["estado"]
@@ -821,7 +912,37 @@ class SolicitudGastoListView(View):
                     if puede_decidir:
                         correo_visible |= condiciones_pendiente["decision"]
                     correo &= correo_visible
-                solicitudes = solicitudes.filter(criterio | correo)
+
+                # SPEC-013: buscar por proveedor/CUIT solo sobre revisiones visibles
+                # (titular propio o gastos.registrar_pago), nunca por CBU ni correo bancario.
+                criterio_proveedor = Q(proveedor_titular_vigente__icontains=texto) | Q(
+                    proveedor_cuit_vigente__icontains=texto
+                )
+                digitos_cuit = _digitos_identificacion_buscados(texto)
+                if digitos_cuit:
+                    solicitudes = solicitudes.alias(
+                        proveedor_cuit_limpio=Replace(
+                            Replace(
+                                Replace(
+                                    Coalesce(
+                                        Subquery(ultima_transferencia.values("identificacion")[:1]),
+                                        Value(""),
+                                    ),
+                                    Value("-"),
+                                    Value(""),
+                                ),
+                                Value("."),
+                                Value(""),
+                            ),
+                            Value(" "),
+                            Value(""),
+                        )
+                    )
+                    criterio_proveedor |= Q(proveedor_cuit_limpio__icontains=digitos_cuit)
+                if not puede_registrar_pago:
+                    criterio_proveedor &= Q(solicitante_id=actor.subject_id)
+
+                solicitudes = solicitudes.filter(criterio | correo | criterio_proveedor)
             pendiente = filtro_form.cleaned_data["pendiente"]
             if pendiente:
                 solicitudes = solicitudes.filter(condiciones_pendiente[pendiente])
@@ -833,6 +954,19 @@ class SolicitudGastoListView(View):
         page_obj = paginator.get_page(page_number)
 
         for s in page_obj:
+            puede_ver_proveedor_fila = (
+                puede_registrar_pago or s.solicitante_id == actor.subject_id
+            )
+            s.proveedor_visible_bandeja = (
+                s.proveedor_titular_vigente
+                if puede_ver_proveedor_fila and s.proveedor_titular_vigente
+                else ""
+            )
+            s.proveedor_cuit_visible_bandeja = (
+                s.proveedor_cuit_vigente
+                if puede_ver_proveedor_fila and s.proveedor_cuit_vigente
+                else ""
+            )
             s.accion_bandeja = "Ver detalle"
             s.ancla_bandeja = ""
             s.pendiente_bandeja = ""
@@ -992,7 +1126,9 @@ class ReporteCuatrimestralGastosView(View):
 
         corte = request.GET.get("corte") or "ANIO"
         modalidad = request.GET.get("modalidad") or ""
-        centros_costo_opciones = list(CentroCosto.objects.order_by("codigo", "nombre"))
+        centros_costo_opciones = list(CentroCosto.objects.order_by(Lower("nombre"), "pk"))
+        for centro in centros_costo_opciones:
+            centro.palabras_clave_busqueda = palabras_clave_centro_costo(centro.codigo)
         centro_param = request.GET.get("centro_costo", "").strip()
         centro_costo_id = next(
             (centro.pk for centro in centros_costo_opciones if str(centro.pk) == centro_param),
@@ -1007,7 +1143,11 @@ class ReporteCuatrimestralGastosView(View):
         )
         centros_costo_top = sorted(
             (centro for centro in reporte.centros_costo if centro.monto_erogado_bruto > 0),
-            key=lambda centro: (-centro.monto_erogado_bruto, centro.codigo, centro.nombre),
+            key=lambda centro: (
+                -centro.monto_erogado_bruto,
+                centro.nombre.casefold(),
+                centro.centro_costo_id or 0,
+            ),
         )[:6]
         centros_costo_tabla = [
             centro
@@ -1025,6 +1165,15 @@ class ReporteCuatrimestralGastosView(View):
             Decimal("0.01")
         )
 
+        anios_selector = tuple(
+            sorted(set(reporte.anios_disponibles) | {reporte.anio}, reverse=True)
+        )
+        if reporte.corte == "MES_ANT":
+            hoy_local = timezone.localdate()
+            anio_periodo = (hoy_local.replace(day=1) - timezone.timedelta(days=1)).year
+        else:
+            anio_periodo = reporte.anio
+
         return render(
             request,
             "gastos/reporte_cuatrimestral.html",
@@ -1032,6 +1181,8 @@ class ReporteCuatrimestralGastosView(View):
                 "actor": actor,
                 "reporte": reporte,
                 "anio_seleccionado": reporte.anio,
+                "anios_selector": anios_selector,
+                "anio_periodo": anio_periodo,
                 "corte": reporte.corte,
                 "modalidad": reporte.modalidad,
                 "centro_costo_seleccionado": str(centro_costo_id) if centro_costo_id else "",
@@ -1041,6 +1192,8 @@ class ReporteCuatrimestralGastosView(View):
                 "mostrar_sin_actividad": mostrar_sin_actividad,
                 "periodo_label": reporte.periodo_label,
                 "pendientes_actuales": obtener_pendientes_actuales_gastos(),
+                "historicos_resumen": resumen_historicos_activos(),
+                "puede_descargar_rendicion": puede_descargar_rendicion_mensual(actor),
                 "max_bruto_cuatrimestre": max_bruto_cuatrimestre,
                 "mitad_bruto_cuatrimestre": mitad_bruto_cuatrimestre,
             },
@@ -1056,11 +1209,21 @@ def _solicitud_detail_context(
     preseleccionar_reemplaza_id: Any = None,
     detalle_datos_transferencia_form: DatosTransferenciaForm | None = None,
     detalle_datos_transferencia_con_error: bool = False,
+    abrir_transferencia: bool = False,
+    abrir_respaldo: bool = False,
     bandeja: str = "",
 ) -> dict[str, Any]:
     """Construye el contexto compartido por el detalle y sus errores de decisión."""
     decisiones = list(solicitud.decisiones.order_by("fecha", "id"))
-    pago_consulta = consultar_pago_externo(actor=actor, solicitud_id=solicitud.pk)
+    if "pago_externo" in solicitud._state.fields_cache:
+        pago_obj = solicitud._state.fields_cache["pago_externo"]
+    else:
+        pago_obj = PagoExterno.objects.filter(solicitud_id=solicitud.pk).first()
+    pago_consulta = (
+        consultar_pago_externo(actor=actor, solicitud_id=solicitud.pk)
+        if pago_obj is not None
+        else None
+    )
     cronologia = [decision.como_historial() for decision in decisiones]
     if pago_consulta is not None:
         evento_pago = (
@@ -1095,19 +1258,22 @@ def _solicitud_detail_context(
         "centro_costo_anterior", "centro_costo_nuevo"
     ).order_by("fecha", "id")
     cronologia.extend(subsanacion.como_historial() for subsanacion in subsanaciones)
-    cierre = (
-        CierreGasto.objects.filter(solicitud_id=solicitud.pk)
-        .select_related(
-            "actor",
-            "documento_fiscal",
-            "revision_fiscal",
-            "documento_comprobante_pago",
-            "revision_comprobante_pago",
-            "documento_constancia_atp",
-            "revision_constancia_atp",
+    if "cierre" in solicitud._state.fields_cache:
+        cierre = solicitud._state.fields_cache["cierre"]
+    else:
+        cierre = (
+            CierreGasto.objects.filter(solicitud_id=solicitud.pk)
+            .select_related(
+                "actor",
+                "documento_fiscal",
+                "revision_fiscal",
+                "documento_comprobante_pago",
+                "revision_comprobante_pago",
+                "documento_constancia_atp",
+                "revision_constancia_atp",
+            )
+            .first()
         )
-        .first()
-    )
     tiene_cierre = cierre is not None
     if cierre is not None:
         cronologia.append(cierre.como_historial())
@@ -1119,10 +1285,18 @@ def _solicitud_detail_context(
         )
     )
 
+    tiene_pago_persistido = pago_obj is not None
     acciones_decision = {
         act
         for act in ("aceptar", "observar", "postergar", "rechazar")
-        if can_decide_expense(actor, solicitud, act)
+        if can_decide_expense(
+            actor,
+            solicitud,
+            act,
+            ya_visible=True,
+            tiene_pago=tiene_pago_persistido,
+            tiene_cierre=tiene_cierre,
+        )
     }
     can_decide = bool(acciones_decision)
     decision_form = (
@@ -1133,7 +1307,14 @@ def _solicitud_detail_context(
             initial={"version": solicitud.version},
             auto_id="id_reversion_%s",
         )
-        if can_decide_expense(actor, solicitud, "revertir")
+        if can_decide_expense(
+            actor,
+            solicitud,
+            "revertir",
+            ya_visible=True,
+            tiene_pago=tiene_pago_persistido,
+            tiene_cierre=tiene_cierre,
+        )
         else None
     )
     # Acción de pago: requiere ambos permisos, estado aceptado y ausencia de pago.
@@ -1181,11 +1362,7 @@ def _solicitud_detail_context(
         carga = _cargar_opciones_documentales(actor, solicitud)
         if carga is not None:
             _, opciones = carga
-            referencia_doc = (
-                PagoExterno.objects.filter(solicitud=solicitud)
-                .values_list("referencia_documental", flat=True)
-                .first()
-            )
+            referencia_doc = pago_obj.referencia_documental if pago_obj is not None else None
             respaldo_categoria = derivar_categoria_respaldo(referencia_doc, opciones)
 
     revisiones_datos_transferencia = consultar_revisiones_datos_transferencia(
@@ -1302,7 +1479,7 @@ def _solicitud_detail_context(
         if (
             pago_consulta
             and pago_consulta.constancia_atp_pendiente
-            and not detalle_es_solicitante
+            and (not detalle_es_solicitante or detalle_actor_registra_pago)
         ):
             detalle_pendientes.append(("Constancia ATP pendiente", "#pago-externo"))
         if respaldo_categoria == "presupuesto" and proyeccion_documental is not None:
@@ -1345,26 +1522,36 @@ def _solicitud_detail_context(
     if tiene_cierre:
         detalle_pendientes = []
 
-    evaluacion_cierre = evaluar_requisitos_cierre(solicitud)
-    puede_cerrar = puede_cerrar_solicitud(actor, solicitud)
+    evaluacion_cierre = evaluar_requisitos_cierre(
+        solicitud,
+        pago=pago_obj,
+        pago_verificado=True,
+        tiene_cierre=tiene_cierre,
+    )
+    puede_cerrar = puede_cerrar_solicitud(
+        actor,
+        solicitud,
+        evaluacion_cierre=evaluacion_cierre,
+        ya_visible=True,
+    )
     tiene_permiso_cerrar = has_capability(actor, "gastos.cerrar")
     tiene_permiso_metadatos_cierre = puede_ver_revision_documental or has_capability(
         actor, "documentos.ver_metadatos"
+    )
+    respaldo_cerrado = solicitud.estado == EstadoSolicitud.RECHAZADA or tiene_cierre
+    puede_incorporar_documentos = not respaldo_cerrado and has_capability(
+        actor, "documentos.incorporar"
     )
     mostrar_visor_documental = (
         puede_descargar_constancia_atp
         or bool(
             pago_consulta and pago_consulta.comprobante_bancario_id and puede_descargar_documentos
         )
+        or (puede_descargar_documentos and puede_incorporar_documentos)
         or any(
             puede_descargar_documentos or version.documento_id in ids_adjuntos_lector
             for version in detalle_versiones_actuales
         )
-    )
-
-    respaldo_cerrado = solicitud.estado == EstadoSolicitud.RECHAZADA or tiene_cierre
-    puede_incorporar_documentos = not respaldo_cerrado and has_capability(
-        actor, "documentos.incorporar"
     )
     if puede_incorporar_documentos:
         if detalle_aporte_form is None or detalle_aporte_versiones is None:
@@ -1372,6 +1559,7 @@ def _solicitud_detail_context(
                 actor,
                 solicitud,
                 preseleccionar_reemplaza_id=preseleccionar_reemplaza_id,
+                proyeccion=proyeccion_documental if puede_ver_revision_documental else None,
             )
             if detalle_aporte_form is None:
                 detalle_aporte_form = form_aporte
@@ -1385,19 +1573,63 @@ def _solicitud_detail_context(
     if detalle_datos_transferencia_form is None and puede_editar_datos:
         detalle_datos_transferencia_form = DatosTransferenciaForm(
             initial=(
-                datos_de_revision(datos_transferencia_actual)
+                datos_de_revision(
+                    datos_transferencia_actual,
+                    incluir_bancarios=puede_ver_bancarios_revision(
+                        actor, datos_transferencia_actual
+                    ),
+                )
                 if datos_transferencia_actual is not None
                 else {}
-            )
+            ),
+            incluir_proveedor_frecuente=True,
         )
 
+    tiene_proveedores_frecuentes = (
+        ProveedorFrecuente.objects.filter(activo=True).exists()
+        if puede_editar_datos
+        else False
+    )
+    _marcar_campos_invalidos(detalle_aporte_form, detalle_datos_transferencia_form)
+
     cambios_pago = consultar_cambios_pago(actor, solicitud.pk) if pago_consulta else ()
+    envios_proveedor: tuple[EnvioComprobanteProveedor, ...] = ()
+    envio_proveedor_form: EnvioComprobanteProveedorForm | None = None
+    puede_enviar_comprobante_proveedor = bool(
+        pago_consulta is not None
+        and detalle_actor_registra_pago
+        and (pago_consulta.comprobante_bancario_id or pago_consulta.constancia_atp_id)
+    )
+    if pago_consulta is not None and detalle_actor_registra_pago:
+        envios_proveedor = tuple(
+            EnvioComprobanteProveedor.objects.filter(pago__solicitud_id=solicitud.pk).order_by(
+                "-enviado_en", "-pk"
+            )
+        )
+        if puede_enviar_comprobante_proveedor and puede_descargar_documentos:
+            correo_sugerido = (
+                (datos_transferencia_actual.correo_comprobante or "").strip()
+                if datos_transferencia_actual is not None
+                else (
+                    ""
+                    if revisiones_datos_transferencia is not None
+                    else correo_proveedor_sugerido(solicitud)
+                )
+            )
+            envio_proveedor_form = EnvioComprobanteProveedorForm(
+                initial={
+                    "correo_destino": correo_sugerido,
+                    "incluir_comprobante_bancario": bool(pago_consulta.comprobante_bancario_id),
+                    "incluir_constancia_atp": bool(pago_consulta.constancia_atp_id),
+                }
+            )
     actor_ids: list[object] = [evento.actor_id for evento in cronologia]
     if proyeccion_documental is not None:
         actor_ids.extend(v.actor_id for v in proyeccion_documental.versiones)
     if pago_consulta is not None and pago_consulta.actor_id is not None:
         actor_ids.append(pago_consulta.actor_id)
     actor_ids.extend(cambio.actor_id for cambio in cambios_pago)
+    actor_ids.extend(envio.enviado_por_id for envio in envios_proveedor)
     if revisiones_datos_transferencia:
         actor_ids.extend(rev.actor_id for rev in revisiones_datos_transferencia)
     if cierre is not None:
@@ -1467,16 +1699,23 @@ def _solicitud_detail_context(
         "puede_descargar_constancia_atp": puede_descargar_constancia_atp,
         "mostrar_visor_documental": mostrar_visor_documental,
         "cambios_pago": cambios_pago,
+        "envios_proveedor": envios_proveedor,
+        "ultimo_envio_proveedor": envios_proveedor[0] if envios_proveedor else None,
+        "puede_enviar_comprobante_proveedor": puede_enviar_comprobante_proveedor,
+        "envio_proveedor_form": envio_proveedor_form,
         "respaldo_categoria": respaldo_categoria,
         "datos_transferencia": revisiones_datos_transferencia,
         "datos_transferencia_autorizado": revisiones_datos_transferencia is not None,
         "datos_transferencia_actual": datos_transferencia_actual,
         "datos_transferencia_historial": datos_transferencia_historial,
+        "puede_ver_bancarios_catalogo": detalle_actor_registra_pago,
         "puede_editar_datos_transferencia": puede_editar_datos,
+        "tiene_proveedores_frecuentes": tiene_proveedores_frecuentes,
         "detalle_datos_transferencia_form": detalle_datos_transferencia_form,
         "detalle_datos_transferencia_con_error": bool(
             detalle_datos_transferencia_con_error
         ),
+        "abrir_transferencia": bool(abrir_transferencia) and puede_editar_datos,
         "mostrar_seguimiento_factura": pago_consulta is not None and puede_ver_revision_documental,
         "factura_vigente": factura_vigente,
         "puede_incorporar_documentos": puede_incorporar_documentos,
@@ -1484,6 +1723,7 @@ def _solicitud_detail_context(
         "detalle_aporte_form": detalle_aporte_form,
         "detalle_aporte_versiones": detalle_aporte_versiones,
         "detalle_aporte_con_error": bool(detalle_aporte_con_error),
+        "abrir_respaldo": bool(abrir_respaldo) and bool(detalle_aporte_form),
         "detalle_respaldos_titular": detalle_respaldos_titular,
         "preseleccionar_reemplaza_id": preseleccionar_reemplaza_id,
         "puede_ver_documentos": proyeccion_documental is not None,
@@ -1516,6 +1756,7 @@ def _solicitud_detail_context(
     }
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoDetailView(View):
     """Detalle de una solicitud de gasto visible para el actor."""
 
@@ -1526,8 +1767,25 @@ class SolicitudGastoDetailView(View):
         actor = result
 
         # Aislamiento estricto: 404 para inexistentes o ajenas no visibles
-        solicitud = get_object_or_404(visible_expenses(actor), pk=pk)
+        solicitud = get_object_or_404(
+            visible_expenses(actor).select_related(
+                "solicitante",
+                "centro_costo",
+                "tramite_base",
+                "pago_externo",
+                "cierre",
+                "cierre__actor",
+                "cierre__documento_fiscal",
+                "cierre__revision_fiscal",
+                "cierre__documento_comprobante_pago",
+                "cierre__revision_comprobante_pago",
+                "cierre__documento_constancia_atp",
+                "cierre__revision_constancia_atp",
+            ),
+            pk=pk,
+        )
         reemplaza_param = request.GET.get("reemplaza")
+        abrir_param = (request.GET.get("abrir") or "").strip().lower()
         return render(
             request,
             "gastos/solicitud_detail.html",
@@ -1535,6 +1793,8 @@ class SolicitudGastoDetailView(View):
                 actor,
                 solicitud,
                 preseleccionar_reemplaza_id=reemplaza_param,
+                abrir_transferencia=(abrir_param == "transferencia"),
+                abrir_respaldo=(abrir_param == "respaldo"),
                 bandeja=_bandeja_param(request),
             ),
         )
@@ -1678,7 +1938,7 @@ class SolicitudGastoCorregirView(View):
             request,
             "Solicitud corregida y reenviada para evaluación.",
         )
-        return redirect(reverse("gastos:detalle", kwargs={"pk": pk}))
+        return redirect(_url_detalle_gasto(pk, bandeja=_bandeja_param(request)))
 
 
 class SolicitudGastoCerrarView(View):
@@ -1715,11 +1975,9 @@ class SolicitudGastoCerrarView(View):
         pago_consulta = consultar_pago_externo(actor=actor, solicitud_id=solicitud.pk)
         pago_importes = (
             {
-                "bruto": formatear_importe_es_ar(pago_consulta.monto_bruto),
-                "retencion_atp": formatear_importe_es_ar(
-                    pago_consulta.monto_retencion_atp
-                ),
-                "neto": formatear_importe_es_ar(pago_consulta.importe),
+                "bruto": pago_consulta.monto_bruto,
+                "retencion_atp": pago_consulta.monto_retencion_atp,
+                "neto": pago_consulta.importe,
             }
             if pago_consulta is not None
             else None
@@ -1748,7 +2006,8 @@ class SolicitudGastoCerrarView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        assert solicitud is not None
+        if solicitud is None:
+            raise Http404("Solicitud no encontrada.")
 
         evaluacion = evaluar_requisitos_cierre(solicitud)
         if evaluacion.ya_cerrada:
@@ -1780,7 +2039,8 @@ class SolicitudGastoCerrarView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        assert solicitud is not None
+        if solicitud is None:
+            raise Http404("Solicitud no encontrada.")
 
         form = CerrarSolicitudGastoForm(request.POST)
         if not form.is_valid():
@@ -1834,19 +2094,19 @@ class SolicitudGastoCerrarView(View):
             request,
             "Trámite cerrado administrativamente con documentación conforme.",
         )
-        return redirect(reverse("gastos:detalle", kwargs={"pk": pk}))
+        return redirect(_url_detalle_gasto(pk, bandeja=_bandeja_param(request)))
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoDatosTransferenciaView(View):
     """Agrega o corrige los datos de transferencia del titular.
 
     La ruta exige visibilidad del gasto, titularidad y ``gastos.presentar``. El
     servicio revalida y serializa la escritura con el pago sobre la misma fila
-    del gasto. Una pantalla bloqueada no ofrece el formulario; un POST bloqueado
-    conserva lo ingresado y responde 409 sin escribir.
+    del gasto. Un GET autorizado consolida el recorrido en el detalle con el
+    panel inline abierto; un POST bloqueado conserva lo ingresado y responde 409
+    sin escribir.
     """
-
-    template_name = "gastos/datos_transferencia_form.html"
 
     def _solicitud_autorizada(
         self, request: HttpRequest, pk: int
@@ -1866,37 +2126,12 @@ class SolicitudGastoDatosTransferenciaView(View):
             )
         return actor, solicitud
 
-    @staticmethod
-    def _contexto(
-        actor: Any,
-        solicitud: Any,
-        form: DatosTransferenciaForm,
-    ) -> dict[str, Any]:
-        revisiones = (
-            consultar_revisiones_datos_transferencia(actor, solicitud.pk) or ()
-        )
-        actores_visibles = resolver_actores_visibles(
-            (rev.actor_id for rev in revisiones),
-            puede_ver_internos=has_capability(actor, "gastos.consultar_todas"),
-            titular_actor_id=solicitud.solicitante_id,
-        )
-        _marcar_campos_invalidos(form)
-        return {
-            "actor": actor,
-            "actores_visibles": actores_visibles,
-            "solicitud": solicitud,
-            "form": form,
-            "revision_actual": revisiones[-1] if revisiones else None,
-            "historial_datos": (
-                tuple(reversed(revisiones[:-1])) if revisiones else ()
-            ),
-        }
-
     def get(self, request: HttpRequest, pk: int) -> HttpResponse:
         result, solicitud = self._solicitud_autorizada(request, pk)
         if isinstance(result, HttpResponse):
             return result
         actor = result
+        bandeja = _bandeja_param(request)
 
         pago_registrado = _pago_externo_registrado(solicitud)
         if not puede_editar_datos_transferencia(
@@ -1920,19 +2155,15 @@ class SolicitudGastoDatosTransferenciaView(View):
                 raise PermissionDenied(
                     "No podés modificar los datos de transferencia de este gasto."
                 )
-            return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
+            return redirect(_url_detalle_gasto(solicitud.pk, bandeja=bandeja))
 
-        revisiones = (
-            consultar_revisiones_datos_transferencia(actor, solicitud.pk) or ()
-        )
-        actual = revisiones[-1] if revisiones else None
-        form = DatosTransferenciaForm(
-            initial=datos_de_revision(actual) if actual is not None else {}
-        )
-        return render(
-            request,
-            self.template_name,
-            self._contexto(actor, solicitud, form),
+        return redirect(
+            _url_detalle_gasto(
+                solicitud.pk,
+                abrir="transferencia",
+                bandeja=bandeja,
+                fragment="datos-transferencia",
+            )
         )
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
@@ -1940,12 +2171,16 @@ class SolicitudGastoDatosTransferenciaView(View):
         if isinstance(result, HttpResponse):
             return result
         actor = result
-        es_detalle = (request.POST.get("origen_transferencia") or "").strip() == "detalle"
+        bandeja = _bandeja_param(request)
 
         centro_costo_default = ""
-        if es_detalle and not request.POST.get("centro_costo", "").strip():
+        if not request.POST.get("centro_costo", "").strip():
             centro_costo_default = centro_costo_transferencia_por_defecto(solicitud)
-        form = DatosTransferenciaForm(request.POST, centro_costo_default=centro_costo_default)
+        form = DatosTransferenciaForm(
+            request.POST,
+            centro_costo_default=centro_costo_default,
+            incluir_proveedor_frecuente=True,
+        )
         status = 400
         if form.is_valid():
             try:
@@ -1953,6 +2188,7 @@ class SolicitudGastoDatosTransferenciaView(View):
                     actor=actor,
                     solicitud_id=solicitud.pk,
                     datos=form.datos_transferencia,
+                    origen_proveedor_frecuente=form.origen_proveedor_frecuente,
                 )
             except DatosTransferenciaNotFoundError as exc:
                 raise Http404("Solicitud inexistente o no visible.") from exc
@@ -1971,29 +2207,19 @@ class SolicitudGastoDatosTransferenciaView(View):
                     f"{revision.numero_revision}. No modifican el pago ni el "
                     "estado de la solicitud.",
                 )
-                return redirect(
-                    reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
-                )
+                return redirect(_url_detalle_gasto(solicitud.pk, bandeja=bandeja))
 
-        if es_detalle:
-            context = _solicitud_detail_context(
-                actor,
-                solicitud,
-                detalle_datos_transferencia_form=form,
-                detalle_datos_transferencia_con_error=True,
-                bandeja=_bandeja_param(request),
-            )
-            return render(
-                request,
-                "gastos/solicitud_detail.html",
-                context,
-                status=status,
-            )
-
+        context = _solicitud_detail_context(
+            actor,
+            solicitud,
+            detalle_datos_transferencia_form=form,
+            detalle_datos_transferencia_con_error=True,
+            bandeja=bandeja,
+        )
         return render(
             request,
-            self.template_name,
-            self._contexto(actor, solicitud, form),
+            "gastos/solicitud_detail.html",
+            context,
             status=status,
         )
 
@@ -2016,6 +2242,7 @@ class SolicitudGastoDocumentosView(View):
                     HttpResponse(
                         "El trámite fue cerrado administrativamente y no admite nuevos respaldos.",
                         status=409,
+                        content_type="text/plain; charset=utf-8",
                     ),
                     None,
                 )
@@ -2038,17 +2265,16 @@ class SolicitudGastoDocumentosView(View):
         result, solicitud = self._solicitud_autorizada(request, pk)
         if isinstance(result, HttpResponse):
             return result
-        reemplaza_param = request.GET.get("reemplaza")
+        reemplaza_param = (request.GET.get("reemplaza") or "").strip()
         bandeja = _bandeja_param(request)
-        form, versiones = _formulario_aporte_documental(
-            result, solicitud, preseleccionar_reemplaza_id=reemplaza_param
-        )
-        return render(
-            request,
-            "gastos/documento_form.html",
-            _contexto_formulario_aporte(
-                result, solicitud, form, versiones, bandeja=bandeja
-            ),
+        return redirect(
+            _url_detalle_gasto(
+                solicitud.pk,
+                abrir="respaldo",
+                reemplaza=reemplaza_param,
+                bandeja=bandeja,
+                fragment="cargar-respaldo",
+            )
         )
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
@@ -2104,34 +2330,26 @@ class SolicitudGastoDocumentosView(View):
                         )
                     )
 
-        if es_detalle:
-            context = _solicitud_detail_context(
-                actor,
-                solicitud,
-                detalle_aporte_form=form,
-                detalle_aporte_versiones=versiones,
-                detalle_aporte_con_error=True,
-                bandeja=bandeja,
-            )
-            return render(
-                request,
-                "gastos/solicitud_detail.html",
-                context,
-                status=status,
-            )
-
+        context = _solicitud_detail_context(
+            actor,
+            solicitud,
+            detalle_aporte_form=form,
+            detalle_aporte_versiones=versiones,
+            detalle_aporte_con_error=True,
+            bandeja=bandeja,
+        )
         return render(
             request,
-            "gastos/documento_form.html",
-            _contexto_formulario_aporte(
-                actor, solicitud, form, versiones, bandeja=bandeja
-            ),
+            "gastos/solicitud_detail.html",
+            context,
             status=status,
         )
 
 
 class SolicitudGastoDecidirView(View):
     """Registro de la decisión humana autorizada sobre una solicitud."""
+
+    http_method_names = ["post"]
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         result = _enforce_actor(request)
@@ -2151,12 +2369,9 @@ class SolicitudGastoDecidirView(View):
                 expected_version=version,
                 motivo=motivo,
             )
-            url_detalle = reverse("gastos:detalle", kwargs={"pk": pk})
             if action == "revertir":
                 messages.success(request, "Decisión revertida.")
-                bandeja = request.GET.get("bandeja")
-                if bandeja:
-                    url_detalle += "?" + urlencode({"bandeja": bandeja})
+            url_detalle = _url_detalle_gasto(pk, bandeja=_bandeja_param(request))
             return redirect(url_detalle)
         except ExpenseNotFoundError as exc:
             raise Http404("Solicitud inexistente o no visible.") from exc
@@ -2187,7 +2402,11 @@ class SolicitudGastoDecidirView(View):
                     context,
                     status=400,
                 )
-            return HttpResponse(str(exc), status=400)
+            return HttpResponse(
+                str(exc),
+                status=400,
+                content_type="text/plain; charset=utf-8",
+            )
         except (ConcurrencyConflictError, InvalidTransitionError):
             if action == "revertir":
                 return self._error_reversion(request, actor, pk)
@@ -2247,10 +2466,8 @@ class SolicitudGastoDecidirView(View):
             status=400 if error_entrada is not None else 409,
         )
 
-    def get(self, request: HttpRequest, pk: int) -> HttpResponse:
-        return HttpResponseNotAllowed(["POST"])
 
-
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoPagoView(View):
     """Formulario y registro documentado del pago externo de una solicitud aceptada.
 
@@ -2296,6 +2513,7 @@ class SolicitudGastoPagoView(View):
         form = PagoExternoForm(
             opciones_documentales=opciones,
             initial={
+                "fecha_pago": timezone.localdate().isoformat(),
                 "monto_bruto": self._fmt_ar(monto_estimado),
                 "monto_retencion_atp": "0,00",
                 "atp_decision": "ahora",
@@ -2423,7 +2641,11 @@ class SolicitudGastoPagoView(View):
                 status=409,
             )
         except PaymentConflictError as exc:
-            return HttpResponse(str(exc), status=409)
+            return HttpResponse(
+                str(exc),
+                status=409,
+                content_type="text/plain; charset=utf-8",
+            )
         except DocumentVerificationError:
             opciones_actualizadas = _listar_opciones_documentales(
                 proveedor, actor, solicitud
@@ -2472,7 +2694,7 @@ class SolicitudGastoPagoView(View):
             "Pago externo registrado. El comprobante bancario queda disponible "
             "según tus permisos documentales.",
         )
-        return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
+        return redirect(_url_detalle_gasto(solicitud.pk, bandeja=_bandeja_param(request)))
 
     @staticmethod
     def _exigir_capacidades_documentales(actor: Any) -> None:
@@ -2529,13 +2751,18 @@ class SolicitudGastoPagoView(View):
                 status=400,
             )
         except (PaymentInvalidExpenseStateError, PaymentConflictError) as exc:
-            return HttpResponse(str(exc), status=409)
+            return HttpResponse(
+                str(exc),
+                status=409,
+                content_type="text/plain; charset=utf-8",
+            )
         except DocumentVerificationError:
             return HttpResponse(
                 "No se pudo verificar el respaldo comercial del pago.",
                 status=409,
+                content_type="text/plain; charset=utf-8",
             )
-        return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
+        return redirect(_url_detalle_gasto(solicitud.pk, bandeja=_bandeja_param(request)))
 
     def _reenviar_si_aparecio_pago(
         self, request: HttpRequest, actor: Any, solicitud: Any
@@ -2563,10 +2790,6 @@ class SolicitudGastoPagoView(View):
         formulario_habilitado: bool = True,
     ) -> dict[str, Any]:
         base_imponible = obtener_base_imponible_atp()
-        aplica_atp = (
-            solicitud.monto_estimado is not None
-            and solicitud.monto_estimado >= base_imponible
-        )
         revisiones = consultar_revisiones_datos_transferencia(actor, solicitud.pk) or ()
         datos_actuales = revisiones[-1] if revisiones else None
 
@@ -2599,13 +2822,15 @@ class SolicitudGastoPagoView(View):
             elif texto.count(".") > 1:
                 texto = texto.replace(".", "")
             try:
-                return Decimal(texto)
-            except Exception:
+                numero = Decimal(texto)
+            except (ValueError, InvalidOperation):
                 return None
+            return numero if numero.is_finite() else None
 
         bruto_valor = _decimal_formulario(form["monto_bruto"].value())
         if bruto_valor is None:
             bruto_valor = solicitud.monto_estimado
+        aplica_atp = bruto_valor is not None and bruto_valor >= base_imponible
         retencion_raw = form["monto_retencion_atp"].value()
         if form.is_bound and retencion_raw in (None, ""):
             retencion_valor = None
@@ -2647,12 +2872,21 @@ class SolicitudGastoPagoView(View):
             if opcion_sel is not None:
                 respaldo_seleccionado_etiqueta = PagoExternoForm._etiqueta_opcion(opcion_sel)
 
+        fecha_raw = str(form["fecha_pago"].value() or "").strip()
+        fecha_partes = fecha_raw.split("-")
+        fecha_inicial_legible = (
+            f"{fecha_partes[2]}/{fecha_partes[1]}/{fecha_partes[0]}"
+            if len(fecha_partes) == 3 and all(p.isdigit() for p in fecha_partes)
+            else "—"
+        )
+
         return {
             "solicitud": solicitud,
             "solicitante_nombre": solicitante_display,
             "solicitante_email": solicitante_email,
             "actor": actor,
             "form": form,
+            "fecha_inicial_legible": fecha_inicial_legible,
             "opciones_documentales": opciones,
             "respaldo_seleccionado_etiqueta": respaldo_seleccionado_etiqueta,
             "formulario_habilitado": formulario_habilitado,
@@ -2663,17 +2897,9 @@ class SolicitudGastoPagoView(View):
             "base_imponible_atp": base_imponible,
             "base_imponible_atp_formateada": SolicitudGastoPagoView._fmt_ar(base_imponible),
             "aplica_atp": aplica_atp,
-            "bruto_inicial": SolicitudGastoPagoView._fmt_ar(bruto_valor),
-            "retencion_inicial": (
-                SolicitudGastoPagoView._fmt_ar(retencion_valor)
-                if retencion_valor is not None
-                else "—"
-            ),
-            "neto_inicial": (
-                SolicitudGastoPagoView._fmt_ar(neto_inicial)
-                if neto_inicial is not None
-                else "—"
-            ),
+            "bruto_inicial": bruto_valor,
+            "retencion_inicial": retencion_valor,
+            "neto_inicial": neto_inicial,
             "monto_estimado_formateado": SolicitudGastoPagoView._fmt_ar(
                 solicitud.monto_estimado
             ),
@@ -2687,6 +2913,7 @@ class SolicitudGastoPagoView(View):
         }
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoPagoRectificarView(View):
     """Rectificación autorizada de datos y comprobante, con versión esperada."""
 
@@ -2711,6 +2938,12 @@ class SolicitudGastoPagoRectificarView(View):
         actor, solicitud, pago = self._solicitud_autorizada(request, pk)
         if isinstance(actor, HttpResponse):
             return actor
+        if CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists():
+            messages.info(
+                request,
+                "La solicitud ya fue cerrada administrativamente y el pago no puede rectificarse.",
+            )
+            return redirect(_url_detalle_gasto(solicitud.pk, bandeja=_bandeja_param(request)))
         return render(
             request,
             self.template_name,
@@ -2800,7 +3033,7 @@ class SolicitudGastoPagoRectificarView(View):
             f"Pago rectificado a la versión {pago.version}. La historia anterior "
             "se conserva.",
         )
-        return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
+        return redirect(_url_detalle_gasto(solicitud.pk, bandeja=_bandeja_param(request)))
 
     @staticmethod
     def _formulario(pago: PagoExterno) -> RectificacionPagoForm:
@@ -2808,8 +3041,8 @@ class SolicitudGastoPagoRectificarView(View):
             initial={
                 "version_esperada": pago.version,
                 "fecha_pago": pago.fecha_pago.isoformat(),
-                "monto_bruto": f"{pago.monto_bruto:.2f}",
-                "monto_retencion_atp": f"{pago.monto_retencion_atp:.2f}",
+                "monto_bruto": SolicitudGastoPagoView._fmt_ar(pago.monto_bruto),
+                "monto_retencion_atp": SolicitudGastoPagoView._fmt_ar(pago.monto_retencion_atp),
                 "referencia_externa": pago.referencia_externa,
                 "referencia_atp": pago.referencia_atp,
             }
@@ -2845,6 +3078,7 @@ class SolicitudGastoPagoRectificarView(View):
         }
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoPagoATPView(View):
     """Incorporación posterior de la constancia ATP pendiente."""
 
@@ -2864,7 +3098,11 @@ class SolicitudGastoPagoATPView(View):
         if pago is None:
             raise Http404("La solicitud no tiene un pago registrado.")
         if pago.monto_retencion_atp <= Decimal("0.00") or pago.constancia_atp_id is not None:
-            return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk})), None, None
+            return (
+                redirect(_url_detalle_gasto(solicitud.pk, bandeja=_bandeja_param(request))),
+                None,
+                None,
+            )
         if not has_capability(actor, "documentos.incorporar") or not has_capability(
             actor, "gastos.consultar_todas"
         ):
@@ -2954,7 +3192,7 @@ class SolicitudGastoPagoATPView(View):
             "Constancia ATP incorporada. El pendiente documental quedó resuelto; "
             "esto no cierra el trámite.",
         )
-        return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
+        return redirect(_url_detalle_gasto(solicitud.pk, bandeja=_bandeja_param(request)))
 
     @staticmethod
     def _contexto(
@@ -2979,74 +3217,151 @@ def _puede_administrar_catalogos(actor: Any) -> bool:
     """Verifica si el actor posee facultades para administrar catálogos y parámetros."""
     if actor is None:
         return False
-    return has_capability(actor, "gastos.decidir") or has_capability(
-        actor, "gastos.registrar_pago"
+    return (
+        has_capability(actor, "gastos.decidir")
+        or has_capability(actor, "gastos.registrar_pago")
+        or has_capability(actor, "gestion.configurar")
     )
 
 
-CentroCostoEdicionForm = forms.modelform_factory(CentroCosto, fields=["nombre"])
+def _puede_administrar_proveedores_frecuentes(actor: Any) -> bool:
+    """Sólo perfiles con gastos.registrar_pago acceden a datos bancarios del catálogo (SPEC-013)."""
+    if actor is None:
+        return False
+    return has_capability(actor, "gastos.registrar_pago")
 
 
-def contexto_catalogos(actor):
-    centros = CentroCosto.objects.all().order_by("nombre")
-    centro_form = CentroCostoForm()
-    atp_form = ParametrosATPForm(
-        initial={
-            "base_imponible_atp": obtener_base_imponible_atp(),
-            "alicuota_atp": obtener_alicuota_atp(),
-        }
+def contexto_catalogos(
+    actor,
+    *,
+    incluir_centros: bool = True,
+    incluir_proveedores: bool = True,
+    incluir_atp: bool = True,
+):
+    centros = (
+        CentroCosto.objects.all().order_by(Lower("nombre"), "pk")
+        if incluir_centros
+        else CentroCosto.objects.none()
     )
-    return dict(actor=actor, centros_costo=centros, centro_form=centro_form, atp_form=atp_form)
+    centro_form = CentroCostoForm() if incluir_centros else None
+    puede_proveedores = _puede_administrar_proveedores_frecuentes(actor)
+    proveedores = (
+        ProveedorFrecuente.objects.all().order_by(Lower("nombre"), "pk")
+        if incluir_proveedores and puede_proveedores
+        else ProveedorFrecuente.objects.none()
+    )
+    proveedor_form = (
+        ProveedorFrecuenteForm() if incluir_proveedores and puede_proveedores else None
+    )
+    atp_form = (
+        ParametrosATPForm(
+            initial={
+                "base_imponible_atp": obtener_base_imponible_atp(),
+            }
+        )
+        if incluir_atp
+        else None
+    )
+    return dict(
+        actor=actor,
+        centros_costo=centros,
+        centro_form=centro_form,
+        puede_administrar_proveedores=puede_proveedores,
+        proveedores_frecuentes=proveedores,
+        proveedor_form=proveedor_form,
+        atp_form=atp_form,
+    )
 
 
-def _resolver_retorno_catalogos(request: HttpRequest, actor: Any) -> tuple[str, bool]:
-    """Devuelve (url_destino, desde_configuracion) validando `next` de forma estricta."""
+def _resolver_retorno_catalogos_detalle(
+    request: HttpRequest,
+    actor: Any,
+    *,
+    seccion_defecto: str = "centros",
+) -> tuple[str, bool, str]:
+    """Devuelve (url_destino, desde_configuracion, seccion) validando `next` de forma estricta."""
     default_url = reverse("gastos:gestion_catalogos")
     raw_next = request.POST.get("next", "").strip()
     if not raw_next or not has_capability(actor, "gestion.configurar"):
-        return default_url, False
+        return default_url, False, seccion_defecto
     if not url_has_allowed_host_and_scheme(
         raw_next,
         allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
-        return default_url, False
+        return default_url, False, seccion_defecto
     parsed = urlsplit(raw_next)
     config_gasto_path = reverse("gestion:configuracion", args=["GASTO"])
     if parsed.scheme or parsed.netloc or parsed.path != config_gasto_path:
-        return default_url, False
-    return f"{config_gasto_path}?seccion=catalogos", True
+        return default_url, False, seccion_defecto
+    raw_seccion = parse_qs(parsed.query).get("seccion", [""])[0].strip().lower()
+    if raw_seccion in {"centros", "proveedores", "parametros"}:
+        if raw_seccion == "proveedores" and not _puede_administrar_proveedores_frecuentes(actor):
+            seccion_final = seccion_defecto
+        else:
+            seccion_final = raw_seccion
+    else:
+        seccion_final = seccion_defecto
+    return f"{config_gasto_path}?seccion={seccion_final}", True, seccion_final
+
+
+def _resolver_retorno_catalogos(
+    request: HttpRequest,
+    actor: Any,
+    *,
+    seccion_defecto: str = "centros",
+) -> tuple[str, bool]:
+    """Devuelve (url_destino, desde_configuracion) validando `next` de forma estricta."""
+    destino, desde_config, _ = _resolver_retorno_catalogos_detalle(
+        request, actor, seccion_defecto=seccion_defecto
+    )
+    return destino, desde_config
 
 
 def _render_error_catalogos(
     request: HttpRequest,
     actor: Any,
     contexto_catalogos_error: dict[str, Any],
+    *,
+    seccion_defecto: str = "centros",
 ) -> HttpResponse:
-    """Re-renderiza Configuración (con <details> abierto) o Catálogos según el origen del POST."""
-    destino, desde_configuracion = _resolver_retorno_catalogos(request, actor)
+    """Re-renderiza Hub de Configuración o Catálogos según el origen del POST."""
+    _destino, desde_configuracion, _seccion_destino = _resolver_retorno_catalogos_detalle(
+        request, actor, seccion_defecto=seccion_defecto
+    )
+    _marcar_campos_invalidos(
+        contexto_catalogos_error.get("centro_form"),
+        contexto_catalogos_error.get("proveedor_form"),
+        contexto_catalogos_error.get("atp_form"),
+        contexto_catalogos_error.get("centro_edicion_form"),
+        contexto_catalogos_error.get("proveedor_edicion_form"),
+    )
     if desde_configuracion:
-        from gestion.formularios import esquema_editor
+        from gestion.views import contexto_hub_configuracion
 
-        revision, campos = esquema_editor("GASTO")
-        contexto = {
-            "actor": actor,
-            "circuito": "GASTO",
-            "revision": revision,
-            "campos": campos,
-            "catalogos_abierto": True,
-            "catalogos_next_url": destino,
-            **contexto_catalogos_error,
-        }
-        return render(request, "gestion/configuracion.html", contexto, status=400)
-    return render(
+        contexto = contexto_hub_configuracion(
+            request,
+            actor,
+            "GASTO",
+            seccion=seccion_defecto,
+            overrides=contexto_catalogos_error,
+        )
+        response = render(request, "gestion/configuracion.html", contexto, status=400)
+        add_never_cache_headers(response)
+        return response
+    base_catalogos = contexto_catalogos(actor)
+    base_catalogos.update(contexto_catalogos_error)
+    response = render(
         request,
         "gastos/gestion_catalogos.html",
-        {"actor": actor, **contexto_catalogos_error},
+        base_catalogos,
         status=400,
     )
+    add_never_cache_headers(response)
+    return response
 
 
+@method_decorator(never_cache, name="dispatch")
 class GestionCatalogosView(View):
     """Administración de catálogos (centros de costo) y parámetros de Cooperadora."""
 
@@ -3061,28 +3376,36 @@ class GestionCatalogosView(View):
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request: HttpRequest) -> HttpResponse:
-        return render(request, "gastos/gestion_catalogos.html", contexto_catalogos(self.actor))
+        response = render(request, "gastos/gestion_catalogos.html", contexto_catalogos(self.actor))
+        add_never_cache_headers(response)
+        return response
 
     def post(self, request: HttpRequest) -> HttpResponse:
         action = request.POST.get("action", "").strip()
-        centros = CentroCosto.objects.all().order_by("nombre")
-        destino, _ = _resolver_retorno_catalogos(request, self.actor)
+        centros = CentroCosto.objects.all().order_by(Lower("nombre"), "pk")
+        seccion_defecto = "parametros" if action == "actualizar_atp" else "centros"
+        destino, _ = _resolver_retorno_catalogos(
+            request, self.actor, seccion_defecto=seccion_defecto
+        )
 
         if action == "crear_centro":
             centro_form = CentroCostoForm(request.POST)
             atp_form = ParametrosATPForm(
                 initial={
                     "base_imponible_atp": obtener_base_imponible_atp(),
-                    "alicuota_atp": obtener_alicuota_atp(),
                 }
             )
             if centro_form.is_valid():
-                centro_form.save()
-                messages.success(
-                    request,
-                    f"Centro de costo '{centro_form.instance.nombre}' creado exitosamente.",
-                )
-                return redirect(destino)
+                try:
+                    centro_form.save()
+                except ValidationError as exc:
+                    centro_form.add_error(None, exc)
+                else:
+                    messages.success(
+                        request,
+                        f"Centro de costo '{centro_form.instance.nombre}' creado exitosamente.",
+                    )
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
@@ -3091,6 +3414,7 @@ class GestionCatalogosView(View):
                     "centro_form": centro_form,
                     "atp_form": atp_form,
                 },
+                seccion_defecto="centros",
             )
 
         if action == "editar_centro":
@@ -3103,10 +3427,13 @@ class GestionCatalogosView(View):
                 request.POST, instance=centro, auto_id=f"id_centro_{centro.pk}_%s"
             )
             if edicion_form.is_valid():
-                centro.nombre = edicion_form.cleaned_data["nombre"]
-                centro.save(update_fields=["nombre"])
-                messages.success(request, "Nombre del centro de costo actualizado.")
-                return redirect(destino)
+                try:
+                    edicion_form.save()
+                except ValidationError as exc:
+                    edicion_form.add_error(None, exc)
+                else:
+                    messages.success(request, "Nombre del centro de costo actualizado.")
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
@@ -3116,28 +3443,31 @@ class GestionCatalogosView(View):
                     "atp_form": ParametrosATPForm(
                         initial={
                             "base_imponible_atp": obtener_base_imponible_atp(),
-                            "alicuota_atp": obtener_alicuota_atp(),
                         }
                     ),
                     "centro_editado_id": centro.pk,
                     "centro_edicion_form": edicion_form,
                 },
+                seccion_defecto="centros",
             )
 
         if action == "actualizar_atp":
             atp_form = ParametrosATPForm(request.POST)
             centro_form = CentroCostoForm()
             if atp_form.is_valid():
-                actualizar_parametros_atp(
-                    base_imponible=atp_form.cleaned_data["base_imponible_atp"],
-                    alicuota=atp_form.cleaned_data["alicuota_atp"],
-                    actor=self.actor,
-                )
-                messages.success(
-                    request,
-                    "Parámetros de retención ATP actualizados exitosamente.",
-                )
-                return redirect(destino)
+                try:
+                    actualizar_base_imponible_atp(
+                        base_imponible=atp_form.cleaned_data["base_imponible_atp"],
+                        actor=self.actor,
+                    )
+                except ValidationError as exc:
+                    atp_form.add_error("base_imponible_atp", exc)
+                else:
+                    messages.success(
+                        request,
+                        "Parámetro de retención ATP actualizado exitosamente.",
+                    )
+                    return redirect(destino)
             return _render_error_catalogos(
                 request,
                 self.actor,
@@ -3146,27 +3476,108 @@ class GestionCatalogosView(View):
                     "centro_form": centro_form,
                     "atp_form": atp_form,
                 },
+                seccion_defecto="parametros",
             )
 
         return redirect(destino)
 
 
+def _espera_json(request: HttpRequest) -> bool:
+    """Detecta peticiones AJAX/JSON progresivas para responder JsonResponse."""
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return True
+    accept = request.headers.get("Accept", "")
+    return "application/json" in accept.lower()
+
+
+def _resolver_actor_toggle(request: HttpRequest) -> tuple[Any, HttpResponse | None]:
+    """Resuelve actor en vistas toggle; devuelve 401 JSON ante sesión expirada en AJAX."""
+    if _espera_json(request):
+        actor = resolve_actor(request)
+        if actor is None:
+            return None, JsonResponse(
+                {"ok": False, "error": "Sesión expirada. Volvé a iniciar sesión."},
+                status=401,
+            )
+        return actor, None
+    result = _enforce_actor(request)
+    if isinstance(result, HttpResponse):
+        return None, result
+    return result, None
+
+
+def _parsear_estado_activo_destino(request: HttpRequest) -> bool | None:
+    """Interpreta el estado destino explícito (`activo` = '1' o '0') para toggles idempotentes."""
+    raw = request.POST.get("activo", "").strip()
+    if raw == "1":
+        return True
+    if raw == "0":
+        return False
+    return None
+
+
 class CentroCostoToggleActivoView(View):
-    """Activa o desactiva (baja lógica) un centro de costo existente."""
+    """Activa o desactiva (baja lógica) de forma idempotente un centro de costo existente."""
+
+    http_method_names = ["post"]
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
-        result = _enforce_actor(request)
-        if isinstance(result, HttpResponse):
-            return result
-        actor = result
+        espera_json = _espera_json(request)
+        actor, respuesta_auth = _resolver_actor_toggle(request)
+        if respuesta_auth is not None:
+            return respuesta_auth
+
         if not _puede_administrar_catalogos(actor):
+            if espera_json:
+                return JsonResponse(
+                    {"ok": False, "error": "No tenés permiso para administrar catálogos."},
+                    status=403,
+                )
             raise PermissionDenied("No posee permisos para administrar catálogos.")
 
-        centro = get_object_or_404(CentroCosto, pk=pk)
-        centro.activo = not centro.activo
-        centro.save(update_fields=["activo"])
-        estado_desc = "activado" if centro.activo else "desactivado"
-        messages.info(request, f"Centro de costo '{centro.nombre}' {estado_desc}.")
-        destino, _ = _resolver_retorno_catalogos(request, actor)
+        estado_destino = _parsear_estado_activo_destino(request)
+        if estado_destino is None:
+            if espera_json:
+                return JsonResponse(
+                    {"ok": False, "error": "Estado destino inválido."},
+                    status=400,
+                )
+            return HttpResponseBadRequest("Estado destino inválido.")
+
+        if espera_json:
+            centro = CentroCosto.objects.filter(pk=pk).first()
+            if centro is None:
+                return JsonResponse(
+                    {"ok": False, "error": "Centro de costo no encontrado."},
+                    status=404,
+                )
+        else:
+            centro = get_object_or_404(CentroCosto, pk=pk)
+
+        hubo_cambio = centro.activo != estado_destino
+        if hubo_cambio:
+            centro.activo = estado_destino
+            centro.save(update_fields=["activo"])
+            estado_desc = "activado" if centro.activo else "desactivado"
+            mensaje = f"Centro de costo '{centro.nombre}' {estado_desc}."
+        else:
+            estado_actual = "activo" if centro.activo else "inactivo"
+            mensaje = f"El centro de costo '{centro.nombre}' ya se encontraba {estado_actual}."
+
+        if espera_json:
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "id": centro.pk,
+                    "activo": centro.activo,
+                    "nombre": centro.nombre,
+                    "cambio": hubo_cambio,
+                    "mensaje": mensaje,
+                },
+                status=200,
+            )
+
+        messages.info(request, mensaje)
+        destino, _ = _resolver_retorno_catalogos(request, actor, seccion_defecto="centros")
         return redirect(destino)
 

@@ -1,0 +1,692 @@
+/* Estilos encapsulados de Históricos e IPC (Reporte directivo + Hub de Configuración). */
+
+/* -------------------------------------------------------------------------
+ * 1. Reporte histórico y evolución (.hist-wrap sobre .rep-wrap)
+ * ------------------------------------------------------------------------- */
+.hist-wrap .hist-control-main {
+  align-items: flex-end;
+}
+
+.hist-wrap .hist-control-group {
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+.hist-wrap .hist-fld-centro {
+  flex: 1 1 230px;
+  max-width: 340px;
+}
+
+.hist-wrap .hist-form-errors {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--st-danger-bg);
+  color: var(--st-danger-fg);
+  font-size: var(--text-sm);
+}
+
+.hist-wrap .hist-form-errors ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.hist-wrap .hist-badge-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--brand-soft);
+  color: var(--brand-link);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+}
+
+.hist-wrap .hist-advanced-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hist-wrap .hist-advanced-fields input,
+.hist-wrap .hist-advanced-fields select {
+  width: 100%;
+  min-width: 0;
+}
+
+.hist-wrap .hist-excluir-fieldset {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hist-wrap .hist-excluir-fieldset legend {
+  padding: 0;
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.hist-wrap .hist-excluir-lista > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+
+.hist-wrap .hist-excluir-lista label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctrl-h-sm);
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--font-normal);
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.hist-wrap .hist-meta-origen {
+  overflow-wrap: anywhere;
+}
+
+/* Avisos de IPC */
+.hist-wrap .hist-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.hist-wrap .hist-notice p {
+  margin: 0;
+}
+
+.hist-wrap .hist-notice--warning {
+  background: var(--st-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--st-warning-fg);
+}
+
+.hist-wrap .hist-notice--warning .hist-notice-body {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.hist-wrap .hist-notice--warning strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.hist-wrap .hist-notice--subtle {
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
+}
+
+.hist-wrap .hist-notice--subtle strong {
+  color: var(--ink-strong);
+}
+
+.hist-wrap .hist-faltantes-details {
+  margin-top: 6px;
+}
+
+.hist-wrap .hist-faltantes-details > summary {
+  color: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  min-height: var(--ctrl-h-sm);
+}
+
+/* KPIs */
+.hist-wrap .hist-kpi-grid {
+  grid-template-columns: 1.2fr 1fr 1fr 1.15fr;
+}
+
+.hist-wrap .hist-kpi-pico {
+  font-size: clamp(1.05rem, 1.5vw, 1.25rem);
+}
+
+/* Gráficos verticales (Evolución anual + Estacionalidad 12 meses) */
+.hist-wrap .hist-vchart-wrap {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  padding-top: 4px;
+}
+
+.hist-wrap .hist-vchart-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.hist-wrap .hist-vchart-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: max(100%, calc(var(--hist-cols, 1) * 68px));
+}
+
+.hist-wrap .hist-vchart-plot {
+  position: relative;
+  height: 196px;
+  border-left: 1px solid var(--border-control);
+  border-bottom: 1px solid var(--border-control-hover);
+  display: grid;
+  grid-template-columns: repeat(var(--hist-cols, 1), minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 10px;
+  align-items: end;
+  background: linear-gradient(to bottom, var(--border-hairline) 1px, transparent 1px) 0 0 / 100% 25% repeat-y;
+}
+
+.hist-wrap .hist-vcol {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.hist-wrap .hist-vcol-val {
+  font-size: 10.5px;
+  font-weight: var(--font-semibold);
+  color: var(--ink-strong);
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.hist-wrap .hist-vcol-bar {
+  width: min(44px, 72%);
+  min-height: 4px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--brand-primary);
+  box-shadow: var(--shadow-xs);
+  transition: height var(--transition-normal);
+}
+
+.hist-wrap .hist-vchart-xaxis {
+  display: grid;
+  grid-template-columns: repeat(var(--hist-cols, 1), minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 10px 0;
+  text-align: center;
+}
+
+/* Variante compacta 12 meses */
+.hist-wrap .hist-vchart-wrap--compact .vchart-yaxis {
+  height: 164px;
+}
+
+.hist-wrap .hist-vchart-stage--meses {
+  min-width: max(100%, 420px);
+}
+
+.hist-wrap .hist-vchart-plot--meses {
+  height: 164px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  padding: 0 8px;
+}
+
+.hist-wrap .hist-vchart-xaxis--meses {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px 8px 0;
+}
+
+.hist-wrap .hist-vcol-bar--mes {
+  width: min(22px, 82%);
+  background: var(--chart-bar-secondary);
+}
+
+.hist-wrap .hist-vcol-bar--vacio {
+  width: min(22px, 82%);
+  height: 2px;
+  min-height: 2px;
+  background: var(--border-subtle);
+  box-shadow: none;
+}
+
+/* Barras horizontales de centros */
+.hist-wrap .hist-hbar-share {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-normal);
+}
+
+/* Desplegables dentro de tarjetas */
+.hist-wrap .hist-card-details {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hist-wrap .hist-card-details > summary {
+  min-height: var(--ctrl-h-sm);
+  color: var(--brand-link);
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+}
+
+.hist-wrap .hist-tbl-wrap {
+  margin-top: 10px;
+}
+
+/* Referencia orientativa */
+.hist-wrap .hist-secondary-grid {
+  grid-template-columns: 1.15fr 0.85fr;
+}
+
+.hist-wrap .hist-ref-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.hist-wrap .hist-ref-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-muted);
+  min-width: 0;
+}
+
+.hist-wrap .hist-ref-item dt {
+  font-size: var(--text-xs);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.hist-wrap .hist-ref-item dd {
+  margin: 0;
+  font-size: clamp(1rem, 1.35vw, 1.2rem);
+  font-weight: var(--font-bold);
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
+}
+
+.hist-wrap .hist-ref-notas {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.hist-wrap .hist-ref-notas p {
+  margin: 0 0 6px;
+}
+
+.hist-wrap .hist-ref-notas p:last-child {
+  margin-bottom: 0;
+}
+
+.hist-wrap .hist-ref-notas b {
+  color: var(--ink-strong);
+}
+
+.hist-wrap .hist-ref-disclaimer {
+  color: var(--ink-primary);
+}
+
+.hist-wrap .hist-ref-pendiente {
+  padding: 16px;
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-muted);
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.hist-wrap .hist-ref-pendiente p {
+  margin: 0;
+}
+
+/* Metodología */
+.hist-wrap .hist-metodologia {
+  margin-bottom: 16px;
+}
+
+.hist-wrap .hist-metodologia > summary {
+  color: var(--ink-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+}
+
+.hist-wrap .hist-metodologia-body dl {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.hist-wrap .hist-metodologia-body dt {
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+  color: var(--ink-strong);
+}
+
+.hist-wrap .hist-metodologia-body dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-primary);
+  line-height: 1.45;
+}
+
+/* -------------------------------------------------------------------------
+ * 2. Hub de Configuración → Históricos e inflación
+ * ------------------------------------------------------------------------- */
+.hist-config-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.gestion-hist-form {
+  display: grid;
+  gap: 12px;
+}
+
+.gestion-hist-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  align-items: start;
+  gap: 10px 12px;
+}
+
+.gestion-hist-ipc-periodo {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.75fr) minmax(0, 1.15fr);
+}
+
+.gestion-hist-ipc-origen {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  margin-top: 10px;
+}
+
+.gestion-hist-campo {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.gestion-hist-campo label {
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+}
+
+.gestion-hist-campo input,
+.gestion-hist-campo select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.gestion-hist-campo .errorlist {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--st-danger-fg);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+}
+
+.gestion-hist-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.hist-cfg-form-actions {
+  margin-top: 16px;
+}
+
+.hist-cfg-pagination {
+  margin-top: 14px;
+}
+
+.hist-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-muted);
+}
+
+.hist-preview-stats > div {
+  padding: 12px 14px;
+}
+
+.hist-preview-stats > div + div {
+  border-inline-start: 1px solid var(--border-hairline);
+}
+
+.hist-preview-stats dt {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+}
+
+.hist-preview-stats dd {
+  margin: 4px 0 0;
+  color: var(--ink-strong);
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+}
+
+.hist-cfg-table .hist-col-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hist-cfg-details {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-muted);
+}
+
+.hist-cfg-details > summary {
+  color: var(--ink-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+}
+
+.hist-cfg-details-body {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--ink-primary);
+}
+
+.hist-cfg-details-body ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+
+.hist-ipc-panel {
+  margin: 0 0 18px;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-muted);
+}
+
+.hist-ipc-panel h3 {
+  margin: 0 0 8px;
+  color: var(--ink-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: var(--font-semibold);
+}
+
+.hist-ipc-guia {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.hist-ipc-avanzado {
+  padding: 6px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.hist-ipc-avanzado > summary {
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+}
+
+/* -------------------------------------------------------------------------
+ * 3. Responsive y Print
+ * ------------------------------------------------------------------------- */
+@media (max-width: 1080px) {
+  .hist-wrap .hist-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hist-wrap .hist-secondary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 800px) {
+  .hist-wrap .hist-advanced-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hist-wrap .hist-ref-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hist-preview-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hist-preview-stats > div:nth-child(odd) {
+    border-inline-start: 0;
+  }
+
+  .hist-preview-stats > div:nth-child(n + 3) {
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
+@media (max-width: 959px) {
+  .hist-wrap table.dense.mob-cards tbody th {
+    display: block;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-strong);
+    font-weight: var(--font-semibold);
+  }
+}
+
+@media (max-width: 640px) {
+  .hist-wrap .hist-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hist-wrap .hist-fld-centro {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .hist-wrap .hist-pills-2 .pill:first-child {
+    grid-column: auto;
+  }
+
+  .hist-wrap .hist-vchart-plot {
+    height: 164px;
+  }
+
+  .gestion-hist-ipc-periodo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gestion-hist-ipc-periodo > .gestion-hist-campo:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .gestion-hist-ipc-origen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hist-cfg-table .hist-col-num {
+    text-align: left;
+  }
+
+  .hist-cfg-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: var(--font-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    margin-bottom: 2px;
+  }
+}
+
+@media print {
+  .hist-wrap .hist-control-bar,
+  .hist-wrap .hist-notice,
+  .hist-wrap .hist-card-details > summary,
+  .hist-wrap .hist-metodologia {
+    display: none;
+  }
+
+  .hist-wrap .hist-vchart-scroll {
+    overflow: visible;
+  }
+
+  .hist-wrap .card {
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+}

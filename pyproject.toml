@@ -10,4 +10,8 @@ line-length = 100
 extend-exclude = ["**/migrations/*.py"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S112", "S603", "S608"]
+"scripts/**" = ["S101", "S603"]

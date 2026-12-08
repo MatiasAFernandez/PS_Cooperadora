@@ -1,14 +1,20 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Presentar solicitud de gasto — PS Cooperadora{% endblock %}
+{% block title %}Presentar solicitud de gasto — Cooperadora UTN FRRe{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_detail.css' %}">
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_form.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
 <script src="{% static 'gastos/js/solicitud_importe.js' %}" defer></script>
-<script src="{% static 'gastos/js/documento_aporte.js' %}" defer></script>
+<script src="{% static 'js/visor_documentos.js' %}" defer></script>
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_respaldo.js' %}" defer></script>
+<script src="{% static 'gastos/js/solicitud_proveedor.js' %}" defer></script>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -124,7 +130,7 @@
         </div>
     {% endif %}
 
-    <form method="post" action="{% url 'gastos:presentar' %}" enctype="multipart/form-data">
+    <form method="post" action="{% url 'gastos:presentar' %}" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
 
         <div class="ns-section">
@@ -174,17 +180,6 @@
                         <div id="{{ form.centro_costo.id_for_label }}_error" class="ns-field-error" role="alert">{{ form.centro_costo.errors }}</div>
                     {% endif %}
                 </div>
-
-                <div class="ns-field{% if form.unidad_requirente.errors %} has-error{% endif %}">
-                    <div class="ns-label-row">
-                        <label for="{{ form.unidad_requirente.id_for_label }}">{{ form.unidad_requirente.label }}</label>
-                        {% include "comunes/_ayuda_campo.html" with field=form.unidad_requirente only %}
-                    </div>
-                    {{ form.unidad_requirente }}
-                    {% if form.unidad_requirente.errors %}
-                        <div id="{{ form.unidad_requirente.id_for_label }}_error" class="ns-field-error" role="alert">{{ form.unidad_requirente.errors }}</div>
-                    {% endif %}
-                </div>
             </div>
 
             <p class="ns-flow-help">
@@ -202,7 +197,7 @@
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
                     <span>Respaldo del gasto</span>
-                    <span class="badge badge-neutral">Opcional</span>
+                    <span class="field-optional">(Opcional al solicitar)</span>
                 </span>
                 <span class="ns-transfer-summary-right">
                     <span data-respaldo-tipo>{% if form.tipo_flujo.value == "REINTEGRO" %}Factura o ticket factura{% else %}Presupuesto o proforma{% endif %}</span>
@@ -213,11 +208,8 @@
             </summary>
 
             <div class="ns-transfer-body">
+                <p class="ns-transfer-context">Podés presentar la solicitud sin adjuntarlo ahora; si se aprueba, será obligatorio cargar presupuesto, proforma o factura para emitir el pago.</p>
                 <noscript><p class="ns-transfer-context">Compra directa: presupuesto o proforma. Reintegro: factura o ticket factura.</p></noscript>
-
-                {% if respaldo_form.files %}
-                    <p class="ns-transfer-context" role="status">Volvé a elegir el archivo antes de enviar.</p>
-                {% endif %}
 
                 {% if respaldo_form.non_field_errors %}
                     <div class="ns-error-box" role="alert">
@@ -225,16 +217,20 @@
                     </div>
                 {% endif %}
 
-                {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo %}
+                {% if respaldo_form.files %}
+                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" ocultar_label=True aviso_perdida="Volvé a elegir el archivo antes de enviar." %}
+                {% else %}
+                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" ocultar_label=True %}
+                {% endif %}
             </div>
         </details>
         {% endif %}
 
-        <details class="ns-transfer-details{% if datos_form.errors %} has-error{% endif %}" id="ns-transfer-details"{% if datos_form.errors or datos_form.titular_nombre.value or datos_form.identificacion.value or datos_form.cbu_alias.value or datos_form.correo_comprobante.value %} open{% endif %}>
+        <details class="ns-transfer-details{% if datos_form.errors or form.proveedor_frecuente.errors %} has-error{% endif %}" id="ns-transfer-details"{% if datos_form.errors or form.proveedor_frecuente.errors or form.proveedor_frecuente.value or datos_form.titular_nombre.value or datos_form.identificacion.value or datos_form.cbu_alias.value or datos_form.correo_comprobante.value %} open{% endif %}>
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
                     <span>Datos de transferencia bancaria</span>
-                    <span class="badge badge-neutral">Opcional</span>
+                    <span class="field-optional">(Opcional al solicitar)</span>
                 </span>
                 <span class="ns-transfer-summary-right">
                     <span>Cuenta destino</span>
@@ -245,59 +241,81 @@
             </summary>
 
             <div class="ns-transfer-body">
-                <p class="ns-transfer-context">
-                    El titular o beneficiario de la cuenta puede ser distinto de quien solicita. Si informás estos datos, completá los cuatro campos.
-                </p>
-
-                {% if datos_form.non_field_errors %}
-                    <div class="ns-error-box" role="alert">
-                        {{ datos_form.non_field_errors }}
+                <p class="ns-transfer-context">Presentar la solicitud no implica pago inmediato. Si resulta aprobada, estos datos serán obligatorios para realizar la transferencia.</p>
+                {% if tiene_proveedores_frecuentes %}
+                    <div class="ns-field ns-prov-picker{% if form.proveedor_frecuente.errors %} has-error{% endif %}">
+                        <div class="ns-label-row">
+                            <label for="{{ form.proveedor_frecuente.id_for_label }}">{{ form.proveedor_frecuente.label }} <span class="field-optional">(Opcional)</span></label>
+                        </div>
+                        {{ form.proveedor_frecuente }}
+                        {% if form.proveedor_frecuente.errors %}
+                            <div id="{{ form.proveedor_frecuente.id_for_label }}_error" class="ns-field-error" role="alert">{{ form.proveedor_frecuente.errors }}</div>
+                        {% endif %}
                     </div>
+                    <p class="ns-prov-note" data-prov-note hidden>
+                        <svg class="ns-prov-note-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                        <span>Se usarán los datos bancarios registrados para este proveedor.</span>
+                    </p>
                 {% endif %}
 
-                <div class="ns-grid-transfer">
-                    <div class="ns-field{% if datos_form.titular_nombre.errors %} has-error{% endif %}">
-                        <div class="ns-label-row">
-                            <label for="{{ datos_form.titular_nombre.id_for_label }}">{{ datos_form.titular_nombre.label }} de la cuenta</label>
-                            {% include "comunes/_ayuda_campo.html" with field=datos_form.titular_nombre only %}
-                        </div>
-                        {{ datos_form.titular_nombre }}
-                        {% if datos_form.titular_nombre.errors %}
-                            <div id="{{ datos_form.titular_nombre.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.titular_nombre.errors }}</div>
-                        {% endif %}
-                    </div>
+                <div data-transfer-manual>
+                    <p class="ns-transfer-context">
+                        El titular o beneficiario de la cuenta puede ser distinto de quien solicita. Si informás estos datos manualmente, completá los cuatro campos.
+                    </p>
 
-                    <div class="ns-field{% if datos_form.identificacion.errors %} has-error{% endif %}">
-                        <div class="ns-label-row">
-                            <label for="{{ datos_form.identificacion.id_for_label }}">{{ datos_form.identificacion.label }}</label>
-                            {% include "comunes/_ayuda_campo.html" with field=datos_form.identificacion only %}
+                    {% if datos_form.non_field_errors %}
+                        <div class="ns-error-box" role="alert">
+                            {{ datos_form.non_field_errors }}
                         </div>
-                        {{ datos_form.identificacion }}
-                        {% if datos_form.identificacion.errors %}
-                            <div id="{{ datos_form.identificacion.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.identificacion.errors }}</div>
-                        {% endif %}
-                    </div>
+                    {% endif %}
 
-                    <div class="ns-field{% if datos_form.cbu_alias.errors %} has-error{% endif %}">
-                        <div class="ns-label-row">
-                            <label for="{{ datos_form.cbu_alias.id_for_label }}">{{ datos_form.cbu_alias.label }}</label>
-                            {% include "comunes/_ayuda_campo.html" with field=datos_form.cbu_alias only %}
+                    <div class="ns-grid-transfer">
+                        <div class="ns-field{% if datos_form.titular_nombre.errors %} has-error{% endif %}">
+                            <div class="ns-label-row">
+                                <label for="{{ datos_form.titular_nombre.id_for_label }}">{{ datos_form.titular_nombre.label }}</label>
+                                {% include "comunes/_ayuda_campo.html" with field=datos_form.titular_nombre only %}
+                            </div>
+                            {{ datos_form.titular_nombre }}
+                            {% if datos_form.titular_nombre.errors %}
+                                <div id="{{ datos_form.titular_nombre.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.titular_nombre.errors }}</div>
+                            {% endif %}
                         </div>
-                        {{ datos_form.cbu_alias }}
-                        {% if datos_form.cbu_alias.errors %}
-                            <div id="{{ datos_form.cbu_alias.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.cbu_alias.errors }}</div>
-                        {% endif %}
-                    </div>
 
-                    <div class="ns-field{% if datos_form.correo_comprobante.errors %} has-error{% endif %}">
-                        <div class="ns-label-row">
-                            <label for="{{ datos_form.correo_comprobante.id_for_label }}">{{ datos_form.correo_comprobante.label }}</label>
-                            {% include "comunes/_ayuda_campo.html" with field=datos_form.correo_comprobante only %}
+                        <div class="ns-field{% if datos_form.identificacion.errors %} has-error{% endif %}">
+                            <div class="ns-label-row">
+                                <label for="{{ datos_form.identificacion.id_for_label }}">{{ datos_form.identificacion.label }}</label>
+                                {% include "comunes/_ayuda_campo.html" with field=datos_form.identificacion only %}
+                            </div>
+                            {{ datos_form.identificacion }}
+                            {% if datos_form.identificacion.errors %}
+                                <div id="{{ datos_form.identificacion.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.identificacion.errors }}</div>
+                            {% endif %}
                         </div>
-                        {{ datos_form.correo_comprobante }}
-                        {% if datos_form.correo_comprobante.errors %}
-                            <div id="{{ datos_form.correo_comprobante.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.correo_comprobante.errors }}</div>
-                        {% endif %}
+
+                        <div class="ns-field{% if datos_form.cbu_alias.errors %} has-error{% endif %}">
+                            <div class="ns-label-row">
+                                <label for="{{ datos_form.cbu_alias.id_for_label }}">{{ datos_form.cbu_alias.label }}</label>
+                                {% include "comunes/_ayuda_campo.html" with field=datos_form.cbu_alias only %}
+                            </div>
+                            {{ datos_form.cbu_alias }}
+                            {% if datos_form.cbu_alias.errors %}
+                                <div id="{{ datos_form.cbu_alias.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.cbu_alias.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="ns-field{% if datos_form.correo_comprobante.errors %} has-error{% endif %}">
+                            <div class="ns-label-row">
+                                <label for="{{ datos_form.correo_comprobante.id_for_label }}">{{ datos_form.correo_comprobante.label }}</label>
+                                {% include "comunes/_ayuda_campo.html" with field=datos_form.correo_comprobante only %}
+                            </div>
+                            {{ datos_form.correo_comprobante }}
+                            {% if datos_form.correo_comprobante.errors %}
+                                <div id="{{ datos_form.correo_comprobante.id_for_label }}_error" class="ns-field-error" role="alert">{{ datos_form.correo_comprobante.errors }}</div>
+                            {% endif %}
+                        </div>
                     </div>
                 </div>
 
@@ -331,6 +349,9 @@
         </div>
     </form>
 </div>
+{% if puede_adjuntar_respaldo %}
+{% include "comunes/visor_documento_dialogo.html" only %}
+{% endif %}
 {% if form.errors or datos_form.errors or respaldo_form.errors %}
 <script src="{% static 'js/foco_errores.js' %}" defer></script>
 {% endif %}

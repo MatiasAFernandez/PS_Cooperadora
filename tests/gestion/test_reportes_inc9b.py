@@ -102,7 +102,7 @@ def test_reporte_facturacion_usa_tabs_segmentadas_ars_y_font_tabular(escenario, 
     assert html.index('class="control-main"') < html.index("Limpiar filtros")
     assert html.index('<h1 class="rep-title">') < html.index('class="gestion-tabs"')
     assert 'class="fac-chevron"' in html
-    assert "Reporte de facturación · PS Cooperadora" in html
+    assert "Reporte de facturación · Asociación Cooperadora · UTN FRRe" in html
     assert "Reporte de Facturación" not in html
     assert "$ 100,25" in html
     assert 'class="num font-tabular"' in html

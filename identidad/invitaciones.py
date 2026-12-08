@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from identidad.administracion_cuentas import (
@@ -282,7 +283,8 @@ def validar_invitacion(token: str) -> CuentaLocal:
     user = cuenta.user if cuenta is not None else None
     invitacion = getattr(cuenta, "invitacion_administrativa", None) if cuenta is not None else None
     _validar_estado_invitacion(cuenta, user, invitacion, email, nonce, pwd_fp)
-    assert cuenta is not None
+    if cuenta is None:
+        raise ValidationError(_ERROR_ENLACE_GENERICO)
     return cuenta
 
 
@@ -303,7 +305,8 @@ def aceptar_invitacion(token: str, password: str) -> CuentaLocal:
         invitacion = InvitacionCuentaLocal.objects.select_for_update().filter(cuenta_id=pk).first()
 
         _validar_estado_invitacion(cuenta, user, invitacion, email, nonce, pwd_fp)
-        assert user is not None and cuenta is not None and invitacion is not None
+        if user is None or cuenta is None or invitacion is None:
+            raise ValidationError(_ERROR_ENLACE_GENERICO)
 
         validate_password(password, user=user)
 
@@ -397,13 +400,21 @@ def enviar_invitacion(cuenta: CuentaLocal, base_url: str | None = None) -> bool:
     query = urllib.parse.urlencode({"token": token})
     url = f"{url_base.rstrip('/')}/cuentas/invitacion/?{query}"
 
-    subject = "Invitación para activar tu cuenta local"
+    subject = "[Cooperadora UTN FRRe] Invitación para activar tu cuenta"
     message = (
+        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n\n"
         f"Hola {nombre_completo},\n\n"
-        "Se creó una cuenta local para tu correo electrónico. "
-        f"Para elegir tu contraseña y confirmar la casilla, ingresá al siguiente enlace:\n\n"
-        f"{url}\n\n"
-        "Si no esperabas esta invitación, ignorá este mensaje.\n"
+        "La administración de la Asociación Cooperadora creó una cuenta para tu correo "
+        "electrónico. Para elegir tu contraseña y confirmar la casilla, ingresá al "
+        f"siguiente enlace:\n\n{url}\n\n"
+        "Si no esperabas esta invitación, ignorá este mensaje.\n\n"
+        "---\n"
+        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n"
+        "Notificación automática del sistema de gestión.\n"
+    )
+    html_message = render_to_string(
+        "cuentas/email/invitacion.html",
+        {"nombre_completo": nombre_completo, "enlace": url},
     )
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None)
 
@@ -415,6 +426,7 @@ def enviar_invitacion(cuenta: CuentaLocal, base_url: str | None = None) -> bool:
             from_email=from_email,
             recipient_list=[recipient],
             fail_silently=False,
+            html_message=html_message,
         )
         envio_ok = sent == 1
     except Exception as exc:

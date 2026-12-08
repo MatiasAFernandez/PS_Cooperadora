@@ -1,19 +1,23 @@
 """Formularios para el módulo de gastos."""
 
 import re
-from collections.abc import Iterable
-from decimal import Decimal
+from collections.abc import Callable, Iterable
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from comunes.filtros import FiltroFechaForm
 from documentos.models import Documento
+from gastos.catalogos_oficiales import palabras_clave_centro_costo
 from gastos.contracts import OpcionDocumental
 from gastos.datos_transferencia import (
+    CAMPOS_BANCARIOS_TRANSFERENCIA,
     CAMPOS_DATOS_TRANSFERENCIA,
     ETIQUETAS_DATOS_TRANSFERENCIA,
     LONGITUDES_DATOS_TRANSFERENCIA,
@@ -23,7 +27,16 @@ from gastos.datos_transferencia import (
     es_cbu_alias_frecuente,
     validar_datos_transferencia,
 )
-from gastos.models import CentroCosto, EstadoSolicitud, SolicitudGasto, TipoFlujoGasto
+from gastos.models import (
+    CentroCosto,
+    ConfiguracionMoraGastos,
+    EstadoSolicitud,
+    ProveedorFrecuente,
+    SolicitudGasto,
+    TipoFlujoGasto,
+    generar_codigo_centro_costo,
+)
+from gastos.proveedores_frecuentes import datos_transferencia_desde_proveedor
 from gestion.formularios import FormularioConfigurableMixin
 
 
@@ -65,9 +78,17 @@ class FiltroEstadoGastoForm(FiltroFechaForm):
         self,
         *args: Any,
         pendientes: Iterable[tuple[str, str]] = (),
+        incluir_proveedor: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
+        if incluir_proveedor:
+            self.fields["q"].label = (
+                "Buscar por concepto, número de solicitud, solicitante, proveedor o CUIT"
+            )
+            self.fields["q"].widget.attrs["placeholder"] = (
+                "Concepto, #, solicitante, proveedor o CUIT"
+            )
         opciones = list(pendientes)
         if opciones:
             self.fields["pendiente"].choices = [
@@ -84,16 +105,132 @@ class FiltroEstadoGastoForm(FiltroFechaForm):
         self.order_fields(["q", "estado", "pendiente", "periodo", "dia", "mes", "anio"])
 
 
+_MAX_BIGINT_PK = 9_223_372_036_854_775_807
+_RE_DIGITOS_ASCII = re.compile(r"\d+", re.ASCII)
+
+
+def parse_pk_positivo_ascii(valor: Any) -> int | None:
+    """Devuelve un PK entero positivo en rango bigint si la entrada es dígitos ASCII puros.
+
+    Evita invocar ``int()`` sobre cadenas largas (>19 dígitos significativos) que
+    dispararían ``ValueError`` por el límite de 4300 dígitos en Python 3.11+, y
+    rechaza signos (``+``/``-``), cero y dígitos Unicode no ASCII.
+    """
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor if 0 < valor <= _MAX_BIGINT_PK else None
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.strip()
+    if not limpio or not _RE_DIGITOS_ASCII.fullmatch(limpio):
+        return None
+    significativos = limpio.lstrip("0")
+    if not significativos or len(significativos) > 19:
+        return None
+    try:
+        numero = int(significativos)
+    except ValueError:
+        return None
+    return numero if 0 < numero <= _MAX_BIGINT_PK else None
+
+
+class ComboboxSelect(forms.Select):
+    """Selector <select> progresivo con metadatos data-* para búsqueda cliente (UX-06)."""
+
+    def __init__(
+        self,
+        attrs: dict[str, Any] | None = None,
+        *,
+        placeholder: str = "Buscar…",
+        keywords_resolver: Callable[[Any], str] | None = None,
+    ) -> None:
+        merged = {
+            "class": "form-control",
+            "data-combobox": "true",
+            "data-combobox-placeholder": placeholder,
+            **(attrs or {}),
+        }
+        super().__init__(attrs=merged)
+        self.keywords_resolver = keywords_resolver
+
+    def create_option(
+        self,
+        name: str,
+        value: Any,
+        label: Any,
+        selected: bool,
+        index: int,
+        subindex: int | None = None,
+        attrs: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        opcion = super().create_option(
+            name, value, label, selected, index, subindex=subindex, attrs=attrs
+        )
+        instancia = getattr(value, "instance", None)
+        if instancia is not None and self.keywords_resolver is not None:
+            keywords = self.keywords_resolver(instancia).strip()
+            if keywords:
+                opcion["attrs"]["data-keywords"] = keywords
+        return opcion
+
+
+def _keywords_centro_costo(centro: CentroCosto) -> str:
+    return palabras_clave_centro_costo(centro.codigo)
+
+
+def _keywords_proveedor_frecuente(proveedor: ProveedorFrecuente) -> str:
+    """Expone únicamente nombre e identificación del proveedor (SPEC-013)."""
+    identificacion = (proveedor.identificacion or "").strip()
+    digitos = re.sub(r"\D+", "", identificacion)
+    partes = (
+        (proveedor.nombre or "").strip(),
+        identificacion,
+        digitos if digitos and digitos != identificacion else "",
+    )
+    return " ".join(parte for parte in partes if parte)
+
+
 class OptionalCentroCostoChoiceField(forms.ModelChoiceField):
-    """Campo de centro de costo de catálogo que tolera valores textuales de transferencia."""
+    """Campo de centro de costo activo opcional que rechaza PKs inválidos o inactivos."""
+
+    default_error_messages = {
+        **forms.ModelChoiceField.default_error_messages,
+        "invalid_choice": "Seleccioná un centro de costo activo válido.",
+    }
 
     def to_python(self, value: Any) -> Any:
         if value in self.empty_values:
             return None
-        try:
+        if isinstance(value, self.queryset.model):
             return super().to_python(value)
-        except ValidationError:
+        pk_valido = parse_pk_positivo_ascii(value)
+        if pk_valido is None:
+            raise ValidationError(
+                self.error_messages["invalid_choice"], code="invalid_choice"
+            )
+        return super().to_python(pk_valido)
+
+
+class OptionalProveedorFrecuenteChoiceField(forms.ModelChoiceField):
+    """Campo de proveedor frecuente activo opcional que rechaza PKs inválidos o inactivos."""
+
+    default_error_messages = {
+        **forms.ModelChoiceField.default_error_messages,
+        "invalid_choice": "Seleccioná un proveedor frecuente activo válido.",
+    }
+
+    def to_python(self, value: Any) -> Any:
+        if value in self.empty_values:
             return None
+        if isinstance(value, self.queryset.model):
+            return super().to_python(value)
+        pk_valido = parse_pk_positivo_ascii(value)
+        if pk_valido is None:
+            raise ValidationError(
+                self.error_messages["invalid_choice"], code="invalid_choice"
+            )
+        return super().to_python(pk_valido)
 
 
 class MontoMonetarioField(forms.DecimalField):
@@ -123,10 +260,23 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
     )
     centro_costo = OptionalCentroCostoChoiceField(
         label="Centro de costo",
-        queryset=CentroCosto.objects.filter(activo=True),
+        queryset=CentroCosto.objects.filter(activo=True).order_by(Lower("nombre"), "pk"),
         required=False,
         empty_label="Sin centro de costo",
-        widget=forms.Select(attrs={"class": "form-control"}),
+        widget=ComboboxSelect(
+            placeholder="Buscar centro de costo…",
+            keywords_resolver=_keywords_centro_costo,
+        ),
+    )
+    proveedor_frecuente = OptionalProveedorFrecuenteChoiceField(
+        label="Proveedor frecuente",
+        queryset=ProveedorFrecuente.objects.filter(activo=True).order_by(Lower("nombre"), "pk"),
+        required=False,
+        empty_label="Cargar datos bancarios manualmente…",
+        widget=ComboboxSelect(
+            placeholder="Buscar por nombre o CUIT…",
+            keywords_resolver=_keywords_proveedor_frecuente,
+        ),
     )
 
     class Meta:
@@ -134,14 +284,17 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
         fields = [
             "concepto",
             "monto_estimado",
-            "unidad_requirente",
             "tipo_flujo",
             "centro_costo",
         ]
         labels = {
-            "concepto": "Concepto / justificación", "monto_estimado": "Importe estimado · ARS",
+            "concepto": "Concepto / observaciones",
+            "monto_estimado": "Importe estimado · ARS",
         }
-        help_texts = {"unidad_requirente": "Área o unidad que solicita el gasto."}
+        help_texts = {
+            "concepto": "",
+            "monto_estimado": "",
+        }
         field_classes = {"monto_estimado": MontoMonetarioField}
         widgets = {
             "concepto": forms.TextInput(
@@ -157,17 +310,16 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
                     "placeholder": "0,00",
                 }
             ),
-            "unidad_requirente": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "placeholder": "Ej: Laboratorio de Química",
-                }
-            ),
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["centro_costo"].queryset = CentroCosto.objects.filter(activo=True)
+        self.fields["centro_costo"].queryset = CentroCosto.objects.filter(activo=True).order_by(
+            Lower("nombre"), "pk"
+        )
+        self.fields["proveedor_frecuente"].queryset = ProveedorFrecuente.objects.filter(
+            activo=True
+        ).order_by(Lower("nombre"), "pk")
         self.configurar("GASTO")
 
     def clean_tipo_flujo(self) -> str:
@@ -184,12 +336,6 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
             raise ValidationError("El concepto o justificación es obligatorio.")
         return concepto
 
-    def clean_unidad_requirente(self) -> str:
-        unidad = self.cleaned_data.get("unidad_requirente", "").strip()
-        if not unidad:
-            raise ValidationError("La unidad requirente es obligatoria.")
-        return unidad
-
     def clean_monto_estimado(self) -> Decimal:
         monto = self.cleaned_data.get("monto_estimado")
         if monto is None or monto <= Decimal("0"):
@@ -203,7 +349,7 @@ class RespaldoSolicitudForm(FormularioConfigurableMixin, forms.Form):
     respaldo_archivo = forms.FileField(
         label="Respaldo comercial",
         required=False,
-        widget=forms.ClearableFileInput(
+        widget=forms.FileInput(
             attrs={"accept": ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"}
         ),
     )
@@ -240,7 +386,13 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
         label=ETIQUETAS_DATOS_TRANSFERENCIA["identificacion"],
         required=False,
         max_length=LONGITUDES_DATOS_TRANSFERENCIA["identificacion"],
-        widget=forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "off",
+                "placeholder": "Ej: 30-70912345-6",
+            }
+        ),
     )
     cbu_alias = forms.CharField(
         label=ETIQUETAS_DATOS_TRANSFERENCIA["cbu_alias"],
@@ -259,7 +411,12 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
         required=False,
         max_length=LONGITUDES_DATOS_TRANSFERENCIA["correo_comprobante"],
         widget=forms.TextInput(
-            attrs={"class": "form-control", "autocomplete": "off", "inputmode": "email"}
+            attrs={
+                "class": "form-control",
+                "autocomplete": "off",
+                "inputmode": "email",
+                "placeholder": "Ej: pagos@proveedor.ejemplo",
+            }
         ),
     )
     centro_costo = forms.CharField(
@@ -269,11 +426,33 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
         widget=forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
     )
 
-    def __init__(self, *args: Any, centro_costo_default: str = "", **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        centro_costo_default: str = "",
+        incluir_proveedor_frecuente: bool = False,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.centro_costo_default = centro_costo_default
+        self.incluir_proveedor_frecuente = incluir_proveedor_frecuente
         self.datos_transferencia: dict[str, str] | None = None
+        self.origen_proveedor_frecuente: bool = False
         self.configurar("GASTO", solo_base=True, solo_textos=True)
+        if incluir_proveedor_frecuente:
+            self.fields["proveedor_frecuente"] = OptionalProveedorFrecuenteChoiceField(
+                label="Proveedor frecuente",
+                queryset=ProveedorFrecuente.objects.filter(activo=True).order_by(
+                    Lower("nombre"), "pk"
+                ),
+                required=False,
+                empty_label="Cargar datos bancarios manualmente…",
+                widget=ComboboxSelect(
+                    placeholder="Buscar por nombre o CUIT…",
+                    keywords_resolver=_keywords_proveedor_frecuente,
+                ),
+            )
+            self.order_fields(["proveedor_frecuente", *CAMPOS_DATOS_TRANSFERENCIA])
 
     def clean_cbu_alias(self) -> str:
         cbu_alias = self.cleaned_data.get("cbu_alias", "").strip()
@@ -295,7 +474,52 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
 
     def clean(self) -> dict[str, Any]:
         datos = super().clean()
-        if not (datos.get("centro_costo") or "").strip() and self.centro_costo_default:
+        self.origen_proveedor_frecuente = False
+        tiene_datos_bancarios = any(
+            (datos.get(campo) or "").strip() for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
+        )
+        if self.incluir_proveedor_frecuente:
+            proveedor_raw = (
+                (self.data.get(self.add_prefix("proveedor_frecuente")) or "").strip()
+                if self.is_bound
+                else ""
+            )
+            tiene_datos_bancarios_raw = (
+                any(
+                    (self.data.get(self.add_prefix(campo)) or "").strip()
+                    for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
+                )
+                if self.is_bound
+                else tiene_datos_bancarios
+            )
+            if proveedor_raw and tiene_datos_bancarios_raw:
+                self.add_error(
+                    "proveedor_frecuente",
+                    "Elegí un proveedor frecuente o cargá los datos bancarios manualmente, "
+                    "no ambas opciones a la vez.",
+                )
+                self.datos_transferencia = None
+                return datos
+            proveedor = datos.get("proveedor_frecuente")
+            if proveedor is not None:
+                centro_costo_valor = (
+                    (datos.get("centro_costo") or "").strip()
+                    or self.centro_costo_default
+                )
+                self.datos_transferencia = datos_transferencia_desde_proveedor(
+                    proveedor, centro_costo_valor
+                )
+                self.origen_proveedor_frecuente = True
+                return datos
+            if "proveedor_frecuente" in self.errors:
+                self.datos_transferencia = None
+                return datos
+
+        if (
+            tiene_datos_bancarios
+            and not (datos.get("centro_costo") or "").strip()
+            and self.centro_costo_default
+        ):
             datos["centro_costo"] = self.centro_costo_default
             self.cleaned_data["centro_costo"] = self.centro_costo_default
 
@@ -367,7 +591,7 @@ class CorregirSolicitudGastoForm(forms.Form):
 
     version = forms.CharField(widget=forms.HiddenInput())
     concepto = forms.CharField(
-        label="Concepto / justificación",
+        label="Concepto / observaciones",
         max_length=255,
         widget=forms.TextInput(
             attrs={
@@ -391,7 +615,10 @@ class CorregirSolicitudGastoForm(forms.Form):
         queryset=CentroCosto.objects.none(),
         required=False,
         empty_label="Sin centro de costo",
-        widget=forms.Select(attrs={"class": "form-control"}),
+        widget=ComboboxSelect(
+            placeholder="Buscar centro de costo…",
+            keywords_resolver=_keywords_centro_costo,
+        ),
     )
 
     def __init__(self, *args: Any, solicitud: SolicitudGasto, **kwargs: Any) -> None:
@@ -402,7 +629,7 @@ class CorregirSolicitudGastoForm(forms.Form):
             )
         else:
             qs = CentroCosto.objects.filter(activo=True)
-        self.fields["centro_costo"].queryset = qs.order_by("nombre")
+        self.fields["centro_costo"].queryset = qs.order_by(Lower("nombre"), "pk")
 
     def clean_concepto(self) -> str:
         concepto = (self.cleaned_data.get("concepto") or "").strip()
@@ -471,7 +698,7 @@ class DocumentoGastoForm(forms.Form):
     archivo = forms.FileField(
         label="Documento de respaldo",
         error_messages={"required": "Seleccioná un documento de respaldo."},
-        widget=forms.ClearableFileInput(
+        widget=forms.FileInput(
             attrs={"accept": ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"}
         ),
     )
@@ -658,6 +885,17 @@ def normalizar_importe_monetario(valor: Any, nombre_campo: str = "importe") -> s
     return texto
 
 
+def _parse_decimal_finito(valor: str | None) -> Decimal | None:
+    """Convierte a Decimal únicamente valores finitos; devuelve None si no aplica."""
+    if not valor:
+        return None
+    try:
+        numero = Decimal(valor)
+    except (ValueError, InvalidOperation):
+        return None
+    return numero if numero.is_finite() else None
+
+
 class PagoExternoForm(forms.Form):
     """Captura del pago externo documentado.
 
@@ -679,10 +917,6 @@ class PagoExternoForm(forms.Form):
                 "placeholder": "0,00",
                 "data-campo": "bruto",
             }
-        ),
-        help_text=(
-            "Monto real de la operación. Viene precargado desde el estimado "
-            "y podés editarlo."
         ),
     )
     monto_retencion_atp = forms.CharField(
@@ -827,16 +1061,13 @@ class PagoExternoForm(forms.Form):
         bruto_str = cleaned_data.get("monto_bruto")
         retencion_str = cleaned_data.get("monto_retencion_atp")
         if bruto_str and retencion_str:
-            try:
-                bruto = Decimal(bruto_str)
-                retencion = Decimal(retencion_str)
-                if retencion >= bruto:
-                    self.add_error(
-                        "monto_retencion_atp",
-                        "La retención debe ser menor que el monto bruto.",
-                    )
-            except Exception:
-                pass
+            bruto = _parse_decimal_finito(bruto_str)
+            retencion = _parse_decimal_finito(retencion_str)
+            if bruto is not None and retencion is not None and retencion >= bruto:
+                self.add_error(
+                    "monto_retencion_atp",
+                    "La retención debe ser menor que el monto bruto.",
+                )
 
         atp_decision = cleaned_data.get("atp_decision")
         constancia_atp = cleaned_data.get("constancia_atp")
@@ -854,16 +1085,12 @@ class PagoExternoForm(forms.Form):
                     "Al diferir la constancia ATP no se debe informar una referencia.",
                 )
         elif retencion_str:
-            try:
-                retencion = Decimal(retencion_str)
-                if retencion == Decimal("0.00"):
-                    if constancia_atp:
-                        self.add_error(
-                            "constancia_atp",
-                            "Con retención cero no corresponde incorporar una constancia ATP.",
-                        )
-            except Exception:
-                pass
+            retencion = _parse_decimal_finito(retencion_str)
+            if retencion == Decimal("0.00") and constancia_atp:
+                self.add_error(
+                    "constancia_atp",
+                    "Con retención cero no corresponde incorporar una constancia ATP.",
+                )
         return cleaned_data
 
 
@@ -946,16 +1173,13 @@ class RectificacionPagoForm(forms.Form):
         bruto_str = cleaned_data.get("monto_bruto")
         retencion_str = cleaned_data.get("monto_retencion_atp")
         if bruto_str and retencion_str:
-            try:
-                bruto = Decimal(bruto_str)
-                retencion = Decimal(retencion_str)
-                if retencion >= bruto:
-                    self.add_error(
-                        "monto_retencion_atp",
-                        "La retención debe ser menor que el monto bruto.",
-                    )
-            except Exception:
-                pass
+            bruto = _parse_decimal_finito(bruto_str)
+            retencion = _parse_decimal_finito(retencion_str)
+            if bruto is not None and retencion is not None and retencion >= bruto:
+                self.add_error(
+                    "monto_retencion_atp",
+                    "La retención debe ser menor que el monto bruto.",
+                )
         return cleaned_data
 
 
@@ -990,15 +1214,17 @@ class ConstanciaATPForm(forms.Form):
 
 
 class CentroCostoForm(forms.ModelForm):
-    """Formulario para la administración de centros de costo."""
+    """Formulario para la administración de centros de costo.
+
+    El código identificador interno se genera automáticamente a partir del
+    nombre cuando no se envía explícitamente.
+    """
 
     codigo = forms.SlugField(
-        max_length=64,
+        max_length=50,
+        required=False,
         strip=True,
-        widget=forms.TextInput(
-            attrs={"class": "form-control", "placeholder": "ej: lab-quimica"}
-        ),
-        help_text="Identificador único en minúsculas, números y guiones.",
+        widget=forms.HiddenInput(),
     )
 
     class Meta:
@@ -1006,60 +1232,173 @@ class CentroCostoForm(forms.ModelForm):
         fields = ["codigo", "nombre", "activo"]
         widgets = {
             "nombre": forms.TextInput(
-                attrs={"class": "form-control", "placeholder": "ej: Laboratorio de Química"}
+                attrs={"class": "form-control", "placeholder": "Ej. Laboratorio de Química"}
             ),
             "activo": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
+        error_messages = {
+            "nombre": {
+                "required": "Ingresá el nombre del centro de costo.",
+            }
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("auto_id", "id_centro_%s")
+        super().__init__(*args, **kwargs)
 
     def clean_codigo(self) -> str:
-        codigo = self.cleaned_data.get("codigo", "").strip().lower()
-        if not codigo:
-            raise ValidationError("El código del centro de costo es obligatorio.")
-        return codigo
+        return (self.cleaned_data.get("codigo") or "").strip().lower()
 
     def clean_nombre(self) -> str:
-        nombre = self.cleaned_data.get("nombre", "").strip()
+        nombre = (self.cleaned_data.get("nombre") or "").strip()
         if not nombre:
-            raise ValidationError("El nombre del centro de costo es obligatorio.")
+            raise ValidationError("Ingresá el nombre del centro de costo.")
+        qs = CentroCosto.objects.filter(nombre__iexact=nombre)
+        if self.instance.pk is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError("Ya existe un centro de costo con ese nombre.")
         return nombre
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        nombre = cleaned_data.get("nombre")
+        codigo = cleaned_data.get("codigo")
+        self._codigo_autogenerado = False
+        if nombre and not codigo:
+            cleaned_data["codigo"] = generar_codigo_centro_costo(nombre)
+            self._codigo_autogenerado = True
+        return cleaned_data
+
+    def save(self, commit: bool = True) -> CentroCosto:
+        instance = super().save(commit=False)
+        if not commit:
+            return instance
+        if not getattr(self, "_codigo_autogenerado", False):
+            try:
+                with transaction.atomic():
+                    instance.save()
+            except IntegrityError as exc:
+                qs_dup = CentroCosto.objects.filter(nombre__iexact=instance.nombre)
+                if instance.pk is not None:
+                    qs_dup = qs_dup.exclude(pk=instance.pk)
+                if qs_dup.exists():
+                    raise ValidationError(
+                        {"nombre": "Ya existe un centro de costo con ese nombre."}
+                    ) from exc
+                raise ValidationError(
+                    {"codigo": "Ya existe un centro de costo con ese código."}
+                ) from exc
+            return instance
+
+        for _ in range(10):
+            try:
+                with transaction.atomic():
+                    instance.save()
+                return instance
+            except IntegrityError as exc:
+                if CentroCosto.objects.filter(nombre__iexact=instance.nombre).exists():
+                    raise ValidationError(
+                        {"nombre": "Ya existe un centro de costo con ese nombre."}
+                    ) from exc
+                instance.pk = None
+                instance._state.adding = True
+                instance.codigo = generar_codigo_centro_costo(instance.nombre)
+        raise ValidationError(
+            {
+                "nombre": (
+                    "No se pudo asignar un código disponible para este centro de costo. "
+                    "Intentá nuevamente."
+                )
+            }
+        )
+
+
+class CentroCostoEdicionForm(forms.ModelForm):
+    """Edición del nombre de un centro de costo con unicidad case-insensitive."""
+
+    class Meta:
+        model = CentroCosto
+        fields = ["nombre"]
+        error_messages = {
+            "nombre": {
+                "required": "Ingresá el nombre del centro de costo.",
+            }
+        }
+
+    def clean_nombre(self) -> str:
+        nombre = (self.cleaned_data.get("nombre") or "").strip()
+        if not nombre:
+            raise ValidationError("Ingresá el nombre del centro de costo.")
+        qs = CentroCosto.objects.filter(nombre__iexact=nombre)
+        if self.instance.pk is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError("Ya existe un centro de costo con ese nombre.")
+        return nombre
+
+    def save(self, commit: bool = True) -> CentroCosto:
+        instance = super().save(commit=False)
+        if not commit:
+            return instance
+        try:
+            with transaction.atomic():
+                instance.save(update_fields=["nombre"])
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"nombre": "Ya existe un centro de costo con ese nombre."}
+            ) from exc
+        return instance
 
 
 class ParametrosATPForm(forms.Form):
-    """Formulario para la configuración de la retención de ATP."""
+    """Formulario para la configuración de la base imponible de retención ATP."""
 
     base_imponible_atp = forms.DecimalField(
         label="Base imponible de retención ATP (ARS)",
         min_value=Decimal("0.00"),
+        max_value=Decimal("9999999999.99"),
         max_digits=12,
         decimal_places=2,
         widget=forms.NumberInput(
             attrs={"class": "form-control", "step": "0.01", "placeholder": "90000.00"}
         ),
-        help_text="Monto a partir del cual aplica retención impositiva.",
+        help_text=(
+            "Monto bruto a partir del cual se muestra el recordatorio preventivo de "
+            "retención ATP al registrar un pago."
+        ),
         error_messages={
             "required": "Ingresá la base imponible de retención ATP.",
             "invalid": "Ingresá un monto numérico válido.",
             "min_value": "Ingresá un valor mayor o igual a 0.",
+            "max_value": "Ingresá un valor menor o igual a 9.999.999.999,99.",
         },
     )
-    alicuota_atp = forms.DecimalField(
-        label="Alícuota de referencia ATP (%)",
-        min_value=Decimal("0.00"),
-        max_value=Decimal("100.00"),
-        max_digits=5,
-        decimal_places=2,
-        widget=forms.NumberInput(
-            attrs={"class": "form-control", "step": "0.01", "placeholder": "3.50"}
-        ),
-        help_text=(
-            "Porcentaje de referencia para retención provincial "
-            "(el importe retenido se carga manualmente al registrar cada pago)."
-        ),
-        error_messages={
-            "required": "Ingresá la alícuota de referencia ATP.",
-            "invalid": "Ingresá un porcentaje numérico válido.",
-            "min_value": "Ingresá un valor mayor o igual a 0.",
-            "max_value": "Ingresá un valor menor o igual a 100.",
-        },
-    )
+
+
+class LimiteMoraGastosForm(forms.ModelForm):
+    """Configuración del límite de trámites vencidos permitidos en Gastos."""
+
+    class Meta:
+        model = ConfiguracionMoraGastos
+        fields = ("max_tramites_vencidos",)
+        labels = {
+            "max_tramites_vencidos": "Trámites vencidos permitidos antes del bloqueo",
+        }
+        help_texts = {
+            "max_tramites_vencidos": (
+                "Al superar esta cantidad de compras directas con rendición vencida, "
+                "la cuenta queda bloqueada para presentar nuevos gastos. "
+                "Con 0 se bloquea desde el primer vencimiento."
+            ),
+        }
+        error_messages = {
+            "max_tramites_vencidos": {
+                "required": "Ingresá un número entero mayor o igual a 0.",
+                "invalid": "Ingresá un número entero válido.",
+                "min_value": "Ingresá un valor mayor o igual a 0.",
+                "max_value": "Ingresá un valor menor o igual a 2.147.483.647.",
+            },
+        }
+
 

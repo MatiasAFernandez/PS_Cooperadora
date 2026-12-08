@@ -29,6 +29,7 @@ from identidad.cuentas import (
     registrar_cuenta,
     verificar_correo,
 )
+from identidad.forms_invitaciones import AYUDA_CONFIRMAR_CLAVE, AYUDA_NUEVA_CLAVE
 from identidad.forms_local import (
     AccesoLocalForm,
     DecisionForm,
@@ -515,6 +516,7 @@ class LocalPasswordResetView(LocalOnlyMixin, PasswordResetView):
     token_generator = token_recuperacion_local
     success_url = reverse_lazy("cuentas:recuperar_enviado")
     email_template_name = "cuentas/email_reset.txt"
+    html_email_template_name = "cuentas/email/restablecer_clave.html"
     subject_template_name = "cuentas/asunto_reset.txt"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -574,6 +576,14 @@ class LocalPasswordResetConfirmView(LocalOnlyMixin, PasswordResetConfirmView):
     template_name = "cuentas/formulario.html"
     token_generator = token_recuperacion_local
     success_url = reverse_lazy("cuentas:reset_completo")
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        if "new_password1" in form.fields:
+            form.fields["new_password1"].help_text = AYUDA_NUEVA_CLAVE
+        if "new_password2" in form.fields:
+            form.fields["new_password2"].help_text = AYUDA_CONFIRMAR_CLAVE
+        return form
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
@@ -651,6 +661,8 @@ class LocalPasswordChangeView(LocalOnlyMixin, PasswordChangeView):
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         form.fields["old_password"].label = "Contraseña actual"
+        form.fields["new_password1"].help_text = AYUDA_NUEVA_CLAVE
+        form.fields["new_password2"].help_text = AYUDA_CONFIRMAR_CLAVE
         return form
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:

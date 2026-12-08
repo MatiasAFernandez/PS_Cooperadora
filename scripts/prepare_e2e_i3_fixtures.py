@@ -37,7 +37,6 @@ from gastos.services import (
     crear_solicitud_gasto,
     decide_expense,
     CLAVE_PARAMETRO_ATP_BASE,
-    CLAVE_PARAMETRO_ATP_ALICUOTA,
 )
 from gastos.payments import registrar_pago_externo
 from identidad.services import GROUP_CAPABILITIES, Actor
@@ -146,10 +145,6 @@ def run(*, visual=False):
     ParametroOperativo.objects.update_or_create(
         clave=CLAVE_PARAMETRO_ATP_BASE,
         defaults={"valor_decimal": Decimal("90000.00"), "descripcion": "Base imponible ATP"},
-    )
-    ParametroOperativo.objects.update_or_create(
-        clave=CLAVE_PARAMETRO_ATP_ALICUOTA,
-        defaults={"valor_decimal": Decimal("0.035"), "descripcion": "Alícuota general ATP"},
     )
 
     print("--- 3. Creando Solicitudes Representativas ---")

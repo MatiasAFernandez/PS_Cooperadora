@@ -35,6 +35,12 @@
         }
 
         const nombre = (file.name || "").toLowerCase();
+        if (formatos === "csv" || formatos === "planilla") {
+            if (nombre.endsWith(".csv") || (formatos === "planilla" && nombre.endsWith(".xlsx"))) {
+                return null;
+            }
+            return formatos === "csv" ? "Elegí un archivo CSV." : "Elegí un archivo CSV o XLSX.";
+        }
         const esPdf = nombre.endsWith(".pdf");
         const esJpg = nombre.endsWith(".jpg") || nombre.endsWith(".jpeg");
         const esPng = nombre.endsWith(".png");
@@ -256,7 +262,7 @@
                     estado.file = null;
                     input.value = "";
                     renderEstado();
-                    const msg = "Usá el botón «Seleccionar archivo» para adjuntar el comprobante.";
+                    const msg = "Usá el botón «Seleccionar archivo» para adjuntar el archivo.";
                     setError(msg);
                     focusControl();
                     despacharCambio(false, msg);
@@ -266,7 +272,7 @@
 
             revocarUrl();
             estado.file = file;
-            estado.objectUrl = window.URL.createObjectURL(file);
+            estado.objectUrl = btnVer || linkDescargar ? window.URL.createObjectURL(file) : "";
             clearError();
             renderEstado();
             despacharCambio(true, "");

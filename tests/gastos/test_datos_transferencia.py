@@ -15,6 +15,7 @@ from django.db import IntegrityError, connection, transaction
 from django.urls import reverse
 
 from gastos.datos_transferencia import (
+    CAMPOS_BANCARIOS_TRANSFERENCIA,
     CAMPOS_DATOS_TRANSFERENCIA,
     MENSAJE_CBU_ALIAS_FRECUENTE,
     MENSAJE_CORREO_COMPROBANTE_INVALIDO,
@@ -26,6 +27,7 @@ from gastos.datos_transferencia import (
     datos_de_revision,
     puede_consultar_datos_transferencia,
     registrar_revision_datos_transferencia,
+    validar_datos_transferencia,
 )
 from gastos.models import (
     EstadoSolicitud,
@@ -158,7 +160,7 @@ def test_formulario_inicial_completo_crea_solicitud_y_primera_revision(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("campo_faltante", CAMPOS_DATOS_TRANSFERENCIA)
+@pytest.mark.parametrize("campo_faltante", CAMPOS_BANCARIOS_TRANSFERENCIA)
 def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
     campo_faltante: str,
     create_actor: Any,
@@ -181,10 +183,20 @@ def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert campo_faltante in response.context["datos_form"].errors
+
+
+@pytest.mark.parametrize("campo_faltante", CAMPOS_DATOS_TRANSFERENCIA)
+def test_validar_datos_transferencia_rechaza_bloque_parcial_spec_013(
+    campo_faltante: str,
+) -> None:
+    datos = {campo: valor for campo, valor in DATOS_COMPLETOS.items() if campo != campo_faltante}
+    with pytest.raises(DatosTransferenciaInvalidInputError) as exc_info:
+        validar_datos_transferencia(datos)
+    assert exc_info.value.campos_faltantes == (campo_faltante,)
 
 
 @pytest.mark.django_db
@@ -207,7 +219,7 @@ def test_formulario_inicial_rechaza_correo_de_destino_invalido(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert "correo_comprobante" in response.context["datos_form"].errors
@@ -237,7 +249,7 @@ def test_formulario_inicial_rechaza_literal_frecuente_como_cbu_alias(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     assert SolicitudGasto.objects.count() == 0
     assert RevisionDatosTransferencia.objects.count() == 0
     assert "cbu_alias" in response.context["datos_form"].errors
@@ -723,13 +735,21 @@ def test_get_correccion_inicializa_la_revision_actual(
     gasto = _crear_gasto(user)
     _registrar_datos(actor, gasto, DATOS_COMPLETOS)
 
-    response = auth_client(user, actor).get(
-        reverse("gastos:datos-transferencia", kwargs={"pk": gasto.pk})
+    url_transfer = reverse("gastos:datos-transferencia", kwargs={"pk": gasto.pk})
+    url_esperada = (
+        f"{reverse('gastos:detalle', kwargs={'pk': gasto.pk})}"
+        "?abrir=transferencia#datos-transferencia"
     )
+    client = auth_client(user, actor)
+    redirect_resp = client.get(url_transfer)
+    assert redirect_resp.status_code == 302
+    assert redirect_resp.url == url_esperada
 
+    response = client.get(url_transfer, follow=True)
     assert response.status_code == 200
-    assert response.context["revision_actual"].numero_revision == 1
-    assert response.context["form"].initial == DATOS_COMPLETOS
+    assert response.context["datos_transferencia_actual"].numero_revision == 1
+    assert response.context["abrir_transferencia"] is True
+    assert response.context["detalle_datos_transferencia_form"].initial == DATOS_COMPLETOS
 
 
 @pytest.mark.django_db
@@ -803,7 +823,8 @@ def test_post_correccion_parcial_conserva_valores_y_no_escribe(
 
     assert response.status_code == 400
     assert "Titular Parcial Conservado" in response.content.decode()
-    assert response.context["form"].errors
+    assert response.context["detalle_datos_transferencia_form"].errors
+    assert response.context["detalle_datos_transferencia_con_error"] is True
     assert RevisionDatosTransferencia.objects.filter(solicitud_id=gasto.pk).count() == 1
 
 

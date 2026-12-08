@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Count, Q
 
 from comunes.models import Circuito, TramiteBase
 from identidad.models import AlcanceBloqueoPresentacion, CambioBloqueoPresentacion
@@ -92,7 +93,7 @@ def revision_administrativa(cambios) -> int:
     return max((e.pk for e in cambios.values() if e.autor_id is not None), default=0)
 
 
-def calcular_permiso(titular_id, circuito: Circuito, cambios) -> PermisoPresentacion:
+def _desglosar_cambios_circuito(circuito: Circuito, cambios):
     def ultimo(*tipos):
         return max(
             (cambios[(circuito, tipo)] for tipo in tipos if (circuito, tipo) in cambios),
@@ -121,29 +122,126 @@ def calcular_permiso(titular_id, circuito: Circuito, cambios) -> PermisoPresenta
     perdon = ultimo(Tipo.PERDON)
     automatico = ultimo(Tipo.MORA, Tipo.FIN_MORA)
     cambio = ultimo(Tipo.BLOQUEO, Tipo.CUPO, Tipo.PERDON)
+    cambio_cupo = (
+        cambio
+        if cambio and cambio.tipo == Tipo.CUPO and (alcance is None or cambio.pk > alcance.pk)
+        else None
+    )
+    return (
+        bloqueo,
+        motivo_manual,
+        perdon.fecha if perdon else None,
+        bool(automatico and automatico.tipo == Tipo.MORA),
+        cambio_cupo,
+    )
+
+
+def calcular_permiso(titular_id, circuito: Circuito, cambios) -> PermisoPresentacion:
+    bloqueo, motivo_manual, perdon_desde, mora_observada, cambio_cupo = (
+        _desglosar_cambios_circuito(circuito, cambios)
+    )
     restantes = 0
     motivo_habilitacion_anterior = ""
-    if cambio and cambio.tipo == Tipo.CUPO and (alcance is None or cambio.pk > alcance.pk):
+    if cambio_cupo is not None:
         solicitudes = TramiteBase.objects.filter(
             circuito=circuito, solicitante_actor_id=str(titular_id),
         ).order_by()
         if circuito == Circuito.FACTURACION:
             solicitudes = solicitudes.filter(
-                solicitud_facturacion__fecha_presentacion__gt=cambio.fecha,
+                solicitud_facturacion__fecha_presentacion__gt=cambio_cupo.fecha,
             )
         else:
-            solicitudes = solicitudes.filter(creado_en__gt=cambio.fecha)
-        restantes = cambio.cupo - solicitudes[:cambio.cupo].count()
+            solicitudes = solicitudes.filter(creado_en__gt=cambio_cupo.fecha)
+        restantes = cambio_cupo.cupo - solicitudes[:cambio_cupo.cupo].count()
         if not restantes:
-            motivo_habilitacion_anterior = cambio.motivo
+            motivo_habilitacion_anterior = cambio_cupo.motivo
     return PermisoPresentacion(
         bloqueo_manual=bloqueo,
         cupo_restante=restantes,
-        perdon_desde=perdon.fecha if perdon else None,
-        mora_observada=bool(automatico and automatico.tipo == Tipo.MORA),
+        perdon_desde=perdon_desde,
+        mora_observada=mora_observada,
         motivo_manual=motivo_manual,
         motivo_habilitacion_anterior=motivo_habilitacion_anterior,
     )
+
+
+def calcular_permisos_en_lote(circuitos_por_titular, cambios_por_titular):
+    """Calcula PermisoPresentacion para múltiples (titular, circuito) en O(1) consultas."""
+    base = {}
+    cupos_gasto = []
+    cupos_facturacion = []
+    for titular_id, circuitos in circuitos_por_titular.items():
+        cambios = cambios_por_titular.get(titular_id, {})
+        for circuito in circuitos:
+            circuito = Circuito(circuito)
+            datos = _desglosar_cambios_circuito(circuito, cambios)
+            base[(titular_id, circuito)] = datos
+            cambio_cupo = datos[4]
+            if cambio_cupo is not None:
+                if circuito == Circuito.FACTURACION:
+                    cupos_facturacion.append((titular_id, cambio_cupo))
+                else:
+                    cupos_gasto.append((titular_id, cambio_cupo))
+
+    usados_gasto: dict[str, int] = {}
+    if cupos_gasto:
+        condicion = Q()
+        for titular_id, cambio_cupo in cupos_gasto:
+            condicion |= Q(
+                solicitante_actor_id=str(titular_id),
+                creado_en__gt=cambio_cupo.fecha,
+            )
+        usados_gasto = dict(
+            TramiteBase.objects.filter(circuito=Circuito.GASTO)
+            .filter(condicion)
+            .order_by()
+            .values_list("solicitante_actor_id")
+            .annotate(total=Count("pk"))
+        )
+
+    usados_facturacion: dict[str, int] = {}
+    if cupos_facturacion:
+        condicion = Q()
+        for titular_id, cambio_cupo in cupos_facturacion:
+            condicion |= Q(
+                solicitante_actor_id=str(titular_id),
+                solicitud_facturacion__fecha_presentacion__gt=cambio_cupo.fecha,
+            )
+        usados_facturacion = dict(
+            TramiteBase.objects.filter(circuito=Circuito.FACTURACION)
+            .filter(condicion)
+            .order_by()
+            .values_list("solicitante_actor_id")
+            .annotate(total=Count("pk"))
+        )
+
+    resultado = {}
+    for (titular_id, circuito), (
+        bloqueo,
+        motivo_manual,
+        perdon_desde,
+        mora_observada,
+        cambio_cupo,
+    ) in base.items():
+        restantes = 0
+        motivo_habilitacion_anterior = ""
+        if cambio_cupo is not None:
+            usados_mapa = (
+                usados_facturacion if circuito == Circuito.FACTURACION else usados_gasto
+            )
+            usados = usados_mapa.get(str(titular_id), 0)
+            restantes = max(0, cambio_cupo.cupo - usados)
+            if not restantes:
+                motivo_habilitacion_anterior = cambio_cupo.motivo
+        resultado[(titular_id, circuito)] = PermisoPresentacion(
+            bloqueo_manual=bloqueo,
+            cupo_restante=restantes,
+            perdon_desde=perdon_desde,
+            mora_observada=mora_observada,
+            motivo_manual=motivo_manual,
+            motivo_habilitacion_anterior=motivo_habilitacion_anterior,
+        )
+    return resultado
 
 
 def permiso_para_actor(actor: Actor, circuito: Circuito) -> PermisoPresentacion:

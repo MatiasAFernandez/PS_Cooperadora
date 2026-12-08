@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static formato_ars %}
 
-{% block title %}Rectificar pago — Solicitud #{{ solicitud.pk }} — PS Cooperadora{% endblock %}
+{% block title %}Rectificar pago — Solicitud #{{ solicitud.pk }} — Cooperadora UTN FRRe{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'gastos/css/pago_externo.css' %}">
@@ -68,12 +68,7 @@
                             <input id="rp-neto" type="text" readonly tabindex="-1" class="font-tabular" value="{{ pago.importe|ars }}">
                             <span class="rp-help">El servidor lo deriva de bruto menos retención.</span>
                         </div>
-                        <div>
-                            <label for="{{ form.referencia_externa.id_for_label }}">{{ form.referencia_externa.label }} <span class="field-optional">(Opcional)</span></label>
-                            {{ form.referencia_externa }}
-                            {% if form.referencia_externa.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.referencia_externa.errors|join:", " }}</div>{% endif %}
-                        </div>
-                        <div>
+                        <div class="rp-full">
                             <label for="{{ form.referencia_atp.id_for_label }}">{{ form.referencia_atp.label }} <span class="field-optional">(Opcional)</span></label>
                             {{ form.referencia_atp }}
                             {% if form.referencia_atp.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.referencia_atp.errors|join:", " }}</div>{% endif %}

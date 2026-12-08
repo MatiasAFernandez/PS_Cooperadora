@@ -49,8 +49,13 @@ def test_lector_accede_a_tipos_autorizados_y_conserva_guardas_en_cierre(escenari
     e = escenario_comun
     usuario, cliente = lector
     anterior = _aportar(e, Documento.Tipo.FACTURA_PROVEEDOR, "factura-anterior.pdf")
-    factura = _aportar(
-        e, Documento.Tipo.FACTURA_PROVEEDOR, "factura-definitiva.pdf", reemplaza_id=anterior.pk
+    factura = incorporar(
+        actor=e.actor_staff,
+        referencia=f"gastos:{e.gasto.pk}",
+        archivo=pdf_comprobante("factura-definitiva.pdf"),
+        tipo=Documento.Tipo.FACTURA_PROVEEDOR,
+        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
+        reemplaza_id=anterior.pk,
     )
     presupuesto = _aportar(e, Documento.Tipo.PRESUPUESTO_PROFORMA, "presupuesto-demo.pdf")
     ticket = _aportar(e, Documento.Tipo.TICKET_NO_FISCAL, "ticket-demo.pdf")

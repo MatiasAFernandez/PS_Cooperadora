@@ -3,7 +3,7 @@
  *
  * Sincroniza el texto de tipo de respaldo según la modalidad de gasto en el alta
  * y, si cambia la modalidad con un archivo seleccionado, lo quita mediante el
- * control existente de documento_aporte.js y anuncia la reselección requerida.
+ * componente compartido selector_comprobante.js y anuncia la reselección requerida.
  */
 
 (function () {
@@ -22,6 +22,13 @@
         if (!wrapper) {
             return false;
         }
+        if (
+            wrapper._selectorComprobante &&
+            typeof wrapper._selectorComprobante.getFile === 'function' &&
+            wrapper._selectorComprobante.getFile()
+        ) {
+            return true;
+        }
         var inputArchivo = wrapper.querySelector('input[type="file"]');
         if (inputArchivo) {
             if (inputArchivo.files && inputArchivo.files.length > 0) {
@@ -31,7 +38,7 @@
                 return true;
             }
         }
-        var tarjeta = wrapper.querySelector('[data-aporte-card]');
+        var tarjeta = wrapper.querySelector('[data-sc-card]');
         return Boolean(tarjeta && !tarjeta.hidden);
     }
 
@@ -49,10 +56,9 @@
         }
 
         var tipoEls = panel.querySelectorAll('[data-respaldo-tipo], [data-respaldo-texto]');
-        var wrapper = panel.querySelector('[data-aporte-upload]');
-        var botonQuitar = wrapper ? wrapper.querySelector('[data-aporte-quitar]') : null;
-        var estadoEl = wrapper ? wrapper.querySelector('[data-aporte-estado]') : null;
-        var inputArchivo = wrapper ? wrapper.querySelector('input[type="file"]') : null;
+        var wrapper = panel.querySelector('[data-selector-comprobante]');
+        var botonQuitar = wrapper ? wrapper.querySelector('[data-sc-quitar]') : null;
+        var estadoEl = wrapper ? wrapper.querySelector('[data-sc-status]') : null;
 
         function actualizarTexto(modalidad) {
             var texto = textoPorModalidad(modalidad);
@@ -60,19 +66,6 @@
                 tipoEls[j].textContent = texto;
             }
             return texto;
-        }
-
-        function sincronizarVisibilidadEstado() {
-            if (!estadoEl) {
-                return;
-            }
-            if (estadoEl.textContent && estadoEl.textContent.trim() !== '') {
-                estadoEl.hidden = false;
-                estadoEl.removeAttribute('hidden');
-            } else {
-                estadoEl.hidden = true;
-                estadoEl.setAttribute('hidden', '');
-            }
         }
 
         var modalidadActual = selectModalidad.value || 'COMPRA_DIRECTA';
@@ -85,28 +78,40 @@
             var textoRequerido = actualizarTexto(nuevaModalidad);
 
             if (cambioModalidad && tieneArchivoSeleccionado(wrapper)) {
+                panel.open = true;
                 if (botonQuitar) {
                     botonQuitar.click();
                 }
-                panel.open = true;
-                if (estadoEl) {
-                    estadoEl.textContent = 'Cambiaste la modalidad. Seleccioná un archivo acorde (' + textoRequerido + ').';
-                    estadoEl.classList.add('is-error');
+                var mensaje = 'Cambiaste la modalidad. Seleccioná un archivo acorde (' + textoRequerido + ').';
+                if (
+                    wrapper &&
+                    wrapper._selectorComprobante &&
+                    typeof wrapper._selectorComprobante.setError === 'function'
+                ) {
+                    wrapper._selectorComprobante.setError(mensaje);
+                } else if (estadoEl) {
+                    estadoEl.textContent = mensaje;
+                    estadoEl.setAttribute('role', 'alert');
+                    estadoEl.classList.add('sc-error');
                     estadoEl.hidden = false;
                     estadoEl.removeAttribute('hidden');
                 }
+            } else if (cambioModalidad) {
+                if (
+                    wrapper &&
+                    wrapper._selectorComprobante &&
+                    typeof wrapper._selectorComprobante.clearError === 'function'
+                ) {
+                    wrapper._selectorComprobante.clearError();
+                } else if (estadoEl) {
+                    estadoEl.textContent = '';
+                    estadoEl.setAttribute('role', 'status');
+                    estadoEl.classList.remove('sc-error', 'rp-error');
+                    estadoEl.hidden = true;
+                    estadoEl.setAttribute('hidden', '');
+                }
             }
         });
-
-        if (inputArchivo) {
-            inputArchivo.addEventListener('change', sincronizarVisibilidadEstado);
-        }
-        if (wrapper) {
-            wrapper.addEventListener('drop', sincronizarVisibilidadEstado);
-        }
-        if (botonQuitar) {
-            botonQuitar.addEventListener('click', sincronizarVisibilidadEstado);
-        }
     }
 
     if (document.readyState === 'loading') {

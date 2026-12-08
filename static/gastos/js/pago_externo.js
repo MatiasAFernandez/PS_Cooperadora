@@ -154,18 +154,25 @@
     }
     const sum = (id, valor) => {
       const nodo = $(id);
-      if (nodo) nodo.innerHTML = valor;
+      if (nodo) nodo.textContent = valor;
+    };
+    const sumBadge = (id, clase, texto) => {
+      const nodo = $(id);
+      if (!nodo) return;
+      const badge = document.createElement("span");
+      badge.className = `badge ${clase}`;
+      badge.textContent = texto;
+      nodo.replaceChildren(badge);
     };
     sum("rp-sum-fecha", fechaLegible(fechaInput?.value));
     sum("rp-sum-bruto", money(bruto));
     sum("rp-sum-retencion", money(retencion));
     sum("rp-sum-neto", neto === null ? "—" : money(neto));
-    sum(
-      "rp-sum-banco",
-      estado.banco
-        ? '<span class="badge badge-success">Seleccionado</span>'
-        : '<span class="badge badge-warning">Falta adjuntar</span>'
-    );
+    if (estado.banco) {
+      sumBadge("rp-sum-banco", "badge-success", "Seleccionado");
+    } else {
+      sumBadge("rp-sum-banco", "badge-warning", "Falta adjuntar");
+    }
 
     const cardAtp = $("rp-atp-card");
     const uploadAtp = $("rp-atp-upload");
@@ -197,23 +204,22 @@
           refAtpInput.disabled = true;
         }
         if (atpFileInput) atpFileInput.disabled = true;
-        sum("rp-sum-atp", '<span class="badge badge-warning">Constancia ATP pendiente</span>');
+        sumBadge("rp-sum-atp", "badge-warning", "Constancia ATP pendiente");
       } else {
         if (refAtpInput) refAtpInput.disabled = false;
         if (atpFileInput) atpFileInput.disabled = false;
         const adjunta = Boolean(estado.atp);
-        sum(
-          "rp-sum-atp",
-          adjunta
-            ? '<span class="badge badge-success">Seleccionado</span>'
-            : '<span class="badge badge-warning">Falta adjuntar</span>'
-        );
+        if (adjunta) {
+          sumBadge("rp-sum-atp", "badge-success", "Seleccionado");
+        } else {
+          sumBadge("rp-sum-atp", "badge-warning", "Falta adjuntar");
+        }
       }
     }
 
     const respaldoSelect = $("id_referencia_documental");
     if (!respaldoSelect || !respaldoSelect.options || respaldoSelect.options.length === 0) {
-      sum("rp-sum-respaldo", '<span class="badge badge-warning">Falta cargar</span>');
+      sumBadge("rp-sum-respaldo", "badge-warning", "Falta cargar");
     } else {
       const idx = respaldoSelect.selectedIndex >= 0 ? respaldoSelect.selectedIndex : 0;
       const opt = respaldoSelect.options[idx];
@@ -271,7 +277,13 @@
     estado.sugerencia = sugerencia;
     if (resultado) {
       resultado.className = "rp-calc-feedback rp-calc-success";
-      resultado.innerHTML = `Sugerencia aritmética: <strong>${money(sugerencia)}</strong>. Confirmá que coincida con ATP.`;
+      const importeEl = document.createElement("strong");
+      importeEl.textContent = money(sugerencia);
+      resultado.replaceChildren(
+        document.createTextNode("Sugerencia aritmética: "),
+        importeEl,
+        document.createTextNode(". Confirmá que coincida con ATP.")
+      );
       resultado.hidden = false;
     }
     if (usar) usar.hidden = false;
@@ -409,23 +421,6 @@
   const respaldoSelect = $("id_referencia_documental");
   if (respaldoSelect) {
     respaldoSelect.addEventListener("change", actualizarResumen);
-  }
-
-  function getFechaLocalISO() {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  }
-
-  const btnFechaHoy = $("btn-fecha-hoy");
-  if (btnFechaHoy && fechaInput && modo === "alta") {
-    btnFechaHoy.addEventListener("click", () => {
-      fechaInput.value = getFechaLocalISO();
-      fechaInput.dispatchEvent(new Event("input", { bubbles: true }));
-      actualizarResumen();
-    });
   }
 
   const baseInput = $("rp-base");
