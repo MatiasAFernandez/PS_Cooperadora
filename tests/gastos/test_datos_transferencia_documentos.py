@@ -126,7 +126,7 @@ def test_proforma_y_factura_posterior_se_distinguen_sin_modificar_el_pago(
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = proveedor
     pago = _pago_con_proforma(e, proveedor)
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: e.actor_pago)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: e.actor_pago)
     client = auth_client(e.pago_user, e.actor_pago)
     url = reverse("gastos:detalle", kwargs={"pk": e.gasto.pk})
 
@@ -188,7 +188,7 @@ def test_pagina_de_pago_sin_permiso_de_incorporacion_indica_a_quien_acudir(
             "documentos.ver_metadatos",
         )
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
 
     response = auth_client(usuario, actor).get(
         reverse("gastos:pagar", kwargs={"pk": e.gasto.pk})
@@ -211,7 +211,7 @@ def test_pagina_de_pago_sin_opciones_muestra_camino(
 ) -> None:
     e = escenario_documental
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(opciones=[])
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: e.actor_pago)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: e.actor_pago)
 
     response = auth_client(e.pago_user, e.actor_pago).get(
         reverse("gastos:pagar", kwargs={"pk": e.gasto.pk})

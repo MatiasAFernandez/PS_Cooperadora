@@ -16,7 +16,7 @@ from django.db import connections
 from django.test import Client
 from django.urls import reverse
 
-from gastos import views as gastos_views
+from gastos import views_pagos
 from gastos.contracts import DocumentVerificationError, OpcionDocumental
 from gastos.forms import normalizar_importe_monetario
 from gastos.models import EstadoSolicitud, EventoPagoExterno, PagoExterno
@@ -43,7 +43,7 @@ CAPS_PAGO_UI = (
 def actor_pago(actor_factory: Any, monkeypatch: Any) -> Any:
     """Actor sintético con visibilidad total, registro de pago y documentos."""
     user, actor = actor_factory(CAPS_PAGO_UI)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     return user, actor
 
 
@@ -134,7 +134,7 @@ def test_get_sin_permiso_registrar_pago_retorna_403(
     capacidad_registrar_pago: Any,
 ) -> None:
     user, actor = actor_factory(("gastos.consultar_todas", "documentos.ver_metadatos"))
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
 
     response = auth_client(user, actor).get(_url_pagar(solicitud))
@@ -152,7 +152,7 @@ def test_get_sin_permiso_metadatos_retorna_403_antes_del_proveedor(
     capacidad_registrar_pago: Any,
 ) -> None:
     user, actor = actor_factory(("gastos.consultar_todas", "gastos.registrar_pago"))
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
 
     response = auth_client(user, actor).get(_url_pagar(solicitud))
@@ -173,7 +173,7 @@ def test_get_ajena_o_inexistente_retorna_404(
     user, actor = actor_factory(
         ("gastos.consultar_propias", "gastos.registrar_pago", "documentos.ver_metadatos")
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud_ajena = solicitud_factory(estado=EstadoSolicitud.ACEPTADA)
 
     client = auth_client(user, actor)
@@ -400,7 +400,7 @@ def test_post_cambio_de_estado_conserva_datos_y_deshabilita_reintento(
     def pago_rechazado_por_estado(**kwargs: Any) -> None:
         raise PaymentInvalidExpenseStateError("estado actualizado concurrentemente")
 
-    monkeypatch.setattr("gastos.views.registrar_pago_externo", pago_rechazado_por_estado)
+    monkeypatch.setattr("gastos.views_pagos.registrar_pago_externo", pago_rechazado_por_estado)
     client, token = csrf_auth_client(user, actor)
     response = client.post(
         _url_pagar(solicitud),
@@ -738,7 +738,7 @@ def test_detalle_explica_permiso_faltante_sin_consultar_documentos(
     capacidad_registrar_pago: Any,
 ) -> None:
     user, actor = actor_factory(capacidades)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
 
     response = auth_client(user, actor).get(_url_detalle(solicitud))
@@ -860,7 +860,7 @@ def test_post_ajena_o_inexistente_retorna_404_sin_invocar_proveedor(
     user, actor = actor_factory(
         ("gastos.consultar_propias", "gastos.registrar_pago", "documentos.ver_metadatos")
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud_ajena = solicitud_factory(estado=EstadoSolicitud.ACEPTADA)
     client, token = csrf_auth_client(user, actor)
 
@@ -900,7 +900,7 @@ def test_post_sin_permiso_registrar_pago_precede_al_pago_ya_existente(
         subject_id=user.pk,
         capabilities=frozenset(("gastos.consultar_todas", "documentos.ver_metadatos")),
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor_sin_pago)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor_sin_pago)
     client, token = csrf_auth_client(user, actor_sin_pago)
 
     response = client.post(
@@ -924,7 +924,7 @@ def test_post_sin_permiso_metadatos_retorna_403_para_alta_nueva(
     capacidad_registrar_pago: Any,
 ) -> None:
     user, actor = actor_factory(("gastos.consultar_todas", "gastos.registrar_pago"))
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
     client, token = csrf_auth_client(user, actor)
 
@@ -957,7 +957,7 @@ def test_post_reenvio_de_pago_existente_no_exige_metadatos(
         subject_id=user.pk,
         capabilities=frozenset(("gastos.consultar_todas", "gastos.registrar_pago")),
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor_replay)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor_replay)
     client, token = csrf_auth_client(user, actor_replay)
 
     response = client.post(
@@ -1108,17 +1108,17 @@ def _ejecutar_ventana_reenvio(
     )
 
     decisiones_helper: list[bool] = []
-    helper_real = gastos_views._pago_externo_registrado
+    helper_real = views_pagos._pago_externo_registrado
 
     def _helper_instrumentado(solicitud_consultada: Any) -> bool:
         resultado = helper_real(solicitud_consultada)
         decisiones_helper.append(resultado)
         return resultado
 
-    monkeypatch.setattr("gastos.views._pago_externo_registrado", _helper_instrumentado)
+    monkeypatch.setattr("gastos.views_pagos._pago_externo_registrado", _helper_instrumentado)
 
     llamadas_c03: list[dict[str, Any]] = []
-    servicio_real = gastos_views.registrar_pago_externo
+    servicio_real = views_pagos.registrar_pago_externo
 
     def _servicio_instrumentado(**kwargs: Any) -> Any:
         try:
@@ -1141,7 +1141,7 @@ def _ejecutar_ventana_reenvio(
         )
         return resultado
 
-    monkeypatch.setattr("gastos.views.registrar_pago_externo", _servicio_instrumentado)
+    monkeypatch.setattr("gastos.views_pagos.registrar_pago_externo", _servicio_instrumentado)
 
     def _hilo_a() -> None:
         connections.close_all()

@@ -18,6 +18,19 @@ from tests.soporte_gastos import crear_gasto_sintetico
 
 User = get_user_model()
 
+# Vistas extraídas de `gastos/views.py` que consultan `has_capability`.
+VISTAS_GASTOS_CON_CAPACIDADES = (
+    "gastos.views_bandeja",
+    "gastos.views_catalogos",
+    "gastos.views_comunes",
+    "gastos.views_detalle",
+    "gastos.views_pago_atp",
+    "gastos.views_pagos",
+    "gastos.views_presentacion",
+    "gastos.views_tramite",
+    "gastos.views_transferencia",
+)
+
 
 @pytest.fixture(autouse=True)
 def enable_demo_identity(settings: Any) -> None:
@@ -237,17 +250,15 @@ def actor_factory(db: Any) -> Callable[..., tuple[Any, Actor]]:
 
 @pytest.fixture
 def capacidad_registrar_pago(monkeypatch: Any) -> None:
-    """Simula las capacidades del circuito de pago sin alterar el módulo identidad.
+    """Usa las capacidades del actor sintético como respuesta del doble.
 
-    La extensión de identidad (#21/#28) aún no conoce los códigos
-    `gastos.registrar_pago` ni `documentos.ver_metadatos`; tanto el servicio de
-    pagos como las vistas los verifican y aquí se sustituyen por la comprobación
-    directa sobre el Actor. Se parchean ambos módulos para que la vista y el
-    servicio compartan el mismo doble.
+    Se sustituye `has_capability` en el servicio de pago y en los submódulos
+    que antes resolvían ese nombre en `gastos.views`.
     """
 
     def _tiene_capacidad(actor: Any, code: str) -> bool:
         return code in getattr(actor, "capabilities", frozenset())
 
     monkeypatch.setattr("gastos.payments.has_capability", _tiene_capacidad)
-    monkeypatch.setattr("gastos.views.has_capability", _tiene_capacidad)
+    for modulo in VISTAS_GASTOS_CON_CAPACIDADES:
+        monkeypatch.setattr(f"{modulo}.has_capability", _tiene_capacidad)

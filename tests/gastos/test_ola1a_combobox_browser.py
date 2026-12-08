@@ -73,7 +73,7 @@ def test_e2e_presentar_bordes_error_combobox_teclado_y_cuit(
     user, actor = actor_factory(
         ("gastos.presentar", "gastos.consultar_propias", "gastos.consultar_todas")
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
 
     cc_quimica = CentroCosto.objects.create(
         codigo="lab-quimica", nombre="Lab Química", activo=True
@@ -275,7 +275,7 @@ def test_e2e_mejora_progresiva_sin_javascript_selects_nativos_usables(
     user, actor = actor_factory(
         ("gastos.presentar", "gastos.consultar_propias", "gastos.consultar_todas")
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
 
     cc_quimica = CentroCosto.objects.create(
         codigo="lab-quimica", nombre="Lab Química", activo=True

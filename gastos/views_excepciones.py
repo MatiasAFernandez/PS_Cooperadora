@@ -25,7 +25,7 @@ from gastos.excepciones_deuda import (
     revocar_excepcion_deuda,
 )
 from gastos.models import ExcepcionDeudaDocumental
-from gastos.views import _enforce_actor
+from gastos.views_comunes import _enforce_actor
 from identidad.services import usuarios_con_capacidad
 
 

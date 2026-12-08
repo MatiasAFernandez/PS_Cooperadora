@@ -556,7 +556,7 @@ def test_view_pagar_reintegro_no_lista_presupuesto(
     user, actor = actor_factory(
         ("gastos.consultar_todas", "gastos.registrar_pago", "documentos.ver_metadatos")
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     client = auth_client(user, actor)
 
     solicitud = crear_gasto_sintetico(

@@ -595,7 +595,7 @@ def test_detalle_no_expone_datos_a_lector_global(
     lector_user, lector_actor = actor_factory(("gastos.consultar_todas",))
     gasto = _crear_gasto(user)
     _registrar_datos(owner_actor, gasto, DATOS_COMPLETOS)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: lector_actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: lector_actor)
 
     response = auth_client(lector_user, lector_actor).get(
         reverse("gastos:detalle", kwargs={"pk": gasto.pk})
@@ -625,7 +625,7 @@ def test_detalle_muestra_datos_a_titular_y_actor_de_pago(
     gasto = _crear_gasto(titular)
     _registrar_datos(titular_actor, gasto, DATOS_COMPLETOS)
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: titular_actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: titular_actor)
     respuesta_titular = auth_client(titular, titular_actor).get(
         reverse("gastos:detalle", kwargs={"pk": gasto.pk})
     )
@@ -635,7 +635,7 @@ def test_detalle_muestra_datos_a_titular_y_actor_de_pago(
     for valor in DATOS_COMPLETOS.values():
         assert valor in respuesta_titular.content.decode()
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: pago_actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: pago_actor)
     respuesta_pago = auth_client(pago_user, pago_actor).get(
         reverse("gastos:detalle", kwargs={"pk": gasto.pk})
     )
@@ -656,7 +656,7 @@ def test_detalle_distingue_revision_actual_e_historial(
     gasto = _crear_gasto(user)
     _registrar_datos(actor, gasto, DATOS_COMPLETOS)
     _registrar_datos(actor, gasto, DATOS_NUEVOS)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
 
     response = auth_client(user, actor).get(
         reverse("gastos:detalle", kwargs={"pk": gasto.pk})
@@ -680,7 +680,7 @@ def test_detalle_titular_ofrece_agregar_datos_si_no_existen(
 ) -> None:
     user, actor = actor_factory(("gastos.presentar", "gastos.consultar_propias"))
     gasto = _crear_gasto(user)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
 
     response = auth_client(user, actor).get(
         reverse("gastos:detalle", kwargs={"pk": gasto.pk})

@@ -42,7 +42,7 @@ CAPS_PAGO_UI = (
 @pytest.fixture
 def actor_pago(actor_factory: Any, monkeypatch: Any) -> Any:
     user, actor = actor_factory(CAPS_PAGO_UI)
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda request: actor)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda request: actor)
     return user, actor
 
 
