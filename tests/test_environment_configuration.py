@@ -68,6 +68,7 @@ def test_settings_resolve_environment_from_project_root(
 ):
     env_file = (
         "POSTGRES_PORT=6543\n"
+        "POSTGRES_PASSWORD=clave-pg-sintetica-entorno-aislado\n"
         "DJANGO_DEBUG=false\n"
         "DJANGO_SECRET_KEY=clave-sintetica-entorno-aislado\n"
         "DJANGO_ALLOWED_HOSTS=demo.invalid\n"

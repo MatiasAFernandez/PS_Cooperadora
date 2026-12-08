@@ -17,7 +17,6 @@ from django.http import (
     HttpRequest,
     HttpResponse,
     HttpResponseBadRequest,
-    HttpResponseNotAllowed,
     JsonResponse,
     QueryDict,
 )
@@ -25,8 +24,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
+from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
+from django.views.decorators.cache import never_cache
 
 from comunes.actores import presentar_historial, resolver_actores_visibles
 from comunes.models import Circuito
@@ -183,6 +184,7 @@ def _servicio_pago_no_disponible() -> HttpResponse:
     return HttpResponse(
         "El registro de pago no está disponible en este entorno.",
         status=503,
+        content_type="text/plain; charset=utf-8",
     )
 
 
@@ -1682,6 +1684,7 @@ def _solicitud_detail_context(
     }
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoDetailView(View):
     """Detalle de una solicitud de gasto visible para el actor."""
 
@@ -2006,6 +2009,7 @@ class SolicitudGastoCerrarView(View):
         return redirect(reverse("gastos:detalle", kwargs={"pk": pk}))
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoDatosTransferenciaView(View):
     """Agrega o corrige los datos de transferencia del titular.
 
@@ -2150,6 +2154,7 @@ class SolicitudGastoDocumentosView(View):
                     HttpResponse(
                         "El trámite fue cerrado administrativamente y no admite nuevos respaldos.",
                         status=409,
+                        content_type="text/plain; charset=utf-8",
                     ),
                     None,
                 )
@@ -2256,6 +2261,8 @@ class SolicitudGastoDocumentosView(View):
 class SolicitudGastoDecidirView(View):
     """Registro de la decisión humana autorizada sobre una solicitud."""
 
+    http_method_names = ["post"]
+
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         result = _enforce_actor(request)
         if isinstance(result, HttpResponse):
@@ -2310,7 +2317,11 @@ class SolicitudGastoDecidirView(View):
                     context,
                     status=400,
                 )
-            return HttpResponse(str(exc), status=400)
+            return HttpResponse(
+                str(exc),
+                status=400,
+                content_type="text/plain; charset=utf-8",
+            )
         except (ConcurrencyConflictError, InvalidTransitionError):
             if action == "revertir":
                 return self._error_reversion(request, actor, pk)
@@ -2370,10 +2381,8 @@ class SolicitudGastoDecidirView(View):
             status=400 if error_entrada is not None else 409,
         )
 
-    def get(self, request: HttpRequest, pk: int) -> HttpResponse:
-        return HttpResponseNotAllowed(["POST"])
 
-
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoPagoView(View):
     """Formulario y registro documentado del pago externo de una solicitud aceptada.
 
@@ -2547,7 +2556,11 @@ class SolicitudGastoPagoView(View):
                 status=409,
             )
         except PaymentConflictError as exc:
-            return HttpResponse(str(exc), status=409)
+            return HttpResponse(
+                str(exc),
+                status=409,
+                content_type="text/plain; charset=utf-8",
+            )
         except DocumentVerificationError:
             opciones_actualizadas = _listar_opciones_documentales(
                 proveedor, actor, solicitud
@@ -2653,11 +2666,16 @@ class SolicitudGastoPagoView(View):
                 status=400,
             )
         except (PaymentInvalidExpenseStateError, PaymentConflictError) as exc:
-            return HttpResponse(str(exc), status=409)
+            return HttpResponse(
+                str(exc),
+                status=409,
+                content_type="text/plain; charset=utf-8",
+            )
         except DocumentVerificationError:
             return HttpResponse(
                 "No se pudo verificar el respaldo comercial del pago.",
                 status=409,
+                content_type="text/plain; charset=utf-8",
             )
         return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
 
@@ -2813,6 +2831,7 @@ class SolicitudGastoPagoView(View):
         }
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoPagoRectificarView(View):
     """Rectificación autorizada de datos y comprobante, con versión esperada."""
 
@@ -2971,6 +2990,7 @@ class SolicitudGastoPagoRectificarView(View):
         }
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoPagoATPView(View):
     """Incorporación posterior de la constancia ATP pendiente."""
 
@@ -3249,6 +3269,7 @@ def _render_error_catalogos(
     return response
 
 
+@method_decorator(never_cache, name="dispatch")
 class GestionCatalogosView(View):
     """Administración de catálogos (centros de costo) y parámetros de Cooperadora."""
 

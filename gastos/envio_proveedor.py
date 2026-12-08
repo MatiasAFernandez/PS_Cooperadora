@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -13,6 +14,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.utils.formats import date_format
 
 from documentos.services import DocumentoNoVisible, almacenamiento, obtener_archivo
@@ -26,6 +28,8 @@ from gastos.models import (
 from gastos.queries import visible_expenses
 
 logger = logging.getLogger(__name__)
+
+COOLDOWN_ENVIO_SEGUNDOS = 60
 
 
 class EnvioProveedorError(Exception):
@@ -133,6 +137,18 @@ def enviar_comprobantes_al_proveedor(
         validate_email(correo_limpio)
     except ValidationError as exc:
         raise EnvioProveedorError("Ingresá una dirección de correo electrónico válida.") from exc
+
+    ventana_cooldown = timezone.now() - timedelta(seconds=COOLDOWN_ENVIO_SEGUNDOS)
+    if EnvioComprobanteProveedor.objects.filter(
+        pago=pago,
+        correo_destino__iexact=correo_limpio,
+        estado=EnvioComprobanteProveedor.Estado.ENVIADO,
+        enviado_en__gte=ventana_cooldown,
+    ).exists():
+        raise EnvioProveedorError(
+            "Ya se envió un comprobante a ese correo hace menos de un minuto. "
+            "Esperá unos segundos antes de volver a enviarlo."
+        )
 
     adjuntos: list[tuple[str, bytes, str]] = []
     incluyo_banco = False
