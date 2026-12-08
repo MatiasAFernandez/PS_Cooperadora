@@ -15,7 +15,7 @@ from gastos.envio_proveedor import (
     enviar_comprobantes_al_proveedor,
 )
 from gastos.models import EnvioComprobanteProveedor
-from gastos.views import _bandeja_param, _enforce_actor, _url_detalle_gasto
+from gastos.views_comunes import _bandeja_param, _enforce_actor, _url_detalle_gasto
 
 
 class SolicitudGastoEnviarProveedorView(View):

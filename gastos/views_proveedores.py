@@ -11,8 +11,7 @@ from gastos.proveedores_frecuentes import (
     ProveedorFrecuenteEdicionForm,
     ProveedorFrecuenteForm,
 )
-from gastos.views import (
-    _enforce_actor,
+from gastos.views_catalogos import (
     _espera_json,
     _parsear_estado_activo_destino,
     _puede_administrar_proveedores_frecuentes,
@@ -20,6 +19,7 @@ from gastos.views import (
     _resolver_actor_toggle,
     _resolver_retorno_catalogos,
 )
+from gastos.views_comunes import _enforce_actor
 
 
 class ProveedorFrecuenteGestionView(View):

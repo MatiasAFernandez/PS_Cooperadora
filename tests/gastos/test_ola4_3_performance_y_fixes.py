@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from django.db import connection
 from django.urls import reverse
+from django.utils import timezone
 
 from documentos.models import RevisionDocumento
 from gastos.models import (
@@ -140,7 +141,7 @@ def test_db05_techo_queries_detalle_y_reporte_cuatrimestral(
         document_provider=fake_document_provider(),
     )
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda req: actor_full)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda req: actor_full)
     client_op = auth_client(operadora)
 
     with django_assert_max_num_queries(28):
@@ -229,7 +230,7 @@ def test_fn08_rectificar_es_ar_bloqueo_cierre_y_atp_tesorero_titular(
         document_provider=fake_document_provider(),
     )
 
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda req: actor_full)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda req: actor_full)
     client_op = auth_client(operadora)
 
     # Tesorero que además es titular del gasto sigue viendo "Constancia ATP pendiente"
@@ -281,7 +282,8 @@ def test_fn08_pago_aplica_atp_sobre_bruto_ingresado(
 ) -> None:
     """FN-08: aplica_atp SSR se evalúa sobre bruto_valor, no solo monto_estimado."""
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(opciones=[])
-    monkeypatch.setattr("gastos.views.obtener_base_imponible_atp", lambda: Decimal("100000.00"))
+    base_imponible = Decimal("100000.00")
+    monkeypatch.setattr("gastos.views_pagos.obtener_base_imponible_atp", lambda: base_imponible)
     solicitante, _ = create_actor("sol_atp_fn08", ["gastos.presentar"])
     operadora, actor_op = create_actor("op_atp_fn08", ["gastos.decidir"])
     actor_full = Actor(
@@ -301,7 +303,7 @@ def test_fn08_pago_aplica_atp_sobre_bruto_ingresado(
         solicitante=solicitante,
         estado=EstadoSolicitud.ACEPTADA,
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda req: actor_full)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda req: actor_full)
     client_op = auth_client(operadora)
 
     # POST con monto_bruto > base imponible pero sin comprobante -> 400 con aplica_atp=True
@@ -314,6 +316,7 @@ def test_fn08_pago_aplica_atp_sobre_bruto_ingresado(
         },
     )
     assert resp.status_code == 400
+    assert resp.context["base_imponible_atp"] == base_imponible
     assert resp.context["aplica_atp"] is True
 
 
@@ -329,7 +332,7 @@ def test_fn09_reporte_gastos_anio_fuera_lista_y_mes_ant_enero_y_facturacion_400(
         subject_id=actor_op.subject_id,
         capabilities=actor_op.capabilities | {"facturacion.consultar_todas"},
     )
-    monkeypatch.setattr("gastos.views.resolve_actor", lambda req: actor_full)
+    monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda req: actor_full)
     monkeypatch.setattr("facturacion.views.resolve_actor", lambda req: actor_full)
     client_op = auth_client(operadora)
 
@@ -339,8 +342,7 @@ def test_fn09_reporte_gastos_anio_fuera_lista_y_mes_ant_enero_y_facturacion_400(
     assert 'value="2021" selected' in resp_anio.content.decode("utf-8")
 
     # Simular enero 2026 con corte=MES_ANT -> período diciembre 2025
-    monkeypatch.setattr("gastos.views.timezone.localdate", lambda: date(2026, 1, 15))
-    monkeypatch.setattr("gastos.reports.timezone.localdate", lambda: date(2026, 1, 15))
+    monkeypatch.setattr(timezone, "localdate", lambda: date(2026, 1, 15))
     resp_ene = client_op.get(
         reverse("gastos:reporte_cuatrimestral") + "?anio=2026&corte=MES_ANT"
     )

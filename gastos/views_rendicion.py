@@ -30,7 +30,7 @@ from gastos.rendicion_mensual import (
     puede_descargar_rendicion_mensual,
     resumen_rendicion_mensual,
 )
-from gastos.views import _enforce_actor
+from gastos.views_comunes import _enforce_actor
 
 
 class RendicionMensualForm(forms.Form):

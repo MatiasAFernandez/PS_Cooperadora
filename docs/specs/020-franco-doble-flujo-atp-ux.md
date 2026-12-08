@@ -184,7 +184,7 @@ Sino:
 - **Vistas y Templates:**
   - `gastos.views.SolicitudGastoListView` + `templates/gastos/solicitud_list.html`: tabla compacta (1140px), badges de flujo, drawer lateral y atajos.
   - `gastos.views.ReporteCuatrimestralGastosView` + `templates/gastos/reporte_cuatrimestral.html`: resumen directivo agregado.
-  - `gastos.views.AdministracionCatalogosView` + `templates/gastos/administracion_catalogos.html`: edición de centros de costo y base ATP.
+  - `gastos.views.GestionCatalogosView` + `templates/gastos/administracion_catalogos.html`: edición de centros de costo y base ATP.
 
 ---
 
