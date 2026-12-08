@@ -22,6 +22,7 @@ from gastos.views import (
 from gastos.views_envio_proveedor import SolicitudGastoEnviarProveedorView
 from gastos.views_excepciones import ExcepcionTitularView, TitularesExcepcionView
 from gastos.views_proveedores import ProveedorFrecuenteGestionView, ProveedorFrecuenteToggleView
+from gastos.views_rendicion import RendicionMensualGastosView
 
 app_name = "gastos"
 
@@ -32,6 +33,11 @@ urlpatterns = [
         "reportes/cuatrimestral/",
         ReporteCuatrimestralGastosView.as_view(),
         name="reporte_cuatrimestral",
+    ),
+    path(
+        "reportes/rendicion-mensual/",
+        RendicionMensualGastosView.as_view(),
+        name="rendicion_mensual",
     ),
     path(
         "reportes/deuda-documental/",

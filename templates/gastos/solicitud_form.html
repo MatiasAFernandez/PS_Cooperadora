@@ -197,7 +197,7 @@
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
                     <span>Respaldo del gasto</span>
-                    <span class="field-optional">(Opcional)</span>
+                    <span class="field-optional">(Opcional al solicitar)</span>
                 </span>
                 <span class="ns-transfer-summary-right">
                     <span data-respaldo-tipo>{% if form.tipo_flujo.value == "REINTEGRO" %}Factura o ticket factura{% else %}Presupuesto o proforma{% endif %}</span>
@@ -208,6 +208,7 @@
             </summary>
 
             <div class="ns-transfer-body">
+                <p class="ns-transfer-context">Podés presentar la solicitud sin adjuntarlo ahora; si se aprueba, será obligatorio cargar presupuesto, proforma o factura para emitir el pago.</p>
                 <noscript><p class="ns-transfer-context">Compra directa: presupuesto o proforma. Reintegro: factura o ticket factura.</p></noscript>
 
                 {% if respaldo_form.non_field_errors %}
@@ -217,9 +218,9 @@
                 {% endif %}
 
                 {% if respaldo_form.files %}
-                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" aviso_perdida="Volvé a elegir el archivo antes de enviar." %}
+                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" ocultar_label=True aviso_perdida="Volvé a elegir el archivo antes de enviar." %}
                 {% else %}
-                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" %}
+                    {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" ocultar_label=True %}
                 {% endif %}
             </div>
         </details>
@@ -229,7 +230,7 @@
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
                     <span>Datos de transferencia bancaria</span>
-                    <span class="field-optional">(Opcional)</span>
+                    <span class="field-optional">(Opcional al solicitar)</span>
                 </span>
                 <span class="ns-transfer-summary-right">
                     <span>Cuenta destino</span>
@@ -240,6 +241,7 @@
             </summary>
 
             <div class="ns-transfer-body">
+                <p class="ns-transfer-context">Presentar la solicitud no implica pago inmediato. Si resulta aprobada, estos datos serán obligatorios para realizar la transferencia.</p>
                 {% if tiene_proveedores_frecuentes %}
                     <div class="ns-field ns-prov-picker{% if form.proveedor_frecuente.errors %} has-error{% endif %}">
                         <div class="ns-label-row">

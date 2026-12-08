@@ -90,7 +90,6 @@
                         <div>
                             <div class="rp-label-row">
                                 <label for="{{ form.fecha_pago.id_for_label }}">{{ form.fecha_pago.label }}</label>
-                                <button type="button" class="btn-hoy" id="btn-fecha-hoy" aria-label="Completar con la fecha de hoy">Hoy</button>
                             </div>
                             {{ form.fecha_pago }}
                             {% if form.fecha_pago.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.fecha_pago.errors|join:", " }}</div>{% endif %}
@@ -119,11 +118,6 @@
                             </div>
                             <input id="rp-neto" type="text" readonly tabindex="-1" class="font-tabular"
                                    value="{{ neto_inicial|ars }}">
-                        </div>
-                        <div class="rp-full">
-                            <label for="{{ form.referencia_externa.id_for_label }}">{{ form.referencia_externa.label }} <span class="field-optional">(Opcional)</span></label>
-                            {{ form.referencia_externa }}
-                            {% if form.referencia_externa.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.referencia_externa.errors|join:", " }}</div>{% endif %}
                         </div>
                     </div>
 
@@ -218,7 +212,7 @@
                 <div class="card rp-summary">
                     <h2 id="rp-summary-title">Revisá antes de registrar</h2>
                     <dl class="kv-list rp-summary-list">
-                        <div><dt>Fecha</dt><dd class="font-tabular" id="rp-sum-fecha">—</dd></div>
+                        <div><dt>Fecha</dt><dd class="font-tabular" id="rp-sum-fecha">{{ fecha_inicial_legible|default:"—" }}</dd></div>
                         <div><dt>Bruto</dt><dd class="font-tabular" id="rp-sum-bruto">{{ bruto_inicial|ars }}</dd></div>
                         <div><dt>Retención</dt><dd class="font-tabular" id="rp-sum-retencion">{{ retencion_inicial|ars }}</dd></div>
                         <div class="rp-total"><dt>Neto</dt><dd class="font-tabular" id="rp-sum-neto">{{ neto_inicial|ars }}</dd></div>

@@ -1111,6 +1111,76 @@ html:not(.js) .rep-wrap .rep-print-btn {
   }
 }
 
+/* Opciones avanzadas del paquete de rendición mensual (ZIP) */
+.rep-wrap .rep-pkg-options {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.rep-wrap .rep-pkg-options > summary {
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--ink-secondary);
+}
+
+.rep-wrap .rep-pkg-body {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-top: 10px;
+}
+
+.rep-wrap .rep-pkg-checks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.rep-wrap .rep-pkg-checks legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.rep-wrap .rep-pkg-check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.rep-wrap .rep-pkg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font-size: var(--text-sm);
+  font-weight: var(--font-normal);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.rep-wrap .rep-pkg-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+  flex: 0 0 auto;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .rep-wrap .rep-pkg-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rep-wrap .rep-pkg-check {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rep-wrap * {
     transition: none;

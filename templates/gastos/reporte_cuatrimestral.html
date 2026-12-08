@@ -17,8 +17,13 @@
       <h1 class="rep-title" id="repTitle" tabindex="-1">Reporte directivo de gastos</h1>
       <p class="lead">Ejecución financiera (bruto = neto transferido + retención ATP), compromisos y distribución por centro de costo · ARS</p>
     </div>
-    <div class="top-acts">
-      <button type="button" class="btn btn-secondary" onclick="window.print()">
+    <div class="top-acts{% if puede_descargar_rendicion %} top-acts--has-links{% endif %}">
+      {% if puede_descargar_rendicion %}
+        <a class="btn btn-secondary" href="{% url 'gastos:rendicion_mensual' %}">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Rendición mensual (ZIP)
+        </a>
+      {% endif %}
+      <button type="button" class="btn btn-secondary rep-print-btn" onclick="window.print()">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>Imprimir A4
       </button>
     </div>

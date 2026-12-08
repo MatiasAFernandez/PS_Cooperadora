@@ -23,6 +23,7 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
@@ -123,6 +124,7 @@ from gastos.proyeccion_documental import (
     proyectar_respaldos_titular,
 )
 from gastos.queries import visible_expenses
+from gastos.rendicion_mensual import puede_descargar_rendicion_mensual
 from gastos.reportes_historicos import resumen_historicos_activos
 from gastos.reports import (
     obtener_pendientes_actuales_gastos,
@@ -1159,6 +1161,7 @@ class ReporteCuatrimestralGastosView(View):
                 "periodo_label": reporte.periodo_label,
                 "pendientes_actuales": obtener_pendientes_actuales_gastos(),
                 "historicos_resumen": resumen_historicos_activos(),
+                "puede_descargar_rendicion": puede_descargar_rendicion_mensual(actor),
                 "max_bruto_cuatrimestre": max_bruto_cuatrimestre,
                 "mitad_bruto_cuatrimestre": mitad_bruto_cuatrimestre,
             },
@@ -2416,6 +2419,7 @@ class SolicitudGastoPagoView(View):
         form = PagoExternoForm(
             opciones_documentales=opciones,
             initial={
+                "fecha_pago": timezone.localdate().isoformat(),
                 "monto_bruto": self._fmt_ar(monto_estimado),
                 "monto_retencion_atp": "0,00",
                 "atp_decision": "ahora",
@@ -2768,12 +2772,21 @@ class SolicitudGastoPagoView(View):
             if opcion_sel is not None:
                 respaldo_seleccionado_etiqueta = PagoExternoForm._etiqueta_opcion(opcion_sel)
 
+        fecha_raw = str(form["fecha_pago"].value() or "").strip()
+        fecha_partes = fecha_raw.split("-")
+        fecha_inicial_legible = (
+            f"{fecha_partes[2]}/{fecha_partes[1]}/{fecha_partes[0]}"
+            if len(fecha_partes) == 3 and all(p.isdigit() for p in fecha_partes)
+            else "—"
+        )
+
         return {
             "solicitud": solicitud,
             "solicitante_nombre": solicitante_display,
             "solicitante_email": solicitante_email,
             "actor": actor,
             "form": form,
+            "fecha_inicial_legible": fecha_inicial_legible,
             "opciones_documentales": opciones,
             "respaldo_seleccionado_etiqueta": respaldo_seleccionado_etiqueta,
             "formulario_habilitado": formulario_habilitado,
