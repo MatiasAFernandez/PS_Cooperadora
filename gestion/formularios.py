@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from documentos.policy import ArchivoInvalido, limite_archivo, validar_archivo
+from identidad.services import has_capability
 
 from .models import ConfiguracionFormulario, RespuestaFormulario, VersionFormulario
 
@@ -362,12 +363,22 @@ def guardar_respuesta(*, actor, tramite, form, escrituras=None):
             else:
                 if escrituras is None:
                     raise ValidationError("El adjunto requiere una operación documental completa.")
+                capacidad_global = (
+                    "gastos.consultar_todas"
+                    if tramite.circuito == "GASTO"
+                    else "facturacion.consultar_todas"
+                )
+                procedencia_anexo = (
+                    "INTERNO_COOPERADORA"
+                    if has_capability(actor, capacidad_global)
+                    else "SOLICITANTE"
+                )
                 documento = incorporar(
                     actor=actor,
                     referencia=str(tramite.referencia),
                     archivo=valor,
                     tipo="ANEXO_SOLICITUD",
-                    procedencia="SOLICITANTE",
+                    procedencia=procedencia_anexo,
                     _escrituras=escrituras,
                 )
                 item.update(
