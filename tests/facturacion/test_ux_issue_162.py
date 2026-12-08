@@ -84,6 +84,15 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
     assert resp_corregir.status_code == 200
     html_corregir = resp_corregir.content.decode()
     _assert_selector_assets(html_corregir)
+    for html in (html_alta, html_corregir):
+        assert (
+            '<label for="id_fecha_operacion_declarada">Fecha de operación declarada</label>'
+            in html
+        )
+        assert (
+            '<label for="id_numero_operacion_declarado">Número de operación declarada</label>'
+            in html
+        )
     assert "data-respaldo-inicial" in html_corregir
     assert "data-retiro-respaldo" in html_corregir
     assert 'id="id_retirar_comprobante"' in html_corregir
