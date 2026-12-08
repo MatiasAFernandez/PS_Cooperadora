@@ -16,7 +16,9 @@ RUN apt-get update \
     && adduser --disabled-password --gecos "" appuser
 
 COPY requirements/base.txt requirements/prod.txt ./requirements/
-RUN pip install --upgrade pip && pip install -r requirements/prod.txt
+RUN pip install --upgrade pip \
+    && pip install -r requirements/prod.txt \
+    && pip uninstall -y setuptools wheel
 
 COPY manage.py ./
 COPY avisos/ ./avisos/
