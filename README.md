@@ -169,7 +169,7 @@ ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva
 | Tema | Estado y decisión pendiente |
 | --- | --- |
 | **Acceso institucional** | Las cuentas locales están disponibles desde la portada. El [contrato preparatorio de identidad Sysadmin](docs/contracts/identidad-sysadmin.md) reúne las definiciones que Sistemas debe confirmar antes de conectar el acceso. Seguimiento en [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79). |
-| **Despliegue** | El repositorio incluye un empaquetado de staging con Gunicorn, WhiteNoise y `HEALTHCHECK` (`requirements/prod.txt` y `Dockerfile`) para ensayos con datos sintéticos (`DJANGO_DEBUG=false`, `DJANGO_SECRET_KEY`, `DATABASE_URL` o `POSTGRES_PASSWORD` obligatoria, `python manage.py check --deploy`). Definí `DJANGO_BEHIND_PROXY=true` y `GUNICORN_FORWARDED_ALLOW_IPS` acorde a la red del proxy sólo cuando Gunicorn quede detrás de un proxy inverso de confianza que reescriba `X-Forwarded-Proto` y el backend no sea accesible directo desde internet (por defecto `DJANGO_BEHIND_PROXY=false` y `127.0.0.1`). `/admin/` queda deshabilitado cuando `DJANGO_DEBUG=false`. La infraestructura productiva institucional se coordina con Sistemas en [#164](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). |
+| **Despliegue** | El repositorio incluye un empaquetado de staging con Gunicorn, WhiteNoise y `HEALTHCHECK` (`requirements/prod.txt` y `Dockerfile`) para ensayos con datos sintéticos (`DJANGO_DEBUG=false`, `DJANGO_SECRET_KEY`, `DATABASE_URL` o `POSTGRES_PASSWORD` obligatoria, `python manage.py check --deploy`). El pipeline de [GitHub Actions](.github/workflows/ci.yml) valida la imagen en cada PR (build Docker, smoke no-root/Gunicorn y escaneo Trivy) y publica la imagen inmutable en GHCR (`ghcr.io/matiasafernandez/ps_cooperadora`) en cada integración a `main` y etiquetas `v*`. Definí `DJANGO_BEHIND_PROXY=true` y `GUNICORN_FORWARDED_ALLOW_IPS` acorde a la red del proxy sólo cuando Gunicorn quede detrás de un proxy inverso de confianza que reescriba `X-Forwarded-Proto` y el backend no sea accesible directo desde internet (por defecto `DJANGO_BEHIND_PROXY=false` y `127.0.0.1`). `/admin/` queda deshabilitado cuando `DJANGO_DEBUG=false`. La infraestructura productiva institucional se coordina con Sistemas en [#164](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). |
 | **Correo** | El correo de cuentas y el de avisos requieren SMTP configurado. `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` determinan los enlaces. Los avisos web siguen disponibles según el perfil aunque `AVISOS_EMAIL_ENABLED` esté desactivado. Consultá la [guía de avisos y operación del correo](docs/guides/avisos-web-gastos.md). |
 | **Resguardo** | Definí almacenamiento persistente y privado para `DOCUMENT_STORAGE_ROOT`. Conservá y restaurá juntos la base y los archivos. La [guía de recuperación](docs/guides/entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra) contiene el ensayo con una muestra sintética. |
 | **Xubio** | La carga de referencias y respaldos es manual. La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne los datos a validar para una integración futura. |
@@ -182,7 +182,11 @@ documentan en [CONTRIBUTING.md](CONTRIBUTING.md) y el
 ## Verificación técnica
 
 Con el entorno virtual activo y PostgreSQL de prueba disponible, ejecutá los
-mismos controles de [GitHub Actions](.github/workflows/ci.yml). `pytest` necesita
+mismos controles locales de [GitHub Actions](.github/workflows/ci.yml) (donde además
+se ejecutan `pip-audit`, validación y escaneo Trivy del `Dockerfile`, y publicación
+de imagen en GHCR en `main` y tags `v*`; las actualizaciones semanales de
+dependencias, imágenes y actions se proponen automáticamente vía
+[Dependabot](.github/dependabot.yml)). `pytest` necesita
 poder crear una base de prueba en el servidor configurado. Usá una instancia
 aislada de los datos reales.
 
