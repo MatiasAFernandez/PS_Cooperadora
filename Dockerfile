@@ -18,7 +18,8 @@ RUN apt-get update \
 COPY requirements/base.txt requirements/prod.txt ./requirements/
 RUN pip install --upgrade pip \
     && pip install -r requirements/prod.txt \
-    && pip uninstall -y setuptools wheel
+    && pip uninstall -y setuptools wheel \
+    && rm -rf /usr/local/lib/python3.11/ensurepip/_bundled
 
 COPY manage.py ./
 COPY avisos/ ./avisos/
