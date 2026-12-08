@@ -63,7 +63,7 @@ def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client:
     resp1 = client.post(
         url, {"concepto": "   ", "monto_estimado": "1000.00", "unidad_requirente": "Lab"}
     )
-    assert resp1.status_code == 200
+    assert resp1.status_code == 400
     assert "concepto" in resp1.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
 
@@ -71,14 +71,14 @@ def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client:
     resp3 = client.post(
         url, {"concepto": "Insumos", "monto_estimado": "0.00", "unidad_requirente": "Lab"}
     )
-    assert resp3.status_code == 200
+    assert resp3.status_code == 400
     assert "monto_estimado" in resp3.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
 
     resp4 = client.post(
         url, {"concepto": "Insumos", "monto_estimado": "-150.00", "unidad_requirente": "Lab"}
     )
-    assert resp4.status_code == 200
+    assert resp4.status_code == 400
     assert "monto_estimado" in resp4.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
     assert not TramiteBase.objects.exists()

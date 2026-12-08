@@ -1,7 +1,7 @@
 """Servicio y DTOs de agregación del Reporte Directivo Cuatrimestral (GAST-R08)."""
 
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -213,6 +213,17 @@ def _resolver_periodo(corte: str, anio: int, hoy: date) -> tuple[date, date, str
     )
 
 
+def _rango_fecha_creacion_aware(inicio: date, fin: date) -> tuple[datetime, datetime]:
+    """Convierte un rango de fechas locales inclusivo en límites aware sargables [inicio, fin+1)."""
+    tz = timezone.get_current_timezone()
+    inicio_dt = timezone.make_aware(datetime.combine(inicio, time.min), tz)
+    fin_exclusivo_dt = timezone.make_aware(
+        datetime.combine(fin + timedelta(days=1), time.min),
+        tz,
+    )
+    return inicio_dt, fin_exclusivo_dt
+
+
 def _agregar_solicitudes(queryset: Any) -> dict[str, Any]:
     """Agrega cantidad, monto solicitado y compromiso sin pago."""
     return queryset.aggregate(
@@ -364,7 +375,11 @@ def obtener_reporte_cuatrimestral_gastos(
         solicitudes = solicitudes.filter(centro_costo_id=centro_costo_id)
         pagos = pagos.filter(solicitud__centro_costo_id=centro_costo_id)
 
-    solicitudes_periodo = solicitudes.filter(fecha_creacion__date__range=(inicio, fin))
+    inicio_dt, fin_exclusivo_dt = _rango_fecha_creacion_aware(inicio, fin)
+    solicitudes_periodo = solicitudes.filter(
+        fecha_creacion__gte=inicio_dt,
+        fecha_creacion__lt=fin_exclusivo_dt,
+    )
     pagos_periodo = pagos.filter(fecha_pago__range=(inicio, fin))
     solicitudes_agg = _agregar_solicitudes(solicitudes_periodo)
     pagos_agg = _agregar_pagos(pagos_periodo)
@@ -484,10 +499,15 @@ def obtener_reporte_cuatrimestral_gastos(
 
     inicio_anio = date(anio_elegido, 1, 1)
     fin_anio = date(anio_elegido, 12, 31)
+    inicio_anio_dt, fin_anio_exclusivo_dt = _rango_fecha_creacion_aware(inicio_anio, fin_anio)
     agregaciones_solicitudes_c: dict[str, Any] = {}
     agregaciones_pagos_c: dict[str, Any] = {}
     for numero, _etiqueta, inicio_c, fin_c in rangos_cuatrimestres:
-        cond_sol = Q(fecha_creacion__date__range=(inicio_c, fin_c))
+        inicio_c_dt, fin_c_exclusivo_dt = _rango_fecha_creacion_aware(inicio_c, fin_c)
+        cond_sol = Q(
+            fecha_creacion__gte=inicio_c_dt,
+            fecha_creacion__lt=fin_c_exclusivo_dt,
+        )
         agregaciones_solicitudes_c[f"cantidad_{numero}"] = Count("id", filter=cond_sol)
         agregaciones_solicitudes_c[f"monto_{numero}"] = Coalesce(
             Sum("monto_estimado", filter=cond_sol),
@@ -509,7 +529,8 @@ def obtener_reporte_cuatrimestral_gastos(
         )
 
     solicitudes_cuatrimestres_agg = solicitudes.filter(
-        fecha_creacion__date__range=(inicio_anio, fin_anio)
+        fecha_creacion__gte=inicio_anio_dt,
+        fecha_creacion__lt=fin_anio_exclusivo_dt,
     ).aggregate(**agregaciones_solicitudes_c)
     pagos_cuatrimestres_agg = pagos.filter(
         fecha_pago__range=(inicio_anio, fin_anio)

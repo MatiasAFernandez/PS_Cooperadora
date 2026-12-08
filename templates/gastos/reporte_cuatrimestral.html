@@ -39,7 +39,7 @@
         <div class="fld">
           <label for="fAnio">Ejercicio</label>
           <select id="fAnio" name="anio">
-            {% for a in reporte.anios_disponibles %}
+            {% for a in anios_selector|default:reporte.anios_disponibles %}
               <option value="{{ a }}" {% if a == reporte.anio %}selected{% endif %}>{{ a }}</option>
             {% endfor %}
           </select>
@@ -274,7 +274,7 @@
       </div>
 
       <div class="chart-foot font-tabular">
-        <span>Acumulado período ({{ reporte.anio }}): <b>{{ reporte.totales.monto_erogado_bruto|ars }}</b> ({{ reporte.totales.cantidad_pagos }} pago{{ reporte.totales.cantidad_pagos|pluralize }})</span>
+        <span>Acumulado período ({{ anio_periodo|default:reporte.anio }}): <b>{{ reporte.totales.monto_erogado_bruto|ars }}</b> ({{ reporte.totales.cantidad_pagos }} pago{{ reporte.totales.cantidad_pagos|pluralize }})</span>
         <span>Neto: {{ reporte.totales.monto_neto_transferido|ars }} · ATP: {{ reporte.totales.monto_retencion_atp|ars }}</span>
       </div>
 

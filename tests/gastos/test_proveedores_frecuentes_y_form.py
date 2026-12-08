@@ -183,7 +183,7 @@ def test_alta_rechaza_proveedor_frecuente_simultaneo_con_datos_manuales_o_inacti
             "correo_comprobante": "manual@ejemplo.test",
         },
     )
-    assert resp_conflicto.status_code == 200
+    assert resp_conflicto.status_code == 400
     assert "proveedor_frecuente" in resp_conflicto.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
 
@@ -195,7 +195,7 @@ def test_alta_rechaza_proveedor_frecuente_simultaneo_con_datos_manuales_o_inacti
             "proveedor_frecuente": str(prov_inactivo.pk),
         },
     )
-    assert resp_inactivo.status_code == 200
+    assert resp_inactivo.status_code == 400
     assert "proveedor_frecuente" in resp_inactivo.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
 
