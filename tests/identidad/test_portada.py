@@ -63,6 +63,7 @@ def test_portada_ofrece_solo_los_accesos_habilitados(
     assert "Facturación y cobros" in html
     assert (f'href="{reverse("cuentas:login")}"' in html) == local
     assert (f'href="{reverse("cuentas:registro")}"' in html) == local
+    assert ("portada-cabecera-ingreso" in html) == local
     demo_login = reverse("identidad:login")
     demo_inicio = reverse("identidad:inicio")
     assert (f'href="{demo_login}?next={demo_inicio}"' in html) == demo

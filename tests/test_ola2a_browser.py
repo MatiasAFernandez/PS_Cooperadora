@@ -182,7 +182,7 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
                     assert summary.get_attribute("title") == "Apariencia: Oscuro"
                     assert page.evaluate("() => document.documentElement.dataset.theme") == "dark"
 
-            # Proporciones UX-10 en 1920×1080
+            # Proporciones UX-10 en 1920×1080 (layout 100dvh centrado con pie anclado)
             metricas_1920 = page.evaluate(
                 """() => {
                     const h1 = document.querySelector('.portada-intro h1');
@@ -190,12 +190,14 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
                     return {
                         fontSize: parseFloat(getComputedStyle(h1).fontSize),
                         top: rect.top,
+                        bottom: rect.bottom,
                         overflow: document.documentElement.scrollWidth > window.innerWidth,
                     };
                 }"""
             )
             assert metricas_1920["fontSize"] <= 50.0, metricas_1920
-            assert metricas_1920["top"] < 220.0, metricas_1920
+            assert 80.0 <= metricas_1920["top"] <= 460.0, metricas_1920
+            assert metricas_1920["bottom"] < 600.0, metricas_1920
             assert metricas_1920["overflow"] is False
             assert errors_1920 == []
             ctx_1920.close()
