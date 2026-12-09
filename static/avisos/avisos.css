@@ -247,7 +247,7 @@ body:has(.avisos-dialog[open]) {
     padding-inline-end: var(--avisos-espacio-barra);
 }
 
-@media (forced-colors: none) {
+@media not (forced-colors: active) {
     .avisos-lista {
         scrollbar-width: thin;
         scrollbar-color: var(--avisos-color-barra) var(--bg-surface);
