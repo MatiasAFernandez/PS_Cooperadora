@@ -120,23 +120,29 @@ def valores(fila, indices):
 
 
 def fecha_historica(valor):
+    return momento_historico(valor).date()
+
+
+def momento_historico(valor):
     if isinstance(valor, datetime):
-        return valor.date()
-    if isinstance(valor, date):
         return valor
+    if isinstance(valor, date):
+        return datetime.combine(valor, datetime.min.time())
     texto = str(valor or "")
     if len(texto) > 80:
         raise ValueError("Fecha inválida. Usá DD/MM/AAAA o AAAA-MM-DD.")
     texto = texto.strip()
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[T ].+)?", texto):
-        return datetime.fromisoformat(texto).date()
+        return datetime.fromisoformat(texto)
     match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?", texto)
     if match:
         dia, mes, anio, hora = match.groups()
+        dia = date(int(anio), int(mes), int(dia))
+        tiempo = datetime.min.time()
         if hora:
             formato = "%H:%M:%S" if hora.count(":") == 2 else "%H:%M"
-            datetime.strptime(hora, formato)
-        return date(int(anio), int(mes), int(dia))
+            tiempo = datetime.strptime(hora, formato).time()
+        return datetime.combine(dia, tiempo)
     raise ValueError("Fecha inválida. Usá DD/MM/AAAA o AAAA-MM-DD.")
 
 

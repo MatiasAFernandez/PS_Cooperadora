@@ -5,21 +5,15 @@ import json
 import re
 from collections import Counter, defaultdict
 from contextlib import nullcontext
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
-from django.db import connection, transaction
-from django.utils import timezone
 
 from gastos.catalogos_oficiales import CENTROS_COSTO_OFICIALES, PALABRAS_CLAVE_CENTROS_COSTO
+from gastos.lotes_historicos import LotesHistoricos, resumen_previa
 from gastos.models import CentroCosto
-from gastos.models_historicos import (
-    IMPORTE_MAXIMO,
-    LoteImportacionHistorica,
-    RegistroGastoHistorico,
-)
+from gastos.models_historicos import IMPORTE_MAXIMO, RegistroGastoHistorico
 from gastos.planillas_historicas import (
     MAX_FILAS,
     columnas,
@@ -50,6 +44,7 @@ ALIAS = {
     "estado": "estado",
 }
 MAX_ERRORES = 20
+LOTES = LotesHistoricos("GASTO", RegistroGastoHistorico, bloqueo=1)
 _MAX_DATO_RESERVADO = 320
 _CABECERAS_RESERVADAS = {"alias", "cbu", "cvu", "correo", "email", "mail", "cuit", "cuil"}
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w.-]{1,253}\.[a-zA-Z]{2,63}(?![\w-])")
@@ -65,7 +60,7 @@ _SINONIMOS = {
 }
 
 
-def _texto(valor, maximo, reservados=()):
+def texto_analitico(valor, maximo, reservados=()):
     bruto = str(valor if valor is not None else "")
     limite = maximo + _MAX_DATO_RESERVADO
     texto = bruto[:limite]
@@ -127,9 +122,9 @@ def _normalizar_fila(celdas, reservados):
     return {
         "fecha": fecha.isoformat(),
         "importe": str(importe),
-        "centro": _texto(celdas.get("centro"), 200, reservados),
-        "concepto": _texto(celdas.get("concepto"), 255, reservados),
-        "estado": _texto(celdas.get("estado"), 64, reservados),
+        "centro": texto_analitico(celdas.get("centro"), 200, reservados),
+        "concepto": texto_analitico(celdas.get("concepto"), 255, reservados),
+        "estado": texto_analitico(celdas.get("estado"), 64, reservados),
     }
 
 
@@ -156,7 +151,7 @@ def analizar_archivo(archivo):
     if extension not in {".csv", ".xlsx"}:
         raise ValidationError("Elegí un archivo CSV o XLSX.")
     plan = {
-        "nombre": _texto(nombre, 255),
+        "nombre": texto_analitico(nombre, 255),
         "sha256": hashlib.sha256(datos).hexdigest(),
         "leidas": 0,
         "con_error": 0,
@@ -170,7 +165,7 @@ def analizar_archivo(archivo):
         raise ValidationError("El archivo no tiene filas de gastos para importar.")
     plan["anios_detectados"] = sorted({int(fila["fecha"][:4]) for fila in plan["filas"]})
     _asignar_centros_y_huellas(plan["filas"])
-    plan["filas"], plan["duplicadas"] = _filtrar_duplicadas(plan)
+    plan["filas"], plan["duplicadas"] = LOTES.filtrar_duplicadas(plan)
     return plan
 
 
@@ -211,31 +206,8 @@ def _analizar_hojas(hojas, plan):
                     plan["errores"].append(f"{hoja}, fila {numero}: {exc}")
 
 
-def lotes_gastos():
-    return LoteImportacionHistorica.objects.filter(circuito="GASTO")
-
-
 def lotes_activos():
-    return lotes_gastos().filter(estado=LoteImportacionHistorica.Estado.ACTIVO)
-
-
-def _filtrar_duplicadas(plan):
-    activos = lotes_activos()
-    if activos.filter(sha256_archivo=plan["sha256"]).exists():
-        return [], len(plan["filas"])
-    candidatas = {fila["huella"] for fila in plan["filas"]}
-    vistas = set(
-        RegistroGastoHistorico.objects.filter(
-            lote__in=activos,
-            huella_fila__in=candidatas,
-        ).values_list("huella_fila", flat=True)
-    )
-    validas = []
-    for fila in plan["filas"]:
-        if fila["huella"] not in vistas:
-            vistas.add(fila["huella"])
-            validas.append(fila)
-    return validas, len(plan["filas"]) - len(validas)
+    return LOTES.activos()
 
 
 def contexto_previa(plan):
@@ -244,101 +216,36 @@ def contexto_previa(plan):
         for fila in plan["filas"]
         if fila["centro_id"] is None
     )
-    muestra = [
-        dict(
-            fila,
-            fecha=date.fromisoformat(fila["fecha"]),
-            importe=Decimal(fila["importe"]),
-        )
-        for fila in plan["filas"][:5]
-    ]
-    return {
-        "archivo": plan["nombre"],
-        "leidas": plan["leidas"],
-        "validas": len(plan["filas"]),
-        "duplicadas": plan["duplicadas"],
-        "con_error": plan["con_error"],
-        "errores": plan["errores"],
-        "anios": plan["anios_detectados"],
-        "muestra": muestra,
-        "sin_asignar": sin_asignar.most_common(20),
-        "cantidad_sin_asignar": sin_asignar.total(),
-    }
+    return dict(
+        resumen_previa(plan),
+        sin_asignar=sin_asignar.most_common(20),
+        cantidad_sin_asignar=sin_asignar.total(),
+    )
 
 
-def _serializar_cambios_en_lotes():
-    # Las huellas activas dependen del estado de otra tabla. Todas las transiciones
-    # y confirmaciones comparten un bloqueo de transacción para ese circuito.
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [105335, 1])
-
-
-@transaction.atomic
 def confirmar_lote(plan, usuario):
-    _serializar_cambios_en_lotes()
-    filas, duplicadas_nuevas = _filtrar_duplicadas(plan)
-    if not filas:
-        raise ValidationError("Ya se importaron los registros válidos de esta vista previa.")
-    fechas = [date.fromisoformat(fila["fecha"]) for fila in filas]
+    return LOTES.confirmar(plan, usuario, _preparar_registros)
+
+
+def _preparar_registros(lote, filas, fechas):
     ids_centros = {fila["centro_id"] for fila in filas if fila["centro_id"] is not None}
     centros = CentroCosto.objects.in_bulk(ids_centros)
-    lote = LoteImportacionHistorica.objects.create(
-        nombre_archivo=plan["nombre"],
-        sha256_archivo=plan["sha256"],
-        fecha_minima=min(fechas),
-        fecha_maxima=max(fechas),
-        filas_leidas=plan["leidas"],
-        filas_importadas=len(filas),
-        filas_duplicadas=plan["duplicadas"] + duplicadas_nuevas,
-        filas_error=plan["con_error"],
-        resumen_errores=plan["errores"],
-        importado_por=usuario,
-    )
-    RegistroGastoHistorico.objects.bulk_create(
-        [
-            RegistroGastoHistorico(
-                lote=lote,
-                huella_fila=fila["huella"],
-                fecha=fecha,
-                anio=fecha.year,
-                mes=fecha.month,
-                importe_nominal=Decimal(fila["importe"]),
-                centro_costo=centros.get(fila["centro_id"]),
-                centro_costo_origen=fila["centro"],
-                concepto_resumen=fila["concepto"],
-                estado_origen=fila["estado"],
-            )
-            for fila, fecha in zip(filas, fechas, strict=True)
-        ],
-        batch_size=1000,
-    )
-    return lote
+    return [
+        RegistroGastoHistorico(
+            lote=lote,
+            huella_fila=fila["huella"],
+            fecha=fecha,
+            anio=fecha.year,
+            mes=fecha.month,
+            importe_nominal=Decimal(fila["importe"]),
+            centro_costo=centros.get(fila["centro_id"]),
+            centro_costo_origen=fila["centro"],
+            concepto_resumen=fila["concepto"],
+            estado_origen=fila["estado"],
+        )
+        for fila, fecha in zip(filas, fechas, strict=True)
+    ]
 
 
-@transaction.atomic
 def cambiar_estado_lote(pk, *, activar, usuario):
-    _serializar_cambios_en_lotes()
-    lote = lotes_gastos().get(pk=pk)
-    estados = LoteImportacionHistorica.Estado
-    destino = estados.ACTIVO if activar else estados.ANULADO
-    if lote.estado == destino:
-        return False
-    if activar:
-        activos = lotes_activos()
-        if activos.filter(sha256_archivo=lote.sha256_archivo).exists() or (
-            RegistroGastoHistorico.objects.filter(
-                lote__in=activos,
-                huella_fila__in=lote.registros.values("huella_fila"),
-            ).exists()
-        ):
-            raise ValidationError("El lote se superpone con otra importación activa.")
-        lote.reactivado_por = usuario
-        lote.reactivado_en = timezone.now()
-        campos = ["reactivado_por", "reactivado_en"]
-    else:
-        lote.anulado_por = usuario
-        lote.anulado_en = timezone.now()
-        campos = ["anulado_por", "anulado_en"]
-    lote.estado = destino
-    lote.save(update_fields=["estado", *campos])
-    return True
+    return LOTES.cambiar_estado(pk, activar=activar, usuario=usuario)

@@ -109,9 +109,12 @@ El panel de **Configuración** reúne cinco secciones según tus permisos:
 - **Parámetros y bloqueos:** base imponible de referencia para el recordatorio preventivo de
   retención ATP (la retención real siempre se carga manualmente en cada pago) y límites globales de
   bloqueo por mora de **Gastos** y **Facturación**.
-- **Históricos e inflación:** importación en dos pasos de registros históricos (CSV o XLSX, con
-  deduplicación y anulación reversible) y carga de la serie mensual de IPC para los reportes
-  comparativos y proyecciones.
+- **Datos históricos:** elegí **Gastos históricos** o **Facturación histórica** para revisar y
+  confirmar la carga de una planilla CSV o XLSX. Cada circuito tiene sus propios lotes.
+  Para facturación, consultá **Formato de la planilla de facturación** antes de preparar el archivo
+  y cargá las solicitudes cerradas que se gestionaron fuera del sistema. Se incorporan a las
+  cantidades y los importes solicitados en **Reportes → Facturación**. Usá **Índice de precios
+  (IPC)** para administrar la serie mensual que aplica el reporte histórico de Gastos.
 - **Formularios:** sub-pestañas **Gastos** y **Facturación** con campos adicionales de Cooperadora
   y campos base del circuito.
 
