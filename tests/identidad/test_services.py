@@ -26,7 +26,7 @@ CAPACIDADES_SOLICITANTE = frozenset({"gastos.presentar", "gastos.consultar_propi
 def solicitante(db, settings):
     settings.LOCAL_IDENTITY_ENABLED = True
     user = get_user_model().objects.create_user("solicitante", password=CLAVE_SINTETICA)
-    user.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
+    user.groups.add(Group.objects.get_or_create(name="gastos_solicitante")[0])
     return asegurar_cuenta_local(user)
 
 
@@ -117,7 +117,7 @@ def test_ct02_datos_del_cliente_y_grupos_desconocidos_no_conceden_capacidades(
     response = client.get(
         f"{url}?subject_id=999&capabilities=gastos.decidir",
         HTTP_X_USER="otro_usuario",
-        HTTP_X_GROUPS="demo_operadora",
+        HTTP_X_GROUPS="gastos_operacion",
     )
     assert response.status_code == 200
     actor = response.context["actor"]
@@ -147,9 +147,9 @@ def test_ct02_datos_del_cliente_y_grupos_desconocidos_no_conceden_capacidades(
 @pytest.mark.parametrize(
     ("grupo", "capacidades"),
     [
-        ("demo_solicitante", CAPACIDADES_SOLICITANTE),
-        ("demo_operadora", {"gastos.consultar_todas", "gastos.decidir"}),
-        ("demo_lectura", {"gastos.consultar_todas", "gastos.consultar_adjuntos"}),
+        ("gastos_solicitante", CAPACIDADES_SOLICITANTE),
+        ("gastos_operacion", {"gastos.consultar_todas", "gastos.decidir"}),
+        ("gastos_lectura", {"gastos.consultar_todas", "gastos.consultar_adjuntos"}),
     ],
 )
 def test_perfiles_locales_tienen_solo_las_capacidades_de_su_grupo(
@@ -188,7 +188,7 @@ def test_ct03_altas_y_revocaciones_rigen_en_la_siguiente_peticion(solicitante, c
     before = resolve_actor(_request_con_sesion(client))
     assert before.capabilities == CAPACIDADES_SOLICITANTE
 
-    user.groups.add(Group.objects.get_or_create(name="demo_operadora")[0])
+    user.groups.add(Group.objects.get_or_create(name="gastos_operacion")[0])
     combinado = resolve_actor(_request_con_sesion(client))
     assert has_capability(combinado, "gastos.decidir")
     assert has_capability(combinado, "gastos.consultar_todas")

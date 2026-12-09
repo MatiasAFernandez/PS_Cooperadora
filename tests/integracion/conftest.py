@@ -25,12 +25,12 @@ def escenario_comun(db, settings, tmp_path):
         asegurar_cuenta_local(user)
         return user, actor_para_usuario(user)
 
-    docs = ["demo_documentos_aporte", "demo_documentos_metadatos", "demo_documentos_descarga"]
-    a, actor_a = usuario("a_comun", ["demo_solicitante", "demo_facturacion_solicitante", *docs])
-    b, actor_b = usuario("b_comun", ["demo_solicitante", "demo_facturacion_solicitante", *docs])
+    docs = ["documentos_aporte", "documentos_metadatos", "documentos_descarga"]
+    a, actor_a = usuario("a_comun", ["gastos_solicitante", "facturacion_solicitante", *docs])
+    b, actor_b = usuario("b_comun", ["gastos_solicitante", "facturacion_solicitante", *docs])
     staff, actor_staff = usuario(
         "operadora_comun",
-        ["demo_operadora", "demo_facturacion_operadora", "demo_gastos_pago", *docs],
+        ["gastos_operacion", "facturacion_operacion", "gastos_pago", *docs],
     )
     factura = crear_solicitud_tecnica(actor=actor_b)
     # Forzar la colisión pública demuestra que los circuitos permanecen distintos.

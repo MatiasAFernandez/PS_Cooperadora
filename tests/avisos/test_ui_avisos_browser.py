@@ -40,8 +40,10 @@ def _crear_contexto_autenticado(browser: Any, servidor: str, sesion: str, **opci
 @pytest.fixture
 def bandeja_autenticada(settings):
     activar_identidad_local(settings)
-    usuario = _crear_usuario("op_browser_avisos", grupos=["demo_operadora"], con_cuenta_local=True)
-    solicitante = _crear_usuario("sol_browser_avisos", grupos=["demo_solicitante"])
+    usuario = _crear_usuario(
+        "op_browser_avisos", grupos=["gastos_operacion"], con_cuenta_local=True
+    )
+    solicitante = _crear_usuario("sol_browser_avisos", grupos=["gastos_solicitante"])
     avisos = [
         Aviso.objects.create(
             destinatario=usuario,

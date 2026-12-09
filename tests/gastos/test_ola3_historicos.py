@@ -318,8 +318,8 @@ def entorno_historicos(monkeypatch, tmp_path):
 
 def test_permisos_y_csrf(entorno_historicos):
     gestion, reporte = entorno_historicos
-    user = _usuario("solo_reportes", "demo_lectura")
-    admin = _usuario("solo_gestion", "demo_administracion")
+    user = _usuario("solo_reportes", "gastos_lectura")
+    admin = _usuario("solo_gestion", "gestion_configuracion")
     cliente = Client(enforce_csrf_checks=True)
     cliente.force_login(user)
     resultado = cliente.get(reporte)
@@ -340,7 +340,7 @@ def test_permisos_y_csrf(entorno_historicos):
 
 def test_previa_no_se_transfiere_a_otra_sesion_y_confirmacion_http(entorno_historicos):
     gestion, reporte = entorno_historicos
-    admin = _usuario("admin_combinado", "demo_administracion", "demo_lectura")
+    admin = _usuario("admin_combinado", "gestion_configuracion", "gastos_lectura")
     cliente = Client()
     cliente.force_login(admin)
     archivo = _csv("Fecha,Importe\n2021-01-02,20\n")
@@ -368,7 +368,7 @@ def test_previa_no_se_transfiere_a_otra_sesion_y_confirmacion_http(entorno_histo
 
 def test_ipc_csv_y_manual_y_rechazo_atomico(entorno_historicos):
     gestion, _ = entorno_historicos
-    admin = _usuario("ipc_admin", "demo_administracion")
+    admin = _usuario("ipc_admin", "gestion_configuracion")
     cliente = Client()
     cliente.force_login(admin)
     respuesta = cliente.post(
@@ -419,7 +419,7 @@ def test_ipc_csv_y_manual_y_rechazo_atomico(entorno_historicos):
 def test_csv_indec_importa_solo_el_nivel_general_nacional(entorno_historicos):
     gestion, _ = entorno_historicos
     cliente = Client()
-    cliente.force_login(_usuario("ipc_oficial", "demo_administracion"))
+    cliente.force_login(_usuario("ipc_oficial", "gestion_configuracion"))
     resultado = cliente.post(
         gestion,
         {
@@ -448,7 +448,7 @@ def test_csv_indec_importa_solo_el_nivel_general_nacional(entorno_historicos):
 def test_edicion_ipc_conserva_el_periodo_seleccionado(entorno_historicos):
     gestion, _ = entorno_historicos
     cliente = Client()
-    cliente.force_login(_usuario("edicion_periodo", "demo_administracion"))
+    cliente.force_login(_usuario("edicion_periodo", "gestion_configuracion"))
     indice = IndiceIPCMensual.objects.create(anio=2024, mes=1, indice_nivel=120)
     resultado = cliente.post(
         gestion,
@@ -469,7 +469,7 @@ def test_edicion_ipc_conserva_el_periodo_seleccionado(entorno_historicos):
 
 def test_importes_ajustados_grandes_conservan_centavos_y_renderizan(entorno_historicos):
     _, url = entorno_historicos
-    usuario = _usuario("indice_extremo", "demo_lectura")
+    usuario = _usuario("indice_extremo", "gastos_lectura")
     filas = "".join(f"2024-01-15,9999999999.99,Concepto {n}\n" for n in range(9))
     confirmar_lote(analizar_archivo(_csv(f"Fecha,Importe,Concepto\n{filas}")), usuario)
     IndiceIPCMensual.objects.create(anio=2024, mes=1, indice_nivel=Decimal("0.0001"))
@@ -488,7 +488,7 @@ def test_importes_ajustados_grandes_conservan_centavos_y_renderizan(entorno_hist
 def test_ipc_manual_encadena_porcentaje_mensual_y_valida_mes_previo(entorno_historicos):
     gestion, _ = entorno_historicos
     cliente = Client()
-    cliente.force_login(_usuario("ipc_pct", "demo_administracion"))
+    cliente.force_login(_usuario("ipc_pct", "gestion_configuracion"))
     # Sin mes previo, cargar solo % rechaza con 400
     sin_base = cliente.post(
         gestion,
@@ -571,7 +571,7 @@ def test_ipc_manual_encadena_porcentaje_mensual_y_valida_mes_previo(entorno_hist
 def test_ipc_variacion_derivada_en_cotas_no_desborda_ni_genera_menos_100(entorno_historicos):
     gestion, _ = entorno_historicos
     cliente = Client()
-    cliente.force_login(_usuario("ipc_cotas", "demo_administracion"))
+    cliente.force_login(_usuario("ipc_cotas", "gestion_configuracion"))
     IndiceIPCMensual.objects.create(anio=2024, mes=1, indice_nivel=Decimal("10.0000"))
     # Cota superior: variación cruda 9999.999 % -> 10000.00 % (fuera de rango -> None, sin 500)
     sup = cliente.post(
@@ -607,7 +607,7 @@ def test_ipc_variacion_derivada_en_cotas_no_desborda_ni_genera_menos_100(entorno
 
 def test_puente_reporte_gastos_y_navegacion_activa(entorno_historicos):
     gestion, reporte = entorno_historicos
-    usuario = _usuario("nav_ola3", "demo_administracion", "demo_lectura")
+    usuario = _usuario("nav_ola3", "gestion_configuracion", "gastos_lectura")
     confirmar_lote(
         analizar_archivo(_csv("Fecha,Importe,Concepto\n2021-04-10,500,Insumo sintético\n")),
         usuario,
@@ -635,7 +635,7 @@ def test_puente_reporte_gastos_y_navegacion_activa(entorno_historicos):
 
 def test_reglas_presupuestarias_calendario_default_ipc_ranking_y_serie_viva(entorno_historicos):
     _, url_reporte = entorno_historicos
-    usuario = _usuario("tesoreria_ola3", "demo_lectura")
+    usuario = _usuario("tesoreria_ola3", "gastos_lectura")
     lab = CentroCosto.objects.get_or_create(
         codigo="lab-fisica", defaults={"nombre": "Lab Física"}
     )[0]

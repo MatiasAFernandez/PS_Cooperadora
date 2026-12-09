@@ -128,8 +128,8 @@ def test_alta_confirmada_http_y_solicitante_no_puede_confirmar(escenario, solici
     assert respuesta.context["form"]["archivo"].errors == [mensaje]
     assert not respuesta.context["form"].non_field_errors()
     escenario.usuarios["o"].groups.add(
-        Group.objects.get(name="demo_verificacion_cobros"),
-        Group.objects.get(name="demo_documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="documentos_revision"),
     )
     cliente.force_login(escenario.usuarios["o"])
     formulario = cliente.get(url).context["form"]
@@ -167,8 +167,8 @@ def test_alta_http_sugiere_fecha_local_y_neto_facturado(escenario, solicitud, en
 
 def test_alta_confirmada_error_conserva_casilla_y_datos(escenario, solicitud, entrada):
     escenario.usuarios["o"].groups.add(
-        Group.objects.get(name="demo_verificacion_cobros"),
-        Group.objects.get(name="demo_documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="documentos_revision"),
     )
     cliente = Client()
     cliente.force_login(escenario.usuarios["o"])
@@ -279,7 +279,7 @@ def test_numeracion_por_solicitud_en_detalle_verificacion_e_historial(
     contenido = cliente.get(reverse("facturacion:detalle", args=[solicitud.pk])).content.decode()
     assert "Cobro #1. $ 60,10." in contenido
     assert "Cobro #2. $ 60,10." in contenido
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_verificacion_cobros"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_verificacion_cobros"))
     cliente.force_login(escenario.usuarios["o"])
     respuesta = cliente.get(reverse("facturacion:verificar_cobro", args=[otra.pk, intercalado.pk]))
     assert respuesta.status_code == 200
@@ -292,8 +292,8 @@ def test_aceptacion_documental_no_confirma_ingreso(escenario, solicitud, entrada
     cobro = alta(escenario, solicitud, entrada)
     cliente = Client()
     escenario.usuarios["o"].groups.add(
-        Group.objects.get(name="demo_documentos_revision"),
-        Group.objects.get(name="demo_verificacion_cobros"),
+        Group.objects.get(name="documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
     )
     cliente.force_login(escenario.usuarios["o"])
     detalle = reverse("facturacion:detalle", args=[solicitud.pk])
@@ -501,7 +501,7 @@ def test_http_csrf_conflicto_y_descarga(escenario, solicitud, entrada, datos):
         r = c.get(reverse("documentos:archivo", args=[cobro.documento_id]))
         assert r.status_code == estado
         r.close()
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_verificacion_cobros"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_verificacion_cobros"))
     operador = Client(enforce_csrf_checks=True)
     operador.force_login(escenario.usuarios["o"])
     url = reverse("facturacion:verificar_cobro", args=[solicitud.pk, cobro.pk])
@@ -523,7 +523,7 @@ def test_http_csrf_conflicto_y_descarga(escenario, solicitud, entrada, datos):
     aceptar(escenario, cobro.documento)
     assert operador.post(url, datos_post).status_code == 302
     assert operador.post(url, datos_post).status_code == 409
-    escenario.usuarios["o"].groups.remove(Group.objects.get(name="demo_verificacion_cobros"))
+    escenario.usuarios["o"].groups.remove(Group.objects.get(name="facturacion_verificacion_cobros"))
     assert operador.get(url).status_code == 403
     assert (
         CobroExterno.objects.count()

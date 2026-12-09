@@ -27,8 +27,8 @@ def lector(escenario_comun):
     usuario = get_user_model().objects.create_user(username="demo_l")
     asegurar_cuenta_local(usuario)
     usuario.groups.add(
-        Group.objects.get_or_create(name="demo_lectura")[0],
-        Group.objects.get_or_create(name="demo_facturacion_lectura")[0],
+        Group.objects.get_or_create(name="gastos_lectura")[0],
+        Group.objects.get_or_create(name="facturacion_lectura")[0],
     )
     cliente = Client()
     cliente.force_login(usuario)
@@ -161,7 +161,7 @@ def test_lector_accede_a_tipos_autorizados_y_conserva_guardas_en_cierre(escenari
             assert reverse("documentos:archivo", args=[documento.pk]) not in html
 
     # El permiso general preexistente sigue autorizando el archivo de Facturación.
-    usuario.groups.add(Group.objects.get_or_create(name="demo_documentos_descarga")[0])
+    usuario.groups.add(Group.objects.get_or_create(name="documentos_descarga")[0])
     respuesta_general = cliente.get(reverse("documentos:archivo", args=[cobro.pk]))
     assert respuesta_general.status_code == 200
     respuesta_general.close()

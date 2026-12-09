@@ -203,10 +203,10 @@ def test_evaluar_estados_cuentas_coincide_bit_a_bit_con_estados_cuenta(settings:
     perdon_b = _crear_cuenta_local("sol_perd_b", "Solicitante Perdon B")
     una_vencida = _crear_cuenta_local("sol_una_venc", "Solicitante Una Vencida")
     solo_gasto = _crear_cuenta_local(
-        "sol_solo_gasto", "Solicitante Solo Gasto", grupos=("demo_solicitante",)
+        "sol_solo_gasto", "Solicitante Solo Gasto", grupos=("gastos_solicitante",)
     )
     solo_fac = _crear_cuenta_local(
-        "sol_solo_fac", "Solicitante Solo Fac", grupos=("demo_facturacion_solicitante",)
+        "sol_solo_fac", "Solicitante Solo Fac", grupos=("facturacion_solicitante",)
     )
 
     ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=1)
@@ -452,12 +452,12 @@ def test_retiro_configuraciones_bloqueo_titulo_y_redireccion_configurar(settings
     ).exists()
 
     solo_cfg = _crear_cuenta_local(
-        "solo_cfg_2cb", "Solo Configurador", grupos=("demo_administracion",)
+        "solo_cfg_2cb", "Solo Configurador", grupos=("gestion_configuracion",)
     )
     admin_y_cfg = _crear_cuenta_local(
         "admin_y_cfg_2cb",
         "Admin y Configurador",
-        grupos=("local_administracion", "demo_administracion"),
+        grupos=("local_administracion", "gestion_configuracion"),
     )
     solo_admin = _crear_cuenta_local(
         "solo_admin_2cb", "Solo Admin", grupos=("local_administracion",)
@@ -617,7 +617,7 @@ def test_post_permisos_solicitante_conflicto_409_y_exclusion_sin_cuenta_local(
     sin_cuenta = get_user_model().objects.create_user(
         username="tit_sin_cuenta_2cb", email="tit.sin.cuenta@example.invalid"
     )
-    sin_cuenta.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
+    sin_cuenta.groups.add(Group.objects.get_or_create(name="gastos_solicitante")[0])
 
     c_local = _cliente(admin_local.user)
     url_local = reverse("gestion:permisos_solicitante", args=[titular_local.pk])

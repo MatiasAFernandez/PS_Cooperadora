@@ -17,7 +17,7 @@ def administrador(request):
     )
     asegurar_cuenta_local(user)
     user.groups.set(contexto.usuarios["o"].groups.all())
-    user.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
+    user.groups.add(Group.objects.get_or_create(name="gestion_configuracion")[0])
     actor = replace(
         contexto.actores["o"],
         subject_id=user.pk,

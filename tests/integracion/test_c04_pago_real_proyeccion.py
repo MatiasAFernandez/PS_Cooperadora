@@ -79,7 +79,7 @@ def test_c04_pago_real_y_proyeccion_documental(
     monto_inicial = e.gasto.monto_estimado
     assert e.gasto.estado == EstadoSolicitud.ACEPTADA
 
-    # Cliente autenticado con capacidades de pago y metadatos (demo_gastos_pago + demo_operadora)
+    # Cliente autenticado con capacidades de pago y metadatos (gastos_pago + gastos_operacion)
     cliente = Client()
     cliente.force_login(e.staff)
 
@@ -316,8 +316,8 @@ def test_c04_pago_real_y_proyeccion_documental(
 
     # 12. Sin metadatos o sin proveedor: no consulta listado y degrada a neutro (status 200)
     # 12.a Actor con solo 'gastos.consultar_todas' y sin 'documentos.ver_metadatos'
-    # (grupo demo_lectura)
-    grupo_lectura, _ = Group.objects.get_or_create(name="demo_lectura")
+    # (grupo gastos_lectura)
+    grupo_lectura, _ = Group.objects.get_or_create(name="gastos_lectura")
     user_lector = get_user_model().objects.create_user(
         username="lector_sin_metadatos", password="demo"
     )
@@ -330,7 +330,7 @@ def test_c04_pago_real_y_proyeccion_documental(
     respuesta_lector = cliente_lector.get(url_detalle_presupuesto)
     assert respuesta_lector.status_code == 200
 
-    # Asegúrate de que el grupo demo_lectura realmente consulta el gasto
+    # Asegúrate de que el grupo gastos_lectura realmente consulta el gasto
     actor_lector = respuesta_lector.context.get("actor")
     assert actor_lector is not None
     assert has_capability(actor_lector, "gastos.consultar_todas")

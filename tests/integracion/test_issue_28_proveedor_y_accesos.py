@@ -128,7 +128,7 @@ def test_descarga_directa_ajena_y_revocacion_facturacion(
     respuesta = titular.get(url)
     assert respuesta.status_code == 200
     assert b"Ejemplo ficticio" in b"".join(respuesta.streaming_content)
-    e.b.groups.remove(Group.objects.get(name="demo_documentos_descarga"))
+    e.b.groups.remove(Group.objects.get(name="documentos_descarga"))
     assert titular.get(url).status_code == 403
     assert Documento.objects.count() == 1
 
@@ -201,8 +201,8 @@ def test_capacidad_pago_independiente_y_revocacion_en_consumidor_existente(
     cliente.force_login(e.staff)
     url = reverse("gastos:pagar", kwargs={"pk": e.gasto.pk})
     assert cliente.get(url).status_code == 200
-    e.staff.groups.remove(Group.objects.get(name="demo_gastos_pago"))
-    assert e.staff.groups.filter(name="demo_operadora").exists()
+    e.staff.groups.remove(Group.objects.get(name="gastos_pago"))
+    assert e.staff.groups.filter(name="gastos_operacion").exists()
     assert cliente.get(url).status_code == 403
     cantidad_archivos = len(list(e.raiz.rglob("*")))
     respuesta = cliente.post(

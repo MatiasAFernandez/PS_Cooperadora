@@ -248,7 +248,7 @@ def test_preferencias_solo_permiten_editar_eventos_y_datos_de_la_cuenta(escenari
     assert lector.post(ruta).status_code == Client().post(ruta).status_code == 403
     assert _cliente(titular, enforce_csrf_checks=True).post(ruta).status_code == 403
 
-    facultad = Group.objects.get_or_create(name="demo_administracion")[0]
+    facultad = Group.objects.get_or_create(name="gestion_configuracion")[0]
     operador.groups.add(facultad)
     gestion = _cliente(operador)
     assert control_preferencias not in gestion.get(facturacion).content

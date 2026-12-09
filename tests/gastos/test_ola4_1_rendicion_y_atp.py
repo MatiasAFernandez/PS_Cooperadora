@@ -80,12 +80,12 @@ def _crear_escenario_rendicion(settings, tmp_path):
 
     operario = _usuario(
         "tesorero_rendicion",
-        "demo_operadora",
-        "demo_gastos_pago",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "gastos_operacion",
+        "gastos_pago",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
-    solo_lectura = _usuario("lectura_sin_docs", "demo_lectura")
+    solo_lectura = _usuario("lectura_sin_docs", "gastos_lectura")
     centro = CentroCosto.objects.get_or_create(
         codigo="lab-fisica", defaults={"nombre": "Lab Física"}
     )[0]
@@ -241,7 +241,7 @@ def test_rendicion_permisos_csrf_headers_y_contenido_zip(settings, tmp_path):
     url = reverse("gastos:rendicion_mensual")
     url_rep = reverse("gestion:reporte_gastos")
 
-    # Sin documentos.recuperar_contenido (demo_lectura): 403 y sin botón en reporte_gastos
+    # Sin documentos.recuperar_contenido (gastos_lectura): 403 y sin botón en reporte_gastos
     c_lectura = Client()
     c_lectura.force_login(solo_lectura)
     assert c_lectura.get(url).status_code == 403
@@ -251,13 +251,13 @@ def test_rendicion_permisos_csrf_headers_y_contenido_zip(settings, tmp_path):
     assert b"Rendici\xc3\xb3n mensual (ZIP)" not in rep_lectura.content
 
     # Sin gastos.consultar_todas (solo documentos.recuperar_contenido): 403
-    solo_docs = _usuario("docs_sin_gastos", "demo_documentos_descarga")
+    solo_docs = _usuario("docs_sin_gastos", "documentos_descarga")
     c_docs = Client()
     c_docs.force_login(solo_docs)
     assert c_docs.get(url).status_code == 403
     assert c_docs.post(url, {"anio": 2026, "mes": 10, "alcance": "pagados"}).status_code == 403
 
-    # Con gastos.consultar_todas + documentos.recuperar_contenido (demo_operadora)
+    # Con gastos.consultar_todas + documentos.recuperar_contenido (gastos_operacion)
     cliente = Client(enforce_csrf_checks=True)
     cliente.force_login(operario)
     rep_ok = cliente.get(url_rep)
@@ -500,7 +500,7 @@ def test_pago_form_sin_atp_ni_referencia_y_fecha_precargada(
     assert 'href="#cargar-respaldo">Ver sección</a>' not in html_det
 
     # Con permiso de presentar y aportar, en nueva solicitud se aclara obligatoriedad tras aprobar
-    solicitante = _usuario("solicitante_ux_4_1", "demo_solicitante", "demo_documentos_aporte")
+    solicitante = _usuario("solicitante_ux_4_1", "gastos_solicitante", "documentos_aporte")
     c_sol = Client()
     c_sol.force_login(solicitante)
     r_nueva = c_sol.get(reverse("gastos:presentar"))

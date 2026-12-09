@@ -80,8 +80,8 @@ def test_historial_detalle_gasto_muestra_nombres_internos_y_etiquetas_neutrales(
     )
     asegurar_cuenta_local(solicitante)
     asegurar_cuenta_local(operadora)
-    _asignar_grupos(solicitante, "demo_solicitante")
-    _asignar_grupos(operadora, "demo_operadora")
+    _asignar_grupos(solicitante, "gastos_solicitante")
+    _asignar_grupos(operadora, "gastos_operacion")
 
     gasto = crear_gasto_sintetico(
         solicitante=solicitante,
@@ -140,14 +140,14 @@ def test_historial_revision_documental_muestra_nombres_internos_y_neutrales(
     asegurar_cuenta_local(revisora)
     _asignar_grupos(
         solicitante,
-        "demo_solicitante",
-        "demo_documentos_metadatos",
+        "gastos_solicitante",
+        "documentos_metadatos",
     )
     _asignar_grupos(
         revisora,
-        "demo_operadora",
-        "demo_documentos_metadatos",
-        "demo_documentos_revision",
+        "gastos_operacion",
+        "documentos_metadatos",
+        "documentos_revision",
     )
 
     gasto = crear_gasto_sintetico(

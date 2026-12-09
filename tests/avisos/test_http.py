@@ -73,7 +73,7 @@ def _crear_solicitud(solicitante, numero: int) -> SolicitudGasto:
 def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
     op_valido = _crear_usuario(
         "op_valido",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         con_cuenta_local=True,
     )
     aviso = Aviso.objects.create(
@@ -86,7 +86,7 @@ def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
         None,
         _crear_usuario(
             "local_pendiente",
-            grupos=["demo_operadora"],
+            grupos=["gastos_operacion"],
             con_cuenta_local=True,
             estado_local=CuentaLocal.Estado.PENDIENTE,
         ),
@@ -103,7 +103,7 @@ def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
         ),
         _crear_usuario(
             "operadora_sin_cuenta",
-            grupos=["demo_operadora"],
+            grupos=["gastos_operacion"],
             con_cuenta_local=False,
         ),
     ]
@@ -125,7 +125,7 @@ def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
     # Lector con consulta_todas accede a bandeja vacía (200), sin avisos operativos
     solo_lectura = _crear_usuario(
         "solo_lectura",
-        grupos=["demo_lectura"],
+        grupos=["gastos_lectura"],
         con_cuenta_local=True,
     )
     client_lectura = Client()
@@ -151,7 +151,7 @@ def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
 def test_flags_identidad_deshabilitados_deniegan_acceso():
     op = _crear_usuario(
         "op_flags_off",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         con_cuenta_local=True,
     )
     client = Client()
@@ -166,7 +166,7 @@ def test_flags_identidad_deshabilitados_deniegan_acceso():
 def test_revocar_grupo_despues_de_iniciar_sesion_deja_sin_acceso():
     op = _crear_usuario(
         "op_revocable",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         con_cuenta_local=True,
     )
     aviso = Aviso.objects.create(
@@ -180,7 +180,7 @@ def test_revocar_grupo_despues_de_iniciar_sesion_deja_sin_acceso():
     assert client.get(reverse("avisos:lista")).status_code == 200
     assert client.get(reverse("avisos:contador")).status_code == 200
 
-    grupo = Group.objects.get(name="demo_operadora")
+    grupo = Group.objects.get(name="gastos_operacion")
     op.groups.remove(grupo)
 
     assert client.get(reverse("avisos:lista")).status_code == 403
@@ -191,8 +191,8 @@ def test_revocar_grupo_despues_de_iniciar_sesion_deja_sin_acceso():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_aislamiento_entre_destinatarios_e_id_ajeno_404():
-    op_a = _crear_usuario("op_a", grupos=["demo_operadora"], con_cuenta_local=True)
-    op_b = _crear_usuario("op_b", grupos=["demo_operadora"], con_cuenta_local=True)
+    op_a = _crear_usuario("op_a", grupos=["gastos_operacion"], con_cuenta_local=True)
+    op_b = _crear_usuario("op_b", grupos=["gastos_operacion"], con_cuenta_local=True)
 
     aviso_a = Aviso.objects.create(
         destinatario=op_a,
@@ -231,8 +231,8 @@ def test_aislamiento_entre_destinatarios_e_id_ajeno_404():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_get_no_muta_csrf_403_y_marcado_doble_preserva_timestamp():
-    op = _crear_usuario("op_mark", grupos=["demo_operadora"], con_cuenta_local=True)
-    solicitud = _crear_solicitud(_crear_usuario("autor_gasto", grupos=["demo_solicitante"]), 701)
+    op = _crear_usuario("op_mark", grupos=["gastos_operacion"], con_cuenta_local=True)
+    solicitud = _crear_solicitud(_crear_usuario("autor_gasto", grupos=["gastos_solicitante"]), 701)
     aviso = Aviso.objects.create(
         destinatario=op,
         tipo=TipoAviso.NUEVA_SOLICITUD_GASTO,
@@ -290,8 +290,8 @@ def test_get_no_muta_csrf_403_y_marcado_doble_preserva_timestamp():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_leer_json_idempotente_con_contador_y_avisos_ajenos():
-    op = _crear_usuario("op_leer_json", grupos=["demo_operadora"], con_cuenta_local=True)
-    otro = _crear_usuario("otro_leer_json", grupos=["demo_operadora"], con_cuenta_local=True)
+    op = _crear_usuario("op_leer_json", grupos=["gastos_operacion"], con_cuenta_local=True)
+    otro = _crear_usuario("otro_leer_json", grupos=["gastos_operacion"], con_cuenta_local=True)
     aviso, pendiente, ajeno = [
         Aviso.objects.create(
             destinatario=destinatario, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=numero
@@ -351,8 +351,8 @@ def test_lectura_json_distingue_sesion_expirada_y_falta_de_permiso():
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 @pytest.mark.parametrize("espera_json", [False, True], ids=["html", "ajax"])
 def test_leer_todos_marca_solo_pendientes_autorizados(espera_json):
-    op = _crear_usuario("op_leer_todos", grupos=["demo_operadora"], con_cuenta_local=True)
-    otro = _crear_usuario("otro_leer_todos", grupos=["demo_operadora"], con_cuenta_local=True)
+    op = _crear_usuario("op_leer_todos", grupos=["gastos_operacion"], con_cuenta_local=True)
+    otro = _crear_usuario("otro_leer_todos", grupos=["gastos_operacion"], con_cuenta_local=True)
     solicitud_propia = _crear_solicitud(op, 1200)
     aviso_tramite_propio = Aviso.objects.create(
         destinatario=op, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=solicitud_propia.pk
@@ -415,7 +415,7 @@ def test_leer_todos_marca_solo_pendientes_autorizados(espera_json):
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_filtro_invalido_400_y_paginacion_con_filtro():
-    op = _crear_usuario("op_pag", grupos=["demo_operadora"], con_cuenta_local=True)
+    op = _crear_usuario("op_pag", grupos=["gastos_operacion"], con_cuenta_local=True)
     base_time = timezone.now()
     for i in range(1, 29):
         aviso = Aviso.objects.create(
@@ -453,8 +453,8 @@ def test_filtro_invalido_400_y_paginacion_con_filtro():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_navegacion_y_script_condicional_en_plantillas():
-    op = _crear_usuario("op_nav", grupos=["demo_operadora"], con_cuenta_local=True)
-    solicitante = _crear_usuario("sol_nav", grupos=["demo_solicitante"], con_cuenta_local=True)
+    op = _crear_usuario("op_nav", grupos=["gastos_operacion"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_nav", grupos=["gastos_solicitante"], con_cuenta_local=True)
     Aviso.objects.create(
         destinatario=op,
         tipo=TipoAviso.NUEVA_SOLICITUD_GASTO,

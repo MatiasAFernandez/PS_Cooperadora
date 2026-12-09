@@ -188,7 +188,7 @@ def test_rectificacion_deja_el_cobro_en_historial_sin_pendientes(escenario, dato
     assert not acciones_inmediatas(escenario.actores["a"], solicitud)
 
     operador_http = escenario.usuarios["o"]
-    operador_http.groups.add(Group.objects.get(name="demo_resolucion_facturacion"))
+    operador_http.groups.add(Group.objects.get(name="facturacion_resolucion"))
     cliente = Client()
     cliente.force_login(operador_http)
     respuesta = cliente.get(reverse("facturacion:detalle", args=[solicitud.pk]))

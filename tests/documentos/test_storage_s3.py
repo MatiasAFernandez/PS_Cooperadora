@@ -309,7 +309,7 @@ def adjunto_gasto(settings, client, django_user_model):
     activar_identidad_local(settings)
     usuario = django_user_model.objects.create_user(username="solicitante_s3")
     asegurar_cuenta_local(usuario)
-    for grupo in ("demo_solicitante", "demo_documentos_aporte", "demo_documentos_descarga"):
+    for grupo in ("gastos_solicitante", "documentos_aporte", "documentos_descarga"):
         usuario.groups.add(Group.objects.get_or_create(name=grupo)[0])
     gasto = crear_gasto_sintetico(
         concepto="Gasto de prueba", monto_estimado="1.00", unidad_requirente="Demo",

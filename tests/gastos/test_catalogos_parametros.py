@@ -246,7 +246,7 @@ def test_parametros_atp_form_validacion() -> None:
 @pytest.fixture
 def grupo_pago(db: Any) -> Group:
     """Grupo con capacidad gastos.registrar_pago."""
-    grupo, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    grupo, _ = Group.objects.get_or_create(name="gastos_pago")
     return grupo
 
 

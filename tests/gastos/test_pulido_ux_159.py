@@ -216,10 +216,10 @@ def test_formularios_pago_usan_selector_compartido_card_y_error_summary(
     operador.save(update_fields=["first_name", "last_name"])
     _grupos(
         operador,
-        "demo_gastos_pago",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "gastos_pago",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
 
     # 1. Alta de pago: comprobante y ATP con selector compartido y calculadora intacta
@@ -311,10 +311,10 @@ def test_detalle_gasto_respaldo_comercial_foco_kv_list_y_filas_unificadas(
     operador.save(update_fields=["first_name", "last_name"])
     _grupos(
         operador,
-        "demo_gastos_pago",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "gastos_pago",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
 
     caso_abierto = _preparar_gasto_completo(
@@ -383,9 +383,9 @@ def test_privacidad_actores_por_rol_sin_fugar_identidad_interna_al_solicitante(
     operador.save(update_fields=["first_name", "last_name"])
     _grupos(
         operador,
-        "demo_gastos_pago",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
+        "gastos_pago",
+        "documentos_aporte",
+        "documentos_metadatos",
     )
 
     caso = _preparar_gasto_completo(
@@ -461,7 +461,7 @@ def test_preservacion_parametro_bandeja_al_subir_y_reemplazar_respaldo(
     """?bandeja= se preserva al cargar o reemplazar respaldos (inline y dedicado, éxito y error)."""
     settings.DOCUMENTOS_STORAGE_ROOT = str(tmp_path)
     solicitante, _ = create_actor("sol_bandeja_159", ["gastos.presentar"])
-    _grupos(solicitante, "demo_documentos_aporte")
+    _grupos(solicitante, "documentos_aporte")
 
     gasto = crear_gasto_sintetico(
         solicitante=solicitante,

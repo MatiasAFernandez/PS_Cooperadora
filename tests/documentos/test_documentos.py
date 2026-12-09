@@ -42,14 +42,14 @@ def escenario(db, settings, tmp_path):
     asegurar_cuenta_local(a)
     asegurar_cuenta_local(b)
     grupos = (
-        "demo_solicitante",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "gastos_solicitante",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
     for nombre in grupos:
         a.groups.add(Group.objects.get_or_create(name=nombre)[0])
-    b.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
+    b.groups.add(Group.objects.get_or_create(name="gastos_solicitante")[0])
     gasto = crear_gasto_sintetico(
         concepto="Ejemplo", monto_estimado="1.00", unidad_requirente="Prueba", solicitante=a
     )
@@ -192,7 +192,7 @@ def test_factura_y_ticket_se_clasifican_distintos_para_el_contrato_c01(escenario
 
 def test_personal_aporta_procedencias_admitidas_y_admite_multiples_versiones(escenario):
     usuario, _, gasto, otro, cliente, _ = escenario
-    usuario.groups.add(Group.objects.get_or_create(name="demo_operadora")[0])
+    usuario.groups.add(Group.objects.get_or_create(name="gastos_operacion")[0])
     assert incorporar(
         cliente, gasto, tipo=Documento.Tipo.FACTURA_PROVEEDOR,
         procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
@@ -206,7 +206,7 @@ def test_personal_aporta_procedencias_admitidas_y_admite_multiples_versiones(esc
         cliente, otro, tipo=Documento.Tipo.COMPROBANTE_PAGO,
         procedencia=Documento.Procedencia.EXTERNO_BANCO,
     ).status_code == 403
-    usuario.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+    usuario.groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
     assert incorporar(
         cliente, otro, tipo=Documento.Tipo.COMPROBANTE_PAGO,
         procedencia=Documento.Procedencia.EXTERNO_BANCO,
@@ -233,7 +233,7 @@ def test_ajeno_y_referencia_cruzada_no_revelan_documentos(escenario):
     assert cliente.get(referencia_cruzada).status_code == 404
     assert incorporar(cliente, gasto).status_code == 201
     documento = Documento.objects.get()
-    for nombre in ("demo_documentos_metadatos", "demo_documentos_descarga"):
+    for nombre in ("documentos_metadatos", "documentos_descarga"):
         b.groups.add(Group.objects.get(name=nombre))
     ajeno = Client()
     ajeno.force_login(b)
@@ -251,12 +251,12 @@ def test_capacidades_documentales_independientes_y_sesion(escenario):
     a, _, gasto, _, cliente, _ = escenario
     assert incorporar(cliente, gasto).status_code == 201
     documento = Documento.objects.get()
-    Group.objects.get(name="demo_documentos_descarga").user_set.remove(a)
+    Group.objects.get(name="documentos_descarga").user_set.remove(a)
     assert cliente.get(reverse("documentos:detalle", args=[documento.pk])).status_code == 200
     assert cliente.get(reverse("documentos:archivo", args=[documento.pk])).status_code == 403
-    Group.objects.get(name="demo_documentos_metadatos").user_set.remove(a)
+    Group.objects.get(name="documentos_metadatos").user_set.remove(a)
     assert cliente.get(reverse("documentos:detalle", args=[documento.pk])).status_code == 403
-    Group.objects.get(name="demo_documentos_aporte").user_set.remove(a)
+    Group.objects.get(name="documentos_aporte").user_set.remove(a)
     assert incorporar(cliente, gasto).status_code == 403
     assert Documento.objects.count() == 1
     assert Client().get(reverse("documentos:detalle", args=[documento.pk])).status_code == 403
@@ -311,7 +311,7 @@ def test_csrf_protege_incorporacion(escenario):
 
 def test_fk_no_se_puede_reasignar_por_orm_ni_sql(escenario):
     _, b, gasto, otro, cliente_a, _ = escenario
-    for nombre in ("demo_documentos_metadatos", "demo_documentos_descarga"):
+    for nombre in ("documentos_metadatos", "documentos_descarga"):
         b.groups.add(Group.objects.get(name=nombre))
     cliente_b = Client()
     cliente_b.force_login(b)

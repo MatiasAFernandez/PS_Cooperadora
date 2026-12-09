@@ -387,7 +387,7 @@ def test_ux20_pago_form_conserva_tooltips_operativos_y_alineacion_rp_label_row(
         "tes_ux20_pago",
         ["gastos.consultar_todas", "gastos.registrar_pago", "documentos.ver_metadatos"],
     )
-    for grupo in ("demo_gastos_pago", "demo_documentos_metadatos"):
+    for grupo in ("gastos_pago", "documentos_metadatos"):
         user.groups.add(Group.objects.get_or_create(name=grupo)[0])
     client = auth_client(user, actor)
     solicitud = crear_gasto_sintetico(

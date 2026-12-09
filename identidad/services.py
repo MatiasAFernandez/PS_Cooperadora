@@ -10,14 +10,14 @@ from django.db.models import QuerySet
 from django.http import HttpRequest
 
 GROUP_CAPABILITIES: dict[str, frozenset[str]] = {
-    "demo_administracion": frozenset({"gestion.configurar"}),
-    "demo_solicitante": frozenset({"gastos.presentar", "gastos.consultar_propias"}),
-    "demo_operadora": frozenset({"gastos.consultar_todas", "gastos.decidir"}),
-    "demo_lectura": frozenset({"gastos.consultar_todas", "gastos.consultar_adjuntos"}),
-    "demo_gastos_excepciones": frozenset({"gastos.gestionar_excepciones_deuda"}),
-    "demo_gastos_pago": frozenset({"gastos.registrar_pago"}),
-    "demo_gastos_cierre": frozenset({"gastos.cerrar"}),
-    "demo_facturacion_solicitante": frozenset(
+    "gestion_configuracion": frozenset({"gestion.configurar"}),
+    "gastos_solicitante": frozenset({"gastos.presentar", "gastos.consultar_propias"}),
+    "gastos_operacion": frozenset({"gastos.consultar_todas", "gastos.decidir"}),
+    "gastos_lectura": frozenset({"gastos.consultar_todas", "gastos.consultar_adjuntos"}),
+    "gastos_excepciones": frozenset({"gastos.gestionar_excepciones_deuda"}),
+    "gastos_pago": frozenset({"gastos.registrar_pago"}),
+    "gastos_cierre": frozenset({"gastos.cerrar"}),
+    "facturacion_solicitante": frozenset(
         {
             "facturacion.presentar",
             "facturacion.consultar_propias",
@@ -25,8 +25,8 @@ GROUP_CAPABILITIES: dict[str, frozenset[str]] = {
             "facturacion.informar_cobro",
         }
     ),
-    "demo_facturacion_lectura": frozenset({"facturacion.consultar_todas"}),
-    "demo_facturacion_operadora": frozenset(
+    "facturacion_lectura": frozenset({"facturacion.consultar_todas"}),
+    "facturacion_operacion": frozenset(
         {
             "facturacion.consultar_todas",
             "facturacion.observar",
@@ -34,20 +34,20 @@ GROUP_CAPABILITIES: dict[str, frozenset[str]] = {
             "facturacion.registrar_cobro",
         }
     ),
-    "demo_documentos_aporte": frozenset({"documentos.incorporar"}),
-    "demo_documentos_revision": frozenset({"documentos.revisar"}),
-    "demo_verificacion_cobros": frozenset({"facturacion.verificar_cobro"}),
-    "demo_resolucion_facturacion": frozenset(
+    "documentos_aporte": frozenset({"documentos.incorporar"}),
+    "documentos_revision": frozenset({"documentos.revisar"}),
+    "facturacion_verificacion_cobros": frozenset({"facturacion.verificar_cobro"}),
+    "facturacion_resolucion": frozenset(
         {
             "facturacion.cerrar",
             "facturacion.anular",
             "facturacion.actualizar_respaldo",
         }
     ),
-    "demo_documentos_metadatos": frozenset(
+    "documentos_metadatos": frozenset(
         {"documentos.consultar_metadatos", "documentos.ver_metadatos"}
     ),
-    "demo_documentos_descarga": frozenset(
+    "documentos_descarga": frozenset(
         {"documentos.recuperar_contenido", "documentos.descargar"}
     ),
     "local_solicitante": frozenset(

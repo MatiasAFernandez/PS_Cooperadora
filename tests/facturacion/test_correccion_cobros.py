@@ -181,7 +181,7 @@ def test_cobro_interno_confirmado_exige_permiso_de_verificacion(escenario, datos
     cliente = Client()
     cliente.force_login(e.usuarios["o"])
     assert cliente.get(url).status_code == 403
-    e.usuarios["o"].groups.add(Group.objects.get(name="demo_verificacion_cobros"))
+    e.usuarios["o"].groups.add(Group.objects.get(name="facturacion_verificacion_cobros"))
     assert cliente.get(url).status_code == 200
     assert cliente.post(url, datos_correccion(c, importe="100.25")).status_code == 302
     assert CobroExterno.todos.get(pk=c.pk).resultado == "RECTIFICADO"
@@ -206,12 +206,12 @@ def test_modificar_confirmado_con_documento(escenario, datos, cambio):
     cliente.force_login(e.usuarios["a"])
     assert cliente.post(url, datos_correccion(c, archivo=pdf())).status_code == 403
     c.refresh_from_db()
-    e.usuarios["o"].groups.add(Group.objects.get(name="demo_resolucion_facturacion"))
+    e.usuarios["o"].groups.add(Group.objects.get(name="facturacion_resolucion"))
     cliente.force_login(e.usuarios["o"])
     assert cliente.post(
         url, datos_correccion(c, nuevo_id=sucesor.pk, importe="105.00")
     ).status_code == 403
-    e.usuarios["o"].groups.add(Group.objects.get(name="demo_verificacion_cobros"))
+    e.usuarios["o"].groups.add(Group.objects.get(name="facturacion_verificacion_cobros"))
     legado = reverse("facturacion:actualizar_respaldo", args=[s.pk, "cobro", c.pk])
     assert cliente.get(legado).url == url
     assert cliente.get(url).context["form"].fields["nuevo_id"].queryset.get() == sucesor

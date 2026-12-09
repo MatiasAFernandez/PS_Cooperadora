@@ -150,7 +150,7 @@ def test_busqueda_por_correo_respeta_la_visibilidad_en_cada_detalle(
     titular.email = "contacto-a@example.test"
     titular.save(update_fields=["email"])
     if registra_pago:
-        accounts[username].groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+        accounts[username].groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
     solicitudes = [
         crear_gasto_sintetico(solicitante=titular, estado=estado)
         for estado in EstadoSolicitud.values
@@ -384,7 +384,7 @@ def test_busqueda_por_proveedor_y_cuit_respeta_spec_013_y_ultima_revision(
     assert list(client_solo_decision.get(url, {"q": "30709876543"}).context["solicitudes"]) == []
 
     # 2. Operadora con gastos.registrar_pago busca por nombre, CUIT con y sin guiones
-    grupo_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    grupo_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     accounts["demo_o"].groups.add(grupo_pago)
     client_o = _client(accounts, "demo_o")
     resp_nombre = client_o.get(url, {"q": "Droguería"})
@@ -429,7 +429,7 @@ def test_busqueda_por_proveedor_y_cuit_respeta_spec_013_y_ultima_revision(
 
     # 5. Titular propio con rol combinado (presentar + consultar_todas, SIN registrar_pago):
     # ve y busca proveedor/CUIT únicamente en SUS propios trámites, jamás en los de terceros.
-    grupo_op, _ = Group.objects.get_or_create(name="demo_operadora")
+    grupo_op, _ = Group.objects.get_or_create(name="gastos_operacion")
     accounts["demo_a"].groups.add(grupo_op)
     client_combinado = _client(accounts, "demo_a")
     resp_comb_lista = client_combinado.get(url)

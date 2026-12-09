@@ -107,9 +107,9 @@ def test_e2e_ux12_selector_comprobante_en_presentar_detalle_y_documentos(
     )
     _grupos(
         usuario,
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
 
     gasto = crear_gasto_sintetico(
@@ -296,7 +296,7 @@ def test_e2e_ux12_ux13_ux19_sin_javascript_y_reportes_visuales(
         "dir_nojs_1c",
         ["gastos.presentar"],
     )
-    _grupos(usuario, "demo_lectura", "demo_documentos_aporte")
+    _grupos(usuario, "gastos_lectura", "documentos_aporte")
 
     cc = CentroCosto.objects.create(codigo="lab-e2e-1c", nombre="Lab E2E 1C")
     gasto = crear_gasto_sintetico(
@@ -460,7 +460,7 @@ def test_e2e_ux12_presentar_con_campo_documento_dinamico_sin_doble_dropzone(
         },
     )
     usuario, _ = create_actor("sol_dinamico_1c", ["gastos.presentar"])
-    _grupos(usuario, "demo_documentos_aporte")
+    _grupos(usuario, "documentos_aporte")
     url_presentar = f"{live_server.url}{reverse('gastos:presentar')}"
     session_id = _obtener_cookie_sesion(usuario)
 

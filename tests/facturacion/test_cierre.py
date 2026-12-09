@@ -327,7 +327,7 @@ def test_http_permisos_csrf_y_cierre_sin_motivo(escenario, solicitud):
     assert c.post(url, datos).status_code == 403
     datos["csrfmiddlewaretoken"] = token
     assert c.post(url, datos).status_code == 403  # Capacidad independiente.
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_resolucion_facturacion"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_resolucion"))
     r = c.post(url, dict(datos, revision="obsoleta"))
     assert r.status_code == 409 and '<textarea' not in r.content.decode()
     assert c.post(url, datos).status_code == 302
@@ -350,7 +350,7 @@ def test_http_anulacion_exige_y_conserva_motivo(escenario, solicitud):
     estado = diagnostico(solicitud)
     assert estado["confirmado"] == ingreso.importe
     assert estado["faltas_cierre"] and not estado["faltas_anulacion"]
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_resolucion_facturacion"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_resolucion"))
     cliente = Client()
     cliente.force_login(escenario.usuarios["o"])
     url = reverse("facturacion:resolver", args=[solicitud.pk])
@@ -383,8 +383,8 @@ def test_rectificar_confirma_trazabilidad_y_recalcula_cierre(escenario, solicitu
     cliente.force_login(escenario.usuarios["a"])
     assert cliente.post(url, {"motivo": "Error al cotejar"}).status_code == 403
     escenario.usuarios["o"].groups.add(
-        Group.objects.get(name="demo_verificacion_cobros"),
-        Group.objects.get(name="demo_resolucion_facturacion"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="facturacion_resolucion"),
     )
     cliente.force_login(escenario.usuarios["o"])
     assert cliente.get(url).status_code == 200
@@ -535,7 +535,7 @@ def test_resolucion_serializada_con_operaciones_documentales_y_financieras(
 
 def test_http_actualizacion_upload_atomico_y_motivo_conservado(escenario, solicitud):
     f, _ = preparado(escenario, solicitud)
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_resolucion_facturacion"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_resolucion"))
     cliente = Client(enforce_csrf_checks=True)
     cliente.force_login(escenario.usuarios["o"])
     url = reverse("facturacion:actualizar_respaldo", args=[solicitud.pk, "comprobante", f.pk])
@@ -625,7 +625,7 @@ def test_dos_parciales_aceptados_cubren_o_superan_neto(escenario, solicitud, seg
     c2 = cobro(
         escenario, solicitud, importe=segundo_importe, operacion="PARCIAL-2", confirmar=False
     )
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_verificacion_cobros"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_verificacion_cobros"))
     cliente = Client()
     cliente.force_login(escenario.usuarios["o"])
     lista_url = reverse("facturacion:lista")
@@ -653,7 +653,7 @@ def test_dos_parciales_aceptados_cubren_o_superan_neto(escenario, solicitud, seg
         assert ">Presentada<" not in vista
     aceptar(escenario, f.documento)
     assert diagnostico(solicitud)["confirmado"] == Decimal("60.10") + Decimal(segundo_importe)
-    escenario.usuarios["o"].groups.add(Group.objects.get(name="demo_resolucion_facturacion"))
+    escenario.usuarios["o"].groups.add(Group.objects.get(name="facturacion_resolucion"))
     detalle_url = reverse("facturacion:detalle", args=[solicitud.pk])
     detalle_para_cerrar = cliente.get(detalle_url)
     assert "Sin pendientes para el cierre normal" in detalle_para_cerrar.content.decode()

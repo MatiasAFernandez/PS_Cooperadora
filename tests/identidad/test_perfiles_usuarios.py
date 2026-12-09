@@ -81,9 +81,13 @@ def test_catalogo_exacto_16_roles_sin_exponer_demo():
     assert len(PERFILES_CATALOGO) == 16
     grupos_catalogo = {p.grupo for p in PERFILES_CATALOGO}
     assert len(grupos_catalogo) == 16
-    assert grupos_catalogo.issubset(set(GROUP_CAPABILITIES))
-    assert "demo_solicitante" not in grupos_catalogo
-    assert "demo_facturacion_solicitante" not in grupos_catalogo
+    assert grupos_catalogo.issubset(GROUP_CAPABILITIES)
+    assert all("demo" not in grupo.lower() for grupo in GROUP_CAPABILITIES)
+    assert all("demo" not in grupo.lower() for grupo in grupos_catalogo)
+
+    grupos_solicitantes = {"gastos_solicitante", "facturacion_solicitante"}
+    assert grupos_solicitantes.issubset(GROUP_CAPABILITIES)
+    assert grupos_catalogo.isdisjoint(grupos_solicitantes)
 
     for perfil in PERFILES_CATALOGO:
         assert "demo_" not in perfil.nombre.lower()
@@ -173,7 +177,7 @@ def test_revalidacion_actor_rechaza_no_habilitados_y_staff_implicito(
         [123],
         ["solicitante", "solicitante"],
         ["perfil_inexistente"],
-        ["demo_solicitante"],
+        ["gastos_solicitante"],
     ],
 )
 def test_valida_tipos_duplicados_y_claves_desconocidas_sin_500(
@@ -251,13 +255,13 @@ def test_conserva_grupos_ajenos_y_crea_grupos_faltantes_y_vacio_retira_gestionad
         email="obj_cons@example.org",
         grupos=(
             "local_solicitante",
-            "demo_solicitante",
-            "demo_facturacion_solicitante",
+            "gastos_solicitante",
+            "facturacion_solicitante",
             "grupo_custom",
         ),
     )
-    # Asegurar que demo_gastos_pago no existe previamente para probar get_or_create
-    Group.objects.filter(name="demo_gastos_pago").delete()
+    # Asegurar que gastos_pago no existe previamente para probar get_or_create
+    Group.objects.filter(name="gastos_pago").delete()
 
     actor = _actor_desde_user(admin.user)
     ref1 = generar_referencia_perfiles(objetivo)
@@ -276,10 +280,10 @@ def test_conserva_grupos_ajenos_y_crea_grupos_faltantes_y_vacio_retira_gestionad
 
     grupos_tras_1 = set(cuenta1.user.groups.values_list("name", flat=True))
     assert grupos_tras_1 == {
-        "demo_gastos_pago",
-        "demo_operadora",
-        "demo_solicitante",
-        "demo_facturacion_solicitante",
+        "gastos_pago",
+        "gastos_operacion",
+        "gastos_solicitante",
+        "facturacion_solicitante",
         "grupo_custom",
     }
 
@@ -297,7 +301,7 @@ def test_conserva_grupos_ajenos_y_crea_grupos_faltantes_y_vacio_retira_gestionad
     assert ev2.perfiles_nuevos == []
 
     grupos_tras_2 = set(cuenta2.user.groups.values_list("name", flat=True))
-    assert grupos_tras_2 == {"demo_solicitante", "demo_facturacion_solicitante", "grupo_custom"}
+    assert grupos_tras_2 == {"gastos_solicitante", "facturacion_solicitante", "grupo_custom"}
 
 
 @pytest.mark.django_db
@@ -400,7 +404,7 @@ def test_rollback_m2m_e_historia_si_falla_evento(monkeypatch):
     objetivo, _ = _crear_cuenta_local(
         username="obj_rb_perf",
         email="obj_rb_perf@example.org",
-        grupos=("local_solicitante", "demo_solicitante"),
+        grupos=("local_solicitante", "gastos_solicitante"),
     )
     ref = generar_referencia_perfiles(objetivo)
 
@@ -421,7 +425,7 @@ def test_rollback_m2m_e_historia_si_falla_evento(monkeypatch):
     objetivo.user.refresh_from_db()
     assert set(objetivo.user.groups.values_list("name", flat=True)) == {
         "local_solicitante",
-        "demo_solicitante",
+        "gastos_solicitante",
     }
     assert CambioPerfilesCuentaLocal.objects.count() == 0
 

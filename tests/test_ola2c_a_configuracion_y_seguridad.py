@@ -85,10 +85,10 @@ def _crear_solicitante(tipo: str, username: str) -> tuple[Any, Actor]:
         user.groups.add(Group.objects.get_or_create(name="local_solicitante")[0])
     else:
         for grp in (
-            "demo_solicitante",
-            "demo_documentos_aporte",
-            "demo_documentos_metadatos",
-            "demo_documentos_descarga",
+            "gastos_solicitante",
+            "documentos_aporte",
+            "documentos_metadatos",
+            "documentos_descarga",
         ):
             user.groups.add(Group.objects.get_or_create(name=grp)[0])
     asegurar_cuenta_local(user, nombre_completo=f"Solicitante {username}")
@@ -150,10 +150,10 @@ def test_sec01_solicitante_no_reemplaza_aceptado_ni_cooperadora_pero_si_observad
     sol_user, sol_actor = _crear_solicitante(perfil_sol, f"sol_sec01_{perfil_sol}")
     _, staff_actor = _crear_staff(
         f"staff_sec01_{perfil_sol}",
-        "demo_operadora",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_revision",
+        "gastos_operacion",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_revision",
     )
     gasto = crear_gasto_sintetico(
         solicitante=sol_user,
@@ -323,16 +323,16 @@ def test_sec02_pago_atp_exigen_registrar_pago_rechazada_bloquea_y_reintegro_bloq
     sol_user, sol_actor = _crear_solicitante("solo_gastos", "sol_sec02")
     op_user, op_actor = _crear_staff(
         "op_sin_pago_sec02",
-        "demo_operadora",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
+        "gastos_operacion",
+        "documentos_aporte",
+        "documentos_metadatos",
     )
     tes_user, tes_actor = _crear_staff(
         "tes_con_pago_sec02",
-        "demo_operadora",
-        "demo_gastos_pago",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
+        "gastos_operacion",
+        "gastos_pago",
+        "documentos_aporte",
+        "documentos_metadatos",
     )
 
     gasto_ok = crear_gasto_sintetico(
@@ -483,7 +483,7 @@ def test_db06_guardar_respuesta_sin_lock_for_update_y_detecta_cambio_revision(
 def test_sec08_guardar_campo_valida_regex_estricta_de_clave_extra(settings: Any) -> None:
     """Claves extra_* malformadas o excesivas se rechazan con ValidationError."""
     activar_identidad_local(settings)
-    _, admin_actor = _crear_staff("admin_sec08", "demo_administracion")
+    _, admin_actor = _crear_staff("admin_sec08", "gestion_configuracion")
     datos = {
         "etiqueta": "Campo prueba",
         "ayuda": "",
@@ -509,7 +509,7 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
 ) -> None:
     """Actor con SOLO gestion.configurar administra centros, ATP y moras, pero NO proveedores."""
     activar_identidad_local(settings)
-    cfg_user, cfg_actor = _crear_staff("solo_cfg_2ca", "demo_administracion")
+    cfg_user, cfg_actor = _crear_staff("solo_cfg_2ca", "gestion_configuracion")
     assert cfg_actor.capabilities == frozenset({"gestion.configurar"})
 
     prov = ProveedorFrecuente.objects.create(
@@ -656,7 +656,7 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
 def test_hub_4_secciones_compatibilidad_campo_editor_y_css_higienico(settings: Any) -> None:
     """Valida 4 secciones (con tesorería), ?seccion=catalogos, campo.html y CSS limpio."""
     activar_identidad_local(settings)
-    tes_user, _ = _crear_staff("tes_hub_2ca", "demo_administracion", "demo_gastos_pago")
+    tes_user, _ = _crear_staff("tes_hub_2ca", "gestion_configuracion", "gastos_pago")
     CentroCosto.objects.create(codigo="lab-hub", nombre="Lab Hub 2C-A", activo=True)
     ProveedorFrecuente.objects.create(
         nombre="Ferretería Hub 2C-A",
@@ -833,7 +833,7 @@ def test_proveedor_400_desde_catalogos_muestra_solo_proveedores_y_hub_fija_secci
 ) -> None:
     """Un POST inválido vuelve a la sección del formulario y conserva sus errores."""
     activar_identidad_local(settings)
-    tes_user, _ = _crear_staff("tes_err_cat_2ca", "demo_gastos_pago", "demo_administracion")
+    tes_user, _ = _crear_staff("tes_err_cat_2ca", "gastos_pago", "gestion_configuracion")
     CentroCosto.objects.create(codigo="lab-persist", nombre="Laboratorio Persistente", activo=True)
     prov = ProveedorFrecuente.objects.create(
         nombre="Proveedor Base 2CA",
@@ -903,7 +903,7 @@ def test_campo_editor_ssr_oculta_opciones_base_preserva_requerido_y_select_centr
 ) -> None:
     """Verifica data-campo-requerido, ocultamiento SSR de opciones base y preview de centros."""
     activar_identidad_local(settings)
-    admin_user, _ = _crear_staff("admin_ssr_editor_2ca", "demo_administracion")
+    admin_user, _ = _crear_staff("admin_ssr_editor_2ca", "gestion_configuracion")
     client = _cliente(admin_user)
 
     resp_concepto = client.get(reverse("gestion:campo", args=["GASTO", "concepto"]))

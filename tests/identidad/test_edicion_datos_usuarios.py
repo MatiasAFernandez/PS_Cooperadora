@@ -234,7 +234,7 @@ def test_editar_datos_cuenta_deja_campos_protegidos_intactos():
     cuenta = _crear_cuenta()
     actor, _ = _crear_actor_admin()
     referencia = generar_referencia_edicion(cuenta)
-    grupo = Group.objects.create(name="demo_solicitante")
+    grupo = Group.objects.create(name="gastos_solicitante")
     cuenta.user.groups.add(grupo)
 
     password_original = cuenta.user.password
@@ -270,7 +270,7 @@ def test_editar_datos_cuenta_deja_campos_protegidos_intactos():
     assert cuenta_actualizada.user.password == password_original
     assert cuenta_actualizada.user.is_active is True
     assert list(cuenta_actualizada.user.groups.values_list("name", flat=True)) == [
-        "demo_solicitante"
+        "gastos_solicitante"
     ]
     # No muta el dict de entrada
     assert "email" in datos_entrada

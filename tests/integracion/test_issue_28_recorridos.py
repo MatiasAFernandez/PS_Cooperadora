@@ -24,10 +24,10 @@ def recorridos(escenario_facturacion, settings):
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = "documentos.c01.ProveedorDocumentalGastos"
     usuarios = escenario_facturacion.usuarios
     usuarios["o"].groups.add(
-        Group.objects.get(name="demo_documentos_revision"),
-        Group.objects.get(name="demo_verificacion_cobros"),
-        Group.objects.get(name="demo_resolucion_facturacion"),
-        Group.objects.get(name="demo_gastos_pago"),
+        Group.objects.get(name="documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="facturacion_resolucion"),
+        Group.objects.get(name="gastos_pago"),
     )
     clientes = {}
     for rol, usuario in usuarios.items():
@@ -300,13 +300,13 @@ def test_aislamiento_documental_y_relaciones_sin_cambios_parciales(
 def test_revocar_capacidad_en_un_circuito_no_revoca_el_otro(recorridos):
     e = recorridos
     cliente = e.clientes["o"]
-    e.usuarios["o"].groups.remove(Group.objects.get(name="demo_gastos_pago"))
+    e.usuarios["o"].groups.remove(Group.objects.get(name="gastos_pago"))
     assert cliente.get(reverse("gastos:pagar", args=[e.gasto.pk])).status_code == 403
     assert (
         cliente.get(reverse("facturacion:registrar_comprobante", args=[e.solicitud.pk])).status_code
         == 200
     )
-    e.usuarios["o"].groups.remove(Group.objects.get(name="demo_facturacion_operadora"))
+    e.usuarios["o"].groups.remove(Group.objects.get(name="facturacion_operacion"))
     assert cliente.get(reverse("facturacion:detalle", args=[e.solicitud.pk])).status_code == 404
     assert cliente.get(reverse("gastos:detalle", args=[e.gasto.pk])).status_code == 200
     assert not PagoExterno.objects.exists() and not e.solicitud.comprobantes.exists()

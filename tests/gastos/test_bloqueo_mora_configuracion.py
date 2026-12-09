@@ -64,7 +64,7 @@ def _cliente_autenticado(user: Any, *, enforce_csrf_checks: bool = False) -> Cli
 
 def _crear_configurador(create_actor: Any, username: str) -> tuple[Any, Any]:
     user, _ = create_actor(username, [])
-    grupo_cfg, _ = Group.objects.get_or_create(name="demo_administracion")
+    grupo_cfg, _ = Group.objects.get_or_create(name="gestion_configuracion")
     user.groups.add(grupo_cfg)
     return user, actor_para_usuario(user)
 
@@ -127,8 +127,8 @@ def test_permisos_pestana_gastos_ui_validacion_permisos_y_efecto_real(
         == 403
     )
 
-    # Habilitar grupo demo_administracion (concede gestion.configurar)
-    grupo_cfg, _ = Group.objects.get_or_create(name="demo_administracion")
+    # Habilitar grupo gestion_configuracion (concede gestion.configurar)
+    grupo_cfg, _ = Group.objects.get_or_create(name="gestion_configuracion")
     operador.groups.add(grupo_cfg)
 
     # Un actor con sólo gestion.configurar que ingresa a /gestion/permisos/ redirige a Parámetros

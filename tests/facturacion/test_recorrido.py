@@ -321,14 +321,14 @@ def test_cuenta_local_idempotente_revocacion_y_actor_sin_correo(escenario, datos
     cuenta = asegurar_cuenta_local(user)
     assert asegurar_cuenta_local(user).pk == cuenta.pk == user.cuenta_local.pk
     user.refresh_from_db()
-    assert user.password == clave and user.groups.filter(name="demo_solicitante").exists()
-    assert user.groups.filter(name="demo_facturacion_solicitante").exists()
+    assert user.password == clave and user.groups.filter(name="gastos_solicitante").exists()
+    assert user.groups.filter(name="facturacion_solicitante").exists()
     o = e.usuarios["o"]
-    o.groups.add(Group.objects.get(name="demo_facturacion_lectura"))
+    o.groups.add(Group.objects.get(name="facturacion_lectura"))
     c = cliente(o)
     req = c.get(reverse("facturacion:lista")).wsgi_request
     assert has_capability(resolve_actor(req), "facturacion.observar")
-    o.groups.remove(Group.objects.get(name="demo_facturacion_operadora"))
+    o.groups.remove(Group.objects.get(name="facturacion_operacion"))
     req = c.get(reverse("facturacion:lista")).wsgi_request
     assert not has_capability(resolve_actor(req), "facturacion.observar")
     assert Actor(1, frozenset()).email_registrado is None

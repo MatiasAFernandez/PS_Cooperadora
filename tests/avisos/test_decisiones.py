@@ -110,7 +110,7 @@ def test_decide_expense_genera_aviso_y_correo_por_resultado(
     )
     operadora = _crear_usuario(
         f"op_{accion}",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
     )
     solicitud = _crear_solicitud_directa(solicitante, numero=7100 + len(accion))
 
@@ -162,11 +162,11 @@ def test_secuencia_postergar_y_decidir_genera_dos_avisos_e_idempotencia_no_reini
 ):
     solicitante = _crear_usuario(
         "sol_seq",
-        grupos=["demo_solicitante"],
+        grupos=["gastos_solicitante"],
     )
     operadora = _crear_usuario(
         "op_seq",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
     )
     solicitud = _crear_solicitud_directa(solicitante, numero=7201)
 
@@ -239,8 +239,8 @@ def test_secuencia_postergar_y_decidir_genera_dos_avisos_e_idempotencia_no_reini
 def test_reversion_no_emite_aviso_ni_correo_y_conserva_el_aviso_previo(
     django_capture_on_commit_callbacks,
 ):
-    solicitante = _crear_usuario("sol_rev", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_rev", grupos=["demo_operadora"])
+    solicitante = _crear_usuario("sol_rev", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_rev", grupos=["gastos_operacion"])
     actor = _actor_de(operadora)
     solicitud = _crear_solicitud_directa(solicitante)
 
@@ -289,8 +289,8 @@ def test_reversion_no_emite_aviso_ni_correo_y_conserva_el_aviso_previo(
 def test_rollback_conflictos_y_errores_no_notifican_y_fallo_aviso_no_revierte_decision(
     django_capture_on_commit_callbacks,
 ):
-    solicitante = _crear_usuario("sol_err", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_err", grupos=["demo_operadora"])
+    solicitante = _crear_usuario("sol_err", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_err", grupos=["gastos_operacion"])
     solicitud = _crear_solicitud_directa(solicitante, numero=7301)
 
     with django_capture_on_commit_callbacks(execute=True):
@@ -381,8 +381,8 @@ def test_permisos_matriz_titular_revocado_desconocidos_y_regresion_nueva_solicit
         grupos=["local_solicitante"],
         estado_local=CuentaLocal.Estado.PENDIENTE,
     )
-    operadora = _crear_usuario("op_mat", grupos=["demo_operadora"])
-    lector = _crear_usuario("lec_mat", grupos=["demo_lectura"])
+    operadora = _crear_usuario("op_mat", grupos=["gastos_operacion"])
+    lector = _crear_usuario("lec_mat", grupos=["gastos_lectura"])
 
     s_ok = _crear_solicitud_directa(sol_local, numero=7401)
     s_pend = _crear_solicitud_directa(sol_pendiente, numero=7402)
@@ -451,8 +451,8 @@ def test_permisos_matriz_titular_revocado_desconocidos_y_regresion_nueva_solicit
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_constraints_y_comandos_cli_recuperacion_y_correo():
-    solicitante = _crear_usuario("sol_cli", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_cli", grupos=["demo_operadora"])
+    solicitante = _crear_usuario("sol_cli", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_cli", grupos=["gastos_operacion"])
     solicitud = _crear_solicitud_directa(solicitante, numero=7501)
     decision = DecisionGasto.objects.create(
         solicitud=solicitud,

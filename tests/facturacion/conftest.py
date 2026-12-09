@@ -15,12 +15,12 @@ def escenario(db, settings, tmp_path):
     activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
     grupos = {nombre: Group.objects.get_or_create(name=nombre)[0] for nombre in GROUP_CAPABILITIES}
-    documentos = ("demo_documentos_aporte", "demo_documentos_metadatos", "demo_documentos_descarga")
+    documentos = ("documentos_aporte", "documentos_metadatos", "documentos_descarga")
     cuentas = {
-        "a": ("solicitante.a", "demo_solicitante", "demo_facturacion_solicitante"),
-        "b": ("solicitante.b", "demo_solicitante", "demo_facturacion_solicitante"),
-        "o": ("operador.o", "demo_operadora", "demo_facturacion_operadora"),
-        "l": ("lectura.l", "demo_lectura", "demo_facturacion_lectura"),
+        "a": ("solicitante.a", "gastos_solicitante", "facturacion_solicitante"),
+        "b": ("solicitante.b", "gastos_solicitante", "facturacion_solicitante"),
+        "o": ("operador.o", "gastos_operacion", "facturacion_operacion"),
+        "l": ("lectura.l", "gastos_lectura", "facturacion_lectura"),
     }
     usuarios, actores = {}, {}
     for sufijo, (correo, grupo, grupo_facturacion) in cuentas.items():
