@@ -299,6 +299,7 @@ def test_entorno_de_ejemplo_produccion_conserva_valores_seguros() -> None:
         "DJANGO_SECURE_SSL_REDIRECT": "true",
         "AVISOS_EMAIL_ENABLED": "false",
         "LOCAL_IDENTITY_ENABLED": "true",
+        "SYSADMIN_IDENTITY_ENABLED": "false",
         "GASTOS_PAYMENT_DOCUMENT_PROVIDER": "documentos.c01.ProveedorDocumentalGastos",
     }
     assert esperados.items() <= configuracion.items()

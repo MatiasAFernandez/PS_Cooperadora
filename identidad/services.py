@@ -79,6 +79,13 @@ class Actor:
     email_registrado: str | None = None
 
 
+def capacidades_para_grupos(group_names: Iterable[str]) -> frozenset[str]:
+    """Resolver las capacidades de los grupos asignados en Cooperadora."""
+    return frozenset().union(
+        *(GROUP_CAPABILITIES[name] for name in group_names if name in GROUP_CAPABILITIES)
+    )
+
+
 def actor_para_usuario(
     user: Any,
     *,
@@ -110,12 +117,9 @@ def actor_para_usuario(
     resolved_group_names = (
         user.groups.values_list("name", flat=True) if group_names is None else group_names
     )
-    capabilities = frozenset().union(
-        *(GROUP_CAPABILITIES[name] for name in resolved_group_names if name in GROUP_CAPABILITIES)
-    )
     return Actor(
         subject_id=user.pk,
-        capabilities=capabilities,
+        capabilities=capacidades_para_grupos(resolved_group_names),
         email_registrado=cuenta.email.strip() or None,
     )
 

@@ -101,6 +101,21 @@ registrá el motivo y guardá. [Manual del administrador](manual-administrador.m
 
 Configurá el servidor SMTP, el remitente autorizado y las URLs públicas.
 Probá la verificación y recuperación de cuentas con un buzón de prueba.
+
+Si Sistemas confirma el uso de un relay SMTP interno en el puerto 25,
+reemplazá el bloque SMTP de `.env.prod` con esta variante. Usá el host y el
+remitente que indique Sistemas y dejá vacías las credenciales.
+
+```dotenv
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=relay.ejemplo.test
+EMAIL_PORT=25
+EMAIL_USE_TLS=false
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+DEFAULT_FROM_EMAIL=cooperadora@ejemplo.test
+```
+
 `AVISOS_EMAIL_ENABLED=false` mantiene el correo de avisos de trámites
 desactivado hasta que Sistemas y Cooperadora autoricen habilitarlo.
 [Operación de avisos y correo](avisos-web-gastos.md).
@@ -178,5 +193,7 @@ la versión nueva, preservá esos datos y acordá su recuperación antes de rest
   esperan la aprobación de Cooperadora. Administración asigna los perfiles
   desde la aplicación.
 - **Camino 2 · Integración opcional con Sysadmin.** Depende de confirmar la
-  interfaz y la prueba de identidad con Sistemas. La autorización operativa
-  sigue a cargo de Cooperadora. [Contrato preparatorio](../contracts/identidad-sysadmin.md) · [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79).
+  interfaz y la prueba de identidad con Sistemas. Mantené
+  `SYSADMIN_IDENTITY_ENABLED=false` en el despliegue. La autorización operativa
+  sigue a cargo de Cooperadora. [Simulación local](simulacion-sysadmin.md) ·
+  [Contrato preparatorio](../contracts/identidad-sysadmin.md) · [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79).

@@ -10,7 +10,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # Variables que controla cada prueba: se quitan del entorno heredado para que
 # una configuración real del proceso no altere el resultado esperado.
-_CONTROLLED_PREFIXES = ("POSTGRES_", "DJANGO_", "PYTHON_DOTENV_", "GASTOS_")
+_CONTROLLED_PREFIXES = ("POSTGRES_", "DJANGO_", "PYTHON_DOTENV_", "GASTOS_", "SYSADMIN_")
 
 # Rutas punteadas sintéticas: se leen como texto, nunca se importan.
 _PROVEEDOR_ARCHIVO = "ruta.sintetica.ProveedorDeArchivo"
@@ -20,7 +20,8 @@ _READ_SETTINGS = (
     "import json, runpy, sys; config = runpy.run_path(sys.argv[1]); "
     "print(json.dumps({'port': config['DATABASES']['default']['PORT'], "
     "'debug': config['DEBUG'], 'hosts': config['ALLOWED_HOSTS'], "
-    "'provider': config['GASTOS_PAYMENT_DOCUMENT_PROVIDER']}))"
+    "'provider': config['GASTOS_PAYMENT_DOCUMENT_PROVIDER'], "
+    "'sysadmin': config['SYSADMIN_IDENTITY_ENABLED']}))"
 )
 
 
@@ -124,3 +125,10 @@ def test_settings_read_optional_document_provider(
     configured = _load_isolated_settings(tmp_path, env_file, overrides)
 
     assert configured["provider"] == expected_provider
+
+
+@pytest.mark.parametrize(("valor", "habilitada"), [(None, False), ("false", False), ("true", True)])
+def test_sysadmin_requiere_habilitacion_explicita(tmp_path, valor, habilitada):
+    overrides = {} if valor is None else {"SYSADMIN_IDENTITY_ENABLED": valor}
+
+    assert _load_isolated_settings(tmp_path, None, overrides)["sysadmin"] is habilitada
