@@ -29,38 +29,21 @@ from identidad.bloqueos_presentacion import (
 )
 from identidad.models import CambioBloqueoPresentacion
 from identidad.models import TipoCambioPermiso as Tipo
-from identidad.services import (
-    CAPACIDAD_PERMISOS_SOLICITANTES,
-    Actor,
-    actor_para_usuario,
-    has_capability,
-)
+from identidad.services import Actor, actor_para_usuario, has_capability
 
 
 def puede_gestionar_permisos(actor):
-    return _gestiona_locales(actor) or _gestiona_demo(actor)
-
-
-def _gestiona_locales(actor):
     return settings.LOCAL_IDENTITY_ENABLED and has_capability(actor, CAPACIDAD_ADMINISTRAR)
 
 
-def _gestiona_demo(actor):
-    return settings.DEMO_IDENTITY_ENABLED and has_capability(actor, CAPACIDAD_PERMISOS_SOLICITANTES)
-
-
 def _filtro_solicitantes(actor, circuito=None):
+    if not puede_gestionar_permisos(actor):
+        return Q(pk__in=[])
     grupos = (
         GRUPOS_POR_CIRCUITO[Circuito(circuito)] if circuito
         else set().union(*GRUPOS_POR_CIRCUITO.values())
     )
-    filtro = Q(pk__in=[])
-    if _gestiona_locales(actor):
-        filtro |= Q(cuenta_local__isnull=False, groups__name__in=grupos)
-    if _gestiona_demo(actor):
-        grupos_demo = [nombre for nombre in grupos if not nombre.startswith("local_")]
-        filtro |= Q(cuenta_local__isnull=True, groups__name__in=grupos_demo)
-    return filtro
+    return Q(cuenta_local__isnull=False, groups__name__in=grupos)
 
 
 def cuentas_solicitantes(actor, circuito=None):
@@ -80,11 +63,7 @@ def cuentas_solicitantes(actor, circuito=None):
 
 
 def circuitos_de_cuenta(cuenta):
-    es_local = getattr(cuenta, "cuenta_local", None) is not None
-    return circuitos_solicitante(
-        grupo.name for grupo in cuenta.groups.all()
-        if es_local or not grupo.name.startswith("local_")
-    )
+    return circuitos_solicitante(grupo.name for grupo in cuenta.groups.all())
 
 
 @dataclass(frozen=True)

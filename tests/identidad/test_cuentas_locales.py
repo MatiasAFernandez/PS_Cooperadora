@@ -337,9 +337,8 @@ def test_decidir_cuenta_aprobar_no_bool_y_usuario_suspendido_denegados(
 def test_resolve_actor_cuenta_pendiente_rechazada_o_suspendida_retorna_none(
     cuenta_verificada: CuentaLocal, actor_admin: Actor, settings: Any
 ) -> None:
-    """resolve_actor retorna None para cuentas no aprobadas o inactivas, aun con demo activo."""
+    """resolve_actor retorna None para cuentas no aprobadas o inactivas."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
 
     # Estado PENDIENTE
     req_pendiente = _crear_request_autenticado(cuenta_verificada.user)
@@ -363,15 +362,15 @@ def test_resolve_actor_cuenta_pendiente_rechazada_o_suspendida_retorna_none(
 
 
 @pytest.mark.django_db
-def test_resolve_actor_flag_local_off_no_hace_bypass_a_demo(
+def test_resolve_actor_deniega_cuenta_aprobada_si_el_acceso_local_esta_deshabilitado(
     cuenta_verificada: CuentaLocal, actor_admin: Actor, settings: Any
 ) -> None:
-    """Si LOCAL_IDENTITY_ENABLED es False, un usuario local no puede resolverse vía demo."""
-    settings.LOCAL_IDENTITY_ENABLED = False
-    settings.DEMO_IDENTITY_ENABLED = True
-
+    settings.LOCAL_IDENTITY_ENABLED = True
     decidir_cuenta(actor=actor_admin, cuenta_id=cuenta_verificada.pk, aprobar=True)
     request = _crear_request_autenticado(cuenta_verificada.user)
+    assert resolve_actor(request) is not None
+
+    settings.LOCAL_IDENTITY_ENABLED = False
     assert resolve_actor(request) is None
 
 
@@ -410,26 +409,19 @@ def test_resolve_actor_cuenta_aprobada_capacidades_solicitante_propias(
 
 
 @pytest.mark.django_db
-def test_usuario_legacy_sin_cuenta_local_no_obtiene_local_administracion(settings: Any) -> None:
-    """Un usuario legado de demo con grupo local_administracion ve filtrada esa capacidad."""
-    settings.DEMO_IDENTITY_ENABLED = True
+def test_usuario_sin_cuenta_local_no_obtiene_actor_aunque_tenga_el_grupo_administrador(
+    settings: Any,
+) -> None:
     settings.LOCAL_IDENTITY_ENABLED = True
 
-    user_model = get_user_model()
-    demo_user = user_model.objects.create_user(
-        username="demo_legacy_sin_cuenta",
-        email="demo.legacy@example.invalid",
-        password="Clave-segura-sintetica-valida-123!",
+    user = get_user_model().objects.create_user(
+        username="admin_sin_cuenta",
+        email="admin.sin.cuenta@example.invalid",
     )
     grupo_admin, _ = Group.objects.get_or_create(name="local_administracion")
-    demo_user.groups.add(grupo_admin)
+    user.groups.add(grupo_admin)
 
-    request = _crear_request_autenticado(demo_user)
-    actor = resolve_actor(request)
-
-    assert actor is not None
-    # No puede heredar la capacidad local por pertenecer al circuito legado
-    assert has_capability(actor, "identidad.administrar_cuentas") is False
+    assert resolve_actor(_crear_request_autenticado(user)) is None
 
 
 @pytest.mark.django_db

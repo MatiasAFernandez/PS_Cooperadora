@@ -25,7 +25,7 @@
             <button type="button" class="btn-icon app-menu-btn" id="app-menu-btn" aria-controls="app-nav" aria-expanded="false" aria-label="Abrir menú" title="Abrir menú">
                 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
-            <a href="{% if request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
+            <a href="{% url 'cuentas:inicio' %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
                 {% include "comunes/_logo_utn.html" %}
                 <span class="brand-copy">
                     <span class="brand-title">Cooperadora</span>
@@ -40,7 +40,7 @@
     {% block public_header %}
     <header class="app-topbar">
         <div class="app-topbar-inner">
-            <a href="{% block public_brand_url %}{% if acceso_local or request.user.cuenta_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'identidad:inicio' %}{% endif %}{% endblock %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
+            <a href="{% block public_brand_url %}{% if acceso_local %}{% url 'cuentas:inicio' %}{% else %}{% url 'portada' %}{% endif %}{% endblock %}" class="app-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
                 {% include "comunes/_logo_utn.html" %}
                 <span class="brand-copy">
                     <span class="brand-title">Cooperadora</span>

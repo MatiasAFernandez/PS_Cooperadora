@@ -45,14 +45,11 @@ def test_portada_y_formularios_comparten_el_selector_de_tema(
     assert '/static/js/tema.js' in html
 
 
-@pytest.mark.parametrize(
-    ("local", "demo"), [(True, False), (False, True), (True, True), (False, False)]
-)
-def test_portada_ofrece_solo_los_accesos_habilitados(
-    client: Client, settings: Any, local: bool, demo: bool
+@pytest.mark.parametrize("local", [True, False])
+def test_portada_ofrece_ingreso_y_registro_solo_con_acceso_local(
+    client: Client, settings: Any, local: bool
 ) -> None:
     settings.LOCAL_IDENTITY_ENABLED = local
-    settings.DEMO_IDENTITY_ENABLED = demo
 
     response = client.get(reverse("portada"))
 
@@ -65,25 +62,23 @@ def test_portada_ofrece_solo_los_accesos_habilitados(
     assert (f'href="{reverse("cuentas:login")}"' in html) == local
     assert (f'href="{reverse("cuentas:registro")}"' in html) == local
     assert ("portada-cabecera-ingreso" in html) == local
-    assert ("portada-pie-nav" in html) == (local or demo)
-    assert ("Cómo empezar" in html) == (local or demo)
+    assert ("portada-pie-nav" in html) == local
+    assert ("Cómo empezar" in html) == local
     assert ("Solicitá tu cuenta" in html) == local
-    assert ("Ingresá al portal" in html) == (demo and not local)
-    demo_login = reverse("identidad:login")
-    demo_inicio = reverse("identidad:inicio")
-    assert (f'href="{demo_login}?next={demo_inicio}"' in html) == demo
-    assert ("El acceso al sistema todavía no está habilitado." in html) == (not local and not demo)
+    assert "Acceso de demostración" not in html
+    assert 'href="/demo/' not in html
+    assert ("El acceso al sistema todavía no está habilitado." in html) == (not local)
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("es_local", [True, False])
-def test_portada_con_sesion_respeta_el_origen_y_sus_controles(
-    client: Client, settings: Any, es_local: bool
+@pytest.mark.parametrize("local", [True, False])
+@pytest.mark.parametrize("tiene_cuenta", [True, False])
+def test_portada_redirige_solo_a_la_cuenta_local_con_el_acceso_habilitado(
+    client: Client, settings: Any, local: bool, tiene_cuenta: bool
 ) -> None:
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
+    settings.LOCAL_IDENTITY_ENABLED = local
     user = get_user_model().objects.create_user(username="usuario_portada")
-    if es_local:
+    if tiene_cuenta:
         CuentaLocal.objects.create(
             user=user,
             nombre_completo="Cuenta sintética",
@@ -94,8 +89,11 @@ def test_portada_con_sesion_respeta_el_origen_y_sus_controles(
 
     response = client.get(reverse("portada"))
 
-    assert response.status_code == 302
-    esperado = "cuentas:inicio" if es_local else "identidad:inicio"
-    assert response.url == reverse(esperado)
-    if es_local:
+    if local and tiene_cuenta:
+        assert response.status_code == 302
+        assert response.url == reverse("cuentas:inicio")
         assert client.get(response.url).url == reverse("cuentas:estado")
+    else:
+        assert response.status_code == 200
+        if local:
+            assert client.get(reverse("cuentas:inicio")).status_code == 403

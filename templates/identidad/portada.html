@@ -39,9 +39,8 @@
                     Gestioná compras, reintegros y facturación de forma ágil y 100 % en línea, con el seguimiento, los comprobantes y el historial de cada trámite en un solo lugar.
                 </p>
 
-                {% if acceso_local or acceso_demo %}
+                {% if acceso_local %}
                 <div class="portada-acciones">
-                    {% if acceso_local %}
                     <a class="btn btn-primary portada-cta" href="{% url 'cuentas:login' %}">
                         <span>Iniciar sesión</span>
                         <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -49,18 +48,7 @@
                         </svg>
                     </a>
                     <a class="btn btn-secondary portada-cta" href="{% url 'cuentas:registro' %}">Solicitar cuenta</a>
-                    {% else %}
-                    <a class="btn btn-primary portada-cta" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">
-                        <span>Acceso de demostración</span>
-                        <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
-                        </svg>
-                    </a>
-                    {% endif %}
                 </div>
-                {% if acceso_local and acceso_demo %}
-                <a class="portada-demo" href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
-                {% endif %}
                 {% else %}
                 <p class="portada-estado">El acceso al sistema todavía no está habilitado.</p>
                 {% endif %}
@@ -141,13 +129,13 @@
                     </li>
                 </ul>
 
-                {% if acceso_local or acceso_demo %}
+                {% if acceso_local %}
                 <div class="portada-pasos">
                     <p id="portada-pasos-titulo" class="portada-pasos-titulo">Cómo empezar</p>
                     <ol class="portada-pasos-lista" aria-labelledby="portada-pasos-titulo">
                         <li>
                             <span class="portada-paso-num font-tabular">01</span>
-                            <span>{% if acceso_local %}Solicitá tu cuenta{% else %}Ingresá al portal{% endif %}</span>
+                            <span>Solicitá tu cuenta</span>
                         </li>
                         <li>
                             <span class="portada-paso-num font-tabular">02</span>
@@ -175,10 +163,6 @@
                 <nav class="portada-pie-nav" aria-label="Accesos del portal">
                     <a href="{% url 'cuentas:login' %}">Iniciar sesión</a>
                     <a href="{% url 'cuentas:registro' %}">Solicitar cuenta</a>
-                </nav>
-                {% elif acceso_demo %}
-                <nav class="portada-pie-nav" aria-label="Accesos del portal">
-                    <a href="{% url 'identidad:login' %}?next={% url 'identidad:inicio' %}">Acceso de demostración</a>
                 </nav>
                 {% endif %}
                 <span class="portada-pie-etiqueta">Portal de gestión administrativa y financiera</span>

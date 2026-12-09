@@ -19,11 +19,9 @@ MAX_CARACTERES_MOTIVO = ExcepcionDeudaDocumental._meta.get_field("motivo").max_l
 
 
 def excepciones_deuda_habilitadas() -> bool:
-    """Habilita excepciones por urgencia en demo o con opt-in explícito en modo local."""
-    if settings.DEMO_IDENTITY_ENABLED:
-        return True
+    """Habilita excepciones por urgencia cuando están activadas para el acceso local."""
     return bool(
-        settings.LOCAL_IDENTITY_ENABLED
+        getattr(settings, "LOCAL_IDENTITY_ENABLED", False)
         and getattr(settings, "GASTOS_EXCEPCIONES_DEUDA_ENABLED", False)
     )
 

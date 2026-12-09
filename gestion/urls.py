@@ -13,12 +13,6 @@ from .views_permisos import PermisosSolicitanteView, PermisosView
 app_name = "gestion"
 urlpatterns = [
     path("permisos/", PermisosView.as_view(), name="permisos"),
-    path(
-        "permisos/demo/<int:pk>/",
-        PermisosSolicitanteView.as_view(),
-        {"demo": True},
-        name="permisos_solicitante_demo",
-    ),
     path("permisos/<int:pk>/", PermisosSolicitanteView.as_view(), name="permisos_solicitante"),
     path(
         "configuracion/historicos/",

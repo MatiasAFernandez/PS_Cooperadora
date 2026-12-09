@@ -1,5 +1,7 @@
 # Recorrido local de facturación — solicitudes y comprobantes externos
 
+> Registro histórico de I2. El adaptador de demostración de este recorrido se retiró de la versión actual.
+
 ## Acceso y atención — ajuste de #80/#78/#87
 
 ### Presentación visual

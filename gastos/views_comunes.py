@@ -34,18 +34,12 @@ from gastos.proyeccion_documental import (
 
 
 def _enforce_actor(request: HttpRequest) -> Any:
-    """Verifica la presencia de un actor activo.
-
-    Si no hay actor:
-    - Con un adaptador habilitado: redirige al acceso configurado.
-    - Sin adaptadores habilitados: deniega con 403 Forbidden sin ofrecer login.
-    """
+    """Exige un actor operativo y ofrece el ingreso local a visitantes anónimos."""
     actor = resolve_actor(request)
     if actor is not None:
         return actor
 
-    demo_enabled = getattr(settings, "DEMO_IDENTITY_ENABLED", False)
-    if demo_enabled or getattr(settings, "LOCAL_IDENTITY_ENABLED", False):
+    if settings.LOCAL_IDENTITY_ENABLED and not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
 
     raise PermissionDenied("El acceso a trámites no está habilitado.")

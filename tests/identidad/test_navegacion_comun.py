@@ -24,7 +24,7 @@ _RUTAS = {
 _PLANTILLAS_CON_NAVEGACION = (
     "base.html",
     "facturacion/base.html",
-    "identidad/inicio.html",
+    "cuentas/inicio.html",
 )
 
 
@@ -129,7 +129,6 @@ def test_navegacion_marca_subrutas_de_usuarios_y_usa_sentence_case() -> None:
     request = RequestFactory().get(ruta_editar)
     request.resolver_match = resolve(ruta_editar)
     request.user = SimpleNamespace(
-        cuenta_local=True,
         get_full_name=lambda: "Admin QA",
         get_username=lambda: "admin_qa",
     )
@@ -152,7 +151,6 @@ def test_shell_fase_a_popover_cuenta_sin_role_menu_y_separadores_protegidos() ->
     request_local = RequestFactory().get(reverse("cuentas:inicio"))
     request_local.resolver_match = resolve(reverse("cuentas:inicio"))
     request_local.user = SimpleNamespace(
-        cuenta_local=True,
         email="elena.vargas@example.invalid",
         get_full_name=lambda: "Elena Vargas",
         get_username=lambda: "elena",
@@ -173,28 +171,13 @@ def test_shell_fase_a_popover_cuenta_sin_role_menu_y_separadores_protegidos() ->
     assert f'href="{reverse("cuentas:cambiar_clave")}"' in html_local
     assert "data-avisos-dot" in html_local
     assert html_local.count('class="app-account-sep"') == 2
-
-    # Cuenta demo (sin cuenta_local): un solo separador antes de Cerrar sesión.
-    request_demo = RequestFactory().get(reverse("identidad:inicio"))
-    request_demo.resolver_match = resolve(reverse("identidad:inicio"))
-    request_demo.user = SimpleNamespace(
-        cuenta_local=None,
-        email="",
-        get_full_name=lambda: "Demo Cooperadora",
-        get_username=lambda: "demo",
-    )
-    html_demo = render_to_string(
-        "comunes/navegacion_tramites.html",
-        {"actor": actor},
-        request=request_demo,
-    )
-    assert html_demo.count('class="app-account-sep"') == 1
-    assert html_demo.count('class="app-account-sep app-theme-only-js"') == 1
-    assert 'data-theme-choice="light"' in html_demo
-    assert 'data-theme-choice="dark"' in html_demo
-    assert 'data-theme-choice="system"' in html_demo
-    assert f'href="{reverse("cuentas:estado")}"' not in html_demo
-    assert f'href="{reverse("cuentas:cambiar_clave")}"' not in html_demo
+    assert html_local.count('class="app-account-sep app-theme-only-js"') == 1
+    assert 'data-theme-choice="light"' in html_local
+    assert 'data-theme-choice="dark"' in html_local
+    assert 'data-theme-choice="system"' in html_local
+    inicio = reverse("cuentas:inicio")
+    assert f'href="{inicio}" title="Inicio" aria-current="page"' in html_local
+    assert f'method="post" action="{reverse("cuentas:logout")}"' in html_local
 
 
 def test_favicon_e_identidad_utn_en_base_y_500() -> None:

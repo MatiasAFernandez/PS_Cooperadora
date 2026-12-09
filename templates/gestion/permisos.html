@@ -83,11 +83,7 @@
           </thead>
           <tbody>
             {% for cuenta, estados in filas %}
-              {% if cuenta.cuenta_local %}
-                {% url 'gestion:permisos_solicitante' cuenta.cuenta_local.pk as enlace_cuenta %}
-              {% else %}
-                {% url 'gestion:permisos_solicitante_demo' cuenta.pk as enlace_cuenta %}
-              {% endif %}
+              {% url 'gestion:permisos_solicitante' cuenta.cuenta_local.pk as enlace_cuenta %}
               <tr>
                 <td class="permisos-td-solicitante">
                   <a class="permisos-nombre-link" href="{{ enlace_cuenta }}{% if listado_query %}?{{ listado_query }}{% endif %}">{{ cuenta.nombre_visible }}</a>

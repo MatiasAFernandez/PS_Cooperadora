@@ -6,22 +6,19 @@ diccionario de métricas y límites. No acredita validación institucional.
 
 ## Acceso
 
-La cuenta local solicitada se llama admin. Su contraseña se fijó directamente
-en la base local y no se versiona. Se autentica por el mismo acceso local de demo;
-no necesita staff ni superusuario. No usar esta identidad de demo como identidad
-institucional sin la preparación correspondiente.
-
-Para preparar un administrador en otra base de demo:
+Configurá `LOCAL_IDENTITY_ENABLED=true` en la instancia de prueba. Aplicá las
+migraciones y creá el usuario Django con correo sintético y contraseña siguiendo
+los [pasos de preparación del README](../../README.md#3-preparar-el-primer-administrador-local).
+Con el correo comprobado, habilitá la cuenta y el perfil administrativo.
 
 ```powershell
-python manage.py migrate
-python manage.py preparar_administrador --username admin
-python manage.py changepassword admin
+python manage.py preparar_cuenta_local --username admin_local --correo-verificado --administrador
 ```
 
-El comando de preparación no cambia contraseñas existentes; una cuenta nueva
-queda sin contraseña utilizable hasta asignarla. La gestión de roles no se ofrece
-como editor de permisos global en esta entrega.
+Ingresá por `/cuentas/acceso/` con su correo y contraseña. Desde **Usuarios**,
+asigná **Configuración de formularios** a la cuenta que editará formularios y
+parámetros. Para consultar reportes, asigná **Lectura global de gastos** o
+**Lectura global de facturación** según el circuito.
 
 ## Configuración
 
@@ -63,11 +60,10 @@ Escribir el motivo es opcional. El solicitante lo ve en el mensaje de bloqueo
 manual o cuando vuelve el bloqueo automático tras agotar su cupo.
 
 El historial muestra el motivo, la fecha, el responsable y el circuito.
-El administrador de demo preparado con `preparar_administrador` gestiona
-exclusivamente solicitantes de demo. El administrador local con el perfil
-`identidad.administrar_cuentas` gestiona exclusivamente solicitantes locales.
-Para preparar una cuenta con este último perfil, ver la
-[guía de acceso local](acceso-local.md#4-comando-de-inicialización-preparar_cuenta_local).
+El perfil **Administración de cuentas** concede `identidad.administrar_cuentas`
+para gestionar los permisos de presentación de los solicitantes con cuenta local.
+La [guía de acceso local](acceso-local.md#4-comando-de-inicialización-preparar_cuenta_local)
+detalla cómo preparar la primera cuenta administradora.
 
 ### Bloqueo por facturas sin cobro
 

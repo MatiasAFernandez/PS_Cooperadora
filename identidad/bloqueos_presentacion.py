@@ -245,7 +245,7 @@ def calcular_permisos_en_lote(circuitos_por_titular, cambios_por_titular):
 
 
 def permiso_para_actor(actor: Actor, circuito: Circuito) -> PermisoPresentacion:
-    if not (settings.LOCAL_IDENTITY_ENABLED or settings.DEMO_IDENTITY_ENABLED):
+    if not settings.LOCAL_IDENTITY_ENABLED:
         return PermisoPresentacion()
     titular_id = actor.subject_id
     return calcular_permiso(titular_id, circuito, ultimos_cambios([titular_id])[titular_id])
@@ -253,7 +253,7 @@ def permiso_para_actor(actor: Actor, circuito: Circuito) -> PermisoPresentacion:
 
 def exigir_presentacion_habilitada(actor: Actor, circuito: Circuito) -> PermisoPresentacion:
     """Debe ejecutarse en la transacción de alta, bajo el mismo bloqueo que la edición."""
-    if settings.LOCAL_IDENTITY_ENABLED or settings.DEMO_IDENTITY_ENABLED:
+    if settings.LOCAL_IDENTITY_ENABLED:
         get_user_model().objects.select_for_update(no_key=True).get(pk=actor.subject_id)
     permiso = permiso_para_actor(actor, circuito)
     if mensaje := permiso.mensaje_bloqueo_manual:
@@ -288,7 +288,7 @@ def observar_mora(actor, circuito, permiso, motivo, evaluar):
     """Audita el bloqueo observado en una entrada de presentación, sin duplicarlo."""
     if permiso.mora_observada == bool(motivo):
         return
-    if not (settings.LOCAL_IDENTITY_ENABLED or settings.DEMO_IDENTITY_ENABLED):
+    if not settings.LOCAL_IDENTITY_ENABLED:
         return
     titular_id = actor.subject_id
     with transaction.atomic():

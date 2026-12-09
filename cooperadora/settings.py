@@ -54,7 +54,6 @@ if not DEBUG and (_secret_key is None or _secret_key == _DEV_SECRET_KEY):
     )
 SECRET_KEY = _secret_key or _DEV_SECRET_KEY
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
-DEMO_IDENTITY_ENABLED = env_bool("DEMO_IDENTITY_ENABLED", default=False)
 LOCAL_IDENTITY_ENABLED = env_bool("LOCAL_IDENTITY_ENABLED", default=False)
 LOCAL_PUBLIC_BASE_URL = os.getenv("LOCAL_PUBLIC_BASE_URL", "http://127.0.0.1:8000" if DEBUG else "")
 LOCAL_VERIFICATION_TIMEOUT = int(os.getenv("LOCAL_VERIFICATION_TIMEOUT", "86400"))
@@ -201,8 +200,8 @@ GASTOS_RENDICION_RECORDATORIO_DIAS = env_positive_int(
 )
 GASTOS_EXCEPCIONES_DEUDA_ENABLED = env_bool("GASTOS_EXCEPCIONES_DEUDA_ENABLED", default=False)
 
-LOGIN_URL = "cuentas:login" if LOCAL_IDENTITY_ENABLED else "identidad:login"
-LOGIN_REDIRECT_URL = "cuentas:inicio" if LOCAL_IDENTITY_ENABLED else "identidad:inicio"
+LOGIN_URL = "cuentas:login"
+LOGIN_REDIRECT_URL = "cuentas:inicio"
 
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "cooperadora@example.invalid")

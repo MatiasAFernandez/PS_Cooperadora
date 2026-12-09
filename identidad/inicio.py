@@ -30,7 +30,6 @@ _CAPACIDADES_CIRCUITOS = (
     "facturacion.consultar_todas",
     "identidad.administrar_cuentas",
     "gestion.configurar",
-    "gestion.administrar_permisos",
 )
 
 _CAPACIDADES_OPERACION_COOPERADORA = frozenset(
@@ -51,10 +50,10 @@ _GRUPO_SLUG = {
 }
 
 
-def nombre_saludo(request: HttpRequest, cuenta: CuentaLocal | None = None) -> str:
+def nombre_saludo(request: HttpRequest, cuenta: CuentaLocal) -> str:
     """Devolver el nombre visible del usuario con fallback seguro, sin 'Hola, .'."""
     candidatos = [
-        cuenta.nombre_completo if cuenta is not None else "",
+        cuenta.nombre_completo,
         request.user.get_full_name() if request.user.is_authenticated else "",
         request.user.get_username() if request.user.is_authenticated else "",
     ]
@@ -249,7 +248,6 @@ def _construir_kpi(
 def _kpis_y_badges(
     actor: Actor,
     *,
-    es_cuenta_local: bool,
     sin_circuitos_operativos: bool,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Construir hasta 4 KPIs reales por perfil y reutilizar conteos en badges sin queries extra."""
@@ -262,7 +260,7 @@ def _kpis_y_badges(
 
     tiene_gastos_global = "gastos.consultar_todas" in caps
     tiene_facturacion_global = "facturacion.consultar_todas" in caps
-    tiene_admin_cuentas = es_cuenta_local and "identidad.administrar_cuentas" in caps
+    tiene_admin_cuentas = "identidad.administrar_cuentas" in caps
 
     if tiene_gastos_global or tiene_facturacion_global:
         if tiene_gastos_global:
@@ -526,19 +524,14 @@ def _kpis_y_badges(
 def _encabezado_inicio(
     actor: Actor,
     *,
-    cuenta: CuentaLocal | None,
-    es_cuenta_local: bool,
+    cuenta: CuentaLocal,
     sin_circuitos_operativos: bool,
 ) -> dict[str, Any]:
     """Construir el encabezado de Inicio según el perfil de la cuenta."""
     caps = actor.capabilities
     es_cooperadora = "gastos.consultar_todas" in caps or "facturacion.consultar_todas" in caps
     es_operacion_cooperadora = bool(caps & _CAPACIDADES_OPERACION_COOPERADORA)
-    es_admin = (
-        "identidad.administrar_cuentas" in caps
-        or "gestion.configurar" in caps
-        or "gestion.administrar_permisos" in caps
-    )
+    es_admin = "identidad.administrar_cuentas" in caps or "gestion.configurar" in caps
     es_solicitante = (
         "gastos.presentar" in caps
         or "facturacion.presentar" in caps
@@ -553,9 +546,9 @@ def _encabezado_inicio(
     elif es_solicitante:
         rol_base = "Solicitante"
     else:
-        rol_base = "Cuenta local" if es_cuenta_local else "Cuenta"
+        rol_base = "Cuenta local"
 
-    area = (cuenta.area_habitual or "").strip() if cuenta is not None else ""
+    area = (cuenta.area_habitual or "").strip()
     segmentos_rol = {parte.strip().casefold() for parte in rol_base.split("·")}
     if area and area.casefold() not in segmentos_rol:
         if rol_base == "Cooperadora · Consulta":
@@ -570,7 +563,6 @@ def _encabezado_inicio(
     elif (
         es_cooperadora
         and es_operacion_cooperadora
-        and es_cuenta_local
         and "identidad.administrar_cuentas" in caps
     ):
         subtitulo = "Seguí el estado operativo de gastos, facturación y administración de cuentas."
@@ -579,7 +571,7 @@ def _encabezado_inicio(
     elif es_cooperadora:
         subtitulo = "Consultá el avance de trámites y reportes de Cooperadora."
     elif es_admin:
-        if es_cuenta_local and "identidad.administrar_cuentas" in caps:
+        if "identidad.administrar_cuentas" in caps:
             subtitulo = "Gestioná altas pendientes, cuentas activas y parámetros del sistema."
         else:
             subtitulo = "Administrá formularios, catálogos y permisos de presentación."
@@ -597,7 +589,6 @@ def _encabezado_inicio(
 def tarjetas_inicio(
     actor: Actor,
     *,
-    es_cuenta_local: bool,
     badges: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Construir accesos directos alineados con el sidebar (Trámites, Gestión, Cuenta)."""
@@ -686,7 +677,7 @@ def tarjetas_inicio(
         )
 
     # Grupo 2: Gestión (mismo orden y nombres que el sidebar)
-    if es_cuenta_local and "identidad.administrar_cuentas" in caps:
+    if "identidad.administrar_cuentas" in caps:
         _agregar(
             grupo="Gestión",
             titulo="Solicitudes de cuenta",
@@ -720,11 +711,7 @@ def tarjetas_inicio(
             icono="bar-chart",
         )
 
-    if (
-        "identidad.administrar_cuentas" in caps
-        or "gestion.configurar" in caps
-        or "gestion.administrar_permisos" in caps
-    ):
+    if "identidad.administrar_cuentas" in caps or "gestion.configurar" in caps:
         _agregar(
             grupo="Gestión",
             titulo="Permisos",
@@ -765,15 +752,14 @@ def tarjetas_inicio(
             badge=conteos.get("avisos", 0),
         )
 
-    if es_cuenta_local:
-        _agregar(
-            grupo="Cuenta",
-            titulo="Mi cuenta",
-            descripcion="Consultá el estado de tu cuenta, tus datos y la seguridad de acceso.",
-            cta="Ver mi cuenta",
-            url=reverse("cuentas:estado"),
-            icono="user",
-        )
+    _agregar(
+        grupo="Cuenta",
+        titulo="Mi cuenta",
+        descripcion="Consultá el estado de tu cuenta, tus datos y la seguridad de acceso.",
+        cta="Ver mi cuenta",
+        url=reverse("cuentas:estado"),
+        icono="user",
+    )
 
     return tarjetas
 
@@ -782,28 +768,18 @@ def contexto_inicio(
     request: HttpRequest,
     actor: Actor,
     *,
-    cuenta: CuentaLocal | None = None,
-    acceso_local: bool = False,
+    cuenta: CuentaLocal,
 ) -> dict[str, object]:
-    """Construir el contexto unificado de Inicio para cuentas locales y demo."""
+    """Construir el contexto de Inicio para la cuenta local autenticada."""
     tiene_circuitos = any(cap in actor.capabilities for cap in _CAPACIDADES_CIRCUITOS)
     sin_circuitos = not tiene_circuitos
-    kpis, badges = _kpis_y_badges(
-        actor,
-        es_cuenta_local=acceso_local,
-        sin_circuitos_operativos=sin_circuitos,
-    )
-    tarjetas = tarjetas_inicio(actor, es_cuenta_local=acceso_local, badges=badges)
-    encabezado = _encabezado_inicio(
-        actor,
-        cuenta=cuenta,
-        es_cuenta_local=acceso_local,
-        sin_circuitos_operativos=sin_circuitos,
-    )
+    kpis, badges = _kpis_y_badges(actor, sin_circuitos_operativos=sin_circuitos)
+    tarjetas = tarjetas_inicio(actor, badges=badges)
+    encabezado = _encabezado_inicio(actor, cuenta=cuenta, sin_circuitos_operativos=sin_circuitos)
     return {
         "actor": actor,
         "cuenta": cuenta,
-        "acceso_local": acceso_local,
+        "acceso_local": True,
         "nombre_saludo": nombre_saludo(request, cuenta),
         "kpis_inicio": kpis,
         "tarjetas_inicio": tarjetas,

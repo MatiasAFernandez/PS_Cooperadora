@@ -87,8 +87,8 @@ local. Guardá las credenciales fuera del repositorio.
 | `DOCUMENT_STORAGE_ROOT`, `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` | Usá un directorio privado con permiso de escritura. El valor predeterminado es `private_documents/`. El máximo es 5 MB por archivo (5.000.000 bytes). La variable permite fijar un límite menor. |
 
 Para probar **cuentas locales y pagos** con datos sintéticos, descomentá el
-bloque de Mailpit de [`.env.example`](.env.example) en tu `.env` local. Conservá
-`DEMO_IDENTITY_ENABLED=false` y confirmá estos valores.
+bloque de Mailpit de [`.env.example`](.env.example) en tu `.env` local y confirmá
+estos valores.
 
 ```dotenv
 LOCAL_IDENTITY_ENABLED=true
@@ -98,9 +98,7 @@ GASTOS_PAYMENT_DOCUMENT_PROVIDER=documentos.c01.ProveedorDocumentalGastos
 
 El proveedor documental es necesario para registrar pagos de Gastos. La
 [guía de acceso local](docs/guides/acceso-local.md#2-configuración-de-entorno)
-detalla el correo y la verificación. Para el recorrido alternativo con cuentas
-sintéticas de demostración, seguí la
-[guía de identidad de demo](docs/guides/identidad-demo-local.md).
+detalla el correo y la verificación.
 
 ### 2. Iniciar los servicios y aplicar migraciones
 
@@ -151,8 +149,8 @@ python manage.py runserver 127.0.0.1:8000
 Si el navegador muestra «El acceso local no se encuentra habilitado», revisá
 `LOCAL_IDENTITY_ENABLED` y reiniciá Django después de cambiarlo.
 
-Para una muestra reproducible de los dos circuitos y un ensayo de recuperación,
-seguí la [guía de entrega y recuperación](docs/guides/entrega-y-recuperacion-i2.md).
+La [guía histórica de I2](docs/guides/entrega-y-recuperacion-i2.md) documenta la
+verificación de ambos circuitos y el ensayo de recuperación de esa versión.
 Al terminar, detené Django con `Ctrl+C` y, si levantaste los servicios de Compose,
 ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva.
 
