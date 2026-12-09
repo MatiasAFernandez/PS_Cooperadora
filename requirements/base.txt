@@ -4,4 +4,4 @@ Django==5.2.20
 openpyxl==3.1.5
 psycopg[binary]==3.3.9
 python-dotenv==1.2.4
-reportlab==4.4.9
+reportlab==5.1.3
