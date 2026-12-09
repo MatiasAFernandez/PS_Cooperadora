@@ -106,6 +106,7 @@ jobs:
           push: false
           load: true
           tags: ps-cooperadora:ci
+          build-args: APT_CACHE_REVISION=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -172,6 +173,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: APT_CACHE_REVISION=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
 
       - name: Exportar referencia inmutable por digest
