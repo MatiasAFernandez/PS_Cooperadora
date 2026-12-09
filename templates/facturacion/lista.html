@@ -11,14 +11,7 @@
 <section class="bandeja" aria-labelledby="bandeja-titulo">
     <header class="bandeja-header">
         <div class="bandeja-titulo-wrap">
-            <div class="ayuda-contextual-titulo">
-                <h1 id="bandeja-titulo">{% if puede_presentar and not es_operador %}Mis solicitudes de facturación{% else %}Solicitudes de facturación{% endif %}</h1>
-                {% if es_operador and ofrece_atencion %}
-                    {% include "comunes/_ayuda_contextual.html" with id="ayuda-bandeja-facturacion" etiqueta="la bandeja de facturación" texto="Usá Requieren atención para ver qué solicitudes podés resolver. Seleccioná el nombre del receptor para consultar el resumen. El detalle indica a qué correo se debe enviar la factura." only %}
-                {% else %}
-                    {% include "comunes/_ayuda_contextual.html" with id="ayuda-bandeja-facturacion" etiqueta="la bandeja de facturación" texto="Seleccioná el nombre del receptor para consultar el resumen. Desde allí podés abrir el detalle y seguir el estado del trámite." only %}
-                {% endif %}
-            </div>
+            <h1 id="bandeja-titulo">{% if puede_presentar and not es_operador %}Mis solicitudes de facturación{% else %}Solicitudes de facturación{% endif %}</h1>
             <p class="bandeja-subtitulo">{% if es_operador and ofrece_atencion %}Emisión de comprobantes, revisión de respaldos y verificación de cobros.{% elif puede_presentar and not es_operador %}Tus solicitudes presentadas y seguimiento de cobro externo.{% else %}Consulta general de solicitudes de facturación y cobros.{% endif %}</p>
         </div>
         {% if puede_presentar %}

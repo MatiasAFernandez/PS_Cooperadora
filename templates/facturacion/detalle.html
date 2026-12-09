@@ -86,10 +86,7 @@
             {% if mostrar_acciones_inmediatas and not diagnostico.terminal and solicitud.estado != "ANULADA" %}
             <section class="card" aria-labelledby="titulo-acciones">
                 <div class="fd-card-head">
-                    <div class="ayuda-contextual-titulo">
-                        <h2 id="titulo-acciones" class="fd-h2">Acciones inmediatas</h2>
-                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-acciones-facturacion" etiqueta="las acciones inmediatas" texto="Los próximos pasos dependen de tu perfil y del estado del trámite. Si el trámite depende de otra persona, acá se indica qué queda pendiente." only %}
-                    </div>
+                    <h2 id="titulo-acciones" class="fd-h2">Acciones inmediatas</h2>
                 </div>
                 {% if acciones_inmediatas %}
                 <ul class="fd-action-list">
@@ -119,10 +116,7 @@
 
             <section class="card" aria-labelledby="titulo-historial">
                 <div class="fd-card-head">
-                    <div class="ayuda-contextual-titulo">
-                        <h2 id="titulo-historial" class="fd-h2">Historial y archivos conservados</h2>
-                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-historial-facturacion" etiqueta="el historial y los archivos conservados" texto="Consultá los eventos del trámite, quién realizó cada acción y las versiones de datos y respaldos que se conservaron." only %}
-                    </div>
+                    <h2 id="titulo-historial" class="fd-h2">Historial y archivos conservados</h2>
                 </div>
 
                 {% include "facturacion/historial.html" %}
@@ -139,10 +133,7 @@
                     <div class="fd-details-body">
                         {% if puede_ver_revision %}
                         <div class="fd-subblock">
-                            <div class="ayuda-contextual-titulo">
-                                <h3 class="fd-h3">Revisión documental pendiente</h3>
-                                {% include "comunes/_ayuda_contextual.html" with id="ayuda-revision-facturacion" etiqueta="la revisión documental pendiente" texto="Acá aparecen los respaldos que requieren revisión o corrección. Abrí un documento para ver su estado y las acciones disponibles." only %}
-                            </div>
+                            <h3 class="fd-h3">Revisión documental pendiente</h3>
                             <ul class="fd-doc-list">
                                 {% for documento in pendientes_revision %}
                                 <li>
@@ -161,10 +152,7 @@
 
                         {% if puede_descargar %}
                         <div class="fd-subblock">
-                            <div class="ayuda-contextual-titulo">
-                                <h3 class="fd-h3">Documentos de respaldo conservados</h3>
-                                {% include "comunes/_ayuda_contextual.html" with id="ayuda-documentos-facturacion" etiqueta="los documentos de respaldo conservados" texto="Consultá los documentos guardados y sus versiones. Podés abrirlos o descargarlos según los permisos de tu perfil." only %}
-                            </div>
+                            <h3 class="fd-h3">Documentos de respaldo conservados</h3>
                             <ul class="fd-doc-list">
                                 {% for documento in respaldos %}
                                 <li>
@@ -180,10 +168,7 @@
 
                         {% if versiones %}
                         <div class="fd-subblock">
-                            <div class="ayuda-contextual-titulo">
-                                <h3 class="fd-h3">Versiones de la solicitud</h3>
-                                {% include "comunes/_ayuda_contextual.html" with id="ayuda-versiones-facturacion" etiqueta="las versiones de la solicitud" texto="Abrí una versión y compará Antes y Después para ver los datos que cambiaron." only %}
-                            </div>
+                            <h3 class="fd-h3">Versiones de la solicitud</h3>
                             <div class="fd-versions">
                                 {% for version in versiones %}
                                 <details class="ui-details fd-version-item">
@@ -240,10 +225,7 @@
 
             <section class="card fac-pendiente-destino" id="observacion-solicitud" tabindex="-1" aria-labelledby="titulo-solicitud">
                 <div class="fd-card-head">
-                    <div class="ayuda-contextual-titulo">
-                        <h2 id="titulo-solicitud" class="fd-h2">Datos de la solicitud</h2>
-                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-datos-facturacion" etiqueta="los datos de la solicitud" texto="El receptor es la persona o entidad que figura en la factura. El correo de envío es el destino indicado para el comprobante. Un pago declarado queda pendiente de verificación." only %}
-                    </div>
+                    <h2 id="titulo-solicitud" class="fd-h2">Datos de la solicitud</h2>
                 </div>
                 <dl class="kv-list">
                     <div>

@@ -13,6 +13,8 @@ from facturacion.workflow import (
     observar_solicitud_facturacion,
     presentar_solicitud_facturacion,
 )
+from gestion.formularios import esquema_editor
+from gestion.models import ConfiguracionFormulario
 from tests.facturacion.test_cierre import aceptar, cobro, factura, pdf
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -45,12 +47,11 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
     assert resp_alta.status_code == 200
     html_alta = resp_alta.content.decode()
     _assert_selector_assets(html_alta)
-    assert 'popovertarget="ayuda-formulario-facturacion"' in html_alta
-    assert 'aria-describedby="id_email_envio_factura_helptext"' in html_alta
-    assert 'popovertarget="id_email_envio_factura_helptext"' in html_alta
-    assert html_alta.count('id="id_email_envio_factura_helptext" popover="auto"') == 1
-    assert 'popovertarget="id_presento_comprobante_pago_helptext"' not in html_alta
+    assert 'aria-describedby="id_presento_comprobante_pago_helptext"' in html_alta
+    assert 'id="id_presento_comprobante_pago_helptext"' in html_alta
     assert "Si elegís Sí, completá la fecha y el número de operación" in html_alta
+    assert "Cooperadora verificará el pago declarado." in html_alta
+    assert "El archivo anterior queda en el historial." not in html_alta
     assert 'id="fac-pago-declarado-archivo-selector"' in html_alta
     assert 'data-formatos="pdf-imagen"' in html_alta
     assert 'id="id_archivo_comprobante"' in html_alta
@@ -93,10 +94,18 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
             '<label for="id_numero_operacion_declarado">Número de operación declarada</label>'
             in html
         )
+        assert '<label for="id_archivo_comprobante">Comprobante de pago declarado</label>' in html
+        assert 'popovertarget="ayuda-formulario-facturacion"' not in html
+        assert 'popovertarget="id_presento_comprobante_pago_helptext"' not in html
+        assert "id_email_envio_factura_helptext" not in html
+        assert "id_archivo_comprobante_helptext" not in html
     assert "data-respaldo-inicial" in html_corregir
     assert "data-retiro-respaldo" in html_corregir
     assert 'id="id_retirar_comprobante"' in html_corregir
     assert 'class="btn btn-secondary btn-row"' in html_corregir
+    assert (
+        "Si lo reemplazás o lo retirás, el archivo anterior queda en el historial." in html_corregir
+    )
 
     # Sin JS: retirar respaldo conservando datos como pago no declarado
     resp_retiro = cliente.post(
@@ -111,6 +120,29 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
     assert resp_retiro.status_code == 302
     solicitud.refresh_from_db()
     assert solicitud.documento_comprobante_inicial_id is None
+
+
+def test_formulario_descarta_ayuda_anterior_y_conserva_una_aclaracion_configurada(escenario):
+    _, campos = esquema_editor("FACTURACION")
+    textos = {
+        "email_envio_factura": "Cooperadora enviará la factura a esta dirección.",
+        "archivo_comprobante": "Adjuntá el recibo del banco donde se originó el pago.",
+    }
+    ConfiguracionFormulario.objects.create(
+        circuito="FACTURACION",
+        campos=[
+            {**campo, "ayuda": textos[campo["clave"]]}
+            for campo in campos
+            if campo["clave"] in textos
+        ],
+    )
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["a"])
+    html = cliente.get(reverse("facturacion:presentar")).content.decode()
+    assert "id_email_envio_factura_helptext" not in html
+    assert 'popovertarget="id_archivo_comprobante_helptext"' in html
+    assert 'aria-describedby="id_archivo_comprobante_helptext"' in html
+    assert textos["archivo_comprobante"] in html
 
 
 def test_comprobante_form_migra_selector_pdf_y_preserva_origen_otro_y_conformidad(escenario, datos):
@@ -254,13 +286,12 @@ def test_detalle_facturacion_corrige_typo_versiones_y_agrega_chevron_ui_details(
 
     # Con 1 versión: singular «1 versión» y <details class="ui-details fd-version-item">
     html_1 = cliente.get(url).content.decode()
-    for ayuda in (
-        "ayuda-acciones-facturacion",
-        "ayuda-estado-cobro",
-        "ayuda-versiones-facturacion",
-    ):
-        assert f'popovertarget="{ayuda}"' in html_1
-        assert html_1.count(f'id="{ayuda}" popover="auto"') == 1
+    assert 'popovertarget="ayuda-estado-cobro"' in html_1
+    assert html_1.count('id="ayuda-estado-cobro" popover="auto"') == 1
+    assert "El saldo resta únicamente los ingresos confirmados." in html_1
+    assert 'popovertarget="ayuda-cobros-externos"' in html_1
+    for ayuda in ("ayuda-acciones-facturacion", "ayuda-versiones-facturacion"):
+        assert f'popovertarget="{ayuda}"' not in html_1
     assert "1 versión" in html_1
     assert "versiónes" not in html_1
     assert '<details class="ui-details fd-version-item">' in html_1

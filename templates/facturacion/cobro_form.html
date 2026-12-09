@@ -14,7 +14,7 @@
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
             <h1>Informar cobro externo</h1>
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-informar-cobro" etiqueta="cómo informar un cobro externo" texto="Ingresá el importe recibido en pesos. Podés registrar anticipos y pagos parciales. Cooperadora verifica el ingreso informado." only %}
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-informar-cobro" etiqueta="cómo informar un cobro externo" texto="Podés registrar anticipos y pagos parciales. Cooperadora verifica el ingreso informado." only %}
         </div>
         <p class="fac-page-subtitle">Solicitud {{ solicitud.numero_visible }} · {{ solicitud.correo_solicitante }}</p>
     </header>
@@ -42,7 +42,6 @@
                 <div class="fac-field-label">
                     <label for="{{ field.id_for_label }}">{{ field.label }}{% if tiene_respaldos_existentes %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
                 </div>
-                {% if field.help_text %}<span hidden id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
                 {% include "comunes/selector_comprobante.html" with field=field component_id="fac-cobro-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." formatos="pdf-imagen" only %}
                 {% if field.errors %}<div id="{{ field.id_for_label }}_error" class="fac-field-error" role="alert">{{ field.errors }}</div>{% endif %}
             </div>

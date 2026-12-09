@@ -33,8 +33,7 @@ class CobroForm(forms.Form):
         empty_label="Seleccioná un documento de respaldo o adjuntá uno nuevo",
         help_text=(
             "Acá aparecen los comprobantes de esta solicitud que todavía no están vinculados "
-            "a un cobro, como el archivo adjuntado al presentar la solicitud. "
-            "Si la lista está vacía, adjuntá el comprobante en Nuevo documento de respaldo."
+            "a un cobro, como el archivo adjuntado al presentar la solicitud."
         ),
     )
     archivo = forms.FileField(
@@ -43,7 +42,6 @@ class CobroForm(forms.Form):
         widget=forms.FileInput(
             attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
         ),
-        help_text="Podés adjuntar un archivo PDF, JPEG o PNG.",
     )
     confirmar_al_registrar = forms.BooleanField(
         label="Cotejé el ingreso externo y doy conformidad al documento de respaldo",
@@ -102,10 +100,7 @@ class ModificarCobroForm(CorreccionCobroForm):
         queryset=Documento.objects.none(),
         required=False,
         empty_label="Conservar el documento vinculado",
-        help_text=(
-            "Si ya se cargó una versión nueva para este cobro, podés seleccionarla acá. "
-            "También podés adjuntar otro archivo."
-        ),
+        help_text="La lista muestra las versiones cargadas como reemplazo para este cobro.",
     )
     resultado_esperado = forms.CharField(widget=forms.HiddenInput)
     revision = forms.CharField(widget=forms.HiddenInput)
@@ -125,7 +120,7 @@ class ModificarCobroForm(CorreccionCobroForm):
             self.fields[campo].widget.attrs["data-valor-original"] = str(self.initial[campo])
         self.fields["motivo"].label = "Motivo del cambio"
         if puede_adjuntar:
-            self.fields["archivo"].help_text = "Podés adjuntar un archivo PDF, JPEG o PNG."
+            self.fields["archivo"].help_text = ""
         else:
             del self.fields["archivo"]
         if opciones is None:

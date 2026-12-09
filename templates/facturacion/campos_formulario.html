@@ -31,7 +31,7 @@
 {% elif field.name == "archivo_comprobante" %}
 <div class="form-group fac-field-full" data-pago-declarado>
     <div class="fac-field-label">
-        <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
         {% include "comunes/_ayuda_campo.html" with field=field only %}
     </div>
     {% include "comunes/selector_comprobante.html" with field=field component_id="fac-pago-declarado-archivo" titulo_visor="Comprobante de pago declarado" texto_arrastre="Arrastrá el comprobante acá o elegilo con el botón." formatos="pdf-imagen" only %}

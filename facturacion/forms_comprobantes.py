@@ -35,10 +35,6 @@ class ComprobanteExternoForm(EnvioForm):
         regex=r"^[A-Z]$",
         label="Letra del comprobante (A, B, C…)",
         max_length=1,
-        help_text=(
-            "Copiala del comprobante emitido, en mayúscula. "
-            "El campo Tipo distingue factura, nota de crédito o nota de débito."
-        ),
     )
     punto_venta = forms.IntegerField(label="Punto de venta", min_value=1, max_value=99999)
     numero = forms.IntegerField(label="Número", min_value=1, max_value=99999999)

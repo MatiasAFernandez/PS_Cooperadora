@@ -3,7 +3,7 @@
     <div class="fd-card-head">
         <div class="ayuda-contextual-titulo">
             <h2 id="titulo-cobros" class="fd-h2">Cobros externos (ARS)</h2>
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-cobros-externos" etiqueta="los cobros externos" texto="Acá figuran los cobros parciales y los anticipos informados. Para confirmar un ingreso, primero se debe aceptar su respaldo." only %}
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-cobros-externos" etiqueta="los cobros externos" texto="Para confirmar un ingreso, primero se debe aceptar su respaldo." only %}
         </div>
         {% if puede_informar_cobro and not diagnostico.terminal %}
         <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_cobro' solicitud.pk %}">Informar cobro o anticipo</a>
