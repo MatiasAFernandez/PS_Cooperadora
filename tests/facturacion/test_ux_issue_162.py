@@ -85,7 +85,16 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
     assert resp_corregir.status_code == 200
     html_corregir = resp_corregir.content.decode()
     _assert_selector_assets(html_corregir)
-    for html in (html_alta, html_corregir):
+    for respuesta in (resp_alta, resp_corregir):
+        html = respuesta.content.decode()
+        assert "gastos/css/combobox_buscable.css" in html
+        assert "gastos/js/combobox_buscable.js" in html
+        assert html.count('data-combobox="true"') == 4
+        for nombre in ("condicion_iva", "producto_servicio", "centro_costo", "modalidad_cobro"):
+            campo = respuesta.context["form"][nombre]
+            assert str(campo).startswith(f'<select name="{nombre}"')
+            assert campo.field.widget.attrs["data-combobox"] == "true"
+        assert "data-combobox" not in str(respuesta.context["form"]["presento_comprobante_pago"])
         assert (
             '<label for="id_fecha_operacion_declarada">Fecha de operación declarada</label>'
             in html

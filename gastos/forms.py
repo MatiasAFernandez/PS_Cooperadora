@@ -1,7 +1,7 @@
 """Formularios para el módulo de gastos."""
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 
 from comunes.filtros import FiltroFechaForm
+from comunes.widgets import ComboboxSelect
 from documentos.models import Documento
 from gastos.catalogos_oficiales import palabras_clave_centro_costo
 from gastos.contracts import OpcionDocumental
@@ -133,46 +134,6 @@ def parse_pk_positivo_ascii(valor: Any) -> int | None:
     except ValueError:
         return None
     return numero if 0 < numero <= _MAX_BIGINT_PK else None
-
-
-class ComboboxSelect(forms.Select):
-    """Selector <select> progresivo con metadatos data-* para búsqueda cliente (UX-06)."""
-
-    def __init__(
-        self,
-        attrs: dict[str, Any] | None = None,
-        *,
-        placeholder: str = "Buscar…",
-        keywords_resolver: Callable[[Any], str] | None = None,
-    ) -> None:
-        merged = {
-            "class": "form-control",
-            "data-combobox": "true",
-            "data-combobox-placeholder": placeholder,
-            **(attrs or {}),
-        }
-        super().__init__(attrs=merged)
-        self.keywords_resolver = keywords_resolver
-
-    def create_option(
-        self,
-        name: str,
-        value: Any,
-        label: Any,
-        selected: bool,
-        index: int,
-        subindex: int | None = None,
-        attrs: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        opcion = super().create_option(
-            name, value, label, selected, index, subindex=subindex, attrs=attrs
-        )
-        instancia = getattr(value, "instance", None)
-        if instancia is not None and self.keywords_resolver is not None:
-            keywords = self.keywords_resolver(instancia).strip()
-            if keywords:
-                opcion["attrs"]["data-keywords"] = keywords
-        return opcion
 
 
 def _keywords_centro_costo(centro: CentroCosto) -> str:

@@ -1,4 +1,4 @@
-/* Combobox buscable progresivo para selectores de Gastos — scoped a .gcb-*.
+/* Combobox buscable progresivo — scoped a .gcb-*.
    Consume tokens de static/css/tokens.css (claro/oscuro y ergonomía 36px / 44px).
    Especificidad explícita (> (0,4,1) en input y > (0,3,1) en select nativo)
    para superar reglas genéricas de tokens.css de forma limpia. */
@@ -236,6 +236,12 @@ div.gcb div.gcb-control input.gcb-input[role="combobox"]:disabled:hover {
   overflow-wrap: anywhere;
 }
 
+.gcb .gcb-error {
+  margin: 4px 0 0;
+  color: var(--st-danger-fg);
+  font-size: var(--text-sm);
+}
+
 @media (max-width: 959px), (pointer: coarse) {
   div.gcb div.gcb-control input.gcb-input[role="combobox"] {
     padding-right: 46px;
@@ -246,15 +252,15 @@ div.gcb div.gcb-control input.gcb-input[role="combobox"]:disabled:hover {
   }
 
   .gcb .gcb-toggle {
-    right: 1px;
-    width: 42px;
-    height: 42px;
+    right: 0;
+    width: 44px;
+    height: 44px;
   }
 
   .gcb .gcb-clear {
     right: 44px;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
 }
 
