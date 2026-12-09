@@ -26,6 +26,9 @@ def test_configuracion_gasto_hub_secciones_switches_atp_y_sin_details_catalogos(
     assert resp_centros.status_code == 200
     html_centros = resp_centros.content.decode()
     assert 'class="gestion-subnav"' in html_centros
+    assert html_centros.count('class="gestion-subnav-group"') == 3
+    assert ">Reglas y formularios</p>" in html_centros
+    assert ">Datos históricos</p>" in html_centros
     assert "gestion-catalogos-details" not in html_centros
     assert '<span class="badge">' not in html_centros
     assert 'role="switch"' in html_centros

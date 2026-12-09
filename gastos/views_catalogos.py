@@ -41,6 +41,8 @@ from gastos.views_comunes import (
     _marcar_campos_invalidos,
 )
 
+SECCIONES_CATALOGOS = frozenset({"centros", "proveedores", "atp"})
+
 
 def _puede_administrar_catalogos(actor: Any) -> bool:
     """Verifica si el actor posee facultades para administrar catálogos y parámetros."""
@@ -102,6 +104,21 @@ def contexto_catalogos(
     )
 
 
+def _contexto_hub_catalogos(actor: Any, *, seccion: str) -> dict[str, Any]:
+    if seccion == "proveedores" and not _puede_administrar_proveedores_frecuentes(actor):
+        raise PermissionDenied("No tenés permiso para administrar proveedores frecuentes.")
+
+    contexto = contexto_catalogos(
+        actor,
+        incluir_centros=seccion == "centros",
+        incluir_proveedores=seccion == "proveedores",
+        incluir_atp=seccion == "atp",
+    )
+    contexto["seccion"] = seccion
+    contexto["catalogos_next_url"] = f"{reverse('gastos:gestion_catalogos')}?seccion={seccion}"
+    return contexto
+
+
 def _resolver_retorno_catalogos_detalle(
     request: HttpRequest,
     actor: Any,
@@ -109,29 +126,34 @@ def _resolver_retorno_catalogos_detalle(
     seccion_defecto: str = "centros",
 ) -> tuple[str, bool, str]:
     """Devuelve (url_destino, desde_configuracion, seccion) validando `next` de forma estricta."""
-    default_url = reverse("gastos:gestion_catalogos")
+    catalogos_path = reverse("gastos:gestion_catalogos")
+    retorno_defecto = catalogos_path, False, seccion_defecto
     raw_next = request.POST.get("next", "").strip()
-    if not raw_next or not has_capability(actor, "gestion.configurar"):
-        return default_url, False, seccion_defecto
-    if not url_has_allowed_host_and_scheme(
+    if not raw_next or not url_has_allowed_host_and_scheme(
         raw_next,
         allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
-        return default_url, False, seccion_defecto
+        return retorno_defecto
     parsed = urlsplit(raw_next)
+    if parsed.scheme or parsed.netloc:
+        return retorno_defecto
+
+    seccion = parse_qs(parsed.query).get("seccion", [""])[0].strip().lower()
+    if seccion == "proveedores" and not _puede_administrar_proveedores_frecuentes(actor):
+        seccion = ""
+
+    if parsed.path == catalogos_path:
+        if seccion in SECCIONES_CATALOGOS:
+            return f"{catalogos_path}?seccion={seccion}", False, seccion
+        return retorno_defecto
+
     config_gasto_path = reverse("gestion:configuracion", args=["GASTO"])
-    if parsed.scheme or parsed.netloc or parsed.path != config_gasto_path:
-        return default_url, False, seccion_defecto
-    raw_seccion = parse_qs(parsed.query).get("seccion", [""])[0].strip().lower()
-    if raw_seccion in {"centros", "proveedores", "parametros"}:
-        if raw_seccion == "proveedores" and not _puede_administrar_proveedores_frecuentes(actor):
-            seccion_final = seccion_defecto
-        else:
-            seccion_final = raw_seccion
-    else:
-        seccion_final = seccion_defecto
-    return f"{config_gasto_path}?seccion={seccion_final}", True, seccion_final
+    if parsed.path != config_gasto_path or not has_capability(actor, "gestion.configurar"):
+        return retorno_defecto
+    if seccion not in {"centros", "proveedores", "parametros"}:
+        seccion = seccion_defecto
+    return f"{config_gasto_path}?seccion={seccion}", True, seccion
 
 
 def _resolver_retorno_catalogos(
@@ -178,7 +200,8 @@ def _render_error_catalogos(
         response = render(request, "gestion/configuracion.html", contexto, status=400)
         add_never_cache_headers(response)
         return response
-    base_catalogos = contexto_catalogos(actor)
+    seccion = "atp" if seccion_defecto == "parametros" else seccion_defecto
+    base_catalogos = _contexto_hub_catalogos(actor, seccion=seccion)
     base_catalogos.update(contexto_catalogos_error)
     response = render(
         request,
@@ -205,13 +228,16 @@ class GestionCatalogosView(View):
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request: HttpRequest) -> HttpResponse:
-        response = render(request, "gastos/gestion_catalogos.html", contexto_catalogos(self.actor))
+        seccion = request.GET.get("seccion", "centros").strip().lower()
+        if seccion not in SECCIONES_CATALOGOS:
+            seccion = "centros"
+        contexto = _contexto_hub_catalogos(self.actor, seccion=seccion)
+        response = render(request, "gastos/gestion_catalogos.html", contexto)
         add_never_cache_headers(response)
         return response
 
     def post(self, request: HttpRequest) -> HttpResponse:
         action = request.POST.get("action", "").strip()
-        centros = CentroCosto.objects.all().order_by(Lower("nombre"), "pk")
         seccion_defecto = "parametros" if action == "actualizar_atp" else "centros"
         destino, _ = _resolver_retorno_catalogos(
             request, self.actor, seccion_defecto=seccion_defecto
@@ -219,11 +245,6 @@ class GestionCatalogosView(View):
 
         if action == "crear_centro":
             centro_form = CentroCostoForm(request.POST)
-            atp_form = ParametrosATPForm(
-                initial={
-                    "base_imponible_atp": obtener_base_imponible_atp(),
-                }
-            )
             if centro_form.is_valid():
                 try:
                     centro_form.save()
@@ -238,11 +259,7 @@ class GestionCatalogosView(View):
             return _render_error_catalogos(
                 request,
                 self.actor,
-                {
-                    "centros_costo": centros,
-                    "centro_form": centro_form,
-                    "atp_form": atp_form,
-                },
+                {"centro_form": centro_form},
                 seccion_defecto="centros",
             )
 
@@ -267,13 +284,6 @@ class GestionCatalogosView(View):
                 request,
                 self.actor,
                 {
-                    "centros_costo": centros,
-                    "centro_form": CentroCostoForm(),
-                    "atp_form": ParametrosATPForm(
-                        initial={
-                            "base_imponible_atp": obtener_base_imponible_atp(),
-                        }
-                    ),
                     "centro_editado_id": centro.pk,
                     "centro_edicion_form": edicion_form,
                 },
@@ -282,7 +292,6 @@ class GestionCatalogosView(View):
 
         if action == "actualizar_atp":
             atp_form = ParametrosATPForm(request.POST)
-            centro_form = CentroCostoForm()
             if atp_form.is_valid():
                 try:
                     actualizar_base_imponible_atp(
@@ -300,11 +309,7 @@ class GestionCatalogosView(View):
             return _render_error_catalogos(
                 request,
                 self.actor,
-                {
-                    "centros_costo": centros,
-                    "centro_form": centro_form,
-                    "atp_form": atp_form,
-                },
+                {"atp_form": atp_form},
                 seccion_defecto="parametros",
             )
 

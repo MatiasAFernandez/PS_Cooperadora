@@ -1,7 +1,7 @@
 /**
  * Gestión de Catálogos y Parámetros Operativos — PS_Cooperadora
  * Comportamiento nativo progresivo para Centros de Costo y Proveedores Frecuentes:
- *  - Búsqueda y filtrado reactivo reutilizable por nombre, código o CUIT/CUIL y estado.
+ *  - Búsqueda, filtrado por estado y paginación progresiva.
  *  - Switches Activo/Inactivo progresivos vía fetch() + JSON con rollback limpio ante error
  *    y anuncio en región aria-live="polite" sin recargar ni perder scroll o filtros.
  *  - Diálogo modal <dialog> nativo para Crear y Editar centros y proveedores
@@ -12,6 +12,8 @@
 
 (function () {
   'use strict';
+
+  const PAGE_SIZE = 12;
 
   function focusSafe(el) {
     if (!el || !el.isConnected || typeof el.focus !== 'function') {
@@ -36,7 +38,7 @@
     return (text || '').replace(/\D+/g, '');
   }
 
-  function applySwitchUI(form, row, isActive, itemName, entityKind) {
+  function applySwitchUI(form, isActive, itemName, entityKind) {
     const btn = form.querySelector('.catalog-switch');
     const labelEl = form.querySelector('.catalog-switch-label');
     const hiddenInput = form.querySelector('input[name="activo"]');
@@ -54,9 +56,6 @@
     if (hiddenInput) {
       hiddenInput.value = isActive ? '0' : '1';
     }
-    if (row) {
-      row.setAttribute('data-status', isActive ? 'activo' : 'inactivo');
-    }
   }
 
   function initCatalogSection(section) {
@@ -65,8 +64,14 @@
     const statusSelect = section.querySelector('[data-catalog-status]');
     const countNotice = section.querySelector('[data-catalog-count]');
     const emptyNotice = section.querySelector('[data-catalog-empty]');
-    const tableWrap = section.querySelector('[data-catalog-table-wrap]');
-    const catalogTable = section.querySelector('[data-catalog-table]');
+    const tableWrap =
+      section.querySelector('[data-catalog-table-wrap]') ||
+      section.querySelector('[data-catalog-table]');
+    const pagination = section.querySelector('[data-catalog-pagination]');
+    const pageInfo = section.querySelector('[data-catalog-page-info]');
+    const prevBtn = section.querySelector('[data-catalog-prev]');
+    const nextBtn = section.querySelector('[data-catalog-next]');
+    const showAllBtn = section.querySelector('[data-catalog-show-all]');
     const errorBox = section.querySelector('[data-catalog-error]');
     const liveRegion = section.querySelector('[data-catalog-live]');
     const rows = Array.from(
@@ -74,6 +79,10 @@
     );
     const singular = section.dataset.singular || 'registro';
     const plural = section.dataset.plural || 'registros';
+    // Conserva la fila que disparó un error de edición para devolverle el foco al cerrar el modal.
+    const errorRowIndex = rows.findIndex((row) => row.querySelector('[data-modal-auto-open="1"]'));
+    let currentPage = Math.max(1, Math.floor(errorRowIndex / PAGE_SIZE) + 1);
+    let showAll = false;
 
     function showError(message) {
       if (!errorBox) {
@@ -81,14 +90,6 @@
       }
       errorBox.textContent = message;
       errorBox.hidden = false;
-      errorBox.removeAttribute('hidden');
-      if (
-        typeof errorBox.getBoundingClientRect === 'function' &&
-        typeof errorBox.scrollIntoView === 'function' &&
-        errorBox.getBoundingClientRect().top < 0
-      ) {
-        errorBox.scrollIntoView({ block: 'nearest' });
-      }
     }
 
     function clearError() {
@@ -97,7 +98,6 @@
       }
       errorBox.textContent = '';
       errorBox.hidden = true;
-      errorBox.setAttribute('hidden', '');
     }
 
     function announce(message) {
@@ -109,10 +109,9 @@
 
     if (toolsContainer) {
       toolsContainer.hidden = false;
-      toolsContainer.removeAttribute('hidden');
     }
 
-    function updateCount(visibleCount, isFiltered) {
+    function updateCount(matchingCount, isFiltered) {
       if (!countNotice) {
         return;
       }
@@ -123,7 +122,7 @@
       const itemLabel = totalCount === 1 ? singular : plural;
 
       if (isFiltered) {
-        countNotice.textContent = `Mostrando ${visibleCount} de ${totalCount} ${itemLabel}`;
+        countNotice.textContent = `Mostrando ${matchingCount} de ${totalCount} ${itemLabel}`;
       } else {
         const activeLabel = totalActiveCount === 1 ? 'activo' : 'activos';
         countNotice.textContent = `${totalCount} ${itemLabel} · ${totalActiveCount} ${activeLabel}`;
@@ -136,9 +135,8 @@
       const queryDigits = normalizeDigits(rawQuery);
       const isDigitQuery = queryDigits.length > 0 && /^[\d.\-\s/]+$/.test(rawQuery.trim());
       const filterStatus = statusSelect ? statusSelect.value : '';
-      let visibleCount = 0;
 
-      rows.forEach((row) => {
+      const matchingRows = rows.filter((row) => {
         const nameEl = row.querySelector('[data-catalog-name]');
         const nameText = normalizeText(nameEl ? nameEl.textContent : '');
         const codeText = normalizeText(row.getAttribute('data-catalog-code') || '');
@@ -154,55 +152,87 @@
           cuitText.includes(queryNorm) ||
           (isDigitQuery && cuitDigits.includes(queryDigits));
         const matchesStatus = !filterStatus || rowStatus === filterStatus;
+        return matchesQuery && matchesStatus;
+      });
 
-        if (matchesQuery && matchesStatus) {
-          row.hidden = false;
-          row.removeAttribute('hidden');
-          visibleCount += 1;
-        } else {
-          row.hidden = true;
-          row.setAttribute('hidden', '');
-          const openDetails = row.querySelector('details[open]');
-          if (openDetails) {
-            openDetails.removeAttribute('open');
-          }
+      const matchingCount = matchingRows.length;
+      const totalPages = Math.max(1, Math.ceil(matchingCount / PAGE_SIZE));
+      currentPage = Math.max(1, Math.min(currentPage, totalPages));
+      const hasPages = matchingCount > PAGE_SIZE;
+      const paginated = pagination && hasPages && !showAll;
+      const start = paginated ? (currentPage - 1) * PAGE_SIZE : 0;
+      const end = paginated ? Math.min(start + PAGE_SIZE, matchingCount) : matchingCount;
+      const visibleRows = new Set(matchingRows.slice(start, end));
+
+      rows.forEach((row) => {
+        row.hidden = !visibleRows.has(row);
+        if (row.hidden) {
+          row.querySelectorAll('details[open]').forEach((details) => {
+            details.open = false;
+          });
         }
       });
 
-      updateCount(visibleCount, Boolean(queryNorm || filterStatus));
+      updateCount(matchingCount, Boolean(queryNorm || filterStatus));
 
       if (emptyNotice) {
-        const containerToToggle = tableWrap || catalogTable;
-        if (visibleCount === 0) {
-          emptyNotice.hidden = false;
-          emptyNotice.removeAttribute('hidden');
-          if (containerToToggle) {
-            containerToToggle.hidden = true;
-            containerToToggle.setAttribute('hidden', '');
+        emptyNotice.hidden = matchingCount > 0;
+      }
+      if (tableWrap) {
+        tableWrap.hidden = matchingCount === 0;
+      }
+
+      if (pagination) {
+        pagination.hidden = !hasPages;
+        if (hasPages) {
+          const pageMessage = showAll
+            ? `Mostrando los ${matchingCount} ${plural}`
+            : `Mostrando ${start + 1}–${end} de ${matchingCount} · Página ${currentPage} de ${totalPages}`;
+          if (pageInfo.textContent !== pageMessage) {
+            pageInfo.textContent = pageMessage;
           }
-        } else {
-          emptyNotice.hidden = true;
-          emptyNotice.setAttribute('hidden', '');
-          if (containerToToggle) {
-            containerToToggle.hidden = false;
-            containerToToggle.removeAttribute('hidden');
-          }
+          prevBtn.hidden = showAll;
+          nextBtn.hidden = showAll;
+          prevBtn.disabled = currentPage === 1;
+          nextBtn.disabled = currentPage === totalPages;
+          showAllBtn.textContent = showAll ? 'Paginar' : 'Ver todos';
         }
       }
     }
 
-    if (rows.length) {
-      updateCount(rows.length, false);
+    function resetPageAndFilter() {
+      currentPage = 1;
+      filterRows();
     }
 
     if (searchInput) {
-      searchInput.addEventListener('input', filterRows);
-      searchInput.addEventListener('search', filterRows);
+      searchInput.addEventListener('input', resetPageAndFilter);
+      searchInput.addEventListener('search', resetPageAndFilter);
     }
 
     if (statusSelect) {
-      statusSelect.addEventListener('change', filterRows);
+      statusSelect.addEventListener('change', resetPageAndFilter);
     }
+
+    function movePage(offset, button, fallback) {
+      const hadFocus = document.activeElement === button;
+      currentPage += offset;
+      filterRows();
+      if (hadFocus && button.disabled) {
+        focusSafe(fallback);
+      }
+    }
+
+    if (pagination) {
+      prevBtn.addEventListener('click', () => movePage(-1, prevBtn, nextBtn));
+      nextBtn.addEventListener('click', () => movePage(1, nextBtn, prevBtn));
+      showAllBtn.addEventListener('click', () => {
+        showAll = !showAll;
+        filterRows();
+      });
+    }
+
+    filterRows();
 
     // Switches Activo/Inactivo progresivos con fetch() + JSON y rollback limpio
     section.addEventListener('submit', async (event) => {
@@ -238,7 +268,7 @@
       form.dataset.submitting = '1';
       btn.disabled = true;
       btn.setAttribute('aria-busy', 'true');
-      applySwitchUI(form, row, targetActive, itemName, entityKind);
+      applySwitchUI(form, targetActive, itemName, entityKind);
 
       try {
         const response = await fetch(form.action, {
@@ -269,8 +299,7 @@
               : response.status === 403
                 ? 'No tenés permiso para actualizar este registro.'
                 : 'No se pudo actualizar el estado. Intentá nuevamente.');
-          applySwitchUI(form, row, prevActive, itemName, entityKind);
-          filterRows();
+          applySwitchUI(form, prevActive, itemName, entityKind);
           showError(errorMessage);
           return;
         }
@@ -279,7 +308,10 @@
         const confirmedName =
           typeof data.nombre === 'string' && data.nombre.trim() ? data.nombre.trim() : itemName;
         form.dataset.entityName = confirmedName;
-        applySwitchUI(form, row, confirmedActive, confirmedName, entityKind);
+        applySwitchUI(form, confirmedActive, confirmedName, entityKind);
+        if (row) {
+          row.dataset.status = confirmedActive ? 'activo' : 'inactivo';
+        }
         filterRows();
 
         const liveMessage =
@@ -288,15 +320,18 @@
             : `${confirmedName} ${confirmedActive ? 'activado' : 'desactivado'}.`;
         announce(liveMessage);
       } catch (networkErr) {
-        applySwitchUI(form, row, prevActive, itemName, entityKind);
-        filterRows();
+        applySwitchUI(form, prevActive, itemName, entityKind);
         showError('No se pudo conectar con el servidor. Verificá tu red e intentá nuevamente.');
       } finally {
         delete form.dataset.submitting;
         btn.disabled = false;
         btn.removeAttribute('aria-busy');
-        if (hadFocus && row && !row.hidden) {
-          focusSafe(btn);
+        const activeElement = document.activeElement;
+        if (hadFocus && (activeElement === document.body || activeElement === btn)) {
+          const focusTarget = row && row.hidden
+            ? section.querySelector('tr:not([hidden]) .catalog-switch:not(:disabled)') || statusSelect
+            : btn;
+          focusSafe(focusTarget);
         }
       }
     });

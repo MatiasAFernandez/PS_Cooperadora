@@ -133,10 +133,15 @@ def test_orden_alfabetico_case_insensitive_en_catalogos_formularios_y_reporte(
     )
 
     # 4. Vista de gestión de catálogos
-    resp_cat = client.get(reverse("gastos:gestion_catalogos"))
-    assert resp_cat.status_code == 200
-    assert [c.pk for c in resp_cat.context["centros_costo"]] == esperado_centros
-    assert [p.pk for p in resp_cat.context["proveedores_frecuentes"]] == esperado_provs
+    url_catalogos = reverse("gastos:gestion_catalogos")
+    resp_centros = client.get(url_catalogos)
+    assert resp_centros.status_code == 200
+    assert [c.pk for c in resp_centros.context["centros_costo"]] == esperado_centros
+    assert resp_centros.context["proveedor_form"] is None
+    resp_proveedores = client.get(url_catalogos, {"seccion": "proveedores"})
+    assert resp_proveedores.status_code == 200
+    assert [p.pk for p in resp_proveedores.context["proveedores_frecuentes"]] == esperado_provs
+    assert resp_proveedores.context["centro_form"] is None
 
     # 5. Reporte cuatrimestral y desempate en centros_costo_top por nombre casefold + pk
     for centro in (c_decanato, c_renombrado, c_biblio):
@@ -485,18 +490,23 @@ def test_catalogos_html_ux04_ux05_fn07_y_retiro_alicuota(
     client = auth_client(user, actor)
     url = reverse("gastos:gestion_catalogos")
 
-    # 1. Estado vacío (0 centros, 0 proveedores): íconos Lucide discretos y sin alicuota_atp
-    html_vacio = client.get(url).content.decode("utf-8")
-    assert "Todavía no hay centros de costo registrados." in html_vacio
-    assert "Todavía no hay proveedores frecuentes registrados." in html_vacio
-    assert 'class="catalog-empty-ic"' in html_vacio
-    assert 'name="alicuota_atp"' not in html_vacio
-    assert "alicuota_atp" not in html_vacio
-    assert "Parámetro de retención ATP" in html_vacio
-    assert "Guardar parámetro ATP" in html_vacio
-    assert html_vacio.count('data-catalog-modal-source="crear"') == 2
-    assert 'data-modal-title="Nuevo centro de costo"' in html_vacio
-    assert 'data-modal-title="Nuevo proveedor frecuente"' in html_vacio
+    html_centros = client.get(url).content.decode("utf-8")
+    assert "Todavía no hay centros de costo registrados." in html_centros
+    assert 'class="catalog-empty-ic"' in html_centros
+    assert html_centros.count('data-catalog-modal-source="crear"') == 1
+    assert 'data-modal-title="Nuevo centro de costo"' in html_centros
+
+    html_proveedores = client.get(url, {"seccion": "proveedores"}).content.decode("utf-8")
+    assert "Todavía no hay proveedores frecuentes registrados." in html_proveedores
+    assert 'class="catalog-empty-ic"' in html_proveedores
+    assert html_proveedores.count('data-catalog-modal-source="crear"') == 1
+    assert 'data-modal-title="Nuevo proveedor frecuente"' in html_proveedores
+
+    html_atp = client.get(url, {"seccion": "atp"}).content.decode("utf-8")
+    assert "Parámetro de retención ATP" in html_atp
+    assert "Guardar parámetro ATP" in html_atp
+    assert 'name="base_imponible_atp"' in html_atp
+    assert "alicuota_atp" not in html_atp
 
     # 2. Con datos: buscador de proveedores + maxlength FN-07 alineados
     CentroCosto.objects.create(codigo="lab-q", nombre="Lab Química", activo=True)
@@ -507,22 +517,22 @@ def test_catalogos_html_ux04_ux05_fn07_y_retiro_alicuota(
         correo_comprobante="pagos@ferreteria.test",
         activo=True,
     )
-    html_datos = client.get(url).content.decode("utf-8")
+    html_datos = client.get(url, {"seccion": "proveedores"}).content.decode("utf-8")
     assert 'id="catalog-proveedores-search"' in html_datos
     assert 'id="catalog-proveedores-status"' in html_datos
     assert 'data-catalog-cuit="30-70965354-3"' in html_datos
     assert "1 proveedor" in html_datos
     assert "1 proveedors" not in html_datos
 
-    # Cero IDs HTML duplicados entre formularios de Centros y Proveedores en la misma página
-    collector = _IdCollector()
-    collector.feed(html_datos)
-    duplicados = {id_val: cnt for id_val, cnt in Counter(collector.ids).items() if cnt > 1}
-    assert duplicados == {}, f"Se detectaron IDs HTML duplicados: {duplicados}"
-    assert "id_centro_nombre" in collector.ids
-    assert "id_centro_activo" in collector.ids
-    assert "id_proveedor_nombre" in collector.ids
-    assert "id_proveedor_activo" in collector.ids
+    # Los IDs permanecen únicos en cada sección y conservan el prefijo del formulario.
+    html_centros_datos = client.get(url).content.decode("utf-8")
+    for html, prefijo in ((html_centros_datos, "centro"), (html_datos, "proveedor")):
+        collector = _IdCollector()
+        collector.feed(html)
+        duplicados = {id_val: cnt for id_val, cnt in Counter(collector.ids).items() if cnt > 1}
+        assert duplicados == {}, f"Se detectaron IDs HTML duplicados: {duplicados}"
+        assert f"id_{prefijo}_nombre" in collector.ids
+        assert f"id_{prefijo}_activo" in collector.ids
 
     # FN-07: maxlength de edición de proveedores alineado con LONGITUDES_DATOS_TRANSFERENCIA
     assert (

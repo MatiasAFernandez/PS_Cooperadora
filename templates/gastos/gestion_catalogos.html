@@ -1,27 +1,68 @@
-{% extends "base.html" %}
+{% extends "gestion/base.html" %}
 {% load static %}
 
 {% block title %}Catálogos y parámetros — Cooperadora UTN FRRe{% endblock %}
-{% block titulo_modulo %}Configuración — Cooperadora UTN FRRe{% endblock %}
 
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'gestion/gestion.css' %}">
-<link rel="stylesheet" href="{% static 'gastos/css/gestion_catalogos.css' %}">
-{% endblock %}
+{% block gestion_content %}
+<header class="gestion-heading">
+  <div>
+    <h1 class="gestion-title">Catálogos y parámetros</h1>
+    <p class="gestion-intro">Administrá los catálogos de gastos y el parámetro de retención ATP.</p>
+  </div>
+</header>
 
-{% block content %}
-<div class="catalog-admin">
-    <header class="catalog-heading">
-        <div>
-            <h1 class="catalog-title">Catálogos y parámetros</h1>
-            <p class="catalog-intro">Administrá los centros de costo, los proveedores frecuentes y la base imponible de referencia para retenciones ATP.</p>
-        </div>
-    </header>
+{% url 'gastos:gestion_catalogos' as url_catalogos %}
+<div class="gestion-hub">
+  <nav class="gestion-subnav" aria-label="Secciones de catálogos y parámetros">
+    <div class="gestion-subnav-group" role="group" aria-labelledby="catalogos-nav-catalogos">
+      <p class="gestion-subnav-heading" id="catalogos-nav-catalogos">Catálogos</p>
+      <a class="gestion-subnav-link" href="{{ url_catalogos }}?seccion=centros"{% if seccion == 'centros' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+          <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+          <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+          <path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>
+        </svg>
+        <span>Centros de costo</span>
+      </a>
 
-    {% include "gestion/tabs_configuracion.html" with circuito="GASTO" %}
+      {% if puede_administrar_proveedores %}
+      <a class="gestion-subnav-link" href="{{ url_catalogos }}?seccion=proveedores"{% if seccion == 'proveedores' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/>
+          <polygon points="12 2 20 7 4 7"/>
+        </svg>
+        <span>Proveedores frecuentes</span>
+      </a>
+      {% endif %}
+    </div>
 
+    <div class="gestion-subnav-group" role="group" aria-labelledby="catalogos-nav-parametros">
+      <p class="gestion-subnav-heading" id="catalogos-nav-parametros">Parámetros</p>
+      <a class="gestion-subnav-link" href="{{ url_catalogos }}?seccion=atp"{% if seccion == 'atp' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>
+        </svg>
+        <span>Retención ATP</span>
+      </a>
+    </div>
+  </nav>
+
+  <div class="gestion-hub-main">
     {% include "comunes/mensajes_flash.html" %}
-    {% include "gastos/_catalogos_contenido.html" %}
+
+    <div class="catalog-admin gestion-hub-catalog">
+      {% if seccion == 'centros' %}
+        {% include "gastos/_catalogos_centros.html" %}
+        {% include "gastos/_catalogos_dialogo.html" %}
+      {% elif seccion == 'proveedores' %}
+        {% include "gastos/_catalogos_proveedores.html" %}
+        {% include "gastos/_catalogos_dialogo.html" %}
+      {% elif seccion == 'atp' %}
+        {% include "gastos/_catalogos_atp.html" %}
+      {% endif %}
+    </div>
+  </div>
 </div>
 <script src="{% static 'gastos/js/gestion_catalogos.js' %}" defer></script>
 {% endblock %}

@@ -834,10 +834,10 @@ def test_documentos_tramite_reemplaza_id_invalido_o_overflow_devuelve_400_no_sto
     assert resp_sin_archivo.headers.get("Cache-Control") == "private, no-store"
 
 
-def test_proveedor_400_desde_catalogos_conserva_centros_atp_y_hub_fija_seccion(
+def test_proveedor_400_desde_catalogos_muestra_solo_proveedores_y_hub_fija_seccion(
     settings: Any,
 ) -> None:
-    """POST inválido de proveedor desde Catálogos conserva centros/ATP; en Hub fija sección."""
+    """Un POST inválido vuelve a la sección del formulario y conserva sus errores."""
     settings.DEMO_IDENTITY_ENABLED = True
     tes_user, _ = _crear_staff("tes_err_cat_2ca", "demo_gastos_pago", "demo_administracion")
     CentroCosto.objects.create(codigo="lab-persist", nombre="Laboratorio Persistente", activo=True)
@@ -865,11 +865,6 @@ def test_proveedor_400_desde_catalogos_conserva_centros_atp_y_hub_fija_seccion(
             "correo_comprobante": "no-es-correo",
         },
     )
-    assert resp_crear.status_code == 400
-    assert "no-store" in resp_crear.headers.get("Cache-Control", "").lower()
-    html_crear = resp_crear.content.decode("utf-8")
-    assert "Laboratorio Persistente" in html_crear
-    assert 'name="base_imponible_atp"' in html_crear
 
     # 2. Editar proveedor inválido desde /gastos/administracion/catalogos/
     resp_editar = client.post(
@@ -884,10 +879,16 @@ def test_proveedor_400_desde_catalogos_conserva_centros_atp_y_hub_fija_seccion(
             "correo_comprobante": "correo-malo",
         },
     )
-    assert resp_editar.status_code == 400
-    html_editar = resp_editar.content.decode("utf-8")
-    assert "Laboratorio Persistente" in html_editar
-    assert 'name="base_imponible_atp"' in html_editar
+    for resp in (resp_crear, resp_editar):
+        assert resp.status_code == 400
+        assert "no-store" in resp.headers.get("Cache-Control", "").lower()
+        assert resp.context["seccion"] == "proveedores"
+        assert resp.context["catalogos_next_url"] == f"{url_catalogos}?seccion=proveedores"
+        html = resp.content.decode("utf-8")
+        assert 'data-catalog-section="proveedores"' in html
+        assert 'data-modal-auto-open="1"' in html
+        assert "Laboratorio Persistente" not in html
+        assert 'name="base_imponible_atp"' not in html
 
     # 3. POST inválido en Hub con next manipulado a otra sección mantiene la sección del formulario
     resp_hub_err = client.post(
