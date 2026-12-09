@@ -10,5 +10,6 @@ urlpatterns = [
     path("", views.lista, name="lista"),
     path("preferencias/", views.guardar_preferencias, name="guardar_preferencias"),
     path("contador/", views.contador, name="contador"),
+    path("leer-todos/", views.leer_todos, name="leer_todos"),
     path("<int:pk>/leer/", views.leer, name="leer"),
 ]
