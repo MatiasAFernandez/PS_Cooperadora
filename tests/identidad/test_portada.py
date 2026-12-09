@@ -45,6 +45,44 @@ def test_portada_y_formularios_comparten_el_selector_de_tema(
     assert '/static/js/tema.js' in html
 
 
+@pytest.mark.parametrize(
+    ("vista", "campos"),
+    [
+        ("cuentas:login", ("id_password",)),
+        ("cuentas:registro", ("id_password1", "id_password2")),
+        ("cuentas:recuperar", ()),
+    ],
+)
+def test_visibilidad_solo_en_los_campos_de_contrasena(
+    client: Client, settings: Any, vista: str, campos: tuple[str, ...]
+) -> None:
+    settings.LOCAL_IDENTITY_ENABLED = True
+
+    response = client.get(reverse(vista))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert html.count('class="btn-icon cuentas-clave-toggle"') == len(campos)
+    assert html.count('aria-pressed="false" hidden') == len(campos)
+    for campo in campos:
+        assert f'aria-controls="{campo}"' in html
+
+
+def test_enlace_de_recuperacion_invalido_ofrece_solicitar_otro(
+    client: Client, settings: Any
+) -> None:
+    settings.LOCAL_IDENTITY_ENABLED = True
+    url = reverse("cuentas:reset_confirm", kwargs={"uidb64": "YQ", "token": "invalido"})
+
+    response = client.get(url)
+
+    assert response.status_code == 400
+    html = response.content.decode()
+    assert f'href="{reverse("cuentas:recuperar")}"' in html
+    assert "Solicitar nuevo enlace" in html
+    assert "cuentas-clave-toggle" not in html
+
+
 @pytest.mark.parametrize("local", [True, False])
 def test_portada_ofrece_ingreso_y_registro_solo_con_acceso_local(
     client: Client, settings: Any, local: bool

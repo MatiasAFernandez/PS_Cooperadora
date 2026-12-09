@@ -19,6 +19,8 @@ En las pantallas de acceso y registro, el logo de la barra superior vuelve a la 
 - `/cuentas/clave/`: cambio voluntario de contraseña para usuarios autenticados.
 - `/cuentas/salida/`: cierre de sesión local por POST.
 
+Usá el ícono de ojo dentro de cada campo de contraseña para mostrar u ocultar su valor. Con JavaScript desactivado podés completar y enviar los formularios normalmente.
+
 ## 2. Configuración de entorno
 
 - Habilitá el acceso con `LOCAL_IDENTITY_ENABLED=true` en el entorno.
