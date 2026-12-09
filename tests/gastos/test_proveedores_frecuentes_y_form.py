@@ -482,6 +482,7 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
         activo=True,
     )
     url_catalogos = reverse("gastos:gestion_catalogos")
+    url_catalogos_proveedores = f"{url_catalogos}?seccion=proveedores"
     url_config = reverse("gestion:configuracion", args=["GASTO"])
     url_gestion = reverse("gastos:proveedores_frecuentes_gestion")
     url_toggle = reverse("gastos:proveedor_frecuente_toggle", kwargs={"pk": prov.pk})
@@ -497,6 +498,7 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
     assert cbu_privado not in html_op
     assert correo_privado not in html_op
     assert "Proveedores frecuentes" not in html_op
+    assert op_client.get(url_catalogos_proveedores).status_code == 403
     resp_op_post = op_client.post(url_gestion, {"action": "crear_proveedor", "nombre": "X"})
     assert resp_op_post.status_code == 403
     assert op_client.post(url_toggle).status_code == 403
@@ -521,12 +523,28 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
     g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
     tes_user.groups.add(g_pago, g_cfg)
     tes_client = auth_client(tes_user, tes_actor)
-    for url in (url_catalogos, f"{url_config}?seccion=proveedores"):
+    for url in (url_catalogos_proveedores, f"{url_config}?seccion=proveedores"):
         resp_tes = tes_client.get(url)
         assert resp_tes.status_code == 200
         html_tes = resp_tes.content.decode("utf-8")
         assert cbu_privado in html_tes
         assert correo_privado in html_tes
+
+    resp_edicion = tes_client.post(
+        url_gestion,
+        {
+            "action": "editar_proveedor",
+            "proveedor_id": prov.pk,
+            "next": url_catalogos_proveedores,
+            "nombre": "",
+        },
+    )
+    assert resp_edicion.status_code == 400
+    assert resp_edicion.context["seccion"] == "proveedores"
+    assert resp_edicion.context["catalogos_next_url"] == url_catalogos_proveedores
+    assert resp_edicion.context["centro_form"] is None
+    assert resp_edicion.context["atp_form"] is None
+    assert 'data-modal-auto-open="1"' in resp_edicion.content.decode("utf-8")
 
 
 @pytest.mark.django_db

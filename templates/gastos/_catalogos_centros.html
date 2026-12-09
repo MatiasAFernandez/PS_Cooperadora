@@ -50,7 +50,10 @@
             <div class="catalog-tools" data-catalog-tools hidden>
                 <div class="catalog-search">
                     <label for="catalog-search">Buscar centro de costo</label>
-                    <input type="search" id="catalog-search" data-catalog-search autocomplete="off" placeholder="Ej. Lab Química o Extensión">
+                    <div class="catalog-search-input-wrap">
+                        <svg class="catalog-ic catalog-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                        <input type="search" id="catalog-search" data-catalog-search autocomplete="off" placeholder="Ej. Lab Química o Extensión">
+                    </div>
                 </div>
                 <div class="catalog-status-wrap">
                     <label for="catalog-status">Estado</label>
@@ -131,6 +134,14 @@
                     </tbody>
                 </table>
             </div>
+            <nav class="catalog-pagination" data-catalog-pagination aria-label="Paginación de centros de costo" hidden>
+                <p class="catalog-pagination-info font-tabular" role="status" data-catalog-page-info></p>
+                <div class="catalog-pagination-actions">
+                    <button type="button" class="btn btn-secondary btn-row" data-catalog-prev>Anterior</button>
+                    <button type="button" class="btn btn-secondary btn-row" data-catalog-next>Siguiente</button>
+                    <button type="button" class="btn btn-ghost btn-row" data-catalog-show-all>Ver todos</button>
+                </div>
+            </nav>
         {% else %}
             <div class="catalog-filter-empty catalog-empty-state">
                 <svg class="catalog-empty-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

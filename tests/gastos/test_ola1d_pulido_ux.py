@@ -484,9 +484,10 @@ def test_catalogos_boton_nuevo_proveedor_icono_square_pen_y_css_higienico(
     CentroCosto.objects.create(codigo="lab-cat-1d", nombre="Lab Cat 1D", activo=True)
     _crear_proveedor(nombre="Proveedor Cat 1D")
 
-    html = auth_client(user, actor).get(
-        reverse("gastos:gestion_catalogos")
-    ).content.decode("utf-8")
+    client = auth_client(user, actor)
+    url_catalogos = reverse("gastos:gestion_catalogos")
+    html_centros = client.get(url_catalogos).content.decode("utf-8")
+    html = client.get(url_catalogos, {"seccion": "proveedores"}).content.decode("utf-8")
 
     # Botón acortado 'Nuevo proveedor' (simétrico con 'Nuevo centro') y modal conserva título
     assert re.search(r"<summary[^>]*>.*?Nuevo proveedor\s*</summary>", html, re.S)
@@ -495,7 +496,7 @@ def test_catalogos_boton_nuevo_proveedor_icono_square_pen_y_css_higienico(
 
     # Ícono Lucide square-pen en ambos botones Editar; antiguo pencil ausente
     square_pen_path = "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
-    assert html.count(square_pen_path) == 2
+    assert html_centros.count(square_pen_path) == html.count(square_pen_path) == 1
     assert "M21.174 6.812a1 1 0 0 0-3.986-3.987" not in html
 
     # Higiene CSS: cero :root y cero !important en hojas locales tocadas

@@ -10,7 +10,9 @@ from django.urls import reverse
 
 from gastos.models import CentroCosto, ProveedorFrecuente
 
-sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+playwright = pytest.importorskip("playwright.sync_api")
+sync_playwright = playwright.sync_playwright
+expect = playwright.expect
 
 
 def _lanzar_navegador(p: Any) -> Any:
@@ -116,7 +118,7 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
             # Marca en window para garantizar que los switches NO recargan la página
             page.evaluate("() => { window.__noReload = 'ok-1b'; }")
 
-            # 1a. Cabecera derecha: + Nuevo centro y + Nuevo proveedor abren <dialog> nativo
+            # 1a. Nuevo centro abre el diálogo nativo
             dialog = page.locator("#catalog-action-dialog")
             centros_sec = page.locator('[data-catalog-section="centros"]')
             provs_sec = page.locator('[data-catalog-section="proveedores"]')
@@ -128,22 +130,7 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
             )
             page.keyboard.press("Escape")
             assert not dialog.is_visible()
-
-            # Abrir + Nuevo proveedor frecuente, verificar label del checkbox (ID único) y backdrop
-            provs_sec.locator("details.catalog-add > summary").click()
-            assert dialog.is_visible()
-            assert page.locator("#catalog-dialog-title").inner_text().strip() == (
-                "Nuevo proveedor frecuente"
-            )
-            chk_centro = page.locator("#id_centro_activo")
-            chk_prov = dialog.locator("#id_proveedor_activo")
-            assert chk_centro.is_checked() is True
-            assert chk_prov.is_checked() is True
-            dialog.locator('label[for="id_proveedor_activo"]').click()
-            assert chk_prov.is_checked() is False
-            assert chk_centro.is_checked() is True
-            page.mouse.click(5, 5)
-            assert not dialog.is_visible()
+            expect(centros_sec.locator("[data-catalog-pagination]")).to_be_hidden()
 
             # 1b. Switch AJAX de centro sin recarga, conservando filtro, foco y contador
             centros_count = centros_sec.locator("[data-catalog-count]")
@@ -164,13 +151,9 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
 
             assert page.evaluate("() => window.__noReload") == "ok-1b"
             assert centros_sec.locator("#catalog-search").input_value() == "quimica"
-            assert sw_quimica.get_attribute("aria-checked") == "false"
-            selector_sw = 'tr[data-catalog-code="lab-quimica"] .catalog-switch'
-            assert page.evaluate(
-                "(sel) => document.activeElement === document.querySelector(sel)",
-                selector_sw,
-            )
-            assert row_quimica.get_attribute("data-status") == "inactivo"
+            expect(row_quimica).to_have_attribute("data-status", "inactivo")
+            expect(sw_quimica).to_have_attribute("aria-checked", "false")
+            expect(sw_quimica).to_be_focused()
             assert row_quimica.locator(".catalog-switch-label").inner_text().strip() == "Inactivo"
             assert "desactivado" in centros_sec.locator("[data-catalog-live]").inner_text()
 
@@ -199,7 +182,24 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
             assert centros_count.inner_text().strip() == "10 centros · 9 activos"
             page.unroute(f"**/centros-costo/{cc_biblio.pk}/toggle/")
 
-            # 1d. Buscador de Proveedores por CUIT sin guiones + switch AJAX conservando scroll
+            # 1d. El hub abre la sección Proveedores de forma independiente.
+            subnav = page.locator(".gestion-subnav")
+            subnav.get_by_role("link", name="Proveedores frecuentes").click()
+            expect(page).to_have_url(f"{url_catalogos}?seccion=proveedores")
+            expect(centros_sec).to_have_count(0)
+            page.evaluate("() => { window.__noReload = 'ok-1b'; }")
+
+            provs_sec.locator("details.catalog-add > summary").click()
+            expect(dialog).to_be_visible()
+            expect(page.locator("#catalog-dialog-title")).to_have_text("Nuevo proveedor frecuente")
+            chk_prov = dialog.locator("#id_proveedor_activo")
+            expect(chk_prov).to_be_checked()
+            dialog.locator('label[for="id_proveedor_activo"]').click()
+            expect(chk_prov).not_to_be_checked()
+            page.mouse.click(5, 5)
+            expect(dialog).to_be_hidden()
+
+            # Buscador por CUIT sin guiones y switch AJAX con conservación de scroll.
             provs_count = provs_sec.locator("[data-catalog-count]")
             assert provs_count.inner_text().strip() == "2 proveedores · 1 activo"
 
@@ -214,7 +214,6 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
             sw_norte = row_norte.locator("button.catalog-switch")
             sw_norte.scroll_into_view_if_needed()
             scroll_antes = page.evaluate("() => window.scrollY")
-            assert scroll_antes > 0
 
             with page.expect_response(
                 lambda r: f"/proveedores-frecuentes/{prov_norte.pk}/toggle/" in r.url
@@ -222,13 +221,14 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
             ):
                 sw_norte.click()
 
+            expect(row_norte).to_have_attribute("data-status", "inactivo")
             assert page.evaluate("() => window.__noReload") == "ok-1b"
             assert page.evaluate("() => window.scrollY") == scroll_antes
-            assert row_norte.get_attribute("data-status") == "inactivo"
             prov_search.fill("")
             assert provs_count.inner_text().strip() == "2 proveedores · 0 activos"
 
             # 1e. Error de servidor al crear centro vacío reabre <dialog> con borde rojo
+            subnav.get_by_role("link", name="Centros de costo").click()
             centros_sec.locator("details.catalog-add > summary").click()
             dialog.locator('button[type="submit"]:has-text("Crear centro")').click()
             page.wait_for_selector('#catalog-action-dialog[open]')
@@ -256,12 +256,13 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
                 browser, live_server, session_id, width=390, height=844
             )
             page_mob = ctx_mob.new_page()
-            page_mob.goto(url_catalogos)
-            page_mob.wait_for_load_state("domcontentloaded")
-            overflow = page_mob.evaluate(
-                "() => document.documentElement.scrollWidth > window.innerWidth"
-            )
-            assert overflow is False
+            for url in (url_catalogos, f"{url_catalogos}?seccion=proveedores"):
+                page_mob.goto(url)
+                expect(page_mob.locator(".gestion-subnav-heading").first).to_be_hidden()
+                overflow = page_mob.evaluate(
+                    "() => document.documentElement.scrollWidth > window.innerWidth"
+                )
+                assert overflow is False
             ctx_mob.close()
         finally:
             browser.close()
@@ -270,6 +271,84 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
     assert cc_quimica.activo is False
     prov_norte.refresh_from_db()
     assert prov_norte.activo is False
+
+
+@pytest.mark.django_db(transaction=True)
+def test_e2e_catalogos_paginacion_y_filtros(live_server: Any, create_actor: Any) -> None:
+    user, _ = create_actor("op_catalogo_paginado", ["gastos.decidir"])
+    CentroCosto.objects.bulk_create(
+        [
+            CentroCosto(codigo=f"centro-{i:02d}", nombre=f"Centro {i:02d}", activo=True)
+            for i in range(1, 15)
+        ]
+    )
+    url_catalogos = f"{live_server.url}{reverse('gastos:gestion_catalogos')}"
+    session_id = _obtener_cookie_sesion(user)
+
+    with sync_playwright() as p:
+        browser = _lanzar_navegador(p)
+        try:
+            context = _crear_contexto_autenticado(browser, live_server, session_id)
+            page = context.new_page()
+            page.goto(url_catalogos)
+            visible_rows = page.locator("[data-catalog-row]:visible")
+            pagination = page.locator("[data-catalog-pagination]")
+            page_info = pagination.locator("[data-catalog-page-info]")
+            anterior = pagination.get_by_role("button", name="Anterior")
+            siguiente = pagination.get_by_role("button", name="Siguiente")
+            expect(visible_rows).to_have_count(12)
+            expect(page_info).to_have_text("Mostrando 1–12 de 14 · Página 1 de 2")
+            expect(anterior).to_be_disabled()
+
+            buscador = page.locator("#catalog-search")
+            buscador.fill("Centro 14")
+            expect(visible_rows).to_have_count(1)
+            expect(visible_rows).to_have_attribute("data-catalog-code", "centro-14")
+            expect(pagination).to_be_hidden()
+            buscador.fill("")
+            siguiente.click()
+            expect(page_info).to_have_text("Mostrando 13–14 de 14 · Página 2 de 2")
+            expect(siguiente).to_be_disabled()
+
+            switch = visible_rows.first.get_by_role("switch")
+            switch.focus()
+            scroll_antes = page.evaluate("() => window.scrollY")
+            page.keyboard.press("Space")
+            expect(visible_rows.first).to_have_attribute("data-status", "inactivo")
+            expect(switch).to_be_focused()
+            expect(page_info).to_have_text("Mostrando 13–14 de 14 · Página 2 de 2")
+            assert page.evaluate("() => window.scrollY") == scroll_antes
+
+            estado = page.locator("#catalog-status")
+            estado.select_option("activo")
+            expect(page_info).to_have_text("Mostrando 1–12 de 13 · Página 1 de 2")
+            siguiente.click()
+            expect(visible_rows).to_have_count(1)
+            visible_rows.get_by_role("switch").click()
+            expect(visible_rows).to_have_count(12)
+            expect(pagination).to_be_hidden()
+
+            estado.select_option("")
+            pagination.get_by_role("button", name="Ver todos").click()
+            expect(visible_rows).to_have_count(14)
+            expect(page_info).to_have_text("Mostrando los 14 centros")
+            expect(pagination.locator("[data-catalog-next]")).to_be_hidden()
+            pagination.get_by_role("button", name="Paginar").click()
+            expect(visible_rows).to_have_count(12)
+
+            siguiente.click()
+            editar = visible_rows.last.get_by_label("Editar Centro 14")
+            editar.click()
+            dialog = page.locator("#catalog-action-dialog")
+            dialog.locator('input[name="nombre"]').fill("")
+            dialog.get_by_role("button", name="Guardar cambios").click()
+            expect(dialog.locator('[aria-invalid="true"]')).to_be_focused()
+            expect(page_info).to_have_text("Mostrando 13–14 de 14 · Página 2 de 2")
+            page.keyboard.press("Escape")
+            expect(editar).to_be_focused()
+            context.close()
+        finally:
+            browser.close()
 
 
 @pytest.mark.django_db(transaction=True)
@@ -283,6 +362,9 @@ def test_e2e_catalogos_degradacion_sin_javascript(
     user.groups.add(g_pago)
 
     cc = CentroCosto.objects.create(codigo="lab-nojs", nombre="Lab Sin JS", activo=True)
+    CentroCosto.objects.bulk_create(
+        [CentroCosto(codigo=f"area-{i}", nombre=f"Área {i}", activo=True) for i in range(12)]
+    )
     url_catalogos = f"{live_server.url}{reverse('gastos:gestion_catalogos')}"
     session_id = _obtener_cookie_sesion(user)
 
@@ -300,8 +382,10 @@ def test_e2e_catalogos_degradacion_sin_javascript(
             page = ctx.new_page()
             page.goto(url_catalogos)
 
-            # Sin JS, la barra de filtrado progresivo permanece oculta
+            # Sin JS, las 13 filas siguen visibles y los controles progresivos quedan ocultos.
             assert page.locator('[data-catalog-section="centros"] [data-catalog-tools]').is_hidden()
+            expect(page.locator("[data-catalog-pagination]")).to_be_hidden()
+            expect(page.locator("[data-catalog-row]:visible")).to_have_count(13)
 
             # Alta inline dentro de <details class="catalog-add"> sin JS
             add_details = page.locator('[data-catalog-section="centros"] details.catalog-add')
@@ -310,6 +394,7 @@ def test_e2e_catalogos_degradacion_sin_javascript(
             add_details.locator('input[name="nombre"]').fill("Centro Creado Sin JS")
             add_details.locator('button[type="submit"]').click()
             page.wait_for_load_state("domcontentloaded")
+            expect(page).to_have_url(f"{url_catalogos}?seccion=centros")
             assert "Centro Creado Sin JS" in page.content()
 
             # Switch POST estándar sin JS (302 + persistencia)

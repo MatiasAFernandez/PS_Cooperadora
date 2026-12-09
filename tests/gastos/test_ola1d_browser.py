@@ -134,7 +134,7 @@ def test_e2e_ola1d_flujos_visuales_claro_oscuro_y_movil(
     )
     url_docs = f"{live_server.url}{reverse('gastos:documentos', kwargs={'pk': gasto_sol.pk})}"
     url_pagar = f"{live_server.url}{reverse('gastos:pagar', kwargs={'pk': gasto_pago.pk})}"
-    url_catalogos = f"{live_server.url}{reverse('gastos:gestion_catalogos')}"
+    url_catalogos = f"{live_server.url}{reverse('gastos:gestion_catalogos')}?seccion=proveedores"
 
     sol_session = _obtener_cookie_sesion(sol)
     tes_session = _obtener_cookie_sesion(tes)
@@ -270,7 +270,7 @@ def test_e2e_ola1d_flujos_visuales_claro_oscuro_y_movil(
                 page_tes.locator(
                     'svg.catalog-ic path[d^="M12 3H5a2 2 0 0 0-2 2v14"]'
                 ).count()
-                == 2
+                == 1
             )
             assert tes_errors == []
             ctx_tes.close()

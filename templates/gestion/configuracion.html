@@ -18,67 +18,75 @@
 
 <div class="gestion-hub">
   <nav class="gestion-subnav" aria-label="Secciones de configuración">
-    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=centros"{% if seccion == 'centros' %} aria-current="page"{% endif %}>
-      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
-        <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
-        <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
-        <path d="M10 6h4"/>
-        <path d="M10 10h4"/>
-        <path d="M10 14h4"/>
-        <path d="M10 18h4"/>
-      </svg>
-      <span>Centros de costo</span>
-    </a>
+    <div class="gestion-subnav-group" role="group" aria-labelledby="config-nav-catalogos">
+      <p class="gestion-subnav-heading" id="config-nav-catalogos">Catálogos</p>
+      <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=centros"{% if seccion == 'centros' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+          <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+          <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+          <path d="M10 6h4"/>
+          <path d="M10 10h4"/>
+          <path d="M10 14h4"/>
+          <path d="M10 18h4"/>
+        </svg>
+        <span>Centros de costo</span>
+      </a>
 
-    {% if puede_administrar_proveedores %}
-    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=proveedores"{% if seccion == 'proveedores' %} aria-current="page"{% endif %}>
-      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <line x1="3" x2="21" y1="22" y2="22"/>
-        <line x1="6" x2="6" y1="18" y2="11"/>
-        <line x1="10" x2="10" y1="18" y2="11"/>
-        <line x1="14" x2="14" y1="18" y2="11"/>
-        <line x1="18" x2="18" y1="18" y2="11"/>
-        <polygon points="12 2 20 7 4 7"/>
-      </svg>
-      <span>Proveedores frecuentes</span>
-    </a>
-    {% endif %}
+      {% if puede_administrar_proveedores %}
+      <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=proveedores"{% if seccion == 'proveedores' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <line x1="3" x2="21" y1="22" y2="22"/>
+          <line x1="6" x2="6" y1="18" y2="11"/>
+          <line x1="10" x2="10" y1="18" y2="11"/>
+          <line x1="14" x2="14" y1="18" y2="11"/>
+          <line x1="18" x2="18" y1="18" y2="11"/>
+          <polygon points="12 2 20 7 4 7"/>
+        </svg>
+        <span>Proveedores frecuentes</span>
+      </a>
+      {% endif %}
+    </div>
 
-    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros"{% if seccion == 'parametros' %} aria-current="page"{% endif %}>
-      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <line x1="21" x2="14" y1="4" y2="4"/>
-        <line x1="10" x2="3" y1="4" y2="4"/>
-        <line x1="21" x2="12" y1="12" y2="12"/>
-        <line x1="8" x2="3" y1="12" y2="12"/>
-        <line x1="21" x2="16" y1="20" y2="20"/>
-        <line x1="12" x2="3" y1="20" y2="20"/>
-        <line x1="14" x2="14" y1="2" y2="6"/>
-        <line x1="8" x2="8" y1="10" y2="14"/>
-        <line x1="16" x2="16" y1="18" y2="22"/>
-      </svg>
-      <span>Parámetros y bloqueos</span>
-    </a>
+    <div class="gestion-subnav-group" role="group" aria-labelledby="config-nav-reglas">
+      <p class="gestion-subnav-heading" id="config-nav-reglas">Reglas y formularios</p>
+      <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros"{% if seccion == 'parametros' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <line x1="21" x2="14" y1="4" y2="4"/>
+          <line x1="10" x2="3" y1="4" y2="4"/>
+          <line x1="21" x2="12" y1="12" y2="12"/>
+          <line x1="8" x2="3" y1="12" y2="12"/>
+          <line x1="21" x2="16" y1="20" y2="20"/>
+          <line x1="12" x2="3" y1="20" y2="20"/>
+          <line x1="14" x2="14" y1="2" y2="6"/>
+          <line x1="8" x2="8" y1="10" y2="14"/>
+          <line x1="16" x2="16" y1="18" y2="22"/>
+        </svg>
+        <span>Parámetros y bloqueos</span>
+      </a>
+      <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' circuito %}?seccion=formularios"{% if seccion == 'formularios' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+          <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+          <path d="M9 13h6"/>
+          <path d="M9 17h6"/>
+        </svg>
+        <span>Formularios</span>
+      </a>
+    </div>
 
-    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion_historicos' %}"{% if seccion == 'historicos' %} aria-current="page"{% endif %}>
-      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M3 3v18h18"/>
-        <path d="M18 17V9"/>
-        <path d="M13 17V5"/>
-        <path d="M8 17v-3"/>
-      </svg>
-      <span>Históricos e inflación</span>
-    </a>
-
-    <a class="gestion-subnav-link" href="{% url 'gestion:configuracion' circuito %}?seccion=formularios"{% if seccion == 'formularios' %} aria-current="page"{% endif %}>
-      <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
-        <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
-        <path d="M9 13h6"/>
-        <path d="M9 17h6"/>
-      </svg>
-      <span>Formularios</span>
-    </a>
+    <div class="gestion-subnav-group" role="group" aria-labelledby="config-nav-historicos">
+      <p class="gestion-subnav-heading" id="config-nav-historicos">Datos históricos</p>
+      <a class="gestion-subnav-link" href="{% url 'gestion:configuracion_historicos' %}"{% if seccion == 'historicos' %} aria-current="page"{% endif %}>
+        <svg class="gestion-subnav-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M3 3v18h18"/>
+          <path d="M18 17V9"/>
+          <path d="M13 17V5"/>
+          <path d="M8 17v-3"/>
+        </svg>
+        <span>Históricos e inflación</span>
+      </a>
+    </div>
   </nav>
 
   <div class="gestion-hub-main">

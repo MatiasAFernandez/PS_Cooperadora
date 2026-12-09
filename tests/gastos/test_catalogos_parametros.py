@@ -277,7 +277,16 @@ def test_gestion_catalogos_permisos(
     client.login(username="demo_o", password=password)
     resp_operadora = client.get(url)
     assert resp_operadora.status_code == 200
-    assert "Parámetro de retención ATP" in resp_operadora.content.decode("utf-8")
+    assert resp_operadora.context["seccion"] == "centros"
+    assert resp_operadora.context["atp_form"] is None
+    assert client.get(url, {"seccion": "proveedores"}).status_code == 403
+
+    resp_atp = client.get(url, {"seccion": "atp"})
+    assert resp_atp.status_code == 200
+    assert resp_atp.context["centro_form"] is None
+    html_atp = resp_atp.content.decode("utf-8")
+    assert "Parámetro de retención ATP" in html_atp
+    assert 'id="catalog-action-dialog"' not in html_atp
 
     # 5. Usuario con gastos.registrar_pago -> 200 OK
     user_pago = User.objects.create_user(username="pagador", password=password)
@@ -321,9 +330,11 @@ def test_gestion_catalogos_crear_centro_post(
             "action": "crear_centro",
             "nombre": "Extensión Universitaria",
             "activo": "on",
+            "next": f"{url}?seccion=centros",
         },
     )
     assert resp_auto.status_code == 302
+    assert resp_auto.url == f"{url}?seccion=centros"
     centro_auto = CentroCosto.objects.get(codigo="extension-universitaria")
     assert centro_auto.nombre == "Extensión Universitaria"
     assert centro_auto.activo is True
@@ -421,6 +432,13 @@ def test_gestion_catalogos_actualizar_atp_post(
 
     assert obtener_base_imponible_atp() == Decimal("110000.00")
 
+    resp_error = client.post(url, data={**post_data, "base_imponible_atp": "-50"})
+    assert resp_error.status_code == 400
+    assert resp_error.context["seccion"] == "atp"
+    assert resp_error.context["catalogos_next_url"] == f"{url}?seccion=atp"
+    assert resp_error.context["atp_form"].errors["base_imponible_atp"]
+    assert resp_error.context["centro_form"] is None
+
 
 @pytest.mark.django_db
 def test_centro_costo_toggle_activo(
@@ -433,6 +451,7 @@ def test_centro_costo_toggle_activo(
         codigo="lab-redes", nombre="Laboratorio de Redes", activo=True
     )
     toggle_url = reverse("gastos:centro_costo_toggle", kwargs={"pk": centro.pk})
+    catalogos_url = reverse("gastos:gestion_catalogos")
 
     # GET no permitido
     client.login(username="demo_o", password=password)
@@ -453,13 +472,20 @@ def test_centro_costo_toggle_activo(
     # POST desactiva y repetir el mismo POST es idempotente (no vuelve a activar)
     resp_post1 = client.post(toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "0"})
     assert resp_post1.status_code == 302
+    assert resp_post1.url == catalogos_url
     centro.refresh_from_db()
     assert centro.activo is False
 
     resp_post1_rep = client.post(
-        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "0"}
+        toggle_url,
+        data={
+            "csrfmiddlewaretoken": csrf_token,
+            "activo": "0",
+            "next": f"{catalogos_url}?seccion=proveedores",
+        },
     )
     assert resp_post1_rep.status_code == 302
+    assert resp_post1_rep.url == catalogos_url
     centro.refresh_from_db()
     assert centro.activo is False
 
@@ -470,9 +496,15 @@ def test_centro_costo_toggle_activo(
     assert centro.activo is True
 
     resp_post2_rep = client.post(
-        toggle_url, data={"csrfmiddlewaretoken": csrf_token, "activo": "1"}
+        toggle_url,
+        data={
+            "csrfmiddlewaretoken": csrf_token,
+            "activo": "1",
+            "next": f"http://testserver{catalogos_url}?seccion=centros",
+        },
     )
     assert resp_post2_rep.status_code == 302
+    assert resp_post2_rep.url == catalogos_url
     centro.refresh_from_db()
     assert centro.activo is True
 
@@ -482,7 +514,7 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
     client: Client,
     demo_accounts: tuple[dict[str, Any], str],
 ) -> None:
-    """Verifica modales <dialog>, ausencia de ui-details--btn, código solo lectura y ATP intacto."""
+    """Verifica los modales de centros y su respaldo sin JavaScript."""
     _, password = demo_accounts
     client.login(username="demo_o", password=password)
     centro = CentroCosto.objects.create(
@@ -508,10 +540,6 @@ def test_gestion_catalogos_ui_sin_chevrons_con_dialog_y_degradacion_sin_js(
     # No exige ni muestra columna/input técnico de código al usuario
     assert '<th scope="col">Código</th>' not in html
     assert 'name="codigo"' not in html
-    # Parámetro ATP: solo base imponible vigente (alicuota_atp retirada)
-    assert "Parámetro de retención ATP" in html
-    assert 'name="base_imponible_atp"' in html
-    assert 'name="alicuota_atp"' not in html
     assert 'data-catalog-modal-source="crear"' in html
 
     # Error de edición reabre el modal automáticamente y mantiene respaldo open sin JS
