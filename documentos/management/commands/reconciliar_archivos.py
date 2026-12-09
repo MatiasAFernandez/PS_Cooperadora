@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from documentos.operaciones import RegistroEscrituras
 from documentos.services import almacenamiento
+from documentos.storage import AlmacenamientoPrivadoS3
 
 
 class Command(BaseCommand):
@@ -19,10 +20,22 @@ class Command(BaseCommand):
         if not options["aplicacion_detenida"]:
             raise CommandError("Detené las escrituras y usá --aplicacion-detenida.")
         storage = almacenamiento()
-        carpeta = Path(storage.location) / ".operaciones"
-        for manifiesto in sorted(carpeta.glob("*.json")):
+        if isinstance(storage, AlmacenamientoPrivadoS3):
             try:
-                contenido = json.loads(manifiesto.read_text(encoding="utf-8"))
+                nombres = storage.listar_manifiestos()
+            except OSError as exc:
+                raise CommandError("No se pudieron listar los manifiestos privados.") from exc
+            leer_manifiesto = storage.leer_manifiesto
+        else:
+            carpeta = Path(storage.location) / ".operaciones"
+            nombres = [manifiesto.name for manifiesto in sorted(carpeta.glob("*.json"))]
+
+            def leer_manifiesto(nombre):
+                return (carpeta / nombre).read_text(encoding="utf-8")
+
+        for nombre in nombres:
+            try:
+                contenido = json.loads(leer_manifiesto(nombre))
                 rutas = contenido["rutas"]
                 if not isinstance(rutas, list):
                     raise ValueError
@@ -38,8 +51,6 @@ class Command(BaseCommand):
                         raise ValueError
             except (ValueError, KeyError, OSError) as exc:
                 raise CommandError("Manifiesto inválido; requiere revisión privada.") from exc
-            registro = object.__new__(RegistroEscrituras)
-            registro.storage, registro.rutas = storage, rutas
-            registro.manifiesto = manifiesto
+            registro = RegistroEscrituras(storage, nombre_manifiesto=nombre, rutas=rutas)
             registro.compensar()
         self.stdout.write("Reconciliación finalizada; revisar los errores pendientes del registro.")

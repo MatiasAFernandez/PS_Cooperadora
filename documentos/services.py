@@ -1,12 +1,10 @@
 """Incorporación, reemplazo y lectura; cada versión conserva sus bytes y metadatos."""
 
 import uuid
-from pathlib import Path
 
-from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
-from django.core.files.storage import FileSystemStorage
+from django.core.files.storage import Storage
 from django.db import transaction
 
 from comunes.models import Circuito
@@ -23,6 +21,7 @@ from .acceso import (
 )
 from .models import Documento, RevisionDocumento
 from .policy import ArchivoInvalido, ArchivoValidado, validar_archivo
+from .storage import construir_almacenamiento
 
 TIPOS_POR_CIRCUITO = {
     Circuito.GASTO: {
@@ -90,12 +89,8 @@ class AlmacenamientoNoDisponible(OSError):
     """La escritura privada falló; se intentó compensar cualquier archivo creado."""
 
 
-def almacenamiento() -> FileSystemStorage:
-    raiz = Path(settings.DOCUMENT_STORAGE_ROOT).resolve()
-    raiz_estatica = Path(settings.STATIC_ROOT).resolve()
-    if raiz == raiz_estatica or raiz_estatica in raiz.parents:
-        raise ImproperlyConfigured("DOCUMENT_STORAGE_ROOT no puede estar bajo STATIC_ROOT.")
-    return FileSystemStorage(location=raiz, base_url=None)
+def almacenamiento() -> Storage:
+    return construir_almacenamiento()
 
 
 def _exigir(actor: Actor | None, capacidad: str) -> None:
