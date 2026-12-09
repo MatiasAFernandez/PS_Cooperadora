@@ -224,12 +224,39 @@ body:has(.avisos-dialog[open]) {
 }
 
 .avisos-lista {
+    --avisos-separacion: 10px;
+    position: relative;
+}
+
+.avisos-lista:has(> .avisos-lista-resto > .avisos-fila) {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.avisos-lista:focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 2px;
+}
+
+.avisos-lista-grupo {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--avisos-separacion);
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+/* Las primeras filas fijan el alto natural de la región desplazable. */
+.avisos-lista-resto {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    padding-block-start: var(--avisos-separacion);
+}
+
+.avisos-lista-resto:not(:has(> .avisos-fila)) {
+    display: none;
 }
 
 .avisos-fila {

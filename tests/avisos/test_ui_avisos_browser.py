@@ -198,3 +198,66 @@ def test_e2e_avisos_post_sin_javascript_en_movil(live_server, bandeja_autenticad
     for aviso in avisos:
         aviso.refresh_from_db()
         assert aviso.leida_en is not None
+
+
+@pytest.mark.parametrize("ancho,alto,con_js", [(1280, 800, True), (390, 844, False)])
+def test_e2e_seis_avisos_visibles_y_desplazamiento(
+    live_server, bandeja_autenticada, ancho, alto, con_js,
+):
+    sesion, avisos = bandeja_autenticada
+    Aviso.objects.bulk_create([
+        Aviso(
+            destinatario=avisos[0].destinatario,
+            tipo=TipoAviso.NUEVA_SOLICITUD_GASTO,
+            solicitud_id=numero,
+        )
+        for numero in range(1304, 1309)
+    ])
+    url = f"{live_server.url}{reverse('avisos:lista')}?estado=no_leidos"
+
+    with playwright.sync_playwright() as p:
+        browser = _lanzar_navegador(p)
+        try:
+            contexto = _crear_contexto_autenticado(
+                browser, live_server.url, sesion,
+                viewport={"width": ancho, "height": alto},
+                java_script_enabled=con_js, has_touch=ancho == 390, reduced_motion="reduce",
+            )
+            page = contexto.new_page()
+            page.goto(url)
+            lista = page.get_by_role("region", name="Listado de avisos")
+            visibles = lista.locator(".avisos-lista-inicial > li")
+            restantes = lista.locator(".avisos-lista-resto > li")
+            expect(lista).to_have_attribute("tabindex", "0")
+            expect(visibles).to_have_count(6)
+            expect(restantes).to_have_count(2)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert lista.evaluate("""(el) => {
+                const borde = el.getBoundingClientRect().bottom;
+                const sexto = el.querySelector('.avisos-lista-inicial > li:last-child');
+                const septimo = el.querySelector('.avisos-lista-resto > li:first-child');
+                return getComputedStyle(el).overflowY === "auto"
+                    && el.scrollWidth === el.clientWidth && el.scrollHeight > el.clientHeight
+                    && sexto.getBoundingClientRect().bottom <= borde + 1
+                    && septimo.getBoundingClientRect().top >= borde - 1;
+            }""")
+            if con_js:
+                lista.press("End")
+                page.wait_for_function(
+                    "(el) => Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) <= 1",
+                    arg=lista.element_handle(),
+                )
+                lista.press("Home")
+                for cantidad_restantes in (1, 0):
+                    visibles.first.get_by_role("button", name="Marcar como leído").press("Enter")
+                    expect(restantes).to_have_count(cantidad_restantes)
+                    expect(visibles).to_have_count(6)
+                expect(page.locator(".avisos-lista[tabindex]")).to_have_count(0)
+                assert lista.evaluate("(el) => el.scrollHeight === el.clientHeight")
+            else:
+                enlace = restantes.last.get_by_role("link", name="Ver solicitud")
+                enlace.focus()
+                expect(enlace).to_be_in_viewport()
+                assert lista.evaluate("(el) => el.scrollTop > 0")
+        finally:
+            browser.close()

@@ -31,6 +31,7 @@ from identidad.services import Actor, resolve_actor
 
 ESTADOS_VALIDOS = ("todos", "no_leidos")
 POR_PAGINA = 25
+AVISOS_VISIBLES = 6
 ERROR_PERMISO = "No tenés permiso para consultar avisos."
 
 
@@ -213,6 +214,8 @@ def lista(request: HttpRequest) -> HttpResponse:
             "estado": estado,
             "estado_invalido": False,
             "avisos": items_pagina,
+            "avisos_visibles": items_pagina[:AVISOS_VISIBLES],
+            "avisos_restantes": items_pagina[AVISOS_VISIBLES:],
             "page_obj": page_obj,
             "total": paginator.count,
             "total_no_leidos": total_no_leidos,
