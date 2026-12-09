@@ -9,9 +9,12 @@ from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils import timezone
 from django.utils.dates import MONTHS
 
+from facturacion.importacion_historica import LOTES as LOTES_FACTURACION
 from facturacion.models import ComprobanteExterno, EventoFacturacion, SolicitudFacturacion
 from facturacion.models_cobros import CobroExterno
+from facturacion.models_historicos import RegistroFacturacionHistorica
 from facturacion.seguimiento import importes_cobro
+from gastos.planillas_historicas import normalizar
 
 CERO = Decimal("0.00")
 CENTAVO = Decimal("0.01")
@@ -76,6 +79,30 @@ def _ranking(filas, orden):
     )
 
 
+def _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual, etiquetas_centros):
+    centros_por_nombre = {
+        normalizar(nombre): codigo
+        for codigo, etiqueta in etiquetas_centros.items()
+        for nombre in (codigo, etiqueta)
+    }
+    correos_operativos = {correo.casefold(): correo for correo in grupos["correos"]}
+    historicas = RegistroFacturacionHistorica.objects.filter(
+        lote__in=LOTES_FACTURACION.activos(),
+        fecha_presentacion__gte=inicio,
+        fecha_presentacion__lt=fin,
+    ).values_list("fecha_presentacion", "importe_solicitado", "centro_costo", "correo_solicitante")
+    for fecha, importe, centro, correo in historicas.iterator():
+        total["cantidad_historica"] += 1
+        centro = centros_por_nombre.get(normalizar(centro), centro) or "Sin centro asignado"
+        periodo = periodos[fecha.month if mensual else (fecha.month - 1) // 4 + 1]
+        filas = [total, grupos["centros"][centro], periodo]
+        if correo:
+            filas.append(grupos["correos"][correos_operativos.get(correo, correo)])
+        for fila in filas:
+            fila["cantidad"] += 1
+            fila["solicitado"] += importe
+
+
 def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=None):
     meses = 3 if trimestre else 4 if cuatrimestre else 12
     mes = ((trimestre or cuatrimestre or 1) - 1) * meses + 1
@@ -122,6 +149,7 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
         inicio=inicio,
         fin=fin - timedelta(days=1),
         cantidad=0,
+        cantidad_historica=0,
         anuladas=0,
         solicitado=CERO,
         neto=CERO,
@@ -196,6 +224,7 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
             total["excedente_confirmado"] += exceso
             total["tramites_con_saldo"] += saldo > 0
             total["tramites_con_excedente"] += exceso > 0
+    _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual, etiquetas_centros)
     for destino, numerador, denominador in (
         ("promedio_solicitud", "solicitado", "cantidad"),
         ("promedio_factura", "suma_facturas", "facturas"),

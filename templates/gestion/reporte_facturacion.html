@@ -68,7 +68,11 @@
 
   <section class="fac-seccion" id="evolucion" aria-labelledby="titulo-evolucion">
     <h2 id="titulo-evolucion">Evolución del período</h2>
-    <p class="lead">Cada barra corresponde a solicitudes presentadas en ese tramo y sus facturas y cobros vinculados al día de hoy.</p>
+    {% if reporte.cantidad_historica %}
+      <p class="lead">Incluye {{ reporte.cantidad_historica }} solicitud{{ reporte.cantidad_historica|pluralize:"es" }} histórica{{ reporte.cantidad_historica|pluralize }} en la cantidad y el importe solicitado. Las facturas y los cobros corresponden a los comprobantes vinculados en el sistema.</p>
+    {% else %}
+      <p class="lead">Cada barra corresponde a solicitudes presentadas en ese tramo y sus facturas y cobros vinculados al día de hoy.</p>
+    {% endif %}
     <div class="fac-indicadores">
       <article class="card kpi">
         <h3 class="kpi-lbl">Solicitudes</h3>

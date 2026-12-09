@@ -13,7 +13,9 @@
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
             <h1>Verificar ingreso del cobro #{{ cobro.numero_en_solicitud }}</h1>
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-verificar-cobro" etiqueta="cómo verificar el ingreso" texto="Cotejá el movimiento externo antes de registrar el resultado. La verificación queda en el historial del cobro." only %}
+            {% if cobro.resultado == "PENDIENTE" %}
+                {% include "comunes/_ayuda_contextual.html" with id="ayuda-verificar-cobro" etiqueta="cómo verificar el ingreso" texto="Compará el importe, la fecha y el número de operación con el movimiento en la cuenta receptora antes de confirmar." only %}
+            {% endif %}
         </div>
     </header>
 

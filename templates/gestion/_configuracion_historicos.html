@@ -2,13 +2,14 @@
 {% url 'gestion:configuracion_historicos' as url_config %}
 
 <div class="gestion-circuit-bar hist-config-bar">
-  <nav class="ui-tabs-segmented" aria-label="Configuración de históricos e inflación">
-    <a href="{{ url_config }}"{% if not vista_ipc %} aria-current="page"{% endif %}>Gastos históricos</a>
+  <nav class="ui-tabs-segmented" aria-label="Subsecciones de datos históricos">
+    <a href="{{ url_config }}"{% if circuito == "GASTO" and not vista_ipc %} aria-current="page"{% endif %}>Gastos históricos</a>
+    <a href="{% url 'gestion:configuracion_historicos_facturacion' %}"{% if circuito == "FACTURACION" %} aria-current="page"{% endif %}>Facturación histórica</a>
     <a href="{{ url_config }}?vista=ipc"{% if vista_ipc %} aria-current="page"{% endif %}>Índice de precios (IPC)</a>
   </nav>
-  {% if puede_ver_reporte_gastos and lotes_activos_count %}
-    <a class="btn btn-ghost btn-row" href="{% url 'gestion:reporte_historico' %}">
-      <span>Ver reporte histórico</span>
+  {% if puede_ver_reporte_historico and lotes_activos_count %}
+    <a class="btn btn-ghost btn-row" href="{% url ruta_reporte_lote %}{% if circuito == "FACTURACION" %}?anio={{ ultimo_anio_historico|unlocalize }}{% endif %}">
+      <span>{% if circuito == "FACTURACION" %}Ver reporte de facturación{% else %}Ver reporte histórico{% endif %}</span>
       <svg class="gestion-btn-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
     </a>
   {% endif %}
@@ -20,7 +21,7 @@
       <header class="gestion-section-head">
         <div>
           <div class="gestion-title-row">
-            <h2 id="historicos-previa">Vista previa de importación</h2>
+            <h2 id="historicos-previa">Vista previa de {% if circuito == "FACTURACION" %}facturación{% else %}gastos{% endif %}</h2>
             <span class="badge badge-neutral">{{ previa.archivo }}</span>
           </div>
           <p class="gestion-section-sub">Revisá el resumen antes de confirmar. Todavía no se guardaron registros en la base.</p>
@@ -43,19 +44,24 @@
           <table class="gestion-fields-table hist-cfg-table" aria-label="Primeras cinco filas listas para importar">
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Concepto</th>
+                <th scope="col">{% if circuito == "FACTURACION" %}Fecha de presentación{% else %}Fecha{% endif %}</th>
+                {% if circuito == "GASTO" %}<th scope="col">Concepto</th>{% endif %}
                 <th scope="col">Centro de costo</th>
-                <th scope="col" class="hist-col-num">Importe</th>
+                <th scope="col" class="hist-col-num">{% if circuito == "FACTURACION" %}Importe solicitado{% else %}Importe{% endif %}</th>
               </tr>
             </thead>
             <tbody>
               {% for fila in previa.muestra %}
                 <tr>
-                  <td data-label="Fecha" class="font-tabular"><strong>{{ fila.fecha|date:"d/m/Y" }}</strong></td>
-                  <td data-label="Concepto">{{ fila.concepto|default:"—" }}</td>
-                  <td data-label="Centro de costo">{{ fila.centro_mapeado|default:"Sin asignar" }}</td>
-                  <td data-label="Importe" class="hist-col-num font-tabular">{{ fila.importe|ars }}</td>
+                  <td data-label="{% if circuito == 'FACTURACION' %}Fecha de presentación{% else %}Fecha{% endif %}" class="font-tabular"><strong>{{ fila.fecha|date:"d/m/Y" }}</strong></td>
+                  {% if circuito == "FACTURACION" %}
+                    <td data-label="Centro de costo">{{ fila.centro|default:"Sin asignar" }}</td>
+                    <td data-label="Importe solicitado" class="hist-col-num font-tabular">{{ fila.importe|ars }}</td>
+                  {% else %}
+                    <td data-label="Concepto">{{ fila.concepto|default:"—" }}</td>
+                    <td data-label="Centro de costo">{{ fila.centro_mapeado|default:"Sin asignar" }}</td>
+                    <td data-label="Importe" class="hist-col-num font-tabular">{{ fila.importe|ars }}</td>
+                  {% endif %}
                 </tr>
               {% endfor %}
             </tbody>
@@ -64,7 +70,7 @@
       {% endif %}
 
       {% if previa.sin_asignar or previa.errores %}
-        <details class="ui-details hist-cfg-details">
+        <details class="ui-details hist-cfg-details"{% if previa.errores and circuito == "FACTURACION" %} open{% endif %}>
           <summary>Incidencias de la planilla</summary>
           <div class="hist-cfg-details-body">
             {% if previa.sin_asignar %}
@@ -96,16 +102,39 @@
     <section class="card gestion-card" aria-labelledby="historicos-importar">
       <header class="gestion-section-head">
         <div>
-          <h2 id="historicos-importar">Importar gastos históricos</h2>
-          <p class="gestion-section-sub">Subí el Excel (.xlsx) o CSV inicial con las solicitudes anteriores al sistema. Se leen fecha, importe, centro de costo, concepto y estado, sin crear trámites operativos ni guardar CBU, alias o correos.</p>
+          {% if circuito == "FACTURACION" %}
+            <h2 id="historicos-importar">Importar facturación histórica</h2>
+            <p class="gestion-section-sub">Subí las solicitudes de facturación cerradas que se gestionaron fuera del sistema. Las filas importadas alimentan los reportes.</p>
+          {% else %}
+            <h2 id="historicos-importar">Importar gastos históricos</h2>
+            <p class="gestion-section-sub">Subí el Excel (.xlsx) o CSV inicial con las solicitudes anteriores al sistema. Se leen fecha, importe, centro de costo, concepto y estado, sin crear trámites operativos ni guardar CBU, alias o correos.</p>
+          {% endif %}
         </div>
       </header>
 
+      {% if circuito == "FACTURACION" %}
+        <details class="ui-details hist-cfg-details"{% if archivo_form.archivo.errors %} open{% endif %}>
+          <summary>Formato de la planilla de facturación</summary>
+          <div class="hist-cfg-details-body">
+            <p>Usá un archivo XLSX o CSV de hasta 5 MiB y 20.000 filas. En CSV, separá las columnas con coma o punto y coma. Colocá estos encabezados en la primera fila de cada hoja con datos y cargá una solicitud por fila.</p>
+            <ol>
+              {% for encabezado in encabezados_facturacion %}<li>{{ encabezado }}</li>{% endfor %}
+            </ol>
+            <p>Completá la <strong>marca temporal</strong> con la fecha de presentación (DD/MM/AAAA o AAAA-MM-DD, con hora si figura en el original) y el <strong>importe de la factura</strong> con el monto solicitado en pesos y hasta dos decimales. Conservá las demás columnas aunque alguna celda esté vacía.</p>
+            <p>El reporte toma la fecha de presentación, el monto solicitado, el centro de costo y el correo válido del solicitante. Los demás campos sirven para reconocer filas repetidas.</p>
+          </div>
+        </details>
+      {% endif %}
       <form method="post" enctype="multipart/form-data" class="gestion-hist-form">
         {% csrf_token %}
         <input type="hidden" name="accion" value="previsualizar">
-        <label class="gestion-sr-only" for="{{ archivo_form.archivo.id_for_label }}">Archivo de gastos</label>
-        {% include "comunes/selector_comprobante.html" with field=archivo_form.archivo component_id="historico-carga" texto_arrastre="Arrastrá la planilla de gastos o elegí el archivo." formatos="planilla" max_bytes=limite_planilla etiqueta_limite="5 MiB" error_peso="El archivo supera el límite de 5 MiB." only %}
+        {% if circuito == "FACTURACION" %}
+          <label class="gestion-sr-only" for="{{ archivo_form.archivo.id_for_label }}">Archivo de facturación</label>
+          {% include "comunes/selector_comprobante.html" with field=archivo_form.archivo component_id="historico-carga" texto_arrastre="Arrastrá la planilla de facturación o elegí el archivo." formatos="planilla" max_bytes=limite_planilla etiqueta_limite="5 MiB" error_peso="El archivo supera el límite de 5 MiB." only %}
+        {% else %}
+          <label class="gestion-sr-only" for="{{ archivo_form.archivo.id_for_label }}">Archivo de gastos</label>
+          {% include "comunes/selector_comprobante.html" with field=archivo_form.archivo component_id="historico-carga" texto_arrastre="Arrastrá la planilla de gastos o elegí el archivo." formatos="planilla" max_bytes=limite_planilla etiqueta_limite="5 MiB" error_peso="El archivo supera el límite de 5 MiB." only %}
+        {% endif %}
         {% if archivo_form.archivo.errors %}
           <div class="catalog-field-error" role="alert">{{ archivo_form.archivo.errors }}</div>
         {% endif %}
@@ -155,7 +184,7 @@
                   {% if lote.reactivado_en %}<p class="gestion-td-help font-tabular">Reactivado {{ lote.reactivado_en|date:"d/m/Y H:i" }}{% if lote.reactivado_por %} · {{ lote.reactivado_por.get_username }}{% endif %}</p>{% endif %}
                 </td>
                 <td class="gestion-td-actions">
-                  <form method="post" action="{% url 'gestion:estado_lote_historico' lote.pk %}">
+                  <form method="post" action="{% url ruta_estado_lote lote.pk %}">
                     {% csrf_token %}
                     {% if lote.estado == 'activo' %}
                       <button class="btn btn-danger btn-row" name="accion" value="anular" aria-label="Anular lote {{ lote.pk }}">Anular lote</button>

@@ -41,7 +41,6 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
     email_envio_factura = forms.EmailField(
         label="Correo para enviar la factura",
         max_length=254,
-        help_text="Cooperadora enviará la factura a esta dirección.",
     )
     detalle_factura = forms.CharField(label="Detalle de la factura", widget=forms.Textarea)
     importe_factura = forms.DecimalField(
@@ -81,10 +80,9 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         widget=forms.FileInput(
             attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
         ),
-        help_text="El archivo anterior queda en el historial.",
     )
     retirar_comprobante = forms.BooleanField(
-        label="Retirar el documento de respaldo vigente (se conserva en el historial)",
+        label="Retirar el documento de respaldo vigente",
         required=False,
     )
 
@@ -104,6 +102,15 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         orden.insert(orden.index("fecha_operacion_declarada"), "presento_comprobante_pago")
         self.order_fields(orden)
         self.configurar("FACTURACION", tramite=tramite_config)
+        # Una configuración guardada puede haber copiado las ayudas por defecto anteriores.
+        for nombre, texto_anterior in (
+            ("email_envio_factura", "Cooperadora enviará la factura a esta dirección."),
+            ("archivo_comprobante", "El archivo anterior queda en el historial."),
+        ):
+            if self.fields[nombre].help_text == texto_anterior:
+                self.fields[nombre].help_text = ""
+        pago = self.fields["presento_comprobante_pago"]
+        pago.help_text = f"{pago.help_text} Cooperadora verificará el pago declarado.".strip()
 
     def clean(self):
         data = super().clean()

@@ -15,10 +15,8 @@
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
             <h1>Modificar cobro #{{ cobro.numero_en_solicitud }}</h1>
-            {% if puede_solo_documento %}
-                {% include "comunes/_ayuda_contextual.html" with id="ayuda-modificar-cobro" etiqueta="cómo modificar un cobro" texto="Si solo cambiás el respaldo, el ingreso confirmado conserva su confirmación mientras se revisa el documento. Al corregir los datos, se verifica la nueva versión." only %}
-            {% else %}
-                {% include "comunes/_ayuda_contextual.html" with id="ayuda-modificar-cobro" etiqueta="cómo modificar un cobro" texto="Podés corregir los datos del cobro y cambiar el respaldo en la misma operación. Cooperadora revisará el documento y verificará la nueva versión." only %}
+            {% if puede_solo_documento and cobro.resultado == "CONFIRMADO" %}
+                {% include "comunes/_ayuda_contextual.html" with id="ayuda-modificar-cobro" etiqueta="cómo modificar un cobro" texto="Si solo cambiás el respaldo, el ingreso conserva su confirmación mientras se revisa el documento." only %}
             {% endif %}
         </div>
     </header>

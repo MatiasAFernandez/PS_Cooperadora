@@ -1,6 +1,6 @@
 # SPEC-017 — Importación histórica y proyecciones de gestión
 
-- Estado: alcance técnico definido para históricos y evolución de Gastos en Ola 3.
+- Estado: alcance técnico definido para históricos de Gastos y Facturación y evolución de Gastos.
   La aceptación institucional y los demás circuitos conservan su seguimiento separado.
 - Issue: [#82](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/82), [#83](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/83).
 - Responsable principal: Matías Alejandro Fernández.
@@ -64,7 +64,7 @@ Plantilla y cobertura reales; carga parcial o rechazo de lote; clave de duplicad
 
 ## Alcance técnico de Ola 3 en Gastos
 
-- **Carga inicial.** Configuración → Históricos e inflación → Gastos históricos, con capacidad
+- **Carga inicial.** Configuración → Datos históricos → Gastos históricos, con capacidad
   `gestion.configurar`. Se admiten CSV (UTF-8 con o sin BOM o Latin-1, coma o
   punto y coma) y XLSX (cada hoja con datos debe tener encabezados de fecha e
   importe). Límite de 5 MiB, 20.000 filas con datos y 80 columnas. Se conservan
@@ -101,5 +101,29 @@ Plantilla y cobertura reales; carga parcial o rechazo de lote; clave de duplicad
   meses calendario efectivos del período filtrado (evitando inflar áreas
   esporádicas o meses sin actividad). Indica el mes base y su carácter
   orientativo, sin predicción ni aprobación presupuestaria.
+
+## Alcance técnico de Facturación histórica
+
+- Configuración → Datos históricos → Facturación histórica usa la capacidad `gestion.configurar`.
+  Se cargan respuestas de solicitudes cerradas gestionadas fuera del sistema, con vista previa
+  de filas válidas, duplicadas y con error. La confirmación guarda únicamente las válidas.
+  Cada circuito administra sus propios lotes y puede anular o reactivar su efecto en el reporte.
+- Se acepta XLSX o CSV (UTF-8 con o sin BOM o Latin-1, delimitado por coma o punto y coma), hasta
+  5 MiB y 20.000 filas con datos. Cada hoja con datos lleva la marca temporal y los 16 encabezados
+  de la [Solicitud de Factura relevada](../planning/i2-issues/01-relevamiento-fuentes.md#datos-visibles-en-los-formularios),
+  en el orden que muestra **Formato de la planilla de facturación**. La marca temporal identifica
+  el momento de presentación (DD/MM/AAAA o AAAA-MM-DD, con hora opcional, años 2000–2100).
+  El importe solicitado debe ser positivo en ARS y tener hasta dos decimales.
+- Para el reporte se conservan la fecha de presentación, el importe solicitado, el centro de costo
+  y el correo válido del solicitante. Los demás valores de la respuesta se usan para calcular la
+  huella de deduplicación. El archivo original y los adjuntos quedan fuera de la carga. Los valores
+  de correo inválidos o vacíos se omiten del ranking sin perder la solicitud histórica. El correo
+  agrupa estadísticas sin asignar la respuesta a una cuenta local.
+- Reportes → Facturación incorpora las filas de lotes activos en los conteos, el importe promedio y
+  solicitado, la evolución y los rankings por centro y correo en el período de presentación. El
+  neto facturado, los importes cobrados y los pendientes se obtienen de los trámites operativos del
+  sistema. La importación no crea solicitudes operativas, actores, comprobantes, cobros ni cierres.
+  Los lotes deben incluir filas gestionadas fuera del sistema. Los campos relevados para la
+  carga no definen una clave común con las solicitudes operativas.
 
 Fuente: demo de Cooperadora del 29/10/2026, audio y dos transcripciones locales en `docs/fuentes/Demo/`. Matías identificó el 31/10/2026 la versión demostrada: `09095a6d472bfcceeab21a4b371c7880f35e98c4`. Las transcripciones corresponden al mismo audio. No se publica el audio ni su contenido incidental. Registro operativo y síntesis de evidencia: #29.

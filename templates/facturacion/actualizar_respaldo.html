@@ -55,7 +55,6 @@
             <div class="form-group fac-field-full">
                 <div class="fac-field-label">
                     <label for="archivo">O adjuntá un documento de respaldo nuevo <span class="field-optional">(Opcional)</span></label>
-                    {% include "comunes/_ayuda_contextual.html" with id="ayuda-archivo" etiqueta="el documento de respaldo nuevo" texto="Si el formulario devuelve un error, volvé a seleccionar el archivo antes de reenviarlo." only %}
                 </div>
                 {% include "comunes/selector_comprobante.html" with field=archivo_field component_id="fac-respaldo-archivo" titulo_visor="Documento de respaldo" texto_arrastre="Arrastrá el documento de respaldo acá o elegilo con el botón." formatos="pdf-imagen" only %}
                 <p class="fac-field-help">Adjuntá un PDF para facturas o notas externas. Para cobros, también podés adjuntar un JPEG o PNG.</p>

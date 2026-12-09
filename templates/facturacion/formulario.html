@@ -17,10 +17,7 @@
     {% endif %}
 
     <header class="fac-page-head">
-        <div class="ayuda-contextual-titulo">
-            <h1>{{ titulo }}</h1>
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-formulario-facturacion" etiqueta="la solicitud de facturación" texto="Estos datos se usan para registrar y enviar la factura. Si declarás un pago, quedará pendiente de verificación por Cooperadora." only %}
-        </div>
+        <h1>{{ titulo }}</h1>
     </header>
 
     {% if solicitud %}

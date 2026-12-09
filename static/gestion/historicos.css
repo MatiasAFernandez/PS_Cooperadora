@@ -408,7 +408,7 @@
 }
 
 /* -------------------------------------------------------------------------
- * 2. Hub de Configuración → Históricos e inflación
+ * 2. Hub de Configuración → Datos históricos
  * ------------------------------------------------------------------------- */
 .hist-config-bar {
   display: flex;
@@ -416,6 +416,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
+}
+
+@media (max-width: 600px) {
+  .hist-config-bar .ui-tabs-segmented > a {
+    min-inline-size: 0;
+    padding-inline: 6px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+.hist-cfg-details + .gestion-hist-form {
+  margin-top: 12px;
 }
 
 .gestion-hist-form {

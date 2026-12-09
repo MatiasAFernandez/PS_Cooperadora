@@ -15,7 +15,10 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.utils import timezone
 
-CLAVE_SESION = "previa_importacion_gastos"
+CLAVES_SESION = {
+    "GASTO": "previa_importacion_gastos",
+    "FACTURACION": "previa_importacion_facturacion",
+}
 VIGENCIA = timedelta(minutes=30)
 PATRON = re.compile(r"[a-f0-9]{32}\.json")
 logger = logging.getLogger(__name__)
@@ -34,7 +37,7 @@ def _vencida(storage, nombre):
     return storage.get_modified_time(nombre) < timezone.now() - VIGENCIA
 
 
-def guardar_previa(request, plan):
+def guardar_previa(request, plan, *, circuito="GASTO"):
     storage = _storage()
     try:
         _, archivos = storage.listdir("")
@@ -48,13 +51,14 @@ def guardar_previa(request, plan):
             except FileNotFoundError:
                 continue
     nombre = storage.save(f"{uuid4().hex}.json", ContentFile(json.dumps(plan).encode("utf-8")))
-    descartar_previa(request)
-    request.session[CLAVE_SESION] = nombre
+    descartar_previa(request, circuito=circuito)
+    request.session[CLAVES_SESION[circuito]] = nombre
     return nombre
 
 
-def leer_previa(request, token):
-    nombre = request.session.get(CLAVE_SESION)
+def leer_previa(request, token, *, circuito="GASTO"):
+    clave = CLAVES_SESION[circuito]
+    nombre = request.session.get(clave)
     if not nombre or token != nombre:
         raise ValidationError("La vista previa ya no está disponible. Volvé a cargar el archivo.")
     storage = _storage()
@@ -62,16 +66,17 @@ def leer_previa(request, token):
         if not _vencida(storage, nombre):
             with storage.open(nombre, "r") as archivo:
                 return json.load(archivo)
-        descartar_previa(request)
+        descartar_previa(request, circuito=circuito)
     except FileNotFoundError:
-        request.session.pop(CLAVE_SESION, None)
+        request.session.pop(clave, None)
     raise ValidationError("La vista previa venció. Volvé a cargar el archivo.")
 
 
-def descartar_previa(request, *, token=None):
-    nombre = request.session.get(CLAVE_SESION)
+def descartar_previa(request, *, token=None, circuito="GASTO"):
+    clave = CLAVES_SESION[circuito]
+    nombre = request.session.get(clave)
     if nombre and (token is None or token == nombre):
-        request.session.pop(CLAVE_SESION)
+        request.session.pop(clave)
         try:
             _storage().delete(nombre)
         except OSError:
