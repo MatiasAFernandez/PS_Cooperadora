@@ -35,6 +35,7 @@ from documentos.services import incorporar
 from gastos.auth import has_capability
 from gastos.models import EstadoSolicitud, EventoPagoExterno, PagoExterno, SolicitudGasto
 from tests.integracion.helpers import archivo_pdf
+from tests.soporte_identidad import asegurar_cuenta_local
 
 
 @pytest.mark.django_db(transaction=True)
@@ -320,6 +321,7 @@ def test_c04_pago_real_y_proyeccion_documental(
     user_lector = get_user_model().objects.create_user(
         username="lector_sin_metadatos", password="demo"
     )
+    asegurar_cuenta_local(user_lector)
     user_lector.groups.add(grupo_lectura)
     cliente_lector = Client()
     cliente_lector.force_login(user_lector)

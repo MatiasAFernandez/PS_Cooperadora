@@ -10,6 +10,7 @@ from django.urls import reverse
 
 from gastos.models import EstadoSolicitud, SolicitudGasto
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -135,6 +136,7 @@ def test_usuario_sin_capacidades_no_accede_a_gasto(
     solicitud_factory: Any,
 ) -> None:
     usuario = User.objects.create_user("usuario_sin_caps")
+    asegurar_cuenta_local(usuario)
     solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA)
     cliente = auth_client(usuario)
 
@@ -164,10 +166,9 @@ def test_acceso_anonimo_redirige_o_deniega(settings: Any, solicitud_factory: Any
     cliente = Client()
     url = reverse("gastos:documentos", kwargs={"pk": solicitud.pk})
 
-    settings.DEMO_IDENTITY_ENABLED = True
     response = cliente.get(url)
     assert response.status_code == 302
-    assert reverse("identidad:login") in response.url
+    assert reverse("cuentas:login") in response.url
 
-    settings.DEMO_IDENTITY_ENABLED = False
+    settings.LOCAL_IDENTITY_ENABLED = False
     assert cliente.get(url).status_code == 403

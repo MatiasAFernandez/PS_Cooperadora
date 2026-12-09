@@ -30,6 +30,7 @@ from gastos.services import (
 )
 from identidad.models import CuentaLocal
 from identidad.services import Actor, actor_para_usuario
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -38,29 +39,21 @@ def _crear_usuario(
     username: str,
     *,
     grupos: list[str] | None = None,
-    is_active: bool = True,
-    con_cuenta_local: bool = False,
     estado_local: str = CuentaLocal.Estado.APROBADA,
-    email_verificado: bool = True,
 ):
     correo = f"{username}@sintetico.test"
     user = User.objects.create_user(
         username=username,
         email=correo,
         password="clave-sintetica-no-productiva",
-        is_active=is_active,
     )
     for nombre_grupo in grupos or []:
         grupo, _ = Group.objects.get_or_create(name=nombre_grupo)
         user.groups.add(grupo)
-    if con_cuenta_local:
-        CuentaLocal.objects.create(
-            user=user,
-            email=correo,
-            nombre_completo=f"Usuario {username}",
-            estado=estado_local,
-            email_verificado_en=timezone.now() if email_verificado else None,
-        )
+    cuenta = asegurar_cuenta_local(user, nombre_completo=f"Usuario {username}")
+    if estado_local != CuentaLocal.Estado.APROBADA:
+        cuenta.estado = estado_local
+        cuenta.save(update_fields=["estado"])
     return user
 
 
@@ -93,7 +86,6 @@ def _actor_de(user) -> Actor:
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -115,12 +107,10 @@ def test_decide_expense_genera_aviso_y_correo_por_resultado(
     solicitante = _crear_usuario(
         f"sol_{accion}",
         grupos=["local_solicitante"],
-        con_cuenta_local=True,
     )
     operadora = _crear_usuario(
         f"op_{accion}",
         grupos=["demo_operadora"],
-        con_cuenta_local=False,
     )
     solicitud = _crear_solicitud_directa(solicitante, numero=7100 + len(accion))
 
@@ -161,7 +151,6 @@ def test_decide_expense_genera_aviso_y_correo_por_resultado(
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -174,12 +163,10 @@ def test_secuencia_postergar_y_decidir_genera_dos_avisos_e_idempotencia_no_reini
     solicitante = _crear_usuario(
         "sol_seq",
         grupos=["demo_solicitante"],
-        con_cuenta_local=False,
     )
     operadora = _crear_usuario(
         "op_seq",
         grupos=["demo_operadora"],
-        con_cuenta_local=False,
     )
     solicitud = _crear_solicitud_directa(solicitante, numero=7201)
 
@@ -244,7 +231,7 @@ def test_secuencia_postergar_y_decidir_genera_dos_avisos_e_idempotencia_no_reini
 
 @pytest.mark.django_db
 @override_settings(
-    DEMO_IDENTITY_ENABLED=True,
+    LOCAL_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -295,7 +282,6 @@ def test_reversion_no_emite_aviso_ni_correo_y_conserva_el_aviso_previo(
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -381,7 +367,6 @@ def test_rollback_conflictos_y_errores_no_notifican_y_fallo_aviso_no_revierte_de
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -390,12 +375,10 @@ def test_permisos_matriz_titular_revocado_desconocidos_y_regresion_nueva_solicit
     sol_local = _crear_usuario(
         "sol_mat_local",
         grupos=["local_solicitante"],
-        con_cuenta_local=True,
     )
     sol_pendiente = _crear_usuario(
         "sol_mat_pend",
         grupos=["local_solicitante"],
-        con_cuenta_local=True,
         estado_local=CuentaLocal.Estado.PENDIENTE,
     )
     operadora = _crear_usuario("op_mat", grupos=["demo_operadora"])
@@ -463,7 +446,6 @@ def test_permisos_matriz_titular_revocado_desconocidos_y_regresion_nueva_solicit
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",

@@ -13,8 +13,9 @@ from django.test import Client
 
 from gastos.contracts import DocumentoVerificado, OpcionDocumental
 from gastos.models import EstadoSolicitud, SolicitudGasto
-from identidad.services import GROUP_CAPABILITIES, Actor
+from identidad.services import Actor, actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -33,9 +34,8 @@ VISTAS_GASTOS_CON_CAPACIDADES = (
 
 
 @pytest.fixture(autouse=True)
-def enable_demo_identity(settings: Any) -> None:
-    """Habilita la identidad de demo por defecto para las pruebas de gastos."""
-    settings.DEMO_IDENTITY_ENABLED = True
+def enable_local_identity(settings: Any) -> None:
+    activar_identidad_local(settings)
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +66,7 @@ def demo_accounts(db: Any, demo_groups: dict[str, Group]) -> tuple[dict[str, Any
     }.items():
         user = User.objects.create_user(username=username, password=password)
         user.groups.add(demo_groups[group_name])
+        asegurar_cuenta_local(user)
         accounts[username] = user
     return accounts, password
 
@@ -78,10 +79,13 @@ def issue_csrf_credentials(client: Client) -> str:
 
 
 @pytest.fixture
-def create_actor(demo_groups: dict[str, Group]) -> Callable[[str, list[str]], tuple[Any, Actor]]:
+def create_actor(demo_groups: dict[str, Group]) -> Callable[..., tuple[Any, Actor]]:
     """Crea un usuario real asignado al grupo correspondiente según las capacidades requeridas."""
 
-    def _factory(username: str, capabilities: list[str]) -> tuple[Any, Actor]:
+    def _factory(
+        username: str, capabilities: list[str], *, email: str | None = None,
+        nombre_completo: str | None = None,
+    ) -> tuple[Any, Actor]:
         user, _ = User.objects.get_or_create(username=username)
         caps_set = frozenset(capabilities)
         if "gastos.presentar" in caps_set:
@@ -93,11 +97,9 @@ def create_actor(demo_groups: dict[str, Group]) -> Callable[[str, list[str]], tu
         else:
             user.groups.clear()
 
-        group_names = user.groups.values_list("name", flat=True)
-        real_caps = frozenset().union(
-            *(GROUP_CAPABILITIES[name] for name in group_names if name in GROUP_CAPABILITIES)
-        )
-        actor = Actor(subject_id=user.pk, capabilities=real_caps)
+        asegurar_cuenta_local(user, email=email, nombre_completo=nombre_completo)
+        actor = actor_para_usuario(user)
+        assert actor is not None
         return user, actor
 
     return _factory
@@ -242,6 +244,7 @@ def actor_factory(db: Any) -> Callable[..., tuple[Any, Actor]]:
 
     def _factory(capabilities: Any = ()) -> tuple[Any, Actor]:
         user = User.objects.create_user(username=f"actor_{secrets.token_hex(4)}")
+        asegurar_cuenta_local(user)
         actor = Actor(subject_id=user.pk, capabilities=frozenset(capabilities))
         return user, actor
 

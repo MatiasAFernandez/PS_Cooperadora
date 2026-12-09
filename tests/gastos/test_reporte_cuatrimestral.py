@@ -102,7 +102,7 @@ def test_acceso_anonimo_redirige_a_login(client: Any) -> None:
     url = reverse("gastos:reporte_cuatrimestral")
     response = client.get(url)
     assert response.status_code == 302
-    assert reverse("identidad:login") in response.url
+    assert reverse("cuentas:login") in response.url
 
 
 def test_solicitante_sin_capacidad_recibe_403(create_actor: Any, auth_client: Any) -> None:

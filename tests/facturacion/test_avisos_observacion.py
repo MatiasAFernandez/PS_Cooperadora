@@ -46,7 +46,6 @@ BASE_URL = "http://127.0.0.1:8000"
 
 @pytest.fixture(autouse=True)
 def configurar_avisos(settings):
-    settings.LOCAL_IDENTITY_ENABLED = False
     settings.AVISOS_EMAIL_ENABLED = True
     settings.AVISOS_PUBLIC_BASE_URL = BASE_URL
     settings.DEFAULT_FROM_EMAIL = "avisos@example.invalid"
@@ -475,7 +474,7 @@ def test_bandeja_compartida_aplica_titularidad_y_csrf(escenario, datos):
 
     cliente = Client(enforce_csrf_checks=True)
     cliente.force_login(titular)
-    inicio = cliente.get(reverse("identidad:inicio")).content.decode()
+    inicio = cliente.get(reverse("cuentas:inicio")).content.decode()
     assert "Ver avisos" in inicio
     assert f'data-avisos-contador-url="{contador}"' in inicio
     assert "avisos/contador.js" in inicio

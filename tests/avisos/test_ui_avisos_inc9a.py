@@ -10,12 +10,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import Client
 from django.urls import reverse
-from django.utils import timezone
 
 from avisos.models import Aviso, TipoAviso
 from comunes.models import Circuito, TramiteBase
 from gastos.models import SolicitudGasto
-from identidad.models import CuentaLocal
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -23,7 +22,7 @@ User = get_user_model()
 
 
 def test_avisos_pestanas_a2_jerarquia_y_sin_boton_duplicado(settings):
-    settings.LOCAL_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     user = User.objects.create_user(
         username="op_avisos_9a",
         email="op_avisos_9a@example.invalid",
@@ -32,13 +31,7 @@ def test_avisos_pestanas_a2_jerarquia_y_sin_boton_duplicado(settings):
     )
     grupo, _ = Group.objects.get_or_create(name="demo_operadora")
     user.groups.add(grupo)
-    CuentaLocal.objects.create(
-        user=user,
-        email=user.email,
-        nombre_completo="Operadora Avisos 9A",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=timezone.now(),
-    )
+    asegurar_cuenta_local(user, nombre_completo="Operadora Avisos 9A")
     solicitante = User.objects.create_user(
         username="sol_avisos_9a",
         email="sol_avisos_9a@example.invalid",

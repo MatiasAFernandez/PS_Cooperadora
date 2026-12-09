@@ -1,4 +1,4 @@
-"""Pruebas focalizadas del Bloque 2A: tema dinámico, WCAG AA, portada, login demo y voseo."""
+"""Pruebas del Bloque 2A: tema dinámico, WCAG AA, portada, acceso local y voseo."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from django.urls import reverse
 from identidad.forms_invitaciones import AceptarInvitacionForm
 from identidad.models import CuentaLocal
 from identidad.tokens_local import token_recuperacion_local
+from tests.soporte_identidad import activar_identidad_local
 
 
 def _rel_lum(hex_color: str) -> float:
@@ -32,14 +33,13 @@ def _contrast_ratio(fg: str, bg: str) -> float:
 
 @pytest.mark.parametrize(
     "vista",
-    ["portada", "cuentas:login", "cuentas:registro", "identidad:login"],
+    ["portada", "cuentas:login", "cuentas:registro"],
 )
 def test_tema_publico_incluye_pila_de_tres_iconos_lucide(
     client: Client, settings: Any, vista: str
 ) -> None:
-    """Portada, acceso/registro local y login demo incluyen los 3 íconos dinámicos de tema."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
+    """Portada, acceso y registro incluyen los tres íconos dinámicos de tema."""
+    activar_identidad_local(settings)
 
     response = client.get(reverse(vista))
 
@@ -55,14 +55,15 @@ def test_tema_publico_incluye_pila_de_tres_iconos_lucide(
 
 
 @pytest.mark.django_db
-def test_login_demo_extiende_base_con_marca_institucional_y_preserva_csrf_y_next(
+def test_login_local_extiende_base_con_marca_institucional_y_preserva_csrf_y_next(
     client: Client, settings: Any
 ) -> None:
-    """/demo/acceso/ usa la tarjeta institucional, selector de tema, CSRF y campo next."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    """/cuentas/acceso/ usa la tarjeta institucional, selector de tema, CSRF y campo next."""
+    activar_identidad_local(settings)
     destino = "/gastos/"
 
-    response = client.get(f"{reverse('identidad:login')}?next={destino}")
+    url = reverse("cuentas:login")
+    response = client.get(f"{url}?next={destino}")
 
     assert response.status_code == 200
     html = response.content.decode("utf-8")
@@ -78,13 +79,18 @@ def test_login_demo_extiende_base_con_marca_institucional_y_preserva_csrf_y_next
     assert "novalidate" in html
     assert 'name="csrfmiddlewaretoken"' in html
     assert f'name="next" value="{destino}"' in html
-    assert ">Ingresar</button>" in html
-    assert f'href="{reverse("portada")}">Volver a la portada</a>' in html
+    assert ">Iniciar sesión</button>" in html
+    assert f'href="{reverse("cuentas:registro")}">Solicitar cuenta</a>' in html
+    assert f'href="{reverse("cuentas:recuperar")}">Olvidé mi contraseña</a>' in html
 
     # Credenciales inválidas renderizan .form-error-summary accesible
     err_resp = client.post(
-        reverse("identidad:login"),
-        {"username": "usuario_inexistente_2a", "password": "clave-invalida-2a", "next": destino},
+        url,
+        {
+            "username": "usuario.inexistente.2a@example.invalid",
+            "password": "clave-invalida-2a",
+            "next": destino,
+        },
     )
     assert err_resp.status_code == 200
     err_html = err_resp.content.decode("utf-8")

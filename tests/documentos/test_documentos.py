@@ -18,6 +18,7 @@ from documentos.models import Documento
 from documentos.policy import ArchivoInvalido, validar_archivo
 from documentos.services import TIPOS_ELEGIBLES_PAGO_GASTOS, almacenamiento
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 PDF = b"%PDF-1.7\nArchivo sintetico\n%%EOF"
 
@@ -33,11 +34,13 @@ def subida(contenido=PDF, nombre="prueba.pdf", content_type=None):
 
 @pytest.fixture
 def escenario(db, settings, tmp_path):
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
     User = get_user_model()
     a = User.objects.create_user(username="doc_a", password="demo")
     b = User.objects.create_user(username="doc_b", password="demo")
+    asegurar_cuenta_local(a)
+    asegurar_cuenta_local(b)
     grupos = (
         "demo_solicitante",
         "demo_documentos_aporte",

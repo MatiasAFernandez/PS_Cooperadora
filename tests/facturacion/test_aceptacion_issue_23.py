@@ -24,7 +24,8 @@ def test_ciclo_http_con_csrf_historial_y_reenvios(escenario, datos):
         )
 
     alta = reverse("facturacion:presentar")
-    inicio = a.get(reverse("identidad:inicio"))
+    inicio = a.get(reverse("cuentas:inicio"))
+    assert inicio.status_code == 200
     assert f'href="{alta}"' not in inicio.content.decode()
     assert f'href="{reverse("facturacion:lista")}"' in inicio.content.decode()
     formulario = a.get(alta)
@@ -63,7 +64,7 @@ def test_ciclo_http_con_csrf_historial_y_reenvios(escenario, datos):
     assert list(b.get(reverse("facturacion:lista")).context["pagina"]) == []
     assert lector.get(detalle).status_code == 200
     # Obtener una cookie CSRF real sin conceder facultades de negocio al lector.
-    lector.get(reverse("identidad:inicio"))
+    lector.get(reverse("cuentas:inicio"))
     assert (
         post(lector, observar, {"version_esperada": 1, "motivo": "No autorizado"}).status_code
         == 403

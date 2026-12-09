@@ -1,4 +1,4 @@
-"""Pruebas E2E en Chromium real (Playwright) para Bloque 2A: tema, portada, demo login y CSS."""
+"""Pruebas E2E en Chromium para el Bloque 2A: tema, portada, acceso local y CSS."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from django.test.client import Client
 from django.urls import reverse
 
 from identidad.models import CuentaLocal
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
@@ -85,13 +86,12 @@ def _esperar_icono_activo(page: Any, esperado: str) -> None:
 
 
 @pytest.mark.django_db(transaction=True)
-def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
+def test_e2e_ola2a_tema_portada_login_local_errores_y_sin_js(
     live_server: Any,
     settings: Any,
 ) -> None:
-    """Verifica tema dinámico, portada en 1920/1280/390, /demo/acceso/, errores y sin JS."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
+    """Verifica tema, portada en 1920/1280/390, /cuentas/acceso/, errores y sin JS."""
+    activar_identidad_local(settings)
 
     user_model = get_user_model()
     sol = user_model.objects.create_user(
@@ -103,6 +103,7 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
     )
     for nombre in ("demo_solicitante", "demo_facturacion_solicitante"):
         sol.groups.add(Group.objects.get_or_create(name=nombre)[0])
+    asegurar_cuenta_local(sol)
     sol_session = _obtener_cookie_sesion(sol)
 
     admin = user_model.objects.create_user(
@@ -136,7 +137,7 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
     admin_session = _obtener_cookie_sesion(admin)
 
     url_portada = f"{live_server.url}{reverse('portada')}"
-    url_demo_login = f"{live_server.url}{reverse('identidad:login')}"
+    url_login = f"{live_server.url}{reverse('cuentas:login')}"
     url_presentar = f"{live_server.url}{reverse('gastos:presentar')}"
     url_fac_nueva = f"{live_server.url}{reverse('facturacion:presentar')}"
     url_fac_lista = f"{live_server.url}{reverse('facturacion:lista')}"
@@ -237,25 +238,25 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
                 assert vp_errors == []
                 ctx_vp.close()
 
-            # 3. Login Demo (/demo/acceso/) en 1280×800 y 390×844 (claro y oscuro)
+            # 3. Acceso local en 1280×800 y 390×844 (claro y oscuro)
             for ancho, alto, esquema in ((1280, 800, "light"), (390, 844, "dark")):
-                ctx_demo = browser.new_context(
+                ctx_login = browser.new_context(
                     viewport={"width": ancho, "height": alto},
                     color_scheme=esquema,
                 )
-                p_demo = ctx_demo.new_page()
-                demo_errors: list[Any] = []
-                p_demo.on("pageerror", lambda err, errs=demo_errors: errs.append(err))
+                p_login = ctx_login.new_page()
+                login_errors: list[Any] = []
+                p_login.on("pageerror", lambda err, errs=login_errors: errs.append(err))
 
-                p_demo.goto(url_demo_login)
-                p_demo.wait_for_load_state("domcontentloaded")
+                p_login.goto(url_login)
+                p_login.wait_for_load_state("domcontentloaded")
 
-                assert p_demo.locator(".cuentas-card").is_visible()
-                assert p_demo.locator(".brand-lockup-full").is_visible()
-                assert p_demo.locator("[data-theme-panel] > summary").is_visible()
-                _esperar_icono_activo(p_demo, "system")
+                assert p_login.locator(".cuentas-card").is_visible()
+                assert p_login.locator(".brand-lockup-full").is_visible()
+                assert p_login.locator("[data-theme-panel] > summary").is_visible()
+                _esperar_icono_activo(p_login, "system")
 
-                datos_demo = p_demo.evaluate(
+                datos_login = p_login.evaluate(
                     """() => {
                         const card = document.querySelector('.cuentas-card');
                         const cs = getComputedStyle(card);
@@ -266,22 +267,22 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
                         };
                     }"""
                 )
-                assert datos_demo["borderRadius"] >= 8.0
-                assert datos_demo["borderWidth"] >= 1.0
-                assert datos_demo["overflow"] is False, (ancho, alto, esquema)
+                assert datos_login["borderRadius"] >= 8.0
+                assert datos_login["borderWidth"] >= 1.0
+                assert datos_login["overflow"] is False, (ancho, alto, esquema)
 
                 # Enviar vacío para verificar .form-error-summary moderno
-                p_demo.locator("button[type='submit']").click()
-                p_demo.wait_for_selector("#demo-login-errores")
-                borde_err = p_demo.evaluate(
+                p_login.locator("button[type='submit']").click()
+                p_login.wait_for_selector("#cuentas-errores")
+                borde_err = p_login.evaluate(
                     """() => {
-                        const el = document.getElementById('demo-login-errores');
+                        const el = document.getElementById('cuentas-errores');
                         return getComputedStyle(el).borderLeftWidth;
                     }"""
                 )
                 assert borde_err == "3px"
-                assert demo_errors == []
-                ctx_demo.close()
+                assert login_errors == []
+                ctx_login.close()
 
             # 4. Global .form-error-summary (Gastos y Facturación) + select option con Inter
             for esquema in ("light", "dark"):
@@ -425,14 +426,14 @@ def test_e2e_ola2a_tema_portada_login_demo_errores_y_sin_js(
             assert dm1_errors == []
             ctx_dm1.close()
 
-            # 5. Degradación sin JavaScript en / y /demo/acceso/ (1280×800 y 390×844)
+            # 5. Portada y acceso local sin JavaScript (1280×800 y 390×844)
             for ancho, alto in ((1280, 800), (390, 844)):
                 ctx_nojs = browser.new_context(
                     viewport={"width": ancho, "height": alto},
                     java_script_enabled=False,
                 )
                 p_nojs = ctx_nojs.new_page()
-                for url in (url_portada, url_demo_login):
+                for url in (url_portada, url_login):
                     p_nojs.goto(url)
                     p_nojs.wait_for_load_state("domcontentloaded")
                     assert not p_nojs.locator("[data-theme-panel]").is_visible()

@@ -231,13 +231,13 @@ def test_comando_enviar_recordatorios_deuda_dry_run_idempotencia_y_hitos(
     settings.GASTOS_RENDICION_DIAS_GRACIA = 15
     settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
 
-    sol_con_mail, _ = create_actor("sol_rec_mail", ["gastos.presentar"])
-    sol_con_mail.email = "docente.rendicion@frre.utn.test"
-    sol_con_mail.save(update_fields=["email"])
+    sol_con_mail, _ = create_actor(
+        "sol_rec_mail", ["gastos.presentar"], email="docente.rendicion@frre.utn.test"
+    )
 
     sol_sin_mail, _ = create_actor("sol_rec_sin_mail", ["gastos.presentar"])
-    sol_sin_mail.email = ""
-    sol_sin_mail.save(update_fields=["email"])
+    sol_sin_mail.cuenta_local.email = ""
+    sol_sin_mail.cuenta_local.save(update_fields=["email"])
 
     _, pag_actor = create_actor("pag_rec", ["gastos.decidir"])
 
@@ -367,13 +367,12 @@ def test_recordatorios_deuda_send_cero_permite_reintento_y_lock_serializa_envio(
     from django.db import connections
 
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-    settings.DEMO_IDENTITY_ENABLED = True
     settings.GASTOS_RENDICION_DIAS_GRACIA = 15
     settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
 
-    sol_user, _ = create_actor("sol_rec_zero_lock", ["gastos.presentar"])
-    sol_user.email = "reintento@frre.utn.test"
-    sol_user.save(update_fields=["email"])
+    sol_user, _ = create_actor(
+        "sol_rec_zero_lock", ["gastos.presentar"], email="reintento@frre.utn.test"
+    )
     _, pag_actor = create_actor("pag_rec_zero_lock", ["gastos.decidir"])
 
     gasto, _, _ = _crear_gasto_pagado(
@@ -428,27 +427,20 @@ def test_recordatorios_deuda_respeta_elegibilidad_cuenta_local_sin_fallback_lega
     settings: Any,
 ) -> None:
     """Cuentas locales rechazadas o sin verificar no reciben recordatorios ni usan User.email."""
-    from django.utils import timezone
-
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
     settings.GASTOS_RENDICION_DIAS_GRACIA = 15
     settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
 
     _, pag_actor = create_actor("pag_rec_local", ["gastos.decidir"])
 
     # 1. Cuenta local RECHAZADA con User.email poblado -> NO debe recibir correo
-    u_rech, _ = create_actor("sol_local_rechazada", ["gastos.presentar"])
+    u_rech, _ = create_actor(
+        "sol_local_rechazada", ["gastos.presentar"], email="local.rechazada@frre.utn.test"
+    )
     u_rech.email = "legado.rechazada@frre.utn.test"
     u_rech.save(update_fields=["email"])
-    CuentaLocal.objects.create(
-        user=u_rech,
-        nombre_completo="Cuenta Rechazada",
-        email="local.rechazada@frre.utn.test",
-        estado=CuentaLocal.Estado.RECHAZADA,
-        email_verificado_en=timezone.now(),
-    )
+    u_rech.cuenta_local.estado = CuentaLocal.Estado.RECHAZADA
+    u_rech.cuenta_local.save(update_fields=["estado"])
     _crear_gasto_pagado(
         solicitante=u_rech,
         pagador_actor=pag_actor,
@@ -460,16 +452,13 @@ def test_recordatorios_deuda_respeta_elegibilidad_cuenta_local_sin_fallback_lega
     )
 
     # 2. Cuenta local APROBADA pero SIN correo verificado y User.email poblado -> NO debe recibir
-    u_sinver, _ = create_actor("sol_local_sinver", ["gastos.presentar"])
+    u_sinver, _ = create_actor(
+        "sol_local_sinver", ["gastos.presentar"], email="local.sinver@frre.utn.test"
+    )
     u_sinver.email = "legado.sinver@frre.utn.test"
     u_sinver.save(update_fields=["email"])
-    CuentaLocal.objects.create(
-        user=u_sinver,
-        nombre_completo="Cuenta Sin Verificar",
-        email="local.sinver@frre.utn.test",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=None,
-    )
+    u_sinver.cuenta_local.email_verificado_en = None
+    u_sinver.cuenta_local.save(update_fields=["email_verificado_en"])
     _crear_gasto_pagado(
         solicitante=u_sinver,
         pagador_actor=pag_actor,
@@ -481,16 +470,11 @@ def test_recordatorios_deuda_respeta_elegibilidad_cuenta_local_sin_fallback_lega
     )
 
     # 3. Cuenta local APROBADA y VERIFICADA -> recibe SOLO en el correo de CuentaLocal
-    u_ok, _ = create_actor("sol_local_ok", ["gastos.presentar"])
+    u_ok, _ = create_actor(
+        "sol_local_ok", ["gastos.presentar"], email="habilitada.local@frre.utn.test"
+    )
     u_ok.email = "legado.viejo@frre.utn.test"
     u_ok.save(update_fields=["email"])
-    CuentaLocal.objects.create(
-        user=u_ok,
-        nombre_completo="Cuenta Habilitada",
-        email="habilitada.local@frre.utn.test",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=timezone.now(),
-    )
     _crear_gasto_pagado(
         solicitante=u_ok,
         pagador_actor=pag_actor,
@@ -518,25 +502,14 @@ def test_recordatorios_deuda_relee_cuenta_dentro_del_bloqueo_si_cambia_durante_l
 ) -> None:
     """Si una cuenta local pasa a RECHAZADA durante el lote, no recibe ni registra recordatorio."""
     from django.core.mail import EmailMultiAlternatives
-    from django.utils import timezone
 
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
     settings.GASTOS_RENDICION_DIAS_GRACIA = 15
     settings.GASTOS_RENDICION_RECORDATORIO_DIAS = 3
 
     _, pag_actor = create_actor("pag_lote_cambio", ["gastos.decidir"])
-    ahora = timezone.now()
 
-    u1, _ = create_actor("sol_lote_1", ["gastos.presentar"])
-    CuentaLocal.objects.create(
-        user=u1,
-        nombre_completo="Primera Cuenta",
-        email="primera@frre.utn.test",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=ahora,
-    )
+    u1, _ = create_actor("sol_lote_1", ["gastos.presentar"], email="primera@frre.utn.test")
     g1, _, _ = _crear_gasto_pagado(
         solicitante=u1,
         pagador_actor=pag_actor,
@@ -547,14 +520,8 @@ def test_recordatorios_deuda_relee_cuenta_dentro_del_bloqueo_si_cambia_durante_l
         con_constancia_atp=False,
     )
 
-    u2, _ = create_actor("sol_lote_2", ["gastos.presentar"])
-    cuenta2 = CuentaLocal.objects.create(
-        user=u2,
-        nombre_completo="Segunda Cuenta",
-        email="segunda@frre.utn.test",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=ahora,
-    )
+    u2, _ = create_actor("sol_lote_2", ["gastos.presentar"], email="segunda@frre.utn.test")
+    cuenta2 = u2.cuenta_local
     g2, _, _ = _crear_gasto_pagado(
         solicitante=u2,
         pagador_actor=pag_actor,

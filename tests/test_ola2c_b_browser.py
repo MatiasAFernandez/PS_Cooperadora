@@ -15,6 +15,7 @@ from django.utils import timezone
 from comunes.models import Circuito
 from identidad.models import CambioBloqueoPresentacion, CuentaLocal
 from identidad.models import TipoCambioPermiso as Tipo
+from tests.soporte_identidad import activar_identidad_local
 
 sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
@@ -101,8 +102,7 @@ def test_e2e_ola2c_b_permisos_usuarios_ux_vivo_y_sin_js(
     settings: Any,
 ) -> None:
     """Verifica 1920/1280/390 Claro/Oscuro, UX-09/16/17, búsqueda en vivo y modo sin JS."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
 
     admin = _crear_cuenta_local(
         "admin_e2e_2cb",
@@ -352,8 +352,7 @@ def test_e2e_ola2c_b_filtro_vivo_foco_quitar_filtros_y_errores_403_500(
     settings: Any,
 ) -> None:
     """Valida DM-1 (contraste checked) y DM-2 (botón Filtrar con foco y fallbacks 500/403)."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
 
     admin = _crear_cuenta_local(
         "admin_dm2_2cb",

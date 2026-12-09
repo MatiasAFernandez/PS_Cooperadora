@@ -11,7 +11,6 @@ from django.core.mail import get_connection
 from django.core.management import call_command
 from django.db import connections
 from django.urls import reverse
-from django.utils import timezone
 
 from avisos.configuracion import PreferenciasAvisosForm
 from avisos.correo import procesar_intencion_correo
@@ -20,13 +19,13 @@ from avisos.services import generar_aviso_facturacion
 from facturacion.cobros import verificar_cobro
 from gastos.services import crear_solicitud_gasto
 from identidad.actividad_usuarios import cambiar_actividad_cuenta
-from identidad.models import CuentaLocal
 from identidad.services import actor_para_usuario
 from tests.facturacion import test_avisos_eventos as eventos
 from tests.facturacion.test_avisos_eventos import correo_simulado as correo_simulado
 from tests.facturacion.test_avisos_observacion import _fallo_smtp, _presentar
 from tests.facturacion.test_cierre import cobro, operador
 from tests.facturacion.test_correccion_cobros import corregir
+from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -52,19 +51,14 @@ def _datos_formulario(form, *desactivar):
 
 @pytest.mark.parametrize("facturacion", [False, True], ids=["gastos", "facturacion"])
 def test_suspender_la_cuenta_mientras_conecta_impide_el_envio(
-    escenario, datos, settings, django_user_model, facturacion,
+    escenario, datos, django_user_model, facturacion,
 ):
-    settings.LOCAL_IDENTITY_ENABLED = True
     receptor = escenario.usuarios["o"]
-    cuenta = CuentaLocal.objects.create(
-        user=receptor, nombre_completo="Operadora de prueba", email="operadora@example.invalid",
-        estado=CuentaLocal.Estado.APROBADA, email_verificado_en=timezone.now(),
-    )
+    cuenta = receptor.cuenta_local
     admin = django_user_model.objects.create_user(username="admin-avisos")
     admin.groups.add(Group.objects.get_or_create(name="local_administracion")[0])
-    CuentaLocal.objects.create(
-        user=admin, nombre_completo="Administración de prueba", email="admin@example.invalid",
-        estado=CuentaLocal.Estado.APROBADA, email_verificado_en=timezone.now(),
+    asegurar_cuenta_local(
+        admin, nombre_completo="Administración de prueba", email="admin@example.invalid",
     )
     with _fallo_smtp():
         if facturacion:

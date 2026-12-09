@@ -17,7 +17,6 @@ from identidad.services import actor_para_usuario
 @pytest.mark.django_db
 def test_correos_cuentas_locales_incluyen_html_utn_sin_nombre_repo(settings):
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
     settings.LOCAL_PUBLIC_BASE_URL = "https://cooperadora.example.invalid"
 
     user_model = get_user_model()

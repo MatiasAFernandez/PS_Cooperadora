@@ -20,7 +20,6 @@ CLAVE = "Clave-sintetica-segura-123!"
 def configuracion_local(settings):
     """Bandera local activa; las pruebas renderizan las plantillas reales."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
 
 
 def _crear_cuenta(

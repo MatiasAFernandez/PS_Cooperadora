@@ -22,6 +22,7 @@ from identidad.datos_usuarios import _limpiar_y_validar_datos
 from identidad.models import CuentaLocal
 from identidad.services import actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -68,7 +69,7 @@ def _campos_dinamicos_demo() -> list[dict[str, Any]]:
 
 
 def test_campos_adicionales_y_respuestas_en_gastos_y_facturacion(settings: Any) -> None:
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     user_model = get_user_model()
     solicitante = user_model.objects.create_user(
         username="sol_dinamico",
@@ -77,6 +78,7 @@ def test_campos_adicionales_y_respuestas_en_gastos_y_facturacion(settings: Any) 
         first_name="Sofía",
         last_name="Méndez",
     )
+    asegurar_cuenta_local(solicitante)
     _asignar_grupos(solicitante, "demo_solicitante", "demo_facturacion_solicitante")
 
     ConfiguracionFormulario.objects.update_or_create(
@@ -169,8 +171,7 @@ def test_campos_adicionales_y_respuestas_en_gastos_y_facturacion(settings: Any) 
 
 
 def test_paginas_error_403_404_autenticado_y_anonimo_y_500_autosuficiente(settings: Any) -> None:
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.LOCAL_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     rf = RequestFactory()
     user_model = get_user_model()
     user = user_model.objects.create_user(username="err_user", password="demo")
@@ -192,12 +193,10 @@ def test_paginas_error_403_404_autenticado_y_anonimo_y_500_autosuficiente(settin
         assert 'id="app-nav"' not in html
 
     # 2. 403 y 404 con sesión iniciada (con sidebar) — HTTP real con DEBUG=False
-    CuentaLocal.objects.create(
-        user=user,
+    asegurar_cuenta_local(
+        user,
         email="err.user@example.invalid",
         nombre_completo="Usuario Error",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=datetime(2026, 11, 20, tzinfo=UTC),
     )
     with override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"]):
         client_auth = Client()

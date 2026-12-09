@@ -13,7 +13,7 @@ from django.utils import timezone
 from avisos.models import Aviso, TipoAviso
 from comunes.models import Circuito, TramiteBase
 from gastos.models import DecisionGasto, EstadoSolicitud, SolicitudGasto
-from identidad.models import CuentaLocal
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -22,7 +22,6 @@ def _crear_usuario(
     username: str,
     *,
     grupos: list[str] | None = None,
-    con_cuenta_local: bool = True,
 ):
     user = User.objects.create_user(
         username=username,
@@ -33,14 +32,7 @@ def _crear_usuario(
     for nombre_grupo in grupos or []:
         grupo, _ = Group.objects.get_or_create(name=nombre_grupo)
         user.groups.add(grupo)
-    if con_cuenta_local:
-        CuentaLocal.objects.create(
-            user=user,
-            email=f"{username}@sintetico.test",
-            nombre_completo=f"Usuario {username}",
-            estado=CuentaLocal.Estado.APROBADA,
-            email_verificado_en=timezone.now(),
-        )
+    asegurar_cuenta_local(user, nombre_completo=f"Usuario {username}")
     return user
 
 
@@ -83,7 +75,7 @@ def _crear_decision(
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_solicitante_ve_decision_historica_cuenta_y_marca_con_timestamp_estable():
     solicitante = _crear_usuario("sol_dec", grupos=["demo_solicitante"])
     operadora = _crear_usuario("op_dec", grupos=["demo_operadora"])
@@ -155,7 +147,7 @@ def test_solicitante_ve_decision_historica_cuenta_y_marca_con_timestamp_estable(
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_autorizacion_lector_admin_anonimo_y_tipos_ajenos_en_decisiones():
     solicitante = _crear_usuario("sol_auth", grupos=["demo_solicitante"])
     operadora = _crear_usuario("op_auth", grupos=["demo_operadora"])
@@ -207,7 +199,7 @@ def test_autorizacion_lector_admin_anonimo_y_tipos_ajenos_en_decisiones():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_csrf_get_no_muta_y_perdida_de_acceso_en_decisiones():
     solicitante = _crear_usuario("sol_csrf", grupos=["demo_solicitante"])
     operadora = _crear_usuario("op_csrf", grupos=["demo_operadora"])
@@ -243,7 +235,7 @@ def test_csrf_get_no_muta_y_perdida_de_acceso_en_decisiones():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_paginacion_y_filtros_en_decisiones():
     solicitante = _crear_usuario("sol_pag", grupos=["demo_solicitante"])
     operadora = _crear_usuario("op_pag_dec", grupos=["demo_operadora"])

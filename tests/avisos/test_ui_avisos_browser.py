@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from avisos.models import Aviso, TipoAviso
 from tests.avisos.test_http import _crear_solicitud, _crear_usuario
+from tests.soporte_identidad import activar_identidad_local
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
@@ -38,7 +39,7 @@ def _crear_contexto_autenticado(browser: Any, servidor: str, sesion: str, **opci
 
 @pytest.fixture
 def bandeja_autenticada(settings):
-    settings.LOCAL_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     usuario = _crear_usuario("op_browser_avisos", grupos=["demo_operadora"], con_cuenta_local=True)
     solicitante = _crear_usuario("sol_browser_avisos", grupos=["demo_solicitante"])
     avisos = [

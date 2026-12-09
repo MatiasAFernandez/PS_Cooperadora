@@ -37,12 +37,14 @@ from gastos.models_historicos import (
 from gastos.reportes_historicos import contexto_reporte_historico
 from gestion import previa_historica
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
 
 
 def _usuario(nombre, *grupos):
     usuario = get_user_model().objects.create_user(username=nombre, email=f"{nombre}@example.test")
+    asegurar_cuenta_local(usuario)
     usuario.groups.set([Group.objects.get_or_create(name=grupo)[0] for grupo in grupos])
     return usuario
 
@@ -309,9 +311,7 @@ def test_reporte_corte_local_combinado_ipc_y_filtros():
 
 
 @pytest.fixture
-def entorno_historicos(settings, monkeypatch, tmp_path):
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.LOCAL_IDENTITY_ENABLED = True
+def entorno_historicos(monkeypatch, tmp_path):
     monkeypatch.setattr(previa_historica, "_storage", lambda: FileSystemStorage(location=tmp_path))
     return reverse("gestion:configuracion_historicos"), reverse("gestion:reporte_historico")
 

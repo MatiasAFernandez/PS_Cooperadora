@@ -18,6 +18,7 @@ from documentos.services import incorporar
 from gastos.models import DecisionGasto, EstadoSolicitud
 from identidad.services import Actor
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
 
@@ -63,7 +64,7 @@ def test_resolver_actores_visibles_internos_y_solicitante() -> None:
 def test_historial_detalle_gasto_muestra_nombres_internos_y_etiquetas_neutrales(
     settings: Any,
 ) -> None:
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     user_model = get_user_model()
     solicitante = user_model.objects.create_user(
         username="sol_hist_gasto",
@@ -77,6 +78,8 @@ def test_historial_detalle_gasto_muestra_nombres_internos_y_etiquetas_neutrales(
         first_name="Elena",
         last_name="Vargas",
     )
+    asegurar_cuenta_local(solicitante)
+    asegurar_cuenta_local(operadora)
     _asignar_grupos(solicitante, "demo_solicitante")
     _asignar_grupos(operadora, "demo_operadora")
 
@@ -118,7 +121,7 @@ def test_historial_detalle_gasto_muestra_nombres_internos_y_etiquetas_neutrales(
 def test_historial_revision_documental_muestra_nombres_internos_y_neutrales(
     settings: Any, tmp_path: Any
 ) -> None:
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado_hist"
     user_model = get_user_model()
     solicitante = user_model.objects.create_user(
@@ -133,6 +136,8 @@ def test_historial_revision_documental_muestra_nombres_internos_y_neutrales(
         first_name="Marta",
         last_name="Benítez",
     )
+    asegurar_cuenta_local(solicitante)
+    asegurar_cuenta_local(revisora)
     _asignar_grupos(
         solicitante,
         "demo_solicitante",

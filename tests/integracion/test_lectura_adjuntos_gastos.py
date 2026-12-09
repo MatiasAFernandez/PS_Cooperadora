@@ -18,12 +18,14 @@ from gastos.models import PagoExterno
 from gastos.payments import consultar_pago_externo, registrar_pago_externo
 from gastos.services import cerrar_solicitud_gasto
 from identidad.services import actor_para_usuario
+from tests.soporte_identidad import asegurar_cuenta_local
 from tests.soporte_pagos import pdf_comprobante, pdf_constancia
 
 
 @pytest.fixture
 def lector(escenario_comun):
     usuario = get_user_model().objects.create_user(username="demo_l")
+    asegurar_cuenta_local(usuario)
     usuario.groups.add(
         Group.objects.get_or_create(name="demo_lectura")[0],
         Group.objects.get_or_create(name="demo_facturacion_lectura")[0],

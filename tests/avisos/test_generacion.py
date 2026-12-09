@@ -21,6 +21,7 @@ from gastos.models import EstadoSolicitud, SolicitudGasto
 from gastos.services import crear_solicitud_gasto
 from identidad.models import CuentaLocal
 from identidad.services import Actor
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -32,7 +33,7 @@ def _crear_usuario(
     is_active: bool = True,
     is_staff: bool = False,
     is_superuser: bool = False,
-    con_cuenta_local: bool = False,
+    con_cuenta_local: bool = True,
     estado_local: str = CuentaLocal.Estado.APROBADA,
     email_verificado: bool = True,
 ):
@@ -48,13 +49,12 @@ def _crear_usuario(
         grupo, _ = Group.objects.get_or_create(name=nombre_grupo)
         user.groups.add(grupo)
     if con_cuenta_local:
-        CuentaLocal.objects.create(
-            user=user,
-            email=f"{username}@sintetico.test",
-            nombre_completo=f"Usuario {username}",
-            estado=estado_local,
-            email_verificado_en=timezone.now() if email_verificado else None,
-        )
+        cuenta = asegurar_cuenta_local(user, nombre_completo=f"Usuario {username}")
+        if estado_local != CuentaLocal.Estado.APROBADA or not email_verificado:
+            cuenta.estado = estado_local
+            if not email_verificado:
+                cuenta.email_verificado_en = None
+            cuenta.save(update_fields=["estado", "email_verificado_en"])
     return user
 
 
@@ -78,8 +78,8 @@ def _crear_solicitud_directa(solicitante, numero: int = 1001) -> SolicitudGasto:
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
-def test_destinatarios_locales_demo_y_exclusiones():
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
+def test_destinatarios_locales_y_exclusiones():
     autor = _crear_usuario(
         "autor_op",
         grupos=["demo_operadora", "demo_solicitante"],
@@ -92,19 +92,17 @@ def test_destinatarios_locales_demo_y_exclusiones():
         estado_local=CuentaLocal.Estado.APROBADA,
         email_verificado=True,
     )
-    op_demo_valido = _crear_usuario(
-        "op_demo_ok",
+    otro_op_local = _crear_usuario(
+        "otro_op_local",
         grupos=["demo_operadora"],
-        con_cuenta_local=False,
     )
     # Exclusiones
-    _crear_usuario("solo_lectura", grupos=["demo_lectura"], con_cuenta_local=False)
+    _crear_usuario("solo_lectura", grupos=["demo_lectura"])
     _crear_usuario(
         "staff_sin_cap",
         grupos=[],
         is_staff=True,
         is_superuser=True,
-        con_cuenta_local=False,
     )
     _crear_usuario(
         "local_admin",
@@ -144,7 +142,7 @@ def test_destinatarios_locales_demo_y_exclusiones():
     destinatarios = set(
         Aviso.objects.filter(solicitud_id=solicitud.pk).values_list("destinatario_id", flat=True)
     )
-    assert destinatarios == {op_local_valido.pk, op_demo_valido.pk}
+    assert destinatarios == {op_local_valido.pk, otro_op_local.pk}
 
     aviso = Aviso.objects.get(destinatario=op_local_valido, solicitud_id=solicitud.pk)
     assert aviso.tipo == TipoAviso.NUEVA_SOLICITUD_GASTO
@@ -152,11 +150,11 @@ def test_destinatarios_locales_demo_y_exclusiones():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=False)
-def test_respeta_flags_identidad_demo_deshabilitado():
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
+def test_operadora_sin_cuenta_local_no_recibe_avisos():
     autor = _crear_usuario("autor_f", grupos=["demo_solicitante"], con_cuenta_local=True)
     op_local = _crear_usuario("op_local_f", grupos=["demo_operadora"], con_cuenta_local=True)
-    _crear_usuario("op_demo_f", grupos=["demo_operadora"], con_cuenta_local=False)
+    _crear_usuario("op_sin_cuenta", grupos=["demo_operadora"], con_cuenta_local=False)
 
     solicitud = _crear_solicitud_directa(autor, numero=2002)
     creados = generar_aviso_nueva_solicitud(solicitud.pk)
@@ -166,21 +164,21 @@ def test_respeta_flags_identidad_demo_deshabilitado():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=False, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=False)
 def test_respeta_flags_identidad_local_deshabilitado_sin_fallback():
-    autor = _crear_usuario("autor_l", grupos=["demo_solicitante"], con_cuenta_local=False)
-    _crear_usuario("op_local_l", grupos=["demo_operadora"], con_cuenta_local=True)
-    op_demo = _crear_usuario("op_demo_l", grupos=["demo_operadora"], con_cuenta_local=False)
+    autor = _crear_usuario("autor_l", grupos=["demo_solicitante"])
+    _crear_usuario("op_local_l", grupos=["demo_operadora"])
+    _crear_usuario("op_sin_cuenta_l", grupos=["demo_operadora"], con_cuenta_local=False)
 
     solicitud = _crear_solicitud_directa(autor, numero=2003)
     creados = generar_aviso_nueva_solicitud(solicitud.pk)
 
-    assert creados == 1
-    assert list(Aviso.objects.values_list("destinatario_id", flat=True)) == [op_demo.pk]
+    assert creados == 0
+    assert not Aviso.objects.exists()
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_idempotencia_preserva_fecha_leida():
     autor = _crear_usuario("autor_i", grupos=["demo_solicitante"], con_cuenta_local=True)
     op = _crear_usuario("op_i", grupos=["demo_operadora"], con_cuenta_local=True)
@@ -199,7 +197,7 @@ def test_idempotencia_preserva_fecha_leida():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_creacion_real_dispara_callback_on_commit(django_capture_on_commit_callbacks):
     solicitante = _crear_usuario("sol_real", grupos=["demo_solicitante"], con_cuenta_local=True)
     op = _crear_usuario("op_real", grupos=["demo_operadora"], con_cuenta_local=True)
@@ -221,7 +219,7 @@ def test_creacion_real_dispara_callback_on_commit(django_capture_on_commit_callb
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_outer_rollback_no_crea_avisos(django_capture_on_commit_callbacks):
     solicitante = _crear_usuario("sol_rb", grupos=["demo_solicitante"], con_cuenta_local=True)
     _crear_usuario("op_rb", grupos=["demo_operadora"], con_cuenta_local=True)
@@ -248,7 +246,7 @@ def test_outer_rollback_no_crea_avisos(django_capture_on_commit_callbacks):
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_fallo_callback_no_pierde_solicitud_y_reintento_recupera(
     django_capture_on_commit_callbacks,
     caplog,

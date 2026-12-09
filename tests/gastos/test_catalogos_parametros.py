@@ -22,6 +22,7 @@ from gastos.services import (
 )
 from identidad.services import actor_para_usuario
 from tests.gastos.conftest import issue_csrf_credentials
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -290,6 +291,7 @@ def test_gestion_catalogos_permisos(
 
     # 5. Usuario con gastos.registrar_pago -> 200 OK
     user_pago = User.objects.create_user(username="pagador", password=password)
+    asegurar_cuenta_local(user_pago)
     user_pago.groups.add(grupo_pago)
     client.login(username="pagador", password=password)
     resp_pagador = client.get(url)

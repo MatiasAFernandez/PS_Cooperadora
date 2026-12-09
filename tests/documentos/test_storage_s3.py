@@ -20,6 +20,7 @@ from documentos.services import AlmacenamientoNoDisponible, almacenamiento, inco
 from documentos.storage import AlmacenamientoPrivadoS3
 from identidad.services import actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 BUCKET = "documentos-privados"
 PREFIJO = "staging/cooperadora"
@@ -305,8 +306,9 @@ def backend_s3(configuracion_s3, cliente_s3, monkeypatch):
 
 @pytest.fixture
 def adjunto_gasto(settings, client, django_user_model):
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     usuario = django_user_model.objects.create_user(username="solicitante_s3")
+    asegurar_cuenta_local(usuario)
     for grupo in ("demo_solicitante", "demo_documentos_aporte", "demo_documentos_descarga"):
         usuario.groups.add(Group.objects.get_or_create(name=grupo)[0])
     gasto = crear_gasto_sintetico(

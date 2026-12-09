@@ -263,9 +263,8 @@ def test_formulario_inicial_conserva_el_correo_de_destino_normalizado(
     user, actor = create_actor(
         "titular_correo_destino",
         ["gastos.presentar", "gastos.consultar_propias"],
+        email="correo.sesion@example.test",
     )
-    user.email = "correo.sesion@example.test"
-    user.save(update_fields=["email"])
     client = auth_client(user, actor)
 
     response = client.post(

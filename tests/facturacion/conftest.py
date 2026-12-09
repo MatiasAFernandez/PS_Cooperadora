@@ -4,24 +4,35 @@ from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
+from django.contrib.auth.models import Group
 
-from identidad.services import GROUP_CAPABILITIES, Actor
+from identidad.services import GROUP_CAPABILITIES, actor_para_usuario
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 
 @pytest.fixture
-def escenario(settings, tmp_path):
-    settings.DEMO_IDENTITY_ENABLED = True
+def escenario(db, settings, tmp_path):
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
-    call_command("preparar_identidad_demo", facturacion=True, verbosity=0)
+    grupos = {nombre: Group.objects.get_or_create(name=nombre)[0] for nombre in GROUP_CAPABILITIES}
+    documentos = ("demo_documentos_aporte", "demo_documentos_metadatos", "demo_documentos_descarga")
+    cuentas = {
+        "a": ("solicitante.a", "demo_solicitante", "demo_facturacion_solicitante"),
+        "b": ("solicitante.b", "demo_solicitante", "demo_facturacion_solicitante"),
+        "o": ("operador.o", "demo_operadora", "demo_facturacion_operadora"),
+        "l": ("lectura.l", "demo_lectura", "demo_facturacion_lectura"),
+    }
     usuarios, actores = {}, {}
-    for sufijo in ("a", "b", "o", "l"):
-        user = get_user_model().objects.get(username=f"demo_{sufijo}")
-        capacidades = frozenset().union(
-            *(GROUP_CAPABILITIES[g] for g in user.groups.values_list("name", flat=True))
+    for sufijo, (correo, grupo, grupo_facturacion) in cuentas.items():
+        user = get_user_model().objects.create_user(
+            username=f"demo_{sufijo}", email=f"{correo}@example.invalid",
         )
+        user.groups.add(grupos[grupo], grupos[grupo_facturacion])
+        if sufijo != "l":
+            user.groups.add(*(grupos[nombre] for nombre in documentos))
+        asegurar_cuenta_local(user)
         usuarios[sufijo] = user
-        actores[sufijo] = Actor(user.pk, capacidades, user.email)
+        actores[sufijo] = actor_para_usuario(user)
     return SimpleNamespace(
         usuarios=usuarios,
         actores=actores,

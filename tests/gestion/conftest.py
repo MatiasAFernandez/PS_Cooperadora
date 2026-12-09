@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 
 from tests.facturacion.conftest import datos, escenario  # noqa: F401
+from tests.soporte_identidad import asegurar_cuenta_local
 
 
 @pytest.fixture
@@ -14,6 +15,7 @@ def administrador(request):
     user = get_user_model().objects.create_user(
         username="administrador_sintetico", email="admin@example.invalid"
     )
+    asegurar_cuenta_local(user)
     user.groups.set(contexto.usuarios["o"].groups.all())
     user.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
     actor = replace(
