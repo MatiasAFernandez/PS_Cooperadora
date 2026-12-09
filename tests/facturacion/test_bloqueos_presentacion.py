@@ -205,7 +205,7 @@ def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenari
     assert admin.post(
         config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
     ).status_code == 403
-    operador.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
+    operador.groups.add(Group.objects.get_or_create(name="gestion_configuracion")[0])
     redireccion = admin.get(reverse("gestion:permisos"))
     assert redireccion.status_code == 302 and redireccion.url == parametros_url
     pagina = admin.get(config_url, {"seccion": "parametros"})
@@ -256,9 +256,9 @@ def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenari
 
 def test_listado_filtra_por_nombre_correo_y_circuito(cuentas):
     otra = cuentas["otra"]
-    otra.user.groups.set([Group.objects.create(name="demo_solicitante")])
+    otra.user.groups.set([Group.objects.create(name="gastos_solicitante")])
     titular = cuentas["titular"]
-    titular.user.groups.set([Group.objects.create(name="demo_facturacion_solicitante")])
+    titular.user.groups.set([Group.objects.create(name="facturacion_solicitante")])
     client = _cliente(cuentas["admin"])
     url = reverse("gestion:permisos")
 
@@ -616,7 +616,7 @@ def test_administrador_local_lista_y_gestiona_solicitantes(escenario, datos):
     cuenta.nombre_completo = "Ana Sintética"
     cuenta.save(update_fields=["nombre_completo"])
     otra = escenario.usuarios["b"]
-    otra.groups.remove(Group.objects.get(name="demo_facturacion_solicitante"))
+    otra.groups.remove(Group.objects.get(name="facturacion_solicitante"))
     url = reverse("gestion:permisos")
     detalle = reverse("gestion:permisos_solicitante", args=[cuenta.pk])
 
@@ -635,7 +635,7 @@ def test_administrador_local_lista_y_gestiona_solicitantes(escenario, datos):
     assert len(admin.get(url, {"circuito": Circuito.GASTO}).context["filas"]) == 2
 
     operador = escenario.usuarios["o"]
-    operador.groups.add(Group.objects.get(name="demo_administracion"))
+    operador.groups.add(Group.objects.get(name="gestion_configuracion"))
     config = Client()
     config.force_login(operador)
     resp_cfg = config.get(url)

@@ -41,16 +41,16 @@ def personal_con_solicitante(db, settings, tmp_path):
     asegurar_cuenta_local(personal)
     asegurar_cuenta_local(tercero)
     for nombre in (
-        "demo_solicitante",
-        "demo_facturacion_solicitante",
-        "demo_operadora",
-        "demo_facturacion_operadora",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "gastos_solicitante",
+        "facturacion_solicitante",
+        "gastos_operacion",
+        "facturacion_operacion",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     ):
         personal.groups.add(Group.objects.get_or_create(name=nombre)[0])
-    tercero.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
+    tercero.groups.add(Group.objects.get_or_create(name="gastos_solicitante")[0])
     centro, _ = CentroCosto.objects.get_or_create(
         codigo="COOP_TEST", defaults={"nombre": "Cooperadora Test", "activo": True}
     )
@@ -156,7 +156,7 @@ def test_personal_puede_cargar_presupuesto_en_gasto_propio_y_selector_lo_oculta_
     assert resp_prohibida.status_code == 403
 
     # Un solicitante común tampoco puede declarar INTERNO_COOPERADORA (HTTP 403).
-    tercero.groups.add(Group.objects.get_or_create(name="demo_documentos_aporte")[0])
+    tercero.groups.add(Group.objects.get_or_create(name="documentos_aporte")[0])
     cliente_tercero = Client()
     cliente_tercero.force_login(tercero)
     resp_tercero_prohibida = cliente_tercero.post(
@@ -175,7 +175,7 @@ def test_personal_con_solicitante_presenta_facturacion_con_anexo_y_comprobante(
     personal_con_solicitante,
 ):
     personal, _tercero, _centro, cliente = personal_con_solicitante
-    personal.groups.add(Group.objects.get_or_create(name="demo_administracion")[0])
+    personal.groups.add(Group.objects.get_or_create(name="gestion_configuracion")[0])
     actor_personal = actor_para_usuario(personal)
     assert actor_personal is not None
     revision, _ = configuracion("FACTURACION")

@@ -79,7 +79,7 @@ def test_campos_adicionales_y_respuestas_en_gastos_y_facturacion(settings: Any) 
         last_name="Méndez",
     )
     asegurar_cuenta_local(solicitante)
-    _asignar_grupos(solicitante, "demo_solicitante", "demo_facturacion_solicitante")
+    _asignar_grupos(solicitante, "gastos_solicitante", "facturacion_solicitante")
 
     ConfiguracionFormulario.objects.update_or_create(
         circuito="GASTO", defaults={"revision": 3, "campos": _campos_dinamicos_demo()}
@@ -175,7 +175,7 @@ def test_paginas_error_403_404_autenticado_y_anonimo_y_500_autosuficiente(settin
     rf = RequestFactory()
     user_model = get_user_model()
     user = user_model.objects.create_user(username="err_user", password="demo")
-    _asignar_grupos(user, "demo_solicitante")
+    _asignar_grupos(user, "gastos_solicitante")
 
     # 1. 403 y 404 sin sesión
     req_anon = rf.get("/ruta-inexistente/")

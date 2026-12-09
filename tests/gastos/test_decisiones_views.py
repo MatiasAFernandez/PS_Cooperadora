@@ -645,7 +645,7 @@ def test_t04_15_combinacion_grupos_auto_decision_retorna_403(
     """
     # Otorgar al usuario A pertenencia a operadora además de solicitante
     user_a = solicitud_a.solicitante
-    user_a.groups.add(demo_groups["demo_operadora"])
+    user_a.groups.add(demo_groups["gastos_operacion"])
 
     client_a, token_a = csrf_auth_client(user_a)
     url = reverse("gastos:decidir", kwargs={"pk": solicitud_a.pk})

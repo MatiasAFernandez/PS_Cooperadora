@@ -198,7 +198,7 @@ def test_post_actualiza_perfiles_registra_historia_y_conserva_estados_y_filtros(
     usuario_objetivo.refresh_from_db()
     usuario_objetivo.user.refresh_from_db()
     grupos = set(usuario_objetivo.user.groups.values_list("name", flat=True))
-    assert grupos == {"demo_operadora", "demo_facturacion_lectura"}
+    assert grupos == {"gastos_operacion", "facturacion_lectura"}
     assert "local_administracion" not in grupos
     assert usuario_objetivo.estado == CuentaLocal.Estado.PENDIENTE
     assert usuario_objetivo.email_verificado_en is None
@@ -212,14 +212,14 @@ def test_post_actualiza_perfiles_registra_historia_y_conserva_estados_y_filtros(
 
 
 def test_guardar_vacio_preserva_grupos_ajenos_sin_exponer_internos(admin_client, usuario_objetivo):
-    grupo_ajeno, _ = Group.objects.get_or_create(name="demo_solicitante")
+    grupo_ajeno, _ = Group.objects.get_or_create(name="gastos_solicitante")
     usuario_objetivo.user.groups.add(grupo_ajeno)
 
     url = reverse("cuentas:usuario_perfiles", args=[usuario_objetivo.pk])
     get_resp = admin_client.get(url)
     get_html = get_resp.content.decode()
     assert "Se conservan otros permisos que esta pantalla no modifica." in get_html
-    assert "demo_solicitante" not in get_html
+    assert "gastos_solicitante" not in get_html
 
     referencia = _extraer_referencia(get_html)
     post_resp = admin_client.post(
@@ -234,11 +234,11 @@ def test_guardar_vacio_preserva_grupos_ajenos_sin_exponer_internos(admin_client,
     ficha_html = post_resp.content.decode()
     assert "Sin perfiles del catálogo asignados." in ficha_html
     assert "Se conservan otros permisos que esta pantalla no modifica." in ficha_html
-    assert "demo_solicitante" not in ficha_html
+    assert "gastos_solicitante" not in ficha_html
     assert "sin acceso" not in ficha_html.lower()
 
     grupos = set(usuario_objetivo.user.groups.values_list("name", flat=True))
-    assert grupos == {"demo_solicitante"}
+    assert grupos == {"gastos_solicitante"}
 
 
 def test_post_invalido_conserva_entradas_y_rechaza_csrf_sin_token(
@@ -324,7 +324,7 @@ def test_noop_y_referencia_obsoleta_409_sin_escrituras(admin_client, usuario_obj
     html_409 = resp_409.content.decode()
     assert "Recargar formulario" in html_409
     assert "Intento obsoleto." in html_409
-    assert set(usuario_objetivo.user.groups.values_list("name", flat=True)) == {"demo_operadora"}
+    assert set(usuario_objetivo.user.groups.values_list("name", flat=True)) == {"gastos_operacion"}
     assert CambioPerfilesCuentaLocal.objects.filter(cuenta=usuario_objetivo).count() == 1
 
 

@@ -145,7 +145,7 @@ def test_reversion_denegada_segun_alcance_titularidad_y_csrf(
         assert _panel_reversion(cliente.get(detalle)) is None
         assert cliente.post(decidir, datos).status_code == 403
 
-    titular.groups.add(demo_groups["demo_operadora"])
+    titular.groups.add(demo_groups["gastos_operacion"])
     cliente_titular = auth_client(titular)
     assert _panel_reversion(cliente_titular.get(detalle)) is None
     assert cliente_titular.post(decidir, datos).status_code == 403

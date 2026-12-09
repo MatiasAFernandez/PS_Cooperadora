@@ -103,7 +103,7 @@ def test_envio_comprobantes_proveedor_exito_adjuntos_autorizacion_y_no_bloquea_c
     pag_user, pag_actor = create_actor(
         "pagador_envio_prov", ["gastos.decidir", "gastos.consultar_todas"]
     )
-    for gname in ("demo_gastos_pago", "demo_documentos_descarga", "demo_documentos_metadatos"):
+    for gname in ("gastos_pago", "documentos_descarga", "documentos_metadatos"):
         g, _ = Group.objects.get_or_create(name=gname)
         pag_user.groups.add(g)
 

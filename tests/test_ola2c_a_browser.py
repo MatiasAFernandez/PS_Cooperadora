@@ -86,7 +86,7 @@ def test_e2e_ola2c_a_hub_configuracion_editor_claro_oscuro_y_sin_js(
         last_name="Configuradora",
     )
     asegurar_cuenta_local(user)
-    for grp in ("demo_administracion", "demo_gastos_pago"):
+    for grp in ("gestion_configuracion", "gastos_pago"):
         user.groups.add(Group.objects.get_or_create(name=grp)[0])
 
     CentroCosto.objects.create(codigo="lab-2ca", nombre="Laboratorio 2C-A", activo=True)

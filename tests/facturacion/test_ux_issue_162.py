@@ -157,7 +157,7 @@ def test_formulario_descarta_ayuda_anterior_y_conserva_una_aclaracion_configurad
 def test_comprobante_form_migra_selector_pdf_y_preserva_origen_otro_y_conformidad(escenario, datos):
     solicitud = _presentar(escenario, datos)
     operador = escenario.usuarios["o"]
-    operador.groups.add(Group.objects.get(name="demo_documentos_revision"))
+    operador.groups.add(Group.objects.get(name="documentos_revision"))
     cliente = Client()
     cliente.force_login(operador)
 
@@ -235,9 +235,9 @@ def test_corregir_cobro_y_actualizar_respaldo_migran_selector_sin_romper_flujo(e
     solicitud = _presentar(escenario, datos)
     operador = escenario.usuarios["o"]
     operador.groups.add(
-        Group.objects.get(name="demo_documentos_revision"),
-        Group.objects.get(name="demo_verificacion_cobros"),
-        Group.objects.get(name="demo_resolucion_facturacion"),
+        Group.objects.get(name="documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="facturacion_resolucion"),
     )
     comp = factura(escenario, solicitud)
     aceptar(escenario, comp.documento)

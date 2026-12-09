@@ -224,7 +224,7 @@ def test_c01_no_ofrece_ni_verifica_revision_negativa(revision, resultado):
 
 def test_http_csrf_resultados_historial_y_revocacion(revision):
     e = revision
-    e.staff.groups.add(Group.objects.get_or_create(name="demo_documentos_revision")[0])
+    e.staff.groups.add(Group.objects.get_or_create(name="documentos_revision")[0])
     cliente = Client(enforce_csrf_checks=True)
     cliente.force_login(e.staff)
     url = reverse("documentos:revision", args=[e.documento.pk])
@@ -251,7 +251,7 @@ def test_http_csrf_resultados_historial_y_revocacion(revision):
     assert "<span>Volver a la solicitud</span></a>" in html
     assert "RECHAZADO" in html and "&lt;script&gt;" in html
     assert "<script>ficticio</script>" not in html
-    e.staff.groups.remove(Group.objects.get(name="demo_documentos_revision"))
+    e.staff.groups.remove(Group.objects.get(name="documentos_revision"))
     assert cliente.post(url, dict(datos, revision_esperada=1)).status_code == 403
     assert RevisionDocumento.objects.count() == 1
     ajeno = Client()
@@ -352,7 +352,7 @@ def test_revision_requiere_capacidad_explicita_y_no_otorga_pago(escenario_factur
     actor = resolve_actor(cliente.get(url).wsgi_request)
     assert "documentos.revisar" not in actor.capabilities
 
-    user.groups.add(Group.objects.get(name="demo_documentos_revision"))
+    user.groups.add(Group.objects.get(name="documentos_revision"))
     actor = resolve_actor(cliente.get(url).wsgi_request)
     assert "documentos.revisar" in actor.capabilities
     assert "gastos.registrar_pago" not in actor.capabilities
@@ -362,8 +362,8 @@ def test_revision_ui_independiente_visor_y_d4_colapsado(revision):
     """Inc 8A: base.html propio, visor compartido, ?bandeja= y <details> tras revisión."""
     e = revision
     e.staff.groups.add(
-        Group.objects.get_or_create(name="demo_documentos_revision")[0],
-        Group.objects.get_or_create(name="demo_documentos_descarga")[0],
+        Group.objects.get_or_create(name="documentos_revision")[0],
+        Group.objects.get_or_create(name="documentos_descarga")[0],
     )
     cliente = Client()
     cliente.force_login(e.staff)
@@ -384,7 +384,7 @@ def test_revision_ui_independiente_visor_y_d4_colapsado(revision):
     assert "data-revision-reopen" not in html_pendiente
 
     # Sin permiso de descarga no debe exponer visor ni botón de descarga
-    e.staff.groups.remove(Group.objects.get(name="demo_documentos_descarga"))
+    e.staff.groups.remove(Group.objects.get(name="documentos_descarga"))
     html_sin_descarga = cliente.get(url).content.decode()
     assert "data-visor-doc-trigger" not in html_sin_descarga
     assert "Descargar esta versión" not in html_sin_descarga
@@ -425,7 +425,7 @@ def test_revision_cobro_usa_verbo_verificar_ingreso(escenario_comun):
         tipo="COMPROBANTE_COBRO",
         procedencia="SOLICITANTE",
     )
-    e.staff.groups.add(Group.objects.get_or_create(name="demo_documentos_revision")[0])
+    e.staff.groups.add(Group.objects.get_or_create(name="documentos_revision")[0])
     cliente = Client()
     cliente.force_login(e.staff)
     html = cliente.get(reverse("documentos:revision", args=[doc_cobro.pk])).content.decode()

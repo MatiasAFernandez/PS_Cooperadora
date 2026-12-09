@@ -34,7 +34,7 @@ def test_detalle_layout_d5_actores_cuit_y_propagacion_bandeja(escenario, datos):
     operador_user.first_name = "Operadora"
     operador_user.last_name = "Demo"
     operador_user.save(update_fields=["first_name", "last_name"])
-    operador_user.groups.add(Group.objects.get(name="demo_documentos_revision"))
+    operador_user.groups.add(Group.objects.get(name="documentos_revision"))
 
     comp = factura(escenario, solicitud)
     cob = cobro(escenario, solicitud, confirmar=False)
@@ -96,9 +96,9 @@ def test_guarda_cierre_d5_deshabilitada_con_pendientes_y_confirmacion_sin_spec(e
     solicitud = _presentar(escenario, datos)
     operador_user = escenario.usuarios["o"]
     operador_user.groups.add(
-        Group.objects.get(name="demo_documentos_revision"),
-        Group.objects.get(name="demo_verificacion_cobros"),
-        Group.objects.get(name="demo_resolucion_facturacion"),
+        Group.objects.get(name="documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="facturacion_resolucion"),
     )
     cliente = Client()
     cliente.force_login(operador_user)
@@ -163,8 +163,8 @@ def test_defaults_d5_selects_y_explicacion_inline_checkboxes(escenario, datos):
     solicitud = _presentar(escenario, datos)
     operador_user = escenario.usuarios["o"]
     operador_user.groups.add(
-        Group.objects.get(name="demo_documentos_revision"),
-        Group.objects.get(name="demo_verificacion_cobros"),
+        Group.objects.get(name="documentos_revision"),
+        Group.objects.get(name="facturacion_verificacion_cobros"),
     )
     cliente = Client()
     cliente.force_login(operador_user)

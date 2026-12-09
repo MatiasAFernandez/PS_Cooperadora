@@ -223,7 +223,7 @@ def test_crud_proveedores_frecuentes_autorizacion_validacion_y_toggle(
     adm_user, adm_actor = create_actor(
         "tesorero_prov", ["gastos.decidir", "gastos.registrar_pago"]
     )
-    grupo_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    grupo_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     adm_user.groups.add(grupo_pago)
     adm_client = auth_client(adm_user, adm_actor)
 
@@ -375,7 +375,7 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     tes_user, tes_actor = create_actor(
         "tes_prov_post", ["gastos.consultar_todas", "gastos.registrar_pago"]
     )
-    grupo_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    grupo_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     tes_user.groups.add(grupo_pago)
     sol_client = auth_client(sol_user, sol_actor)
     tes_client = auth_client(tes_user, tes_actor)
@@ -471,7 +471,7 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
 def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuracion(
     create_actor: Any, auth_client: Any
 ) -> None:
-    """demo_operadora y demo_administracion no ven ni modifican datos bancarios del catálogo."""
+    """gastos_operacion y gestion_configuracion no ven ni modifican datos bancarios del catálogo."""
     cbu_privado = "CBU.PRIVADO.CATALOGO.555999"
     correo_privado = "pagos.privados@proveedor-cat.test"
     prov = ProveedorFrecuente.objects.create(
@@ -487,7 +487,7 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
     url_gestion = reverse("gastos:proveedores_frecuentes_gestion")
     url_toggle = reverse("gastos:proveedor_frecuente_toggle", kwargs={"pk": prov.pk})
 
-    # 1. Operadora solo decisión (demo_operadora, SIN gastos.registrar_pago)
+    # 1. Operadora solo decisión (gastos_operacion, SIN gastos.registrar_pago)
     op_user, op_actor = create_actor(
         "op_sin_pago_cat", ["gastos.decidir", "gastos.consultar_todas"]
     )
@@ -503,9 +503,9 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
     assert resp_op_post.status_code == 403
     assert op_client.post(url_toggle).status_code == 403
 
-    # 2. Administración solo configuración (demo_administracion, SIN gastos.registrar_pago)
+    # 2. Administración solo configuración (gestion_configuracion, SIN gastos.registrar_pago)
     cfg_user, cfg_actor = create_actor("cfg_sin_pago_cat", [])
-    g_cfg, _ = Group.objects.get_or_create(name="demo_administracion")
+    g_cfg, _ = Group.objects.get_or_create(name="gestion_configuracion")
     cfg_user.groups.add(g_cfg)
     cfg_client = auth_client(cfg_user, cfg_actor)
     resp_cfg_get = cfg_client.get(url_config)
@@ -520,7 +520,7 @@ def test_catalogo_proveedores_restringido_a_tesoreria_en_catalogos_y_configuraci
 
     # 3. Tesorería (gastos.registrar_pago + gestion.configurar) accede en ambas vistas
     tes_user, tes_actor = create_actor("tes_con_pago_cat", ["gastos.registrar_pago"])
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     tes_user.groups.add(g_pago, g_cfg)
     tes_client = auth_client(tes_user, tes_actor)
     for url in (url_catalogos_proveedores, f"{url_config}?seccion=proveedores"):
@@ -612,7 +612,7 @@ def test_proveedor_frecuente_concurrencia_nombre_duplicado_devuelve_error_recupe
 
     # En la vista HTTP POST, un IntegrityError de carrera devuelve 400 con error en 'nombre'
     tes_user, tes_actor = create_actor("tes_conc_prov", ["gastos.registrar_pago"])
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     tes_user.groups.add(g_pago)
     tes_client = auth_client(tes_user, tes_actor)
 

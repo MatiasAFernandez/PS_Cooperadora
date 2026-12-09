@@ -148,10 +148,10 @@ def test_detalle_gasto_respuestas_dentro_estado_cerrada_neutro_y_sin_legado(
 def test_detalle_gasto_visor_documentos_y_privacidad_titular(create_actor: Any) -> None:
     """Documentos en detalle ofrece Ver archivo solo con documentos.recuperar_contenido."""
     solicitante, _ = create_actor("sol_visor_inc8a", ["gastos.presentar"])
-    for grupo in ("demo_documentos_aporte", "demo_documentos_metadatos"):
+    for grupo in ("documentos_aporte", "documentos_metadatos"):
         solicitante.groups.add(Group.objects.get_or_create(name=grupo)[0])
     operador, _ = create_actor("op_visor_inc8a", ["gastos.decidir"])
-    for grupo in ("demo_documentos_metadatos", "demo_documentos_descarga"):
+    for grupo in ("documentos_metadatos", "documentos_descarga"):
         operador.groups.add(Group.objects.get_or_create(name=grupo)[0])
 
     gasto = crear_gasto_sintetico(
@@ -186,7 +186,7 @@ def test_corregir_y_cerrar_conservan_navegacion_sidebar(create_actor: Any) -> No
     """Regresión Inc 8A: /corregir/ y /cerrar/ pasan actor y renderizan la barra lateral."""
     solicitante, _ = create_actor("sol_nav_inc8a", ["gastos.presentar"])
     operador, _ = create_actor("op_nav_inc8a", ["gastos.decidir"])
-    for grupo in ("demo_gastos_cierre", "demo_documentos_metadatos"):
+    for grupo in ("gastos_cierre", "documentos_metadatos"):
         operador.groups.add(Group.objects.get_or_create(name=grupo)[0])
 
     observada = crear_gasto_sintetico(
@@ -249,9 +249,9 @@ def test_presentar_errores_enfocables_opcional_y_sentence_case(create_actor: Any
 def test_datos_transferencia_atp_y_documento_form_limpios(create_actor: Any) -> None:
     """Auxiliares usan h1, .page-back, <dl> válido en ATP y sin jerga C03 ni help_text duplicado."""
     solicitante, _ = create_actor("sol_aux_inc8a", ["gastos.presentar"])
-    solicitante.groups.add(Group.objects.get_or_create(name="demo_documentos_aporte")[0])
+    solicitante.groups.add(Group.objects.get_or_create(name="documentos_aporte")[0])
     operador, _ = create_actor("op_aux_inc8a", ["gastos.decidir"])
-    for grupo in ("demo_gastos_pago", "demo_documentos_aporte", "demo_documentos_metadatos"):
+    for grupo in ("gastos_pago", "documentos_aporte", "documentos_metadatos"):
         operador.groups.add(Group.objects.get_or_create(name=grupo)[0])
 
     gasto_sin_pago = crear_gasto_sintetico(

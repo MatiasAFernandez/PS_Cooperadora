@@ -55,7 +55,7 @@ def _url_revision(documento):
 
 def _cliente(usuario, *, revisor=False, csrf=False):
     if revisor:
-        usuario.groups.add(Group.objects.get_or_create(name="demo_documentos_revision")[0])
+        usuario.groups.add(Group.objects.get_or_create(name="documentos_revision")[0])
     cliente = Client(enforce_csrf_checks=csrf)
     cliente.force_login(usuario)
     return cliente
@@ -78,7 +78,7 @@ def archivo_en_revision(escenario_comun):
 
 
 def _cerrar_con_factura(staff, solicitud, factura):
-    staff.groups.add(Group.objects.get_or_create(name="demo_gastos_cierre")[0])
+    staff.groups.add(Group.objects.get_or_create(name="gastos_cierre")[0])
     actor = actor_para_usuario(staff)
     pago = registrar_pago_externo(
         actor=actor,
@@ -242,7 +242,7 @@ def test_lectura_de_adjuntos_o_metadatos_no_habilita_el_aviso(archivo_en_revisio
 
     lector = get_user_model().objects.create_user(username="lector_adjuntos_sin_revision")
     asegurar_cuenta_local(lector)
-    lector.groups.add(Group.objects.get_or_create(name="demo_lectura")[0])
+    lector.groups.add(Group.objects.get_or_create(name="gastos_lectura")[0])
     cliente = _cliente(lector)
     archivo = cliente.get(reverse("documentos:archivo", args=[e.documento.pk]))
     assert archivo.status_code == 200

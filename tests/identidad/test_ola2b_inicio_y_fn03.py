@@ -139,11 +139,11 @@ def test_inicio_perfiles_encabezado_kpis_y_ux11(settings: Any) -> None:
         "Cdor. Martín Ríos",
         area="Tesorería",
         grupos=(
-            "demo_operadora",
-            "demo_gastos_pago",
-            "demo_facturacion_operadora",
-            "demo_documentos_metadatos",
-            "demo_documentos_aporte",
+            "gastos_operacion",
+            "gastos_pago",
+            "facturacion_operacion",
+            "documentos_metadatos",
+            "documentos_aporte",
         ),
     )
     admin_puro = _crear_cuenta_local(
@@ -156,7 +156,7 @@ def test_inicio_perfiles_encabezado_kpis_y_ux11(settings: Any) -> None:
         "config_2b",
         "Ing. Diego Sosa",
         area="",
-        grupos=("demo_administracion",),
+        grupos=("gestion_configuracion",),
     )
     sin_circ = _crear_cuenta_local(
         "sin_circ_2b",
@@ -169,12 +169,12 @@ def test_inicio_perfiles_encabezado_kpis_y_ux11(settings: Any) -> None:
         area="Dirección",
         grupos=(
             "local_administracion",
-            "demo_administracion",
-            "demo_operadora",
-            "demo_gastos_pago",
-            "demo_facturacion_operadora",
-            "demo_documentos_metadatos",
-            "demo_documentos_aporte",
+            "gestion_configuracion",
+            "gastos_operacion",
+            "gastos_pago",
+            "facturacion_operacion",
+            "documentos_metadatos",
+            "documentos_aporte",
         ),
     )
 
@@ -317,17 +317,17 @@ def test_aislamiento_estricto_ux19_y_deeplinks_http_200(settings: Any) -> None:
     sol_solo_gastos = _crear_cuenta_local(
         "sol_gastos_2b",
         "Sofía Solo Gastos",
-        grupos=("demo_solicitante",),
+        grupos=("gastos_solicitante",),
     )
     coop = _crear_cuenta_local(
         "coop_iso_2b",
         "Operadora Global",
         grupos=(
-            "demo_operadora",
-            "demo_gastos_pago",
-            "demo_facturacion_operadora",
-            "demo_documentos_metadatos",
-            "demo_documentos_aporte",
+            "gastos_operacion",
+            "gastos_pago",
+            "facturacion_operacion",
+            "documentos_metadatos",
+            "documentos_aporte",
         ),
     )
     admin = _crear_cuenta_local("adm_iso_2b", "Admin Aislado", grupos=("local_administracion",))
@@ -504,18 +504,18 @@ def test_perfiles_parciales_lectura_coincidencia_1a1_h2_postergada_y_configuraci
     op_sin_pago = _crear_cuenta_local(
         "op_sin_pago_2b",
         "Operadora Sin Pago",
-        grupos=("demo_operadora",),
+        grupos=("gastos_operacion",),
     )
     lectura = _crear_cuenta_local(
         "lectura_2b",
         "Consulta Global",
         area="Cooperadora",
-        grupos=("demo_lectura",),
+        grupos=("gastos_lectura",),
     )
     solo_pago = _crear_cuenta_local(
         "solo_pago_2b",
         "Solo Pago Aislado",
-        grupos=("demo_gastos_pago",),
+        grupos=("gastos_pago",),
     )
 
     # 1 PRESENTADA ajena, 1 POSTERGADA ajena, 1 PRESENTADA propia del operador (H2)
@@ -619,25 +619,25 @@ def test_solo_facturacion_global_operadora_y_lectura_por_emitir_y_en_curso(
     fac_op = _crear_cuenta_local(
         "fac_op_2b",
         "Operadora Fac 2B",
-        grupos=("demo_facturacion_operadora",),
+        grupos=("facturacion_operacion",),
     )
     fac_resol = _crear_cuenta_local(
         "fac_resol_2b",
         "Resolución Fac 2B",
         grupos=(
-            "demo_facturacion_operadora",
-            "demo_verificacion_cobros",
-            "demo_resolucion_facturacion",
-            "demo_documentos_aporte",
-            "demo_documentos_revision",
-            "demo_documentos_metadatos",
-            "demo_documentos_descarga",
+            "facturacion_operacion",
+            "facturacion_verificacion_cobros",
+            "facturacion_resolucion",
+            "documentos_aporte",
+            "documentos_revision",
+            "documentos_metadatos",
+            "documentos_descarga",
         ),
     )
     fac_lec = _crear_cuenta_local(
         "fac_lec_2b",
         "Lectura Fac 2B",
-        grupos=("demo_facturacion_lectura",),
+        grupos=("facturacion_lectura",),
     )
 
     def _pdf() -> SimpleUploadedFile:
@@ -797,12 +797,12 @@ def test_inicio_sin_n_mas_1_en_consultas(
         "Admin Queries",
         grupos=(
             "local_administracion",
-            "demo_administracion",
-            "demo_operadora",
-            "demo_gastos_pago",
-            "demo_facturacion_operadora",
-            "demo_documentos_metadatos",
-            "demo_documentos_aporte",
+            "gestion_configuracion",
+            "gastos_operacion",
+            "gastos_pago",
+            "facturacion_operacion",
+            "documentos_metadatos",
+            "documentos_aporte",
         ),
     )
 
@@ -854,7 +854,7 @@ def test_fn03_sincronizacion_atomica_http_menu_inicio_y_busqueda_gastos(settings
     operadora = _crear_cuenta_local(
         "op_fn03",
         "Operadora FN03",
-        grupos=("demo_operadora",),
+        grupos=("gastos_operacion",),
     )
     gasto = crear_gasto_sintetico(
         solicitante=titular.user,

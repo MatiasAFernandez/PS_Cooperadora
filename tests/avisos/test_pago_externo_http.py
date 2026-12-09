@@ -113,8 +113,8 @@ def _crear_pago_y_evento(
     TIME_ZONE="America/Argentina/Buenos_Aires",
 )
 def test_titular_ve_aviso_pago_historico_cuenta_y_marca_con_timestamp_estable():
-    titular = _crear_usuario("tit_pago", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_pago", grupos=["demo_operadora"])
+    titular = _crear_usuario("tit_pago", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_pago", grupos=["gastos_operacion"])
     solicitud = _crear_solicitud(titular, 2101, estado=EstadoSolicitud.ACEPTADA)
 
     fecha_evento = datetime(2026, 11, 14, 2, 15, tzinfo=UTC)
@@ -187,9 +187,9 @@ def test_titular_ve_aviso_pago_historico_cuenta_y_marca_con_timestamp_estable():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_otro_propietario_y_operador_no_titular_no_ven_ni_marcan_aviso_pago():
-    titular = _crear_usuario("tit_own", grupos=["demo_solicitante"])
-    otro_titular = _crear_usuario("tit_other", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_other", grupos=["demo_operadora"])
+    titular = _crear_usuario("tit_own", grupos=["gastos_solicitante"])
+    otro_titular = _crear_usuario("tit_other", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_other", grupos=["gastos_operacion"])
     solicitud = _crear_solicitud(titular, 2201, estado=EstadoSolicitud.ACEPTADA)
     evento = _crear_pago_y_evento(solicitud, operadora)
     aviso = Aviso.objects.create(
@@ -215,8 +215,8 @@ def test_otro_propietario_y_operador_no_titular_no_ven_ni_marcan_aviso_pago():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_revocar_consulta_csrf_get_no_muta_y_fuentes_cruzadas_o_desconocidas():
-    titular = _crear_usuario("tit_sec", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_sec", grupos=["demo_operadora"])
+    titular = _crear_usuario("tit_sec", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_sec", grupos=["gastos_operacion"])
     sol_propia = _crear_solicitud(titular, 2301, estado=EstadoSolicitud.ACEPTADA)
     sol_ajena = _crear_solicitud(operadora, 2302, estado=EstadoSolicitud.ACEPTADA)
 
@@ -259,7 +259,7 @@ def test_revocar_consulta_csrf_get_no_muta_y_fuentes_cruzadas_o_desconocidas():
     assert c.post(reverse("avisos:leer", kwargs={"pk": aviso_desconocido.pk})).status_code == 404
 
     # Revocar consulta deja fuera
-    titular.groups.remove(Group.objects.get(name="demo_solicitante"))
+    titular.groups.remove(Group.objects.get(name="gastos_solicitante"))
     assert c.get(reverse("avisos:lista")).status_code == 403
     assert c.get(reverse("avisos:contador")).status_code == 403
     assert c.post(reverse("avisos:leer", kwargs={"pk": aviso_valido.pk})).status_code == 403
@@ -268,8 +268,8 @@ def test_revocar_consulta_csrf_get_no_muta_y_fuentes_cruzadas_o_desconocidas():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_bandeja_mezcla_tres_tipos_sin_n_mas_uno():
-    usuario_mixto = _crear_usuario("mixto_user", grupos=["demo_solicitante", "demo_operadora"])
-    otro = _crear_usuario("otro_mixto", grupos=["demo_solicitante"])
+    usuario_mixto = _crear_usuario("mixto_user", grupos=["gastos_solicitante", "gastos_operacion"])
+    otro = _crear_usuario("otro_mixto", grupos=["gastos_solicitante"])
 
     sol_operativa = _crear_solicitud(otro, 2401, estado=EstadoSolicitud.PRESENTADA)
     Aviso.objects.create(

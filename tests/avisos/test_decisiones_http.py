@@ -77,8 +77,8 @@ def _crear_decision(
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_solicitante_ve_decision_historica_cuenta_y_marca_con_timestamp_estable():
-    solicitante = _crear_usuario("sol_dec", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_dec", grupos=["demo_operadora"])
+    solicitante = _crear_usuario("sol_dec", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_dec", grupos=["gastos_operacion"])
     solicitud = _crear_solicitud(solicitante, 1101, estado=EstadoSolicitud.ACEPTADA)
 
     dec_post = _crear_decision(
@@ -149,9 +149,9 @@ def test_solicitante_ve_decision_historica_cuenta_y_marca_con_timestamp_estable(
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_autorizacion_lector_admin_anonimo_y_tipos_ajenos_en_decisiones():
-    solicitante = _crear_usuario("sol_auth", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_auth", grupos=["demo_operadora"])
-    lector = _crear_usuario("lec_auth", grupos=["demo_lectura"])
+    solicitante = _crear_usuario("sol_auth", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_auth", grupos=["gastos_operacion"])
+    lector = _crear_usuario("lec_auth", grupos=["gastos_lectura"])
     admin_cuentas = _crear_usuario("adm_auth", grupos=["local_administracion"])
 
     solicitud = _crear_solicitud(solicitante, 1201, estado=EstadoSolicitud.RECHAZADA)
@@ -201,8 +201,8 @@ def test_autorizacion_lector_admin_anonimo_y_tipos_ajenos_en_decisiones():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_csrf_get_no_muta_y_perdida_de_acceso_en_decisiones():
-    solicitante = _crear_usuario("sol_csrf", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_csrf", grupos=["demo_operadora"])
+    solicitante = _crear_usuario("sol_csrf", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_csrf", grupos=["gastos_operacion"])
     solicitud = _crear_solicitud(solicitante, 1301, estado=EstadoSolicitud.ACEPTADA)
     decision = _crear_decision(
         solicitud,
@@ -228,7 +228,7 @@ def test_csrf_get_no_muta_y_perdida_de_acceso_en_decisiones():
     assert aviso.leida_en is None
 
     # Pérdida de grupo revoca acceso inmediatamente
-    solicitante.groups.remove(Group.objects.get(name="demo_solicitante"))
+    solicitante.groups.remove(Group.objects.get(name="gastos_solicitante"))
     assert c.get(reverse("avisos:lista")).status_code == 403
     assert c.get(reverse("avisos:contador")).status_code == 403
     assert c.post(reverse("avisos:leer", kwargs={"pk": aviso.pk})).status_code == 403
@@ -237,8 +237,8 @@ def test_csrf_get_no_muta_y_perdida_de_acceso_en_decisiones():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_paginacion_y_filtros_en_decisiones():
-    solicitante = _crear_usuario("sol_pag", grupos=["demo_solicitante"])
-    operadora = _crear_usuario("op_pag_dec", grupos=["demo_operadora"])
+    solicitante = _crear_usuario("sol_pag", grupos=["gastos_solicitante"])
+    operadora = _crear_usuario("op_pag_dec", grupos=["gastos_operacion"])
     base_time = timezone.now()
 
     for i in range(1, 28):

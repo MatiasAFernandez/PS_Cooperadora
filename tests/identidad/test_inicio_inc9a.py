@@ -39,7 +39,7 @@ def test_inicio_corrige_hola_vacio_y_adapta_tarjetas_para_operadora(settings):
     cuenta = _crear_cuenta_aprobada(
         "op_inicio_9a",
         "",
-        ["demo_operadora", "demo_facturacion_operadora"],
+        ["gastos_operacion", "facturacion_operacion"],
     )
     cliente = Client()
     cliente.force_login(cuenta.user)
@@ -70,7 +70,7 @@ def test_inicio_solicitante_y_perfil_pocas_tarjetas(settings):
     solo_config = _crear_cuenta_aprobada(
         "config_9a",
         "Lic. Carlos Ruiz",
-        ["demo_administracion"],
+        ["gestion_configuracion"],
     )
     sin_circuitos = _crear_cuenta_aprobada(
         "sin_circ_9a",

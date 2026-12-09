@@ -49,7 +49,7 @@ def demo_groups(db: Any) -> dict[str, Group]:
     """Crea los grupos de identidad de demo."""
     return {
         name: Group.objects.get_or_create(name=name)[0]
-        for name in ("demo_solicitante", "demo_operadora", "demo_lectura")
+        for name in ("gastos_solicitante", "gastos_operacion", "gastos_lectura")
     }
 
 
@@ -59,10 +59,10 @@ def demo_accounts(db: Any, demo_groups: dict[str, Group]) -> tuple[dict[str, Any
     password = secrets.token_urlsafe(24)
     accounts = {}
     for username, group_name in {
-        "demo_a": "demo_solicitante",
-        "demo_b": "demo_solicitante",
-        "demo_o": "demo_operadora",
-        "demo_l": "demo_lectura",
+        "demo_a": "gastos_solicitante",
+        "demo_b": "gastos_solicitante",
+        "demo_o": "gastos_operacion",
+        "demo_l": "gastos_lectura",
     }.items():
         user = User.objects.create_user(username=username, password=password)
         user.groups.add(demo_groups[group_name])
@@ -89,11 +89,11 @@ def create_actor(demo_groups: dict[str, Group]) -> Callable[..., tuple[Any, Acto
         user, _ = User.objects.get_or_create(username=username)
         caps_set = frozenset(capabilities)
         if "gastos.presentar" in caps_set:
-            user.groups.add(demo_groups["demo_solicitante"])
+            user.groups.add(demo_groups["gastos_solicitante"])
         elif "gastos.decidir" in caps_set:
-            user.groups.add(demo_groups["demo_operadora"])
+            user.groups.add(demo_groups["gastos_operacion"])
         elif "gastos.consultar_todas" in caps_set:
-            user.groups.add(demo_groups["demo_lectura"])
+            user.groups.add(demo_groups["gastos_lectura"])
         else:
             user.groups.clear()
 

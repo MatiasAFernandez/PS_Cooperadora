@@ -64,14 +64,14 @@ def caso(settings, tmp_path):
     settings.AVISOS_PUBLIC_BASE_URL = BASE_URL
     settings.DEFAULT_FROM_EMAIL = "avisos@sintetico.test"
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-    titular = _usuario("titular_factura", "demo_solicitante", "demo_documentos_aporte")
+    titular = _usuario("titular_factura", "gastos_solicitante", "documentos_aporte")
     revisor = _usuario(
         "revisor_factura",
-        "demo_operadora",
-        "demo_gastos_pago",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_revision",
+        "gastos_operacion",
+        "gastos_pago",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_revision",
     )
     caso = SimpleNamespace(
         titular=titular,
@@ -310,7 +310,7 @@ def test_bandeja_contador_y_marcado_solo_para_el_titular(caso, mailoutbox):
     assert titular.get(aviso_leer).status_code == 405
     assert titular.post(aviso_leer).status_code == 403
 
-    lector = _usuario("consulta_global", "demo_lectura")
+    lector = _usuario("consulta_global", "gastos_lectura")
     otro_gasto = crear_gasto_sintetico(solicitante=lector)
     aviso_cruzado = Aviso.objects.create(
         destinatario=lector, tipo=TIPO_AVISO,

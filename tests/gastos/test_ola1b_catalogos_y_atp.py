@@ -70,7 +70,7 @@ def test_orden_alfabetico_case_insensitive_en_catalogos_formularios_y_reporte(
         "tes_fn05",
         ["gastos.decidir", "gastos.consultar_todas"],
     )
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     user_tes.groups.add(g_pago)
     client = auth_client(user_tes, actor_tes)
 
@@ -425,7 +425,7 @@ def test_proveedor_frecuente_toggle_json_completo_y_fallback_sin_ajax(
     assert resp_forb.json()["ok"] is False
 
     # 3. Tesorería (con gastos.registrar_pago) -> 405 GET, 400 inválido, 404, 200 idempotente
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     accounts["demo_o"].groups.add(g_pago)
 
     assert client.get(url, **ajax_headers).status_code == 405
@@ -485,7 +485,7 @@ def test_catalogos_html_ux04_ux05_fn07_y_retiro_alicuota(
 ) -> None:
     """Verifica retiro de alicuota_atp, triggers de alta en modal, buscador, maxlength y vacío."""
     user, actor = create_actor("tes_ux1b", ["gastos.decidir"])
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     user.groups.add(g_pago)
     client = auth_client(user, actor)
     url = reverse("gastos:gestion_catalogos")

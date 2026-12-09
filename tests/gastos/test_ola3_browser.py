@@ -53,7 +53,7 @@ def test_ola3_reportes_y_configuracion_escritorio_movil_y_sin_js(
     usuario.groups.set(
         [
             Group.objects.get_or_create(name=nombre)[0]
-            for nombre in ("demo_lectura", "demo_administracion", "demo_facturacion_lectura")
+            for nombre in ("gastos_lectura", "gestion_configuracion", "facturacion_lectura")
         ]
     )
     confirmar_lote(

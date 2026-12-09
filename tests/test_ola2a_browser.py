@@ -101,7 +101,7 @@ def test_e2e_ola2a_tema_portada_login_local_errores_y_sin_js(
         first_name="Laura",
         last_name="Sintética",
     )
-    for nombre in ("demo_solicitante", "demo_facturacion_solicitante"):
+    for nombre in ("gastos_solicitante", "facturacion_solicitante"):
         sol.groups.add(Group.objects.get_or_create(name=nombre)[0])
     asegurar_cuenta_local(sol)
     sol_session = _obtener_cookie_sesion(sol)

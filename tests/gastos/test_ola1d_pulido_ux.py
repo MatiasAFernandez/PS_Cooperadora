@@ -81,7 +81,7 @@ def test_detalle_transferencia_permite_proveedor_frecuente_y_protege_spec013(
     tes_user, tes_actor = create_actor(
         "tes_1d_prov", ["gastos.consultar_todas", "gastos.registrar_pago"]
     )
-    tes_user.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+    tes_user.groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
 
     cc = CentroCosto.objects.create(codigo="lab-1d", nombre="Lab 1D", activo=True)
     prov = _crear_proveedor()
@@ -313,7 +313,7 @@ def test_consolidacion_opcion_a_redirects_permisos_y_apertura_ssr(
         "sol_1d_opt_a",
         ["gastos.presentar", "gastos.consultar_propias"],
     )
-    sol_user.groups.add(Group.objects.get_or_create(name="demo_documentos_aporte")[0])
+    sol_user.groups.add(Group.objects.get_or_create(name="documentos_aporte")[0])
     otro_user, otro_actor = create_actor(
         "otro_1d_opt_a",
         ["gastos.presentar", "gastos.consultar_propias"],
@@ -404,12 +404,12 @@ def test_enlaces_internos_reapuntados_y_copy_limpio(
         "sol_1d_copy",
         ["gastos.presentar", "gastos.consultar_propias"],
     )
-    sol_user.groups.add(Group.objects.get_or_create(name="demo_documentos_aporte")[0])
+    sol_user.groups.add(Group.objects.get_or_create(name="documentos_aporte")[0])
     tes_user, tes_actor = create_actor(
         "tes_1d_copy",
         ["gastos.consultar_todas"],
     )
-    for grupo in ("demo_gastos_pago", "demo_documentos_metadatos", "demo_documentos_aporte"):
+    for grupo in ("gastos_pago", "documentos_metadatos", "documentos_aporte"):
         tes_user.groups.add(Group.objects.get_or_create(name=grupo)[0])
     _crear_proveedor(nombre="Proveedor Copy 1D")
 
@@ -480,7 +480,7 @@ def test_catalogos_boton_nuevo_proveedor_icono_square_pen_y_css_higienico(
 ) -> None:
     """Verifica botón 'Nuevo proveedor', ícono square-pen y CSS limpio sin :root ni !important."""
     user, actor = create_actor("tes_1d_cat", ["gastos.decidir"])
-    user.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+    user.groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
     CentroCosto.objects.create(codigo="lab-cat-1d", nombre="Lab Cat 1D", activo=True)
     _crear_proveedor(nombre="Proveedor Cat 1D")
 

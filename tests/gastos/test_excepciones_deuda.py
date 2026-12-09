@@ -44,7 +44,7 @@ def instante(monkeypatch):
 @pytest.fixture
 def administrador(create_actor):
     usuario, _ = create_actor("admin_excepciones_demo", ["gastos.consultar_todas"])
-    grupo, _ = Group.objects.get_or_create(name="demo_gastos_excepciones")
+    grupo, _ = Group.objects.get_or_create(name="gastos_excepciones")
     usuario.groups.add(grupo)
     return usuario, actor_para_usuario(usuario)
 
@@ -121,13 +121,13 @@ def test_otorgamiento_y_revocacion_por_cuenta(administrador, titular, auth_clien
 @pytest.mark.parametrize(
     ("estado", "correo_verificado", "grupos", "elegible"),
     [
-        (CuentaLocal.Estado.PENDIENTE, True, ("demo_solicitante",), False),
-        (CuentaLocal.Estado.RECHAZADA, True, ("demo_solicitante",), False),
-        (CuentaLocal.Estado.APROBADA, False, ("demo_solicitante",), False),
+        (CuentaLocal.Estado.PENDIENTE, True, ("gastos_solicitante",), False),
+        (CuentaLocal.Estado.RECHAZADA, True, ("gastos_solicitante",), False),
+        (CuentaLocal.Estado.APROBADA, False, ("gastos_solicitante",), False),
         (None, False, ("local_solicitante",), False),
-        (None, False, ("demo_solicitante",), False),
+        (None, False, ("gastos_solicitante",), False),
         (CuentaLocal.Estado.APROBADA, True, ("local_solicitante",), True),
-        (CuentaLocal.Estado.APROBADA, True, ("demo_solicitante",), True),
+        (CuentaLocal.Estado.APROBADA, True, ("gastos_solicitante",), True),
     ],
     ids=[
         "local-pendiente",
@@ -236,11 +236,11 @@ def test_guardar_regresa_a_la_primera_pagina_con_la_busqueda(
 @pytest.mark.parametrize(
     ("grupos", "staff"),
     [
-        (("demo_solicitante",), False),
-        (("demo_lectura",), False),
-        (("demo_administracion", "demo_operadora"), False),
-        (("demo_gastos_excepciones",), False),
-        (("demo_lectura",), True),
+        (("gastos_solicitante",), False),
+        (("gastos_lectura",), False),
+        (("gestion_configuracion", "gastos_operacion"), False),
+        (("gastos_excepciones",), False),
+        (("gastos_lectura",), True),
     ],
 )
 def test_gestion_requiere_capacidad_explicita(grupos, staff, titular, auth_client, instante):
@@ -378,8 +378,8 @@ def test_excepciones_requieren_opt_in_explicito_en_modo_local_puro(settings, ins
     settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = False
     user_model = get_user_model()
 
-    g_op, _ = Group.objects.get_or_create(name="demo_operadora")
-    g_exc, _ = Group.objects.get_or_create(name="demo_gastos_excepciones")
+    g_op, _ = Group.objects.get_or_create(name="gastos_operacion")
+    g_exc, _ = Group.objects.get_or_create(name="gastos_excepciones")
     g_sol, _ = Group.objects.get_or_create(name="local_solicitante")
 
     admin_user = user_model.objects.create_user(

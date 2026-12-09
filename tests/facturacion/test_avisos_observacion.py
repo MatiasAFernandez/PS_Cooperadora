@@ -451,7 +451,7 @@ def test_aviso_de_solicitud_anulada_conserva_ambos_motivos(escenario, datos):
 
 def test_bandeja_compartida_aplica_titularidad_y_csrf(escenario, datos):
     titular = escenario.usuarios["a"]
-    titular.groups.set([Group.objects.get(name="demo_facturacion_solicitante")])
+    titular.groups.set([Group.objects.get(name="facturacion_solicitante")])
     _presentar(escenario, datos, "b")
     solicitud = _presentar(escenario, datos)
     with override_settings(AVISOS_EMAIL_ENABLED=False):
@@ -496,7 +496,7 @@ def test_bandeja_compartida_aplica_titularidad_y_csrf(escenario, datos):
     assert operadora.post(leer).status_code == 404
     assert operadora.post(reverse("avisos:leer", args=[ajeno.pk])).status_code == 404
 
-    titular.groups.add(Group.objects.get(name="demo_operadora"))
+    titular.groups.add(Group.objects.get(name="gastos_operacion"))
     contenido = cliente.get(bandeja).content.decode()
     assert titulo in contenido
     assert aviso_gasto.get_absolute_url() in contenido

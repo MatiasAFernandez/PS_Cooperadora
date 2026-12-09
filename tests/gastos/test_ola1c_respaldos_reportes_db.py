@@ -116,14 +116,14 @@ def test_ux12_presentar_detalle_y_documentos_usan_selector_comprobante_sin_sd_dr
     """Las 3 vistas de respaldo renderizan selector_comprobante sin .sd-dropzone ni duplicados."""
     settings.DOCUMENTOS_STORAGE_ROOT = str(tmp_path)
     solicitante, _ = create_actor("sol_ux12", ["gastos.presentar"])
-    _grupos(solicitante, "demo_documentos_aporte")
+    _grupos(solicitante, "documentos_aporte")
 
     operador, _ = create_actor("op_ux12", ["gastos.decidir"])
     _grupos(
         operador,
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
 
     gasto = crear_gasto_sintetico(
@@ -354,11 +354,11 @@ def test_ux13_formato_ars_en_bandeja_cierre_y_pago_form_sin_peso_guion(
     operador, _ = create_actor("op_ux13", ["gastos.decidir"])
     _grupos(
         operador,
-        "demo_gastos_pago",
-        "demo_gastos_cierre",
-        "demo_documentos_aporte",
-        "demo_documentos_metadatos",
-        "demo_documentos_descarga",
+        "gastos_pago",
+        "gastos_cierre",
+        "documentos_aporte",
+        "documentos_metadatos",
+        "documentos_descarga",
     )
 
     gasto = crear_gasto_sintetico(

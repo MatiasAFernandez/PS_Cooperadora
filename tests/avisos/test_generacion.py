@@ -82,22 +82,22 @@ def _crear_solicitud_directa(solicitante, numero: int = 1001) -> SolicitudGasto:
 def test_destinatarios_locales_y_exclusiones():
     autor = _crear_usuario(
         "autor_op",
-        grupos=["demo_operadora", "demo_solicitante"],
+        grupos=["gastos_operacion", "gastos_solicitante"],
         con_cuenta_local=True,
     )
     op_local_valido = _crear_usuario(
         "op_local_ok",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         con_cuenta_local=True,
         estado_local=CuentaLocal.Estado.APROBADA,
         email_verificado=True,
     )
     otro_op_local = _crear_usuario(
         "otro_op_local",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
     )
     # Exclusiones
-    _crear_usuario("solo_lectura", grupos=["demo_lectura"])
+    _crear_usuario("solo_lectura", grupos=["gastos_lectura"])
     _crear_usuario(
         "staff_sin_cap",
         grupos=[],
@@ -111,26 +111,26 @@ def test_destinatarios_locales_y_exclusiones():
     )
     _crear_usuario(
         "sin_permisos",
-        grupos=["demo_solicitante"],
+        grupos=["gastos_solicitante"],
         con_cuenta_local=True,
     )
     _crear_usuario(
         "local_pendiente",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         con_cuenta_local=True,
         estado_local=CuentaLocal.Estado.PENDIENTE,
         email_verificado=True,
     )
     _crear_usuario(
         "local_sin_verificar",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         con_cuenta_local=True,
         estado_local=CuentaLocal.Estado.APROBADA,
         email_verificado=False,
     )
     _crear_usuario(
         "inactivo",
-        grupos=["demo_operadora"],
+        grupos=["gastos_operacion"],
         is_active=False,
         con_cuenta_local=True,
     )
@@ -152,9 +152,9 @@ def test_destinatarios_locales_y_exclusiones():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_operadora_sin_cuenta_local_no_recibe_avisos():
-    autor = _crear_usuario("autor_f", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op_local = _crear_usuario("op_local_f", grupos=["demo_operadora"], con_cuenta_local=True)
-    _crear_usuario("op_sin_cuenta", grupos=["demo_operadora"], con_cuenta_local=False)
+    autor = _crear_usuario("autor_f", grupos=["gastos_solicitante"], con_cuenta_local=True)
+    op_local = _crear_usuario("op_local_f", grupos=["gastos_operacion"], con_cuenta_local=True)
+    _crear_usuario("op_sin_cuenta", grupos=["gastos_operacion"], con_cuenta_local=False)
 
     solicitud = _crear_solicitud_directa(autor, numero=2002)
     creados = generar_aviso_nueva_solicitud(solicitud.pk)
@@ -166,9 +166,9 @@ def test_operadora_sin_cuenta_local_no_recibe_avisos():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=False)
 def test_respeta_flags_identidad_local_deshabilitado_sin_fallback():
-    autor = _crear_usuario("autor_l", grupos=["demo_solicitante"])
-    _crear_usuario("op_local_l", grupos=["demo_operadora"])
-    _crear_usuario("op_sin_cuenta_l", grupos=["demo_operadora"], con_cuenta_local=False)
+    autor = _crear_usuario("autor_l", grupos=["gastos_solicitante"])
+    _crear_usuario("op_local_l", grupos=["gastos_operacion"])
+    _crear_usuario("op_sin_cuenta_l", grupos=["gastos_operacion"], con_cuenta_local=False)
 
     solicitud = _crear_solicitud_directa(autor, numero=2003)
     creados = generar_aviso_nueva_solicitud(solicitud.pk)
@@ -180,8 +180,8 @@ def test_respeta_flags_identidad_local_deshabilitado_sin_fallback():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_idempotencia_preserva_fecha_leida():
-    autor = _crear_usuario("autor_i", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_i", grupos=["demo_operadora"], con_cuenta_local=True)
+    autor = _crear_usuario("autor_i", grupos=["gastos_solicitante"], con_cuenta_local=True)
+    op = _crear_usuario("op_i", grupos=["gastos_operacion"], con_cuenta_local=True)
     solicitud = _crear_solicitud_directa(autor, numero=2004)
 
     assert generar_aviso_nueva_solicitud(solicitud.pk) == 1
@@ -199,8 +199,8 @@ def test_idempotencia_preserva_fecha_leida():
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_creacion_real_dispara_callback_on_commit(django_capture_on_commit_callbacks):
-    solicitante = _crear_usuario("sol_real", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_real", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_real", grupos=["gastos_solicitante"], con_cuenta_local=True)
+    op = _crear_usuario("op_real", grupos=["gastos_operacion"], con_cuenta_local=True)
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -221,8 +221,8 @@ def test_creacion_real_dispara_callback_on_commit(django_capture_on_commit_callb
 @pytest.mark.django_db
 @override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_outer_rollback_no_crea_avisos(django_capture_on_commit_callbacks):
-    solicitante = _crear_usuario("sol_rb", grupos=["demo_solicitante"], con_cuenta_local=True)
-    _crear_usuario("op_rb", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_rb", grupos=["gastos_solicitante"], con_cuenta_local=True)
+    _crear_usuario("op_rb", grupos=["gastos_operacion"], con_cuenta_local=True)
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -251,8 +251,8 @@ def test_fallo_callback_no_pierde_solicitud_y_reintento_recupera(
     django_capture_on_commit_callbacks,
     caplog,
 ):
-    solicitante = _crear_usuario("sol_err", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_err", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_err", grupos=["gastos_solicitante"], con_cuenta_local=True)
+    op = _crear_usuario("op_err", grupos=["gastos_operacion"], con_cuenta_local=True)
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),

@@ -232,7 +232,7 @@ def test_pendiente_negativo_accesos_y_privacidad_de_otros_tramites(escenario_com
 
     lector = get_user_model().objects.create_user(username="lector_49", password="demo")
     asegurar_cuenta_local(lector)
-    lector.groups.add(Group.objects.get_or_create(name="demo_lectura")[0])
+    lector.groups.add(Group.objects.get_or_create(name="gastos_lectura")[0])
     cliente_lector = Client()
     cliente_lector.force_login(lector)
     respuesta_lector = cliente_lector.get(
@@ -394,7 +394,7 @@ def test_c01_omite_version_negativa_sin_mutar_pago_ni_ocultar_documento(
         username="lector_49_pago", password="demo"
     )
     asegurar_cuenta_local(lector)
-    lector.groups.add(Group.objects.get_or_create(name="demo_lectura")[0])
+    lector.groups.add(Group.objects.get_or_create(name="gastos_lectura")[0])
     cliente_lector = Client()
     cliente_lector.force_login(lector)
     respuesta_lector = cliente_lector.get(

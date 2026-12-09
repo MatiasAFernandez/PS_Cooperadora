@@ -117,17 +117,17 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         "Cdor. Lucas Tesorería",
         area="Tesorería",
         grupos=(
-            "demo_operadora",
-            "demo_gastos_pago",
-            "demo_facturacion_operadora",
-            "demo_documentos_metadatos",
-            "demo_documentos_aporte",
+            "gastos_operacion",
+            "gastos_pago",
+            "facturacion_operacion",
+            "documentos_metadatos",
+            "documentos_aporte",
         ),
     )
     solo_cfg = _crear_cuenta(
         "cfg_e2e_2b",
         "Ing. Pablo Config",
-        grupos=("demo_administracion",),
+        grupos=("gestion_configuracion",),
     )
     admin = _crear_cuenta(
         "admin_puro_e2e_2b",
@@ -140,12 +140,12 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         area="Dirección",
         grupos=(
             "local_administracion",
-            "demo_administracion",
-            "demo_operadora",
-            "demo_gastos_pago",
-            "demo_facturacion_operadora",
-            "demo_documentos_metadatos",
-            "demo_documentos_aporte",
+            "gestion_configuracion",
+            "gastos_operacion",
+            "gastos_pago",
+            "facturacion_operacion",
+            "documentos_metadatos",
+            "documentos_aporte",
         ),
     )
     sin_circ = _crear_cuenta(

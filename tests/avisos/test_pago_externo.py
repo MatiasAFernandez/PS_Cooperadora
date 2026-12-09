@@ -152,7 +152,7 @@ def test_alta_pago_genera_aviso_y_envia_correo_fuera_de_atomic(settings) -> None
         "titular_ok",
         grupos=["local_solicitante"],
     )
-    operadora = _crear_usuario("operadora_ok", grupos=["demo_operadora"])
+    operadora = _crear_usuario("operadora_ok", grupos=["gastos_operacion"])
     actor_op = Actor(subject_id=operadora.pk, capabilities=CAPS_PAGO)
     solicitud = _crear_solicitud(titular)
 
@@ -224,7 +224,7 @@ def test_fallo_callback_poscommit_no_revierte_pago_ni_marca_manifiesto_incierto(
         "titular_fallo_cb",
         grupos=["local_solicitante"],
     )
-    operadora = _crear_usuario("operadora_fallo_cb", grupos=["demo_operadora"])
+    operadora = _crear_usuario("operadora_fallo_cb", grupos=["gastos_operacion"])
     actor_op = Actor(subject_id=operadora.pk, capabilities=CAPS_PAGO)
     solicitud = _crear_solicitud(titular)
 
@@ -260,7 +260,7 @@ def test_replay_identico_no_duplica_y_rectificacion_y_atp_no_avisan() -> None:
         "titular_replay",
         grupos=["local_solicitante"],
     )
-    operadora = _crear_usuario("operadora_replay", grupos=["demo_operadora"])
+    operadora = _crear_usuario("operadora_replay", grupos=["gastos_operacion"])
     actor_op = Actor(subject_id=operadora.pk, capabilities=CAPS_PAGO)
     solicitud = _crear_solicitud(titular)
 
@@ -340,7 +340,7 @@ def test_conflicto_denegacion_y_fallo_storage_o_sql_no_avisan(monkeypatch) -> No
         "titular_err",
         grupos=["local_solicitante"],
     )
-    operadora = _crear_usuario("operadora_err", grupos=["demo_operadora"])
+    operadora = _crear_usuario("operadora_err", grupos=["gastos_operacion"])
     actor_op = Actor(subject_id=operadora.pk, capabilities=CAPS_PAGO)
     actor_sin_permiso = Actor(
         subject_id=operadora.pk, capabilities=frozenset({"gastos.consultar_todas"})
@@ -401,7 +401,7 @@ def test_titular_consultar_propias_registrador_igual_titular_y_lectura_ajena() -
         "titular_propio",
         grupos=["local_solicitante"],
     )
-    lectura = _crear_usuario("lectura_global", grupos=["demo_lectura"])
+    lectura = _crear_usuario("lectura_global", grupos=["gastos_lectura"])
     solicitud = _crear_solicitud(titular)
 
     # Titular también actúa como registrador del pago
@@ -439,7 +439,7 @@ def test_fail_closed_permisos_perdidos_inactivo_ids_cruzados_y_unknown() -> None
         "otro_fc",
         grupos=["local_solicitante"],
     )
-    operadora = _crear_usuario("operadora_fc", grupos=["demo_operadora"])
+    operadora = _crear_usuario("operadora_fc", grupos=["gastos_operacion"])
     actor_op = Actor(subject_id=operadora.pk, capabilities=CAPS_PAGO)
 
     sol1 = _crear_solicitud(titular)
@@ -512,7 +512,7 @@ def test_retry_smtp_cli_comun_tres_tipos_y_recuperacion_web_sin_smtp() -> None:
         "titular_cli",
         grupos=["local_solicitante"],
     )
-    operadora = _crear_usuario("operadora_cli", grupos=["demo_operadora"])
+    operadora = _crear_usuario("operadora_cli", grupos=["gastos_operacion"])
     actor_op = Actor(subject_id=operadora.pk, capabilities=CAPS_PAGO)
     solicitud = _crear_solicitud(titular)
 

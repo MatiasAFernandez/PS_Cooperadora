@@ -107,7 +107,7 @@ def test_e2e_ola2c_b_permisos_usuarios_ux_vivo_y_sin_js(
     admin = _crear_cuenta_local(
         "admin_e2e_2cb",
         "Camila Administradora",
-        grupos=("local_administracion", "demo_administracion"),
+        grupos=("local_administracion", "gestion_configuracion"),
     )
     sol_dos = _crear_cuenta_local(
         "sol_dos_2cb",
@@ -118,7 +118,7 @@ def test_e2e_ola2c_b_permisos_usuarios_ux_vivo_y_sin_js(
     sol_uno = _crear_cuenta_local(
         "sol_uno_2cb",
         "Martín Un Circuito",
-        grupos=("demo_solicitante",),
+        grupos=("gastos_solicitante",),
         area="Biblioteca",
     )
     CambioBloqueoPresentacion.objects.create(
@@ -357,7 +357,7 @@ def test_e2e_ola2c_b_filtro_vivo_foco_quitar_filtros_y_errores_403_500(
     admin = _crear_cuenta_local(
         "admin_dm2_2cb",
         "Admin DM2",
-        grupos=("local_administracion", "demo_administracion"),
+        grupos=("local_administracion", "gestion_configuracion"),
     )
     sol_a = _crear_cuenta_local("sol_dm2_a", "Elena Alfa", grupos=("local_solicitante",))
     _crear_cuenta_local("sol_dm2_b", "Nicolás Beta", grupos=("local_solicitante",))

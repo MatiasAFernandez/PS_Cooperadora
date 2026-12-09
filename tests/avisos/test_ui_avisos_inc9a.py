@@ -29,7 +29,7 @@ def test_avisos_pestanas_a2_jerarquia_y_sin_boton_duplicado(settings):
         password="PasswordSintetica9A!",
         is_active=True,
     )
-    grupo, _ = Group.objects.get_or_create(name="demo_operadora")
+    grupo, _ = Group.objects.get_or_create(name="gastos_operacion")
     user.groups.add(grupo)
     asegurar_cuenta_local(user, nombre_completo="Operadora Avisos 9A")
     solicitante = User.objects.create_user(

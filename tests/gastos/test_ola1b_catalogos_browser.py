@@ -73,7 +73,7 @@ def test_e2e_catalogos_switches_ajax_rollback_modales_y_buscador_proveedores(
 ) -> None:
     """Verifica switches AJAX sin recarga, rollback, modales <dialog>, buscador CUIT y móvil."""
     user, _ = create_actor("tes_e2e_1b", ["gastos.decidir", "gastos.consultar_todas"])
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     user.groups.add(g_pago)
 
     for i in range(1, 9):
@@ -358,7 +358,7 @@ def test_e2e_catalogos_degradacion_sin_javascript(
 ) -> None:
     """Con java_script_enabled=False, alta en <details> y switch POST funcionan sin JS."""
     user, _ = create_actor("tes_nojs_1b", ["gastos.decidir", "gastos.consultar_todas"])
-    g_pago, _ = Group.objects.get_or_create(name="demo_gastos_pago")
+    g_pago, _ = Group.objects.get_or_create(name="gastos_pago")
     user.groups.add(g_pago)
 
     cc = CentroCosto.objects.create(codigo="lab-nojs", nombre="Lab Sin JS", activo=True)

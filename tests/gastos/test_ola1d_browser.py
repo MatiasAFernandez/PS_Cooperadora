@@ -92,14 +92,14 @@ def test_e2e_ola1d_flujos_visuales_claro_oscuro_y_movil(
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = "documentos.c01.ProveedorDocumentalGastos"
 
     sol, _ = create_actor("sol_e2e_1d", ["gastos.presentar"])
-    _grupos(sol, "demo_documentos_aporte")
+    _grupos(sol, "documentos_aporte")
 
     tes, _ = create_actor("tes_e2e_1d", ["gastos.decidir"])
     _grupos(
         tes,
-        "demo_gastos_pago",
-        "demo_documentos_metadatos",
-        "demo_documentos_aporte",
+        "gastos_pago",
+        "documentos_metadatos",
+        "documentos_aporte",
     )
 
     cc = CentroCosto.objects.create(codigo="lab-e2e-1d", nombre="Lab E2E 1D", activo=True)
@@ -321,7 +321,7 @@ def test_e2e_ola1d_mejora_progresiva_sin_javascript(
     """Con java_script_enabled=False, los redirects abren paneles SSR y el select nativo guarda."""
     settings.DOCUMENTOS_STORAGE_ROOT = str(tmp_path / "storage_1d_nojs")
     sol, _ = create_actor("sol_nojs_1d", ["gastos.presentar"])
-    _grupos(sol, "demo_documentos_aporte")
+    _grupos(sol, "documentos_aporte")
 
     prov = ProveedorFrecuente.objects.create(
         nombre="Proveedor Sin JS 1D S.R.L.",

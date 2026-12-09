@@ -112,7 +112,7 @@ def test_revocacion_y_cambio_de_grupo_se_refleja_inmediatamente(
     user_a = accounts["demo_a"]
     client.force_login(user_a)
 
-    # 1. Con grupo demo_solicitante activo, puede abrir formulario de presentación
+    # 1. Con grupo gastos_solicitante activo, puede abrir formulario de presentación
     resp1 = client.get(reverse("gastos:presentar"))
     assert resp1.status_code == 200
 
@@ -123,8 +123,8 @@ def test_revocacion_y_cambio_de_grupo_se_refleja_inmediatamente(
     resp2 = client.get(reverse("gastos:presentar"))
     assert resp2.status_code == 403
 
-    # 4. Cambio a grupo demo_operadora en BD
-    user_a.groups.add(demo_groups["demo_operadora"])
+    # 4. Cambio a grupo gastos_operacion en BD
+    user_a.groups.add(demo_groups["gastos_operacion"])
 
     # 5. La siguiente petición sin re-login refleja inmediatamente las nuevas capacidades
     resp3 = client.get(reverse("gastos:presentar"))

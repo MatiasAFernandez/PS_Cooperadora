@@ -80,7 +80,7 @@ def test_http_acepta_el_pdf_al_registrar(escenario, solicitud, entrada, tipo):
     assert form["importe"].value() == solicitud.importe_factura
     assert "aceptar_respaldo" not in form.fields
     assert cliente.post(url, dict(datos, archivo_pdf=pdf())).status_code == 403
-    operador.groups.add(Group.objects.get(name="demo_documentos_revision"))
+    operador.groups.add(Group.objects.get(name="documentos_revision"))
     assert cliente.get(url).context["form"]["aceptar_respaldo"].value() is True
     respuesta = cliente.post(url, dict(datos, archivo_pdf=pdf()), follow=True)
     assert respuesta.redirect_chain == [(reverse("facturacion:detalle", args=[solicitud.pk]), 302)]
@@ -165,7 +165,7 @@ def test_factura_notas_neto_historial_y_estado(escenario, solicitud, entrada):
     assert b"90,20" in detalle.content and b"Nota de" in detalle.content
     assert "Revisar documento" not in detalle.content.decode()
     operador = escenario.usuarios["o"]
-    operador.groups.add(Group.objects.get(name="demo_documentos_revision"))
+    operador.groups.add(Group.objects.get(name="documentos_revision"))
     c.force_login(operador)
     detalle = c.get(reverse("facturacion:detalle", args=[solicitud.pk]))
     assert detalle.content.decode().count("Revisar documento") == 4
@@ -236,10 +236,10 @@ def test_http_modifica_solo_pdf_con_permiso_documental(
         )
     operador = escenario.usuarios["o"]
     operador.groups.add(
-        Group.objects.get(name="demo_resolucion_facturacion"),
-        Group.objects.get(name="demo_facturacion_lectura"),
+        Group.objects.get(name="facturacion_resolucion"),
+        Group.objects.get(name="facturacion_lectura"),
     )
-    operador.groups.remove(Group.objects.get(name="demo_facturacion_operadora"))
+    operador.groups.remove(Group.objects.get(name="facturacion_operacion"))
     cliente = Client()
     cliente.force_login(operador)
     url = reverse("facturacion:modificar_comprobante", args=[solicitud.pk, factura.pk])

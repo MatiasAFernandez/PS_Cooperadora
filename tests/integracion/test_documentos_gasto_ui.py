@@ -169,7 +169,7 @@ def test_sin_metadatos_puede_aportar_pero_no_reemplazar_por_id(
     escenario_comun,
 ):
     e = escenario_comun
-    e.a.groups.remove(Group.objects.get(name="demo_documentos_metadatos"))
+    e.a.groups.remove(Group.objects.get(name="documentos_metadatos"))
     cliente = _cliente(e.a)
     url = reverse("gastos:documentos", kwargs={"pk": e.gasto.pk})
 

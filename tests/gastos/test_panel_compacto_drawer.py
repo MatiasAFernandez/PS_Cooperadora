@@ -110,9 +110,9 @@ def test_solicitud_list_renderiza_cuatro_columnas(create_actor: Any) -> None:
 
 
 def test_solicitud_list_drawer_privacidad_ssr_sin_datos_bancarios(create_actor: Any) -> None:
-    """Usuario sin permiso de registrar pago (demo_lectura) NO recibe CBU en el DOM."""
+    """Usuario sin permiso de registrar pago (gastos_lectura) NO recibe CBU en el DOM."""
     user_titular, _ = create_actor("titular_real", ["gastos.presentar"])
-    user_lectura, _ = create_actor("demo_lectura", ["gastos.consultar_todas"])
+    user_lectura, _ = create_actor("gastos_lectura", ["gastos.consultar_todas"])
 
     cbu_secreto = "0110599540000012345678"
     titular_secreto = "Proveedor Confidencial SA"
@@ -144,7 +144,7 @@ def test_solicitud_list_vista_rapida_sin_datos_bancarios_para_tesoreria(create_a
     """El perfil de pago ve el proveedor en bandeja, pero sin CBU/alias ni botones bancarios."""
     user_titular, _ = create_actor("titular_real2", ["gastos.presentar"])
     user_pagador, _ = create_actor("operador_tesoreria", ["gastos.consultar_todas"])
-    user_pagador.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+    user_pagador.groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
 
     cbu_publico = "0720123488000098765432"
     titular_publico = "Comercio de Electrónica SRL"
@@ -303,7 +303,7 @@ def test_filtro_pendiente_decision_y_opciones_ocultas(create_actor: Any) -> None
 def test_filtro_pendiente_pago_y_atp_segun_capacidades(create_actor: Any) -> None:
     """Tesorería ve y usa los pendientes de pago y constancia ATP."""
     pagador, _ = create_actor("operador_pago_pendiente", ["gastos.consultar_todas"])
-    for grupo in ("demo_gastos_pago", "demo_documentos_aporte", "demo_documentos_metadatos"):
+    for grupo in ("gastos_pago", "documentos_aporte", "documentos_metadatos"):
         pagador.groups.add(Group.objects.get_or_create(name=grupo)[0])
     solicitante, _ = create_actor("solicitante_pago_pendiente", ["gastos.presentar"])
 
@@ -383,7 +383,7 @@ def test_filtro_deuda_propia_visible_para_quien_presenta(create_actor: Any) -> N
 def test_solicitud_list_no_expone_desglose_atp(create_actor: Any) -> None:
     """El desglose y las referencias quedan en el detalle."""
     user, _ = create_actor("operador_pagos_atp", ["gastos.consultar_todas"])
-    user.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+    user.groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
     solicitud = _crear_solicitud_con_transferencia(
         solicitante=user,
         concepto="Servicio de mantenimiento",
@@ -426,7 +426,7 @@ def test_solicitud_list_queries_optimizadas_sin_n_mas_1(
 ) -> None:
     """La consulta del listado evita N+1."""
     user, _ = create_actor("consultor_n1", ["gastos.consultar_todas"])
-    user.groups.add(Group.objects.get_or_create(name="demo_gastos_pago")[0])
+    user.groups.add(Group.objects.get_or_create(name="gastos_pago")[0])
     centro = CentroCosto.objects.create(codigo="cc-opt", nombre="Centro Optimizado")
 
     for i in range(10):
@@ -543,7 +543,7 @@ def test_bandeja_distingue_aceptada_de_pagada_y_filtra_estado_pagada(
 def test_cualquier_pendiente_reune_condiciones_del_actor(create_actor: Any) -> None:
     """Cualquier pendiente aplica OR sobre decisión, pago y ATP disponibles."""
     operador, _ = create_actor("operador_mixto_pendiente", ["gastos.decidir"])
-    for grupo in ("demo_gastos_pago", "demo_documentos_aporte", "demo_documentos_metadatos"):
+    for grupo in ("gastos_pago", "documentos_aporte", "documentos_metadatos"):
         operador.groups.add(Group.objects.get_or_create(name=grupo)[0])
     solicitante, _ = create_actor("solicitante_mixto_pendiente", ["gastos.presentar"])
 
@@ -636,7 +636,7 @@ def test_pestanas_conservan_filtros_compatibles_y_vuelven_a_primera_pagina(
 ) -> None:
     """Al cambiar de pestaña conserva búsqueda y filtros compatibles, sin paginación."""
     operador, _ = create_actor("operador_tabs_filtros", ["gastos.decidir"])
-    for grupo in ("demo_gastos_pago", "demo_documentos_aporte", "demo_documentos_metadatos"):
+    for grupo in ("gastos_pago", "documentos_aporte", "documentos_metadatos"):
         operador.groups.add(Group.objects.get_or_create(name=grupo)[0])
     client = Client()
     client.force_login(operador)
@@ -729,7 +729,7 @@ def test_solicitante_ve_pestana_atencion_observada_y_deuda_con_cta_adjuntar(
     from identidad.services import Actor
 
     solicitante, _ = create_actor("solicitante_inc8a_tabs", ["gastos.presentar"])
-    for grupo in ("demo_documentos_aporte", "demo_documentos_metadatos"):
+    for grupo in ("documentos_aporte", "documentos_metadatos"):
         solicitante.groups.add(Group.objects.get_or_create(name=grupo)[0])
     otro, _ = create_actor("otro_inc8a_tabs", ["gastos.presentar"])
     operador, _ = create_actor("operador_inc8a_cierre", ["gastos.decidir"])
@@ -875,7 +875,7 @@ def test_solicitante_ve_pestana_atencion_observada_y_deuda_con_cta_adjuntar(
     assert r_rech.context["url_tab_atencion"] == "/gastos/?atencion=1&q=propio"
 
     # Sin permiso documentos.incorporar, el CTA de deuda cae en Ver detalle (#seguimiento-factura)
-    solicitante.groups.remove(Group.objects.get(name="demo_documentos_aporte"))
+    solicitante.groups.remove(Group.objects.get(name="documentos_aporte"))
     html_sin_aporte = client.get(reverse("gastos:lista"), {"atencion": "1"}).content.decode()
     assert "Adjuntar factura" not in html_sin_aporte
     assert f'href="/gastos/{deuda.pk}/?bandeja=atencion%3D1#seguimiento-factura"' in html_sin_aporte
