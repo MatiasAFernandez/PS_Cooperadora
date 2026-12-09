@@ -441,6 +441,9 @@ def test_filtro_invalido_400_y_paginacion_con_filtro():
     assert "Nueva solicitud de gasto #827" in html_p1
     assert "Nueva solicitud de gasto #828" not in html_p1
     assert "estado=no_leidos&amp;page=2" in html_p1
+    assert len(resp_p1.context["avisos_visibles"]) == 6
+    assert len(resp_p1.context["avisos_restantes"]) == 19
+    assert 'aria-label="Listado de avisos" tabindex="0"' in html_p1
 
     resp_p2 = client.get(reverse("avisos:lista"), {"estado": "no_leidos", "page": "2"})
     assert resp_p2.status_code == 200
@@ -448,6 +451,8 @@ def test_filtro_invalido_400_y_paginacion_con_filtro():
     assert "Nueva solicitud de gasto #802" in html_p2
     assert "Nueva solicitud de gasto #801" in html_p2
     assert "Página 2 de 2" in html_p2
+    assert len(resp_p2.context["avisos_visibles"]) == 2
+    assert "avisos-lista-resto" not in html_p2
 
 
 @pytest.mark.django_db

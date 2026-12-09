@@ -1,5 +1,12 @@
 # SPEC-015 — Avisos y acceso a pendientes
 
+## Desplazamiento en la bandeja
+
+En Todos y No leídos, los primeros seis avisos de la página fijan el alto de la
+lista. Si la página contiene más, el resto se alcanza con la barra de
+desplazamiento vertical, por teclado o con un gesto táctil. Se mantiene la
+paginación de 25 avisos y el desplazamiento funciona sin JavaScript.
+
 ## Primer aviso al titular por solicitud observada
 
 - Al confirmar la transición de **Presentada** a **Observada**, Facturación
