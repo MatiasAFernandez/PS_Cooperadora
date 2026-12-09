@@ -2,16 +2,16 @@
 
 **Asociación Cooperadora · UTN Facultad Regional Resistencia**
 
-Usá esta guía para dar de alta cuentas, asignar perfiles, gestionar bloqueos y mantener la
-configuración de los formularios. Desde la portada de Cooperadora, elegí **Iniciar sesión**
-e ingresá con tu correo y contraseña.
+Usá esta guía para dar de alta cuentas, asignar perfiles, gestionar bloqueos, mantener los
+catálogos y formularios e importar datos históricos. Desde la portada de Cooperadora, elegí
+**Iniciar sesión** e ingresá con tu correo y contraseña.
 
-[Altas e invitaciones](#altas-e-invitaciones) · [Perfiles](#asignar-perfiles) · [Bloqueos y suspensión](#bloqueos-y-suspensión) · [Configuración](#configurar-formularios-y-catálogos) · [Avisos](#personalizar-avisos)
+[Altas e invitaciones](#altas-e-invitaciones) · [Perfiles](#asignar-perfiles) · [Bloqueos y suspensión](#bloqueos-y-suspensión) · [Configuración](#configurar-formularios-y-catálogos) · [Importar históricos](#importar-datos-históricos) · [Avisos](#personalizar-avisos)
 
 **Administración de cuentas** abre **Solicitudes de cuenta** y **Usuarios**. **Configuración de
-formularios** habilita el editor de formularios. La consulta de reportes, la operación de
-trámites y las revisiones documentales dependen de los permisos que se hayan asignado para cada
-tarea.
+formularios** da acceso a **Configuración**, incluido el editor y la carga de datos históricos.
+La consulta de reportes, la operación de trámites y las revisiones documentales dependen de
+los permisos asignados para cada tarea.
 
 ## Altas e invitaciones
 
@@ -99,24 +99,18 @@ tras guardar.
 
 ## Configurar formularios y catálogos
 
-El panel de **Configuración** reúne cinco secciones según tus permisos:
+En **Gestión → Configuración**, el menú agrupa las secciones según tus permisos.
 
-- **Centros de costo:** alta y activación/desactivación de centros sin afectar trámites anteriores
-  (el código interno se genera automáticamente desde el nombre; la precarga inicial de los 34
-  centros oficiales se realiza en el entorno con `manage.py precargar_centros_costo`).
-- **Proveedores frecuentes:** catálogo reservado a perfiles con **Registro de pagos**, con
-  resguardo de CBU/alias y correo bancario frente al solicitante.
-- **Parámetros y bloqueos:** base imponible de referencia para el recordatorio preventivo de
-  retención ATP (la retención real siempre se carga manualmente en cada pago) y límites globales de
-  bloqueo por mora de **Gastos** y **Facturación**.
-- **Datos históricos:** elegí **Gastos históricos** o **Facturación histórica** para revisar y
-  confirmar la carga de una planilla CSV o XLSX. Cada circuito tiene sus propios lotes.
-  Para facturación, consultá **Formato de la planilla de facturación** antes de preparar el archivo
-  y cargá las solicitudes cerradas que se gestionaron fuera del sistema. Se incorporan a las
-  cantidades y los importes solicitados en **Reportes → Facturación**. Usá **Índice de precios
-  (IPC)** para administrar la serie mensual que aplica el reporte histórico de Gastos.
-- **Formularios:** sub-pestañas **Gastos** y **Facturación** con campos adicionales de Cooperadora
-  y campos base del circuito.
+- **Catálogos** reúne **Centros de costo** y **Proveedores frecuentes**. Buscá por nombre y
+  filtrá por activos o inactivos. El catálogo de proveedores también admite búsqueda por CUIT y
+  requiere el perfil **Registro de pagos**. El sistema reserva el CBU, alias y correo bancario
+  para los perfiles autorizados. Al desactivar un centro, los trámites anteriores conservan su
+  referencia. Sistemas puede cargar los centros oficiales con `manage.py precargar_centros_costo`.
+- **Reglas y formularios** reúne **Parámetros y bloqueos** y **Formularios**. Ahí se ajustan los
+  límites de mora de ambos circuitos, la base de referencia para el recordatorio de retención ATP
+  y los campos de cada formulario. El importe efectivamente retenido se carga al registrar el pago.
+- **Datos históricos** contiene **Históricos e inflación**, con las planillas de ambos circuitos
+  y la serie mensual de IPC.
 
 Para ajustar formularios:
 
@@ -135,9 +129,32 @@ operario](manual-operario.md#consultar-reportes). Si se necesita configurar el c
 instalación, Sistemas puede consultar la [guía técnica de acceso
 local](acceso-local.md#2-configuración-de-entorno).
 
+## Importar datos históricos
+
+1. En **Configuración → Datos históricos → Históricos e inflación**, elegí **Gastos históricos**
+   o **Facturación histórica**.
+2. Prepará un CSV o XLSX de hasta 5 MiB y 20.000 filas. Incluí una solicitud cerrada por fila,
+   gestionada fuera de la aplicación.
+   - Para **Gastos**, incluí las columnas **Fecha** e **Importe**. También podés incluir
+     **Centro de costo**, **Concepto** y **Estado**.
+   - Para **Facturación**, abrí **Formato de la planilla de facturación** y copiá los 17
+     encabezados en el orden indicado, empezando por **Marca temporal**. Completá la fecha de
+     presentación y el importe solicitado en pesos, positivo y con hasta dos decimales.
+     Conservá las demás columnas aunque sus celdas estén vacías.
+3. Subí el archivo y elegí **Revisar planilla**. Comprobá las filas listas para importar, las
+   duplicadas y las incidencias. **Confirmar importación** incorpora las filas válidas nuevas.
+4. En **Lotes importados**, verificá el circuito, la cobertura y el estado del lote. Podés usar
+   **Anular lote** para retirarlo de los cálculos y **Reactivar lote** para volver a incluirlo.
+
+Cada circuito conserva sus lotes para reportes. Los históricos de Gastos se consultan en
+**Reportes → Gastos → Histórico y evolución** y los de Facturación aportan al conteo y a los
+importes solicitados en **Reportes → Facturación**. Las solicitudes importadas se consultan de
+forma agregada en esos reportes. En **Índice de precios (IPC)** podés importar o completar la
+serie mensual que usa el reporte de Gastos. [Formato y efecto de la importación](../specs/017-matias-historicos-proyecciones.md)
+
 ## Personalizar avisos
 
 Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
-**Avisos → Mis preferencias**, elegí los eventos que querés recibir y seleccioná
-**Guardar preferencias**. La elección se aplica en la bandeja y también por
-correo si está habilitado.
+**Avisos → Preferencias**, elegí los eventos que querés recibir y seleccioná
+**Guardar preferencias**. La elección se aplica a los avisos futuros de la bandeja y al
+correo cuando ese canal está habilitado. [Consultar y marcar avisos](manual-solicitante.md#consultar-y-personalizar-avisos)

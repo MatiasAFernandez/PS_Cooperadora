@@ -10,17 +10,18 @@ decisiones, las operaciones registradas y su historial.
 
 ## Funciones vigentes
 
-La versión integrada está disponible para desarrollo y demostraciones con datos
-sintéticos. La validación operativa y el despliegue institucional se coordinan
-con Cooperadora y Sistemas. Las hipótesis H1–H4 siguen en la
+La versión integrada usa cuentas locales para el acceso web y se puede probar
+con datos sintéticos. La validación operativa y el despliegue institucional se
+coordinan con Cooperadora y Sistemas. Las hipótesis H1–H4 siguen en la
 [especificación de demostración](docs/specs/001-demostracion-gastos.md).
 
 | Circuito | Qué permite hacer |
 | --- | --- |
 | **Gastos y pagos** | Presentar compras directas y reintegros, evaluar y subsanar solicitudes, registrar pagos externos y retención ATP, rendir facturas, descargar rendiciones mensuales en ZIP y cerrar trámites. |
-| **Facturación y cobros** | Pedir facturas, observar y corregir solicitudes, registrar facturas y notas emitidas por fuera del sistema, informar y verificar cobros, y cerrar o anular trámites. |
+| **Facturación y cobros** | Pedir facturas con listas con búsqueda, observar y corregir solicitudes, registrar facturas y notas emitidas por fuera del sistema, informar y verificar cobros, y cerrar o anular trámites. |
 | **Cuentas y permisos** | Registrar, verificar, invitar y aprobar cuentas locales, gestionar perfiles y actividad, y bloquear nuevas presentaciones por circuito. |
-| **Documentos, avisos y gestión** | Incorporar, versionar y revisar archivos privados, consultar avisos, configurar catálogos, bloqueos, formularios e históricos/IPC, y consultar reportes y proyecciones según los permisos asignados. |
+| **Documentos y avisos** | Incorporar, versionar y revisar archivos privados, consultar avisos de ambos circuitos y elegir qué eventos recibir. La bandeja muestra hasta seis avisos a la vez y permite desplazarse para ver el resto de la página. |
+| **Configuración y reportes** | Administrar catálogos, bloqueos y formularios. Importar datos históricos de Gastos y Facturación en CSV o XLSX para los reportes. Consultar la evolución de Gastos en pesos nominales o ajustados por IPC. |
 
 Las transferencias, la emisión fiscal y la operatoria bancaria se realizan por
 los canales de Cooperadora. El sistema registra esos hechos. También admite
@@ -76,19 +77,21 @@ En la misma terminal, instalá las dependencias.
 python -m pip install -r requirements/dev.txt
 ```
 
+Después de actualizar el repositorio, repetí la instalación en tu entorno
+virtual y aplicá las migraciones del paso siguiente antes de iniciar Django.
+
 Django lee `.env` desde la raíz y las variables del proceso tienen prioridad.
 Revisá la configuración antes de migrar, especialmente si ya existe una base
 local. Guardá las credenciales fuera del repositorio.
 
 | Configuración | Qué revisar |
 | --- | --- |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | Deben coincidir con la base de prueba. Compose publica PostgreSQL sólo en `127.0.0.1` y conserva los datos en un volumen. Si el puerto 5432 está ocupado, elegí otro en `POSTGRES_PORT` antes de iniciar Compose. Cambiar las variables del archivo no cambia las credenciales de un volumen ya inicializado. |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | Deben coincidir con la base de prueba. Si definís `DATABASE_URL`, Django usa esa conexión. Compose publica PostgreSQL en `127.0.0.1` y conserva los datos en un volumen. Si el puerto 5432 está ocupado, elegí otro en `POSTGRES_PORT` antes de iniciar Compose. Las credenciales de un volumen existente se administran en PostgreSQL. |
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | El ejemplo está preparado para desarrollo local. Sistemas debe definir los valores del entorno de destino. |
 | `DOCUMENT_STORAGE_ROOT`, `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` | Usá un directorio privado con permiso de escritura. El valor predeterminado es `private_documents/`. El máximo es 5 MB por archivo (5.000.000 bytes). La variable permite fijar un límite menor. |
 
-Para probar **cuentas locales y pagos** con datos sintéticos, descomentá el
-bloque de Mailpit de [`.env.example`](.env.example) en tu `.env` local y confirmá
-estos valores.
+Para probar el acceso web y el registro de pagos de Gastos, configurá estos
+valores en tu `.env` local.
 
 ```dotenv
 LOCAL_IDENTITY_ENABLED=true
@@ -96,9 +99,11 @@ LOCAL_PUBLIC_BASE_URL=http://127.0.0.1:8000
 GASTOS_PAYMENT_DOCUMENT_PROVIDER=documentos.c01.ProveedorDocumentalGastos
 ```
 
-El proveedor documental es necesario para registrar pagos de Gastos. La
-[guía de acceso local](docs/guides/acceso-local.md#2-configuración-de-entorno)
-detalla el correo y la verificación.
+El proveedor documental es necesario para registrar pagos de Gastos. Si vas a
+probar verificación de correo, invitaciones o recuperación de contraseña,
+descomentá también las variables SMTP de Mailpit. El puerto SMTP predeterminado
+de Compose es `1025`. [Configuración de ejemplo](.env.example) ·
+[Guía de acceso local](docs/guides/acceso-local.md#2-configuración-de-entorno)
 
 ### 2. Iniciar los servicios y aplicar migraciones
 
@@ -113,6 +118,9 @@ Si vas a probar sin correo, podés iniciar sólo la base con
 podés iniciar sólo el capturador con `docker compose --profile correo up -d mailpit`.
 La bandeja de Mailpit se abre en
 [127.0.0.1:8026](http://127.0.0.1:8026) cuando ese servicio está activo.
+
+Para cargar los centros de costo oficiales de Gastos en una base nueva, ejecutá
+`python manage.py precargar_centros_costo` después de las migraciones.
 
 ### 3. Preparar el primer administrador local
 
@@ -160,7 +168,7 @@ ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva
 | --- | --- |
 | [Solicitante](docs/guides/manual-solicitante.md) | Crear una cuenta, presentar solicitudes, informar cobros y resolver pendientes. |
 | [Operario](docs/guides/manual-operario.md) | Evaluar, revisar documentos, registrar pagos y cobros, cerrar trámites y consultar reportes. |
-| [Administrador](docs/guides/manual-administrador.md) | Aprobar e invitar cuentas, asignar perfiles, gestionar bloqueos y configurar formularios. |
+| [Administrador](docs/guides/manual-administrador.md) | Aprobar e invitar cuentas, asignar perfiles, gestionar bloqueos, configurar catálogos y formularios e importar históricos. |
 
 ## Entrega a Sistemas
 
@@ -170,10 +178,10 @@ cubre la instalación y operación con [`compose.prod.yaml`](compose.prod.yaml) 
 
 | Tema | Estado y decisión pendiente |
 | --- | --- |
-| **Acceso institucional** | Las cuentas locales están disponibles desde la portada. El [contrato preparatorio de identidad Sysadmin](docs/contracts/identidad-sysadmin.md) reúne las definiciones que Sistemas debe confirmar antes de conectar el acceso. Seguimiento en [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79). |
+| **Acceso institucional** | El ingreso desde la portada usa cuentas locales. La simulación de Sysadmin se ejecuta en pruebas con respuestas sintéticas. El acceso institucional queda pendiente de acordar la autenticación y el padrón con Sistemas. [Simulación](docs/guides/simulacion-sysadmin.md) · [Contrato](docs/contracts/identidad-sysadmin.md) · [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79) |
 | **Despliegue** | GitHub Actions valida la configuración de Compose, prueba la imagen y la publica en GHCR en `main` y tags `v*`. Las integraciones a `main` despliegan a staging cuando ese entorno tiene sus secretos configurados. [Flujo de CI](.github/workflows/ci.yml) · [Seguimiento con Sistemas (#164)](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). |
 | **Correo** | El correo de cuentas y el de avisos requieren SMTP configurado. `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` determinan los enlaces. Los avisos web siguen disponibles según el perfil aunque `AVISOS_EMAIL_ENABLED` esté desactivado. Consultá la [guía de avisos y operación del correo](docs/guides/avisos-web-gastos.md). |
-| **Resguardo** | Definí almacenamiento persistente y privado para `DOCUMENT_STORAGE_ROOT`. Conservá y restaurá juntos la base y los archivos. La [guía de recuperación](docs/guides/entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra) contiene el ensayo con una muestra sintética. |
+| **Resguardo** | El backend predeterminado guarda documentos en `DOCUMENT_STORAGE_ROOT`. También se puede configurar un almacenamiento privado compatible con S3 mediante `DOCUMENT_STORAGE_BACKEND=s3`. Conservá y restaurá juntos la base y los documentos. [Configuración y resguardo](docs/guides/despliegue-produccion-utn.md#resguardo-actualización-y-rollback) |
 | **Xubio** | La carga de referencias y respaldos es manual. La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne los datos a validar para una integración futura. |
 
 Franco mantiene Gastos y pagos. Matías mantiene Facturación y cobros, e identidad
