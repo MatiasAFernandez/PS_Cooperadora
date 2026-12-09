@@ -5,6 +5,7 @@ from decimal import Decimal
 from django import forms
 
 from comunes.filtros import FiltroFechaForm
+from comunes.widgets import ComboboxSelect
 from gestion.formularios import FormularioConfigurableMixin
 
 from .choices import CentroCosto, CondicionIVA, ModalidadCobro, ProductoServicio
@@ -37,6 +38,7 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
     condicion_iva = forms.ChoiceField(
         label="Condición ante el IVA",
         choices=[("", "Seleccioná…"), *CondicionIVA.choices],
+        widget=ComboboxSelect(placeholder="Buscar condición ante el IVA…"),
     )
     email_envio_factura = forms.EmailField(
         label="Correo para enviar la factura",
@@ -52,14 +54,17 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
     producto_servicio = forms.ChoiceField(
         label="Producto o servicio",
         choices=[("", "Seleccioná…"), *ProductoServicio.choices],
+        widget=ComboboxSelect(placeholder="Buscar producto o servicio…"),
     )
     centro_costo = forms.ChoiceField(
         label="Centro de costo",
         choices=[("", "Seleccioná…"), *CentroCosto.choices],
+        widget=ComboboxSelect(placeholder="Buscar centro de costo…"),
     )
     modalidad_cobro = forms.ChoiceField(
         label="Medio o cuenta",
         choices=[("", "Seleccioná…"), *ModalidadCobro.choices],
+        widget=ComboboxSelect(placeholder="Buscar medio o cuenta…"),
     )
     observaciones = forms.CharField(
         label="Observaciones", widget=forms.Textarea, required=False

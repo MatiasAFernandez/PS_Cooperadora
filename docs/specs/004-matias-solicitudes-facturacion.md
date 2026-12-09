@@ -1,5 +1,13 @@
 # SPEC-004 — Presentación y revisión de solicitudes de facturación
 
+## Selectores con búsqueda en el formulario
+
+En la presentación y la corrección, Condición ante el IVA, Producto o servicio,
+Centro de costo y Medio o cuenta admiten búsqueda y selección de una sola opción.
+Con JavaScript se puede buscar por texto, recorrer las opciones con las flechas y
+confirmar con Enter. Sin JavaScript se usan los selectores nativos. Se conservan
+los catálogos configurados y la validación en el servidor.
+
 ## Ajuste de bandeja para #80
 
 Con JavaScript, la bandeja muestra inicialmente hasta cinco solicitudes y permite

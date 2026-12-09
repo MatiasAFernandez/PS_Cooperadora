@@ -6,8 +6,8 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.dates import MONTHS
 
+from comunes.widgets import ComboboxSelect
 from gastos.catalogos_oficiales import palabras_clave_centro_costo
-from gastos.forms import ComboboxSelect
 from gastos.models import CentroCosto
 from gastos.models_historicos import IPC_MAXIMO
 from gastos.serie_ipc import (

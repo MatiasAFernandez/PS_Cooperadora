@@ -1,5 +1,5 @@
 /**
- * Combobox buscable progresivo para selectores del módulo de Gastos (UX-06).
+ * Combobox buscable progresivo para selectores de opción única (UX-06).
  *
  * Mejora progresivamente todo <select data-combobox="true"> visible manteniendo
  * su id, name y value nativos para formularios POST/GET y listeners existentes
@@ -333,8 +333,12 @@
     input.placeholder = placeholder;
     input.disabled = select.disabled;
 
-    if (select.getAttribute('aria-invalid') === 'true') {
+    const invalidDesdeServidor = select.getAttribute('aria-invalid') === 'true';
+    if (invalidDesdeServidor) {
       input.setAttribute('aria-invalid', 'true');
+    }
+    if (select.required) {
+      input.setAttribute('aria-required', 'true');
     }
     const describedBy = select.getAttribute('aria-describedby');
     if (describedBy) {
@@ -409,6 +413,7 @@
     let indiceActivo = -1;
     let escribiendo = false;
     let cambioInterno = false;
+    let errorValidacion;
 
     function opcionActual() {
       return opciones.find((o) => o.value === select.value) || null;
@@ -420,6 +425,17 @@
       input.value = tieneValor ? actual.label : '';
       clearBtn.hidden = !tieneValor || !tieneOpcionVacia || select.disabled;
       root.classList.toggle('gcb--has-value', !clearBtn.hidden);
+      if (errorValidacion && select.validity.valid) {
+        errorValidacion.hidden = true;
+        if (!invalidDesdeServidor) {
+          input.removeAttribute('aria-invalid');
+        }
+        if (describedBy) {
+          input.setAttribute('aria-describedby', describedBy);
+        } else {
+          input.removeAttribute('aria-describedby');
+        }
+      }
     }
 
     function actualizarPosicionPanel() {
@@ -709,6 +725,27 @@
     select.addEventListener('change', () => {
       if (!cambioInterno) {
         sincronizarDesdeSelect();
+      }
+    });
+
+    select.addEventListener('invalid', (event) => {
+      event.preventDefault();
+      if (!errorValidacion) {
+        errorValidacion = document.createElement('p');
+        errorValidacion.className = 'gcb-error';
+        errorValidacion.id = `${baseId}_combobox_error`;
+        root.appendChild(errorValidacion);
+      }
+      errorValidacion.textContent = select.validity.valueMissing
+        ? 'Seleccioná una opción de la lista.'
+        : select.validationMessage;
+      errorValidacion.hidden = false;
+      input.setAttribute('aria-invalid', 'true');
+      const descripcion = describedBy ? `${describedBy} ${errorValidacion.id}` : errorValidacion.id;
+      input.setAttribute('aria-describedby', descripcion);
+      const primeroInvalido = select.form?.querySelector('input:invalid, select:invalid, textarea:invalid');
+      if (!select.form || primeroInvalido === select) {
+        input.focus();
       }
     });
 
