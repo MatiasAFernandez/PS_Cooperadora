@@ -2,6 +2,11 @@
 
 **Estado pendiente de validación con Sistemas de UTN Facultad Regional Resistencia.** Este documento define lo que Cooperadora necesita para integrar el acceso institucional. Sistemas debe confirmar el contrato que ofrece Sysadmin. El seguimiento queda en la [Issue #79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79) y el comportamiento en [SPEC-016](../specs/016-matias-preparacion-identidad-institucional.md).
 
+El JSON sintético y `ProveedorSysadmin.consultar(origen, id_externo)` describen
+la interfaz de prueba de Cooperadora. El endpoint y el mecanismo de autenticación
+institucional siguen pendientes de confirmación por Sistemas.
+[Guía para ejecutar la simulación](../guides/simulacion-sysadmin.md).
+
 ## Responsabilidades
 
 | Responsable | Entrega |

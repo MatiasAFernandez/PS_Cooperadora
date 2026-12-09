@@ -55,6 +55,7 @@ if not DEBUG and (_secret_key is None or _secret_key == _DEV_SECRET_KEY):
 SECRET_KEY = _secret_key or _DEV_SECRET_KEY
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 LOCAL_IDENTITY_ENABLED = env_bool("LOCAL_IDENTITY_ENABLED", default=False)
+SYSADMIN_IDENTITY_ENABLED = env_bool("SYSADMIN_IDENTITY_ENABLED", default=False)
 LOCAL_PUBLIC_BASE_URL = os.getenv("LOCAL_PUBLIC_BASE_URL", "http://127.0.0.1:8000" if DEBUG else "")
 LOCAL_VERIFICATION_TIMEOUT = int(os.getenv("LOCAL_VERIFICATION_TIMEOUT", "86400"))
 
