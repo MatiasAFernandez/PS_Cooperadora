@@ -6,6 +6,8 @@ En Todos y No leídos, los primeros seis avisos de la página fijan el alto de l
 lista. Si la página contiene más, el resto se alcanza con la barra de
 desplazamiento vertical, por teclado o con un gesto táctil. Se mantiene la
 paginación de 25 avisos y el desplazamiento funciona sin JavaScript.
+Un margen separa las tarjetas de la barra cuando hay más de seis avisos.
+Con seis o menos, las tarjetas ocupan todo el ancho disponible.
 
 ## Primer aviso al titular por solicitud observada
 
