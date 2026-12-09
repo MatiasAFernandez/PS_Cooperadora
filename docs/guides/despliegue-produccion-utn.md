@@ -129,6 +129,10 @@ desactivado hasta que Sistemas y Cooperadora autoricen habilitarlo.
 
 ## Resguardo, actualización y rollback
 
+En UTN, los adjuntos usan el volumen privado local (`filesystem`). En staging
+o entornos efímeros, `DOCUMENT_STORAGE_BACKEND=s3` habilita un bucket privado
+compatible con S3 configurado con las variables de `.env.prod.example`.
+
 Pausá los crons y las escrituras de la aplicación antes de copiar ambos
 componentes. En un directorio privado nuevo fuera del checkout, guardá el
 volcado de PostgreSQL y el contenido de `private_documents` del mismo corte.

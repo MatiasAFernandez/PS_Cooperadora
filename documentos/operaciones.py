@@ -21,25 +21,38 @@ class TransaccionAnidadaNoPermitidaError(RuntimeError):
     pass
 
 
+def _identidad_almacenamiento(storage):
+    identidad = getattr(storage, "identidad_almacenamiento", None)
+    return identidad() if identidad is not None else Path(storage.location).resolve()
+
+
 class RegistroEscrituras:
-    def __init__(self, storage):
+    def __init__(self, storage, *, nombre_manifiesto=None, rutas=()):
         self.storage = storage
-        self.rutas = []
+        self.rutas = list(rutas)
         self.estado = "activa"
-        self.manifiesto = Path(storage.location) / ".operaciones" / f"{uuid.uuid4().hex}.json"
-        self.guardar()
+        self.nombre_manifiesto = nombre_manifiesto
+        if nombre_manifiesto is None:
+            self.nombre_manifiesto = f"{uuid.uuid4().hex}.json"
+            self.guardar()
+
+    def _ruta_manifiesto(self):
+        return Path(self.storage.location) / ".operaciones" / self.nombre_manifiesto
 
     def guardar(self):
-        self.manifiesto.parent.mkdir(parents=True, exist_ok=True)
-        temporal = self.manifiesto.with_suffix(".tmp")
-        temporal.write_text(
-            json.dumps({"estado": self.estado, "rutas": self.rutas}),
-            encoding="utf-8",
-        )
-        temporal.replace(self.manifiesto)
+        contenido = json.dumps({"estado": self.estado, "rutas": self.rutas})
+        guardar_manifiesto = getattr(self.storage, "guardar_manifiesto", None)
+        if guardar_manifiesto is not None:
+            guardar_manifiesto(self.nombre_manifiesto, contenido)
+            return
+        manifiesto = self._ruta_manifiesto()
+        manifiesto.parent.mkdir(parents=True, exist_ok=True)
+        temporal = manifiesto.with_suffix(".tmp")
+        temporal.write_text(contenido, encoding="utf-8")
+        temporal.replace(manifiesto)
 
     def registrar(self, storage, ruta):
-        if Path(storage.location).resolve() != Path(self.storage.location).resolve():
+        if _identidad_almacenamiento(storage) != _identidad_almacenamiento(self.storage):
             raise RuntimeError("El almacenamiento cambió durante la operación.")
         if ruta not in self.rutas:
             self.rutas.append(ruta)
@@ -47,7 +60,11 @@ class RegistroEscrituras:
 
     def terminar(self):
         try:
-            self.manifiesto.unlink(missing_ok=True)
+            borrar_manifiesto = getattr(self.storage, "borrar_manifiesto", None)
+            if borrar_manifiesto is not None:
+                borrar_manifiesto(self.nombre_manifiesto)
+            else:
+                self._ruta_manifiesto().unlink(missing_ok=True)
         except OSError:
             logger.exception("No se pudo retirar el manifiesto documental confirmado.")
 
