@@ -122,6 +122,8 @@ def test_aviso_confirmado_usa_el_numero_visible_del_titular(escenario, datos, ma
     titular = escenario.usuarios["a"]
     titular.email = "titular.actualizado@example.invalid"
     titular.save(update_fields=["email"])
+    titular.cuenta_local.email = titular.email
+    titular.cuenta_local.save(update_fields=["email"])
 
     with transaction.atomic():
         eventos = [_observar(escenario, solicitud) for solicitud in solicitudes]

@@ -92,8 +92,8 @@ def test_envio_revalida_perfil_y_direccion_al_abrir_smtp(escenario, datos, cambi
         if cambio == "perfil":
             receptor.groups.set(escenario.usuarios["l"].groups.all())
         else:
-            receptor.email = destino
-            receptor.save(update_fields=["email"])
+            receptor.cuenta_local.email = destino
+            receptor.cuenta_local.save(update_fields=["email"])
 
     backend = Mock()
     backend.open.side_effect = actualizar_destino

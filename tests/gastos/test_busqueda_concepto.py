@@ -180,7 +180,11 @@ def test_porcentaje_y_guion_bajo_son_literales(
     accounts, _ = demo_accounts
     solicitante = accounts["demo_a"]
     solicitante.first_name = "Alicia"
-    solicitante.save(update_fields=["first_name"])
+    solicitante.email = "alicia@example.invalid"
+    solicitante.save(update_fields=["first_name", "email"])
+    solicitante.cuenta_local.nombre_completo = "Alicia"
+    solicitante.cuenta_local.email = solicitante.email
+    solicitante.cuenta_local.save(update_fields=["nombre_completo", "email"])
     literals = {
         name: crear_gasto_sintetico(
             concepto=f"Referencia {character} literal",
