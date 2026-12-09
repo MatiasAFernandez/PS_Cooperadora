@@ -14,6 +14,7 @@ from avisos.models import Aviso, TipoAviso
 from comunes.models import Circuito, TramiteBase
 from gastos.models import EstadoSolicitud, SolicitudGasto
 from identidad.models import CuentaLocal
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest", "HTTP_ACCEPT": "application/json"}
@@ -26,9 +27,8 @@ def _crear_usuario(
     is_active: bool = True,
     is_staff: bool = False,
     is_superuser: bool = False,
-    con_cuenta_local: bool = False,
+    con_cuenta_local: bool = True,
     estado_local: str = CuentaLocal.Estado.APROBADA,
-    email_verificado: bool = True,
 ):
     user = User.objects.create_user(
         username=username,
@@ -42,13 +42,10 @@ def _crear_usuario(
         grupo, _ = Group.objects.get_or_create(name=nombre_grupo)
         user.groups.add(grupo)
     if con_cuenta_local:
-        CuentaLocal.objects.create(
-            user=user,
-            email=f"{username}@sintetico.test",
-            nombre_completo=f"Usuario {username}",
-            estado=estado_local,
-            email_verificado_en=timezone.now() if email_verificado else None,
-        )
+        cuenta = asegurar_cuenta_local(user, nombre_completo=f"Usuario {username}")
+        if estado_local != CuentaLocal.Estado.APROBADA:
+            cuenta.estado = estado_local
+            cuenta.save(update_fields=["estado"])
     return user
 
 
@@ -72,7 +69,7 @@ def _crear_solicitud(solicitante, numero: int) -> SolicitudGasto:
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
     op_valido = _crear_usuario(
         "op_valido",
@@ -103,6 +100,10 @@ def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
             grupos=[],
             is_staff=True,
             is_superuser=True,
+        ),
+        _crear_usuario(
+            "operadora_sin_cuenta",
+            grupos=["demo_operadora"],
             con_cuenta_local=False,
         ),
     ]
@@ -146,7 +147,7 @@ def test_autorizacion_y_exclusiones_en_lista_contador_y_marcado():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=False, DEMO_IDENTITY_ENABLED=False)
+@override_settings(LOCAL_IDENTITY_ENABLED=False)
 def test_flags_identidad_deshabilitados_deniegan_acceso():
     op = _crear_usuario(
         "op_flags_off",
@@ -161,7 +162,7 @@ def test_flags_identidad_deshabilitados_deniegan_acceso():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_revocar_grupo_despues_de_iniciar_sesion_deja_sin_acceso():
     op = _crear_usuario(
         "op_revocable",
@@ -188,10 +189,10 @@ def test_revocar_grupo_despues_de_iniciar_sesion_deja_sin_acceso():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_aislamiento_entre_destinatarios_e_id_ajeno_404():
     op_a = _crear_usuario("op_a", grupos=["demo_operadora"], con_cuenta_local=True)
-    op_b = _crear_usuario("op_b", grupos=["demo_operadora"], con_cuenta_local=False)
+    op_b = _crear_usuario("op_b", grupos=["demo_operadora"], con_cuenta_local=True)
 
     aviso_a = Aviso.objects.create(
         destinatario=op_a,
@@ -228,7 +229,7 @@ def test_aislamiento_entre_destinatarios_e_id_ajeno_404():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_get_no_muta_csrf_403_y_marcado_doble_preserva_timestamp():
     op = _crear_usuario("op_mark", grupos=["demo_operadora"], con_cuenta_local=True)
     solicitud = _crear_solicitud(_crear_usuario("autor_gasto", grupos=["demo_solicitante"]), 701)
@@ -287,7 +288,7 @@ def test_get_no_muta_csrf_403_y_marcado_doble_preserva_timestamp():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_leer_json_idempotente_con_contador_y_avisos_ajenos():
     op = _crear_usuario("op_leer_json", grupos=["demo_operadora"], con_cuenta_local=True)
     otro = _crear_usuario("otro_leer_json", grupos=["demo_operadora"], con_cuenta_local=True)
@@ -327,7 +328,7 @@ def test_leer_json_idempotente_con_contador_y_avisos_ajenos():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_lectura_json_distingue_sesion_expirada_y_falta_de_permiso():
     admin = _crear_usuario(
         "admin_lectura_json", grupos=["local_administracion"], con_cuenta_local=True
@@ -347,7 +348,7 @@ def test_lectura_json_distingue_sesion_expirada_y_falta_de_permiso():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 @pytest.mark.parametrize("espera_json", [False, True], ids=["html", "ajax"])
 def test_leer_todos_marca_solo_pendientes_autorizados(espera_json):
     op = _crear_usuario("op_leer_todos", grupos=["demo_operadora"], con_cuenta_local=True)
@@ -412,7 +413,7 @@ def test_leer_todos_marca_solo_pendientes_autorizados(espera_json):
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_filtro_invalido_400_y_paginacion_con_filtro():
     op = _crear_usuario("op_pag", grupos=["demo_operadora"], con_cuenta_local=True)
     base_time = timezone.now()
@@ -450,7 +451,7 @@ def test_filtro_invalido_400_y_paginacion_con_filtro():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_navegacion_y_script_condicional_en_plantillas():
     op = _crear_usuario("op_nav", grupos=["demo_operadora"], con_cuenta_local=True)
     solicitante = _crear_usuario("sol_nav", grupos=["demo_solicitante"], con_cuenta_local=True)

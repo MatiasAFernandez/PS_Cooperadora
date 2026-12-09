@@ -327,10 +327,11 @@ def test_fallo_respuesta_compensa_documento(escenario, administrador, datos, mon
     assert not list(escenario.raiz.glob("documentos/*"))
 
 
-def test_preparar_administrador_no_cambia_password(escenario):
+def test_preparar_administrador_no_cambia_password(settings):
     from django.contrib.auth import get_user_model
     from django.core.management import call_command
 
+    settings.DEMO_IDENTITY_ENABLED = True
     call_command("preparar_administrador", username="admin_sintetico")
     user = get_user_model().objects.get(username="admin_sintetico")
     assert not user.has_usable_password()

@@ -24,8 +24,14 @@ from tests.gastos.test_alertas_deuda_documental import (
     _adjuntar_factura,
     _crear_compra_directa_pagada,
 )
+from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def habilitar_excepciones_deuda(settings):
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = True
 
 
 @pytest.fixture
@@ -45,11 +51,15 @@ def administrador(create_actor):
 
 @pytest.fixture
 def titular(create_actor):
-    usuario, actor = create_actor("titular_excepcion_demo", ["gastos.presentar"])
+    usuario, actor = create_actor(
+        "titular_excepcion",
+        ["gastos.presentar"],
+        email="lucia.herrera@example.invalid",
+        nombre_completo="Lucía Herrera",
+    )
     usuario.first_name = "Lucía"
-    usuario.last_name = "Herrera Demo"
-    usuario.email = "lucia.herrera@example.invalid"
-    usuario.save(update_fields=["first_name", "last_name", "email"])
+    usuario.last_name = "Herrera"
+    usuario.save(update_fields=["first_name", "last_name"])
     return usuario, actor
 
 
@@ -109,40 +119,37 @@ def test_otorgamiento_y_revocacion_por_cuenta(administrador, titular, auth_clien
 
 
 @pytest.mark.parametrize(
-    ("local_habilitado", "estado", "correo_verificado", "grupos", "elegible"),
+    ("estado", "correo_verificado", "grupos", "elegible"),
     [
-        (False, CuentaLocal.Estado.APROBADA, True, ("local_solicitante",), False),
-        (True, CuentaLocal.Estado.PENDIENTE, True, ("demo_solicitante",), False),
-        (True, CuentaLocal.Estado.RECHAZADA, True, ("demo_solicitante",), False),
-        (True, CuentaLocal.Estado.APROBADA, False, ("demo_solicitante",), False),
-        (True, None, False, ("local_solicitante",), False),
-        (True, CuentaLocal.Estado.APROBADA, True, ("local_solicitante", "demo_solicitante"), True),
-        (False, None, False, ("demo_solicitante",), True),
+        (CuentaLocal.Estado.PENDIENTE, True, ("demo_solicitante",), False),
+        (CuentaLocal.Estado.RECHAZADA, True, ("demo_solicitante",), False),
+        (CuentaLocal.Estado.APROBADA, False, ("demo_solicitante",), False),
+        (None, False, ("local_solicitante",), False),
+        (None, False, ("demo_solicitante",), False),
+        (CuentaLocal.Estado.APROBADA, True, ("local_solicitante",), True),
+        (CuentaLocal.Estado.APROBADA, True, ("demo_solicitante",), True),
     ],
     ids=[
-        "adaptador-local-apagado",
         "local-pendiente",
         "local-rechazada",
         "local-sin-verificar",
-        "demo-con-grupo-local",
-        "local-habilitada",
-        "demo-habilitada",
+        "sin-cuenta-con-grupo-local",
+        "sin-cuenta-con-grupo-demo",
+        "cuenta-aprobada-con-grupo-local",
+        "cuenta-aprobada-con-grupo-demo",
     ],
 )
 def test_busqueda_respeta_elegibilidad_y_mantiene_historial(
-    local_habilitado,
     estado,
     correo_verificado,
     grupos,
     elegible,
     administrador,
     auth_client,
-    settings,
     instante,
 ):
-    settings.LOCAL_IDENTITY_ENABLED = local_habilitado
     correo = "elegibilidad@example.invalid"
-    usuario = get_user_model().objects.create_user(username="elegibilidad_demo", email=correo)
+    usuario = get_user_model().objects.create_user(username="elegibilidad", email=correo)
     usuario.groups.add(*(Group.objects.get_or_create(name=nombre)[0] for nombre in grupos))
     if estado is not None:
         CuentaLocal.objects.create(
@@ -240,6 +247,7 @@ def test_gestion_requiere_capacidad_explicita(grupos, staff, titular, auth_clien
     usuario = get_user_model().objects.create_user(
         username="sin_autoridad", is_staff=staff, is_superuser=staff
     )
+    asegurar_cuenta_local(usuario)
     usuario.groups.add(*(Group.objects.get_or_create(name=nombre)[0] for nombre in grupos))
     cliente = auth_client(usuario)
     ruta_titular = reverse("gastos:excepcion_titular", args=[titular[0].pk])
@@ -261,7 +269,7 @@ def test_post_de_gestion_exige_csrf(administrador, titular, csrf_auth_client, in
     assert not ExcepcionDeudaDocumental.objects.exists()
 
 
-@pytest.mark.parametrize("fin", ["vencimiento", "revocacion", "demo_desactivada"])
+@pytest.mark.parametrize("fin", ["vencimiento", "revocacion", "excepciones_desactivadas"])
 def test_la_excepcion_solo_levanta_el_bloqueo_mientras_corresponde(
     fin, administrador, titular, create_actor, auth_client, settings, instante, monkeypatch
 ):
@@ -309,8 +317,9 @@ def test_la_excepcion_solo_levanta_el_bloqueo_mientras_corresponde(
             motivo="Se regularizó la urgencia",
         )
     else:
-        settings.DEMO_IDENTITY_ENABLED = False
+        settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = False
         assert verificar_deuda_documental_solicitante(actor).tiene_bloqueo
+        assert cliente.post(presentar, solicitud).status_code == 400
         return
 
     assert cliente.post(presentar, solicitud).status_code == 400
@@ -366,11 +375,8 @@ def test_dos_concesiones_concurrentes_crean_una_sola_excepcion(administrador, ti
 
 
 def test_excepciones_requieren_opt_in_explicito_en_modo_local_puro(settings, instante):
-    settings.DEMO_IDENTITY_ENABLED = False
-    settings.LOCAL_IDENTITY_ENABLED = True
     settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = False
     user_model = get_user_model()
-    now = timezone.now()
 
     g_op, _ = Group.objects.get_or_create(name="demo_operadora")
     g_exc, _ = Group.objects.get_or_create(name="demo_gastos_excepciones")
@@ -380,25 +386,13 @@ def test_excepciones_requieren_opt_in_explicito_en_modo_local_puro(settings, ins
         username="local_exc_admin", email="local_exc_admin@example.invalid"
     )
     admin_user.groups.add(g_op, g_exc)
-    CuentaLocal.objects.create(
-        user=admin_user,
-        email=admin_user.email,
-        nombre_completo="Admin Local Excepciones",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=now,
-    )
+    asegurar_cuenta_local(admin_user, nombre_completo="Admin Local Excepciones")
 
     titular_user = user_model.objects.create_user(
         username="local_exc_titular", email="local_exc_titular@example.invalid"
     )
     titular_user.groups.add(g_sol)
-    CuentaLocal.objects.create(
-        user=titular_user,
-        email=titular_user.email,
-        nombre_completo="Titular Local",
-        estado=CuentaLocal.Estado.APROBADA,
-        email_verificado_en=now,
-    )
+    asegurar_cuenta_local(titular_user, nombre_completo="Titular Local")
 
     pago = timezone.localdate() - timedelta(days=45)
     for i in range(3):

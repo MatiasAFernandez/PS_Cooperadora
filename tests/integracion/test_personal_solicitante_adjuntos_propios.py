@@ -14,6 +14,7 @@ from gastos.models import CentroCosto, SolicitudGasto, TipoFlujoGasto
 from gestion.formularios import configuracion, guardar_campo
 from identidad.services import actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 PDF_MINIMO = b"%PDF-1.7\nRespaldo sintetico propio\n%%EOF"
 
@@ -24,7 +25,7 @@ def _pdf(nombre: str = "respaldo.pdf") -> SimpleUploadedFile:
 
 @pytest.fixture
 def personal_con_solicitante(db, settings, tmp_path):
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
     User = get_user_model()
     personal = User.objects.create_user(
@@ -37,6 +38,8 @@ def personal_con_solicitante(db, settings, tmp_path):
         email="tercero.solicitante@example.test",
         password="demo",
     )
+    asegurar_cuenta_local(personal)
+    asegurar_cuenta_local(tercero)
     for nombre in (
         "demo_solicitante",
         "demo_facturacion_solicitante",

@@ -29,7 +29,6 @@ BASE_URL = "http://127.0.0.1:8000"
 
 @pytest.fixture(autouse=True)
 def correo_simulado(settings):
-    settings.LOCAL_IDENTITY_ENABLED = False
     settings.AVISOS_EMAIL_ENABLED = True
     settings.AVISOS_PUBLIC_BASE_URL = BASE_URL
     settings.DEFAULT_FROM_EMAIL = "avisos@example.invalid"

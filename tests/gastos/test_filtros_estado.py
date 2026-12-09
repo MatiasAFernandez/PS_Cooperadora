@@ -13,6 +13,7 @@ from gastos.models import DecisionGasto, EstadoSolicitud, SolicitudGasto
 from gastos.services import decide_expense
 from identidad.services import Actor
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
 
@@ -136,13 +137,15 @@ def test_filtro_no_cambia_condiciones_de_acceso(demo_accounts: Any, gastos_por_e
     client = Client()
     response = client.get(url)
     assert response.status_code == 302
-    assert response.url.startswith(reverse("identidad:login"))
-    client.force_login(get_user_model().objects.create_user("sin_capacidades"))
+    assert response.url.startswith(reverse("cuentas:login"))
+    usuario = get_user_model().objects.create_user("sin_capacidades")
+    asegurar_cuenta_local(usuario)
+    client.force_login(usuario)
     response = client.get(url)
     assert response.status_code == 200
     assert list(response.context["solicitudes"]) == []
     client.force_login(accounts["demo_a"])
-    with override_settings(DEMO_IDENTITY_ENABLED=False):
+    with override_settings(LOCAL_IDENTITY_ENABLED=False):
         assert client.get(url).status_code == 403
 
 

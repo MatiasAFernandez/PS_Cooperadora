@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
@@ -44,9 +44,9 @@ from gastos.services import (
 )
 from gestion.formularios import guardar_campo, guardar_respuesta
 from gestion.models import ConfiguracionFormulario
-from identidad.models import CuentaLocal
 from identidad.services import Actor, actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
 
@@ -83,13 +83,6 @@ def _crear_solicitante(tipo: str, username: str) -> tuple[Any, Actor]:
     )
     if tipo == "local":
         user.groups.add(Group.objects.get_or_create(name="local_solicitante")[0])
-        CuentaLocal.objects.create(
-            user=user,
-            email=f"{username}@example.invalid",
-            nombre_completo=f"Solicitante {username}",
-            estado=CuentaLocal.Estado.APROBADA,
-            email_verificado_en=datetime(2026, 11, 20, tzinfo=UTC),
-        )
     else:
         for grp in (
             "demo_solicitante",
@@ -98,6 +91,7 @@ def _crear_solicitante(tipo: str, username: str) -> tuple[Any, Actor]:
             "demo_documentos_descarga",
         ):
             user.groups.add(Group.objects.get_or_create(name=grp)[0])
+    asegurar_cuenta_local(user, nombre_completo=f"Solicitante {username}")
     actor = actor_para_usuario(user)
     assert actor is not None
     return user, actor
@@ -111,6 +105,7 @@ def _crear_staff(username: str, *grupos: str) -> tuple[Any, Actor]:
     )
     for grp in grupos:
         user.groups.add(Group.objects.get_or_create(name=grp)[0])
+    asegurar_cuenta_local(user)
     actor = actor_para_usuario(user)
     assert actor is not None
     return user, actor
@@ -144,13 +139,12 @@ def _crear_compra_vencida(solicitante: Any, indice: int) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("perfil_sol", ["local", "demo"])
+@pytest.mark.parametrize("perfil_sol", ["local", "solo_gastos"])
 def test_sec01_solicitante_no_reemplaza_aceptado_ni_cooperadora_pero_si_observado_o_rechazado(
     settings: Any, tmp_path: Path, perfil_sol: str
 ) -> None:
     """Bloquea reemplazo de ACEPTADO/INTERNO_COOPERADORA en vista, API y servicio."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / f"privado_{perfil_sol}"
 
     sol_user, sol_actor = _crear_solicitante(perfil_sol, f"sol_sec01_{perfil_sol}")
@@ -323,10 +317,10 @@ def test_sec02_pago_atp_exigen_registrar_pago_rechazada_bloquea_y_reintegro_bloq
     settings: Any, tmp_path: Path
 ) -> None:
     """SEC-02: COMPROBANTE_PAGO/ATP requieren registrar_pago; RECHAZADA y REINTEGRO bloquean."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado_sec02"
 
-    sol_user, sol_actor = _crear_solicitante("demo", "sol_sec02")
+    sol_user, sol_actor = _crear_solicitante("solo_gastos", "sol_sec02")
     op_user, op_actor = _crear_staff(
         "op_sin_pago_sec02",
         "demo_operadora",
@@ -456,9 +450,9 @@ def test_db06_guardar_respuesta_sin_lock_for_update_y_detecta_cambio_revision(
     settings: Any,
 ) -> None:
     """guardar_respuesta no adquiere FOR UPDATE ni crea fila innecesaria; sí valida revisión."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     ConfiguracionFormulario.objects.filter(circuito="GASTO").delete()
-    sol_user, sol_actor = _crear_solicitante("demo", "sol_db06")
+    sol_user, sol_actor = _crear_solicitante("solo_gastos", "sol_db06")
     gasto = crear_gasto_sintetico(solicitante=sol_user)
     form = SolicitudGastoForm(
         {
@@ -488,7 +482,7 @@ def test_db06_guardar_respuesta_sin_lock_for_update_y_detecta_cambio_revision(
 
 def test_sec08_guardar_campo_valida_regex_estricta_de_clave_extra(settings: Any) -> None:
     """Claves extra_* malformadas o excesivas se rechazan con ValidationError."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     _, admin_actor = _crear_staff("admin_sec08", "demo_administracion")
     datos = {
         "etiqueta": "Campo prueba",
@@ -514,7 +508,7 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
     settings: Any,
 ) -> None:
     """Actor con SOLO gestion.configurar administra centros, ATP y moras, pero NO proveedores."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     cfg_user, cfg_actor = _crear_staff("solo_cfg_2ca", "demo_administracion")
     assert cfg_actor.capabilities == frozenset({"gestion.configurar"})
 
@@ -639,7 +633,7 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
     assert list(CambioLimiteMoraFacturacion.objects.values_list("anterior", "nuevo")) == [(3, 1)]
 
     # Efecto real de Mora Gastos = 0 sobre un solicitante con 1 compra vencida
-    sol_user, sol_actor = _crear_solicitante("demo", "sol_mora_hub_2ca")
+    sol_user, sol_actor = _crear_solicitante("solo_gastos", "sol_mora_hub_2ca")
     _crear_compra_vencida(sol_user, 1)
     resumen = verificar_deuda_documental_solicitante(sol_actor)
     assert resumen.tiene_bloqueo is True
@@ -661,7 +655,7 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
 
 def test_hub_4_secciones_compatibilidad_campo_editor_y_css_higienico(settings: Any) -> None:
     """Valida 4 secciones (con tesorería), ?seccion=catalogos, campo.html y CSS limpio."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     tes_user, _ = _crear_staff("tes_hub_2ca", "demo_administracion", "demo_gastos_pago")
     CentroCosto.objects.create(codigo="lab-hub", nombre="Lab Hub 2C-A", activo=True)
     ProveedorFrecuente.objects.create(
@@ -809,9 +803,9 @@ def test_documentos_tramite_reemplaza_id_invalido_o_overflow_devuelve_400_no_sto
     valor_invalido: str,
 ) -> None:
     """reemplaza_id no-ASCII, >4300 dígitos u overflow BigInt responde 400 con no-store."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "storage"
-    sol_user, _ = _crear_solicitante("demo", "sol_reemplaza_lim")
+    sol_user, _ = _crear_solicitante("solo_gastos", "sol_reemplaza_lim")
     gasto = crear_gasto_sintetico(solicitante=sol_user, estado=EstadoSolicitud.ACEPTADA)
     client = _cliente(sol_user)
     url = reverse("documentos:tramite", args=["gastos", gasto.pk])
@@ -838,7 +832,7 @@ def test_proveedor_400_desde_catalogos_muestra_solo_proveedores_y_hub_fija_secci
     settings: Any,
 ) -> None:
     """Un POST inválido vuelve a la sección del formulario y conserva sus errores."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     tes_user, _ = _crear_staff("tes_err_cat_2ca", "demo_gastos_pago", "demo_administracion")
     CentroCosto.objects.create(codigo="lab-persist", nombre="Laboratorio Persistente", activo=True)
     prov = ProveedorFrecuente.objects.create(
@@ -908,7 +902,7 @@ def test_campo_editor_ssr_oculta_opciones_base_preserva_requerido_y_select_centr
     settings: Any,
 ) -> None:
     """Verifica data-campo-requerido, ocultamiento SSR de opciones base y preview de centros."""
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
     admin_user, _ = _crear_staff("admin_ssr_editor_2ca", "demo_administracion")
     client = _cliente(admin_user)
 

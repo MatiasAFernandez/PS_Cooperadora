@@ -12,7 +12,6 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection, connections, transaction
 from django.test import override_settings
-from django.utils import timezone
 
 from avisos.correo import (
     ConfiguracionCorreoInvalida,
@@ -26,8 +25,8 @@ from avisos.services import generar_aviso_nueva_solicitud
 from comunes.models import Circuito, TramiteBase
 from gastos.models import EstadoSolicitud, SolicitudGasto
 from gastos.services import crear_solicitud_gasto
-from identidad.models import CuentaLocal
 from identidad.services import Actor
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -36,30 +35,16 @@ def _crear_usuario(
     username: str,
     *,
     grupos: list[str] | None = None,
-    email: str | None = None,
-    is_active: bool = True,
-    con_cuenta_local: bool = False,
-    estado_local: str = CuentaLocal.Estado.APROBADA,
-    email_verificado: bool = True,
 ):
-    correo = f"{username}@sintetico.test" if email is None else email
     user = User.objects.create_user(
         username=username,
-        email=correo,
+        email=f"{username}@sintetico.test",
         password="clave-sintetica-no-productiva",
-        is_active=is_active,
     )
     for nombre_grupo in grupos or []:
         grupo, _ = Group.objects.get_or_create(name=nombre_grupo)
         user.groups.add(grupo)
-    if con_cuenta_local:
-        CuentaLocal.objects.create(
-            user=user,
-            email=correo,
-            nombre_completo=f"Usuario {username}",
-            estado=estado_local,
-            email_verificado_en=timezone.now() if email_verificado else None,
-        )
+    asegurar_cuenta_local(user, nombre_completo=f"Usuario {username}")
     return user
 
 
@@ -85,15 +70,14 @@ def _crear_solicitud_directa(solicitante, numero: int = 3001) -> SolicitudGasto:
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=False,
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_canal_apagado_no_prepara_ni_envia_y_bloquea_reintento(
     django_capture_on_commit_callbacks,
 ):
-    solicitante = _crear_usuario("sol_off", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_off", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_off", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_off", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -118,14 +102,13 @@ def test_canal_apagado_no_prepara_ni_envia_y_bloquea_reintento(
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_rollback_externo_no_crea_intenciones_ni_envia(django_capture_on_commit_callbacks):
-    solicitante = _crear_usuario("sol_rb_mail", grupos=["demo_solicitante"], con_cuenta_local=True)
-    _crear_usuario("op_rb_mail", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_rb_mail", grupos=["demo_solicitante"])
+    _crear_usuario("op_rb_mail", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -153,7 +136,6 @@ def test_rollback_externo_no_crea_intenciones_ni_envia(django_capture_on_commit_
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000/",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
@@ -165,9 +147,8 @@ def test_post_commit_envia_correo_minimo_y_respeta_aceptado(
     solicitante = _crear_usuario(
         "sol_ok",
         grupos=["demo_solicitante", "demo_operadora"],
-        con_cuenta_local=True,
     )
-    op = _crear_usuario("op_ok", grupos=["demo_operadora"], con_cuenta_local=True)
+    op = _crear_usuario("op_ok", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -208,14 +189,13 @@ def test_post_commit_envia_correo_minimo_y_respeta_aceptado(
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_sin_historico_ni_efectos_comando_web():
-    autor = _crear_usuario("autor_hist", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_hist", grupos=["demo_operadora"], con_cuenta_local=True)
+    autor = _crear_usuario("autor_hist", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_hist", grupos=["demo_operadora"])
     solicitud = _crear_solicitud_directa(autor, numero=3010)
 
     # Aviso previo existente sin IntencionCorreo
@@ -235,15 +215,14 @@ def test_sin_historico_ni_efectos_comando_web():
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_error_open_queda_fallido_y_reintento_recupera(django_capture_on_commit_callbacks):
-    solicitante = _crear_usuario("sol_open_err", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_open_err", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_open_err", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_open_err", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -283,7 +262,6 @@ def test_error_open_queda_fallido_y_reintento_recupera(django_capture_on_commit_
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
@@ -291,8 +269,8 @@ def test_error_open_queda_fallido_y_reintento_recupera(django_capture_on_commit_
 def test_error_send_queda_incierto_y_error_close_no_degrada_aceptado(
     django_capture_on_commit_callbacks,
 ):
-    solicitante = _crear_usuario("sol_send_err", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_send_err", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_send_err", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_send_err", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -351,14 +329,13 @@ def test_error_send_queda_incierto_y_error_close_no_degrada_aceptado(
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
 )
 def test_fallo_persistir_post_envio_conserva_en_proceso():
-    autor = _crear_usuario("autor_db_err", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_db_err", grupos=["demo_operadora"], con_cuenta_local=True)
+    autor = _crear_usuario("autor_db_err", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_db_err", grupos=["demo_operadora"])
     solicitud = _crear_solicitud_directa(autor, numero=3020)
     aviso = Aviso.objects.create(
         destinatario=op,
@@ -385,21 +362,17 @@ def test_fallo_persistir_post_envio_conserva_en_proceso():
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_revalida_permisos_y_correo_al_enviar():
-    autor = _crear_usuario("autor_rev", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op_sin_perm = _crear_usuario("op_rev_perm", grupos=["demo_operadora"], con_cuenta_local=True)
-    op_sin_mail = _crear_usuario(
-        "op_rev_mail",
-        grupos=["demo_operadora"],
-        email="",
-        con_cuenta_local=True,
-    )
+    autor = _crear_usuario("autor_rev", grupos=["demo_solicitante"])
+    op_sin_perm = _crear_usuario("op_rev_perm", grupos=["demo_operadora"])
+    op_sin_mail = _crear_usuario("op_rev_mail", grupos=["demo_operadora"])
+    op_sin_mail.cuenta_local.email = ""
+    op_sin_mail.cuenta_local.save(update_fields=["email"])
     solicitud = _crear_solicitud_directa(autor, numero=3030)
 
     aviso_perm = Aviso.objects.create(
@@ -501,16 +474,17 @@ def test_remitente_invalido_rechaza_crlf_y_header_injection(remitente: str):
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_independencia_dos_destinatarios():
-    autor = _crear_usuario("autor_ind", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op1 = _crear_usuario("op_ind_1", grupos=["demo_operadora"], email="", con_cuenta_local=True)
-    op2 = _crear_usuario("op_ind_2", grupos=["demo_operadora"], con_cuenta_local=True)
+    autor = _crear_usuario("autor_ind", grupos=["demo_solicitante"])
+    op1 = _crear_usuario("op_ind_1", grupos=["demo_operadora"])
+    op1.cuenta_local.email = ""
+    op1.cuenta_local.save(update_fields=["email"])
+    op2 = _crear_usuario("op_ind_2", grupos=["demo_operadora"])
     solicitud = _crear_solicitud_directa(autor, numero=3040)
 
     av1 = Aviso.objects.create(
@@ -539,7 +513,6 @@ def test_independencia_dos_destinatarios():
 @pytest.mark.django_db(transaction=True)
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
 )
@@ -548,8 +521,8 @@ def test_exclusion_advisory_lock_segunda_conexion_no_roba_envio_ni_concilia():
     if conn.vendor != "postgresql":
         pytest.skip("Prueba de advisory lock exclusiva de PostgreSQL")
 
-    autor = _crear_usuario("autor_lock", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_lock", grupos=["demo_operadora"], con_cuenta_local=True)
+    autor = _crear_usuario("autor_lock", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_lock", grupos=["demo_operadora"])
     solicitud = _crear_solicitud_directa(autor, numero=3050)
     aviso = Aviso.objects.create(
         destinatario=op,
@@ -589,15 +562,14 @@ def test_exclusion_advisory_lock_segunda_conexion_no_roba_envio_ni_concilia():
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
 )
 def test_comando_consulta_y_conciliacion_flags():
-    autor = _crear_usuario("autor_cli", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_cli", grupos=["demo_operadora"], con_cuenta_local=True)
+    autor = _crear_usuario("autor_cli", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_cli", grupos=["demo_operadora"])
     solicitud = _crear_solicitud_directa(autor, numero=3060)
     aviso = Aviso.objects.create(
         destinatario=op,
@@ -652,7 +624,6 @@ def test_comando_consulta_y_conciliacion_flags():
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
@@ -662,9 +633,9 @@ def test_error_constructor_backend_queda_fallido_sin_filtrar_secreto_y_reintenta
     django_capture_on_commit_callbacks,
     caplog,
 ):
-    solicitante = _crear_usuario("sol_ctor_err", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op1 = _crear_usuario("op_ctor_err_1", grupos=["demo_operadora"], con_cuenta_local=True)
-    op2 = _crear_usuario("op_ctor_err_2", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_ctor_err", grupos=["demo_solicitante"])
+    op1 = _crear_usuario("op_ctor_err_1", grupos=["demo_operadora"])
+    op2 = _crear_usuario("op_ctor_err_2", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),
@@ -711,14 +682,13 @@ def test_error_constructor_backend_queda_fallido_sin_filtrar_secreto_y_reintenta
 @pytest.mark.django_db(transaction=True)
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     AVISOS_EMAIL_ENABLED=True,
     AVISOS_PUBLIC_BASE_URL="http://127.0.0.1:8000",
     DEFAULT_FROM_EMAIL="cooperadora@sintetico.test",
 )
 def test_commit_real_ejecuta_smtp_fuera_de_atomic_con_aviso_e_intencion_persistidos():
-    solicitante = _crear_usuario("sol_tx_real", grupos=["demo_solicitante"], con_cuenta_local=True)
-    op = _crear_usuario("op_tx_real", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitante = _crear_usuario("sol_tx_real", grupos=["demo_solicitante"])
+    op = _crear_usuario("op_tx_real", grupos=["demo_operadora"])
     actor = Actor(
         subject_id=solicitante.pk,
         capabilities=frozenset({"gastos.presentar", "gastos.consultar_propias"}),

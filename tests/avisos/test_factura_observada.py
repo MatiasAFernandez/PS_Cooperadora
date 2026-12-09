@@ -26,6 +26,7 @@ from gastos.models import EstadoSolicitud
 from gastos.payments import registrar_pago_externo
 from identidad.services import actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 from tests.soporte_pagos import pdf_comprobante
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -39,6 +40,7 @@ def _usuario(nombre, *grupos):
     usuario = get_user_model().objects.create_user(
         username=nombre, email=f"{nombre}@sintetico.test"
     )
+    asegurar_cuenta_local(usuario)
     usuario.groups.add(*(Group.objects.get_or_create(name=grupo)[0] for grupo in grupos))
     return usuario
 
@@ -57,8 +59,7 @@ def _aportar(caso, tipo, nombre, *, reemplaza=None):
 @pytest.fixture
 def caso(settings, tmp_path):
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "documentos"
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.LOCAL_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
     settings.AVISOS_EMAIL_ENABLED = True
     settings.AVISOS_PUBLIC_BASE_URL = BASE_URL
     settings.DEFAULT_FROM_EMAIL = "avisos@sintetico.test"

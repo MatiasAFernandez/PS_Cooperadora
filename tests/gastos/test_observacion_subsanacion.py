@@ -417,9 +417,6 @@ def test_avisos_observada_y_reenvio_no_emite_nueva_solicitud(
     accounts, _ = demo_accounts
     user_a = accounts["demo_a"]
     user_o = accounts["demo_o"]
-    user_a.email = "titular@example.test"
-    user_a.save(update_fields=["email"])
-
     gasto = crear_gasto_sintetico(
         concepto="Servicio técnico",
         monto_estimado=Decimal("4000.00"),

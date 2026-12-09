@@ -127,7 +127,6 @@ def _extraer_referencia(html: str) -> str:
 def test_inicio_perfiles_encabezado_kpis_y_ux11(settings: Any) -> None:
     """Comprueba Solicitante, Cooperadora, Admin puro, Configurador, Sin circuitos y Admin full."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
 
     sol = _crear_cuenta_local(
         "sol_2b",
@@ -312,7 +311,6 @@ def test_inicio_perfiles_encabezado_kpis_y_ux11(settings: Any) -> None:
 def test_aislamiento_estricto_ux19_y_deeplinks_http_200(settings: Any) -> None:
     """Verifica aislamiento, UX-19 (neutro en 0 / acento en > 0) y deep-links HTTP 200."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
 
     sol_a = _crear_cuenta_local("sol_a_2b", "Ana Aislada", grupos=("local_solicitante",))
     sol_b = _crear_cuenta_local("sol_b_2b", "Bruno Ajeno", grupos=("local_solicitante",))
@@ -501,7 +499,6 @@ def test_perfiles_parciales_lectura_coincidencia_1a1_h2_postergada_y_configuraci
 ) -> None:
     """Valida KPIs de operación y lectura, exclusión de tramitación propia y acceso a catálogos."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
 
     sol = _crear_cuenta_local("sol_parc_2b", "Sol Parcial", grupos=("local_solicitante",))
     op_sin_pago = _crear_cuenta_local(
@@ -616,7 +613,6 @@ def test_solo_facturacion_global_operadora_y_lectura_por_emitir_y_en_curso(
 ) -> None:
     """Facturación global: en_curso incluye PRESENTADA + OBSERVADA y excluye CERRADA/ANULADA."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado_2b"
 
     sol = _crear_cuenta_local("sol_fac_2b", "Sol Fac 2B", grupos=("local_solicitante",))
@@ -773,7 +769,7 @@ def test_solo_facturacion_global_operadora_y_lectura_por_emitir_y_en_curso(
 def test_contexto_inicio_soporta_subject_id_none(settings: Any) -> None:
     """Manejo defensivo si Actor.subject_id es None: sin excepciones y conteos en 0."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    req = RequestFactory().get(reverse("identidad:inicio"))
+    req = RequestFactory().get(reverse("cuentas:inicio"))
     req.user = SimpleNamespace(
         is_authenticated=True,
         get_full_name=lambda: "Usuario Sin Subject",
@@ -783,7 +779,7 @@ def test_contexto_inicio_soporta_subject_id_none(settings: Any) -> None:
         subject_id=None,  # type: ignore[arg-type]
         capabilities=frozenset({"gastos.consultar_propias", "facturacion.consultar_propias"}),
     )
-    ctx = contexto_inicio(req, actor_none, acceso_local=False)
+    ctx = contexto_inicio(req, actor_none, acceso_local=True)
     assert ctx["nombre_saludo"] == "Usuario Sin Subject"
     assert all(k["valor"] == 0 for k in ctx["kpis_inicio"])  # type: ignore[union-attr]
 
@@ -794,7 +790,6 @@ def test_inicio_sin_n_mas_1_en_consultas(
 ) -> None:
     """GET /cuentas/ ejecuta consultas O(1) independientes del volumen de registros."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
 
     sol = _crear_cuenta_local("sol_q_2b", "Sol Queries", grupos=("local_solicitante",))
     admin_full = _crear_cuenta_local(
@@ -842,7 +837,6 @@ def test_inicio_sin_n_mas_1_en_consultas(
 def test_fn03_sincronizacion_atomica_http_menu_inicio_y_busqueda_gastos(settings: Any) -> None:
     """FN-03: editar nombre sincroniza User.first_name/last_name, Inicio, menú y /gastos/?q=."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
 
     admin = _crear_cuenta_local(
         "admin_fn03",

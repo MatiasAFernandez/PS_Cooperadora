@@ -3,9 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
@@ -22,25 +20,19 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
-def recorridos(settings, tmp_path):
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.DOCUMENT_STORAGE_ROOT = tmp_path / "documentos"
+def recorridos(escenario_facturacion, settings):
     settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = "documentos.c01.ProveedorDocumentalGastos"
-    call_command(
-        "preparar_identidad_demo",
-        facturacion=True,
-        revision_documental=True,
-        verificacion_cobros=True,
-        resolucion_facturacion=True,
-        verbosity=0,
+    usuarios = escenario_facturacion.usuarios
+    usuarios["o"].groups.add(
+        Group.objects.get(name="demo_documentos_revision"),
+        Group.objects.get(name="demo_verificacion_cobros"),
+        Group.objects.get(name="demo_resolucion_facturacion"),
+        Group.objects.get(name="demo_gastos_pago"),
     )
-    usuarios, clientes = {}, {}
-    for rol in ("a", "b", "o", "l"):
-        usuarios[rol] = get_user_model().objects.get(username=f"demo_{rol}")
+    clientes = {}
+    for rol, usuario in usuarios.items():
         clientes[rol] = Client()
-        clientes[rol].force_login(usuarios[rol])
-    # Pagar es independiente de decidir: se concede explícitamente para este escenario.
-    usuarios["o"].groups.add(Group.objects.get(name="demo_gastos_pago"))
+        clientes[rol].force_login(usuario)
     a, b = clientes["a"], clientes["b"]
     respuesta = a.post(
         reverse("gastos:presentar"),
@@ -73,7 +65,7 @@ def recorridos(settings, tmp_path):
         usuarios=usuarios,
         gasto=gasto,
         solicitud=SolicitudFacturacion.objects.get(),
-        raiz=settings.DOCUMENT_STORAGE_ROOT,
+        raiz=escenario_facturacion.raiz,
     )
 
 
@@ -89,7 +81,7 @@ def test_dos_recorridos_http_preservan_estados_documentos_e_historial(recorridos
     e = recorridos
     a, b, o = (e.clientes[r] for r in ("a", "b", "o"))
     for cliente in (a, b, o):
-        inicio = cliente.get(reverse("identidad:inicio"))
+        inicio = cliente.get(reverse("cuentas:inicio"))
         assert inicio.status_code == 200
         for ruta in ("gastos:lista", "facturacion:lista"):
             assert f'href="{reverse(ruta)}"' in inicio.content.decode()

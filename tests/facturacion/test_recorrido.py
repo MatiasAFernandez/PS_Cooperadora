@@ -1,13 +1,10 @@
 """Recorrido funcional, permisos por objeto y errores de formularios/servicios."""
 
-from io import StringIO
-
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
@@ -27,6 +24,7 @@ from facturacion.workflow import (
     presentar_solicitud_facturacion,
 )
 from identidad.services import Actor, has_capability, resolve_actor
+from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -314,14 +312,14 @@ def test_cuit_invalido_muestra_un_solo_error_y_conserva_datos(escenario, datos, 
         assert solicitud.estado == "OBSERVADA" and solicitud.version_concurrencia == 2
 
 
-def test_preparacion_compatible_revocacion_y_actor_sin_correo(escenario, datos):
+def test_cuenta_local_idempotente_revocacion_y_actor_sin_correo(escenario, datos):
     e = escenario
     user = e.usuarios["a"]
     user.set_password("ficticia")
     user.save()
     clave = user.password
-    call_command("preparar_identidad_demo", facturacion=True, stdout=StringIO())
-    call_command("preparar_identidad_demo", stdout=StringIO())
+    cuenta = asegurar_cuenta_local(user)
+    assert asegurar_cuenta_local(user).pk == cuenta.pk == user.cuenta_local.pk
     user.refresh_from_db()
     assert user.password == clave and user.groups.filter(name="demo_solicitante").exists()
     assert user.groups.filter(name="demo_facturacion_solicitante").exists()
@@ -369,13 +367,14 @@ def test_sesiones_anonimas_inactivas_y_superusuario(escenario, datos, settings):
     url = reverse("facturacion:lista")
     assert Client().get(url).status_code == 302
     superuser = get_user_model().objects.create_superuser("tecnico", password="demo")
+    asegurar_cuenta_local(superuser)
     assert cliente(superuser).get(url).status_code == 403
     user = escenario.usuarios["a"]
     c = cliente(user)
     user.is_active = False
     user.save()
     assert c.get(url).status_code == 302
-    settings.DEMO_IDENTITY_ENABLED = False
+    settings.LOCAL_IDENTITY_ENABLED = False
     assert c.get(url).status_code == 403
 
 

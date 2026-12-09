@@ -27,7 +27,6 @@ CLAVE_INVITADO = "Clave-invitado-sintetica-654!"
 def configuracion_local(settings):
     """Bandera local activa con URL base canónica y correo en memoria."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
     settings.LOCAL_PUBLIC_BASE_URL = "https://cooperadora.example.invalid"
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
     mail.outbox.clear()

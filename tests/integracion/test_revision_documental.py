@@ -22,6 +22,7 @@ from documentos.revision import (
 )
 from documentos.services import incorporar
 from gastos.contracts import DocumentVerificationError
+from identidad.services import resolve_actor
 
 from .helpers import archivo_pdf
 
@@ -343,25 +344,16 @@ def test_c01_conserva_resultado_hasta_fin_de_transaccion(revision):
     assert e.documento.revisiones.get().resultado == "OBSERVADO"
 
 
-def test_preparacion_revision_es_optativa_y_no_otorga_pago(escenario_comun):
-    from io import StringIO
-
-    from django.contrib.auth import get_user_model
-    from django.core.management import call_command
-
-    from identidad.services import resolve_actor
-
-    call_command("preparar_identidad_demo", facturacion=True, stdout=StringIO())
-    user = get_user_model().objects.get(username="demo_o")
-    assert not user.groups.filter(name="demo_documentos_revision").exists()
-    password = user.password
-    call_command("preparar_identidad_demo", revision_documental=True, stdout=StringIO())
-    call_command("preparar_identidad_demo", revision_documental=True, stdout=StringIO())
-    user.refresh_from_db()
-    assert user.password == password
+def test_revision_requiere_capacidad_explicita_y_no_otorga_pago(escenario_facturacion):
+    user = escenario_facturacion.usuarios["o"]
     cliente = Client()
     cliente.force_login(user)
-    actor = resolve_actor(cliente.get(reverse("identidad:inicio")).wsgi_request)
+    url = reverse("cuentas:inicio")
+    actor = resolve_actor(cliente.get(url).wsgi_request)
+    assert "documentos.revisar" not in actor.capabilities
+
+    user.groups.add(Group.objects.get(name="demo_documentos_revision"))
+    actor = resolve_actor(cliente.get(url).wsgi_request)
     assert "documentos.revisar" in actor.capabilities
     assert "gastos.registrar_pago" not in actor.capabilities
 

@@ -23,7 +23,7 @@ from gastos.models import (
     PagoExterno,
     SolicitudGasto,
 )
-from identidad.models import CuentaLocal
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -32,7 +32,6 @@ def _crear_usuario(
     username: str,
     *,
     grupos: list[str] | None = None,
-    con_cuenta_local: bool = True,
 ):
     user = User.objects.create_user(
         username=username,
@@ -43,14 +42,7 @@ def _crear_usuario(
     for nombre_grupo in grupos or []:
         grupo, _ = Group.objects.get_or_create(name=nombre_grupo)
         user.groups.add(grupo)
-    if con_cuenta_local:
-        CuentaLocal.objects.create(
-            user=user,
-            email=f"{username}@sintetico.test",
-            nombre_completo=f"Usuario {username}",
-            estado=CuentaLocal.Estado.APROBADA,
-            email_verificado_en=timezone.now(),
-        )
+    asegurar_cuenta_local(user, nombre_completo=f"Usuario {username}")
     return user
 
 
@@ -118,7 +110,6 @@ def _crear_pago_y_evento(
 @pytest.mark.django_db
 @override_settings(
     LOCAL_IDENTITY_ENABLED=True,
-    DEMO_IDENTITY_ENABLED=True,
     TIME_ZONE="America/Argentina/Buenos_Aires",
 )
 def test_titular_ve_aviso_pago_historico_cuenta_y_marca_con_timestamp_estable():
@@ -194,7 +185,7 @@ def test_titular_ve_aviso_pago_historico_cuenta_y_marca_con_timestamp_estable():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_otro_propietario_y_operador_no_titular_no_ven_ni_marcan_aviso_pago():
     titular = _crear_usuario("tit_own", grupos=["demo_solicitante"])
     otro_titular = _crear_usuario("tit_other", grupos=["demo_solicitante"])
@@ -222,7 +213,7 @@ def test_otro_propietario_y_operador_no_titular_no_ven_ni_marcan_aviso_pago():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_revocar_consulta_csrf_get_no_muta_y_fuentes_cruzadas_o_desconocidas():
     titular = _crear_usuario("tit_sec", grupos=["demo_solicitante"])
     operadora = _crear_usuario("op_sec", grupos=["demo_operadora"])
@@ -275,7 +266,7 @@ def test_revocar_consulta_csrf_get_no_muta_y_fuentes_cruzadas_o_desconocidas():
 
 
 @pytest.mark.django_db
-@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@override_settings(LOCAL_IDENTITY_ENABLED=True)
 def test_bandeja_mezcla_tres_tipos_sin_n_mas_uno():
     usuario_mixto = _crear_usuario("mixto_user", grupos=["demo_solicitante", "demo_operadora"])
     otro = _crear_usuario("otro_mixto", grupos=["demo_solicitante"])

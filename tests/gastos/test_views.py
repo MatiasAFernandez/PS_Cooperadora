@@ -330,7 +330,7 @@ def test_denegacion_presentacion_sin_permiso_con_sesion_y_csrf_validos(
 
 @pytest.mark.django_db
 def test_ausencia_actor_alta_lista_detalle(settings: Any) -> None:
-    """Sin actor: demo habilitada redirige a login; demo deshabilitada retorna 403."""
+    """Sin actor, la identidad local habilitada redirige al acceso y apagada devuelve 403."""
     user = User.objects.create_user("solicitante_base")
     solicitud = crear_gasto_sintetico(
         concepto="Gasto de prueba",
@@ -344,11 +344,9 @@ def test_ausencia_actor_alta_lista_detalle(settings: Any) -> None:
     url_presentar = reverse("gastos:presentar")
     url_detalle = reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
 
-    # 1. Con DEMO_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
     resp_l = anon_client.get(url_lista)
     assert resp_l.status_code == 302
-    assert reverse("identidad:login") in resp_l.url
+    assert reverse("cuentas:login") in resp_l.url
 
     resp_p = anon_client.get(url_presentar)
     assert resp_p.status_code == 302
@@ -363,8 +361,7 @@ def test_ausencia_actor_alta_lista_detalle(settings: Any) -> None:
     assert resp_post.status_code == 302
     assert SolicitudGasto.objects.count() == 1  # Solo la creada inicialmente
 
-    # 2. Con DEMO_IDENTITY_ENABLED = False
-    settings.DEMO_IDENTITY_ENABLED = False
+    settings.LOCAL_IDENTITY_ENABLED = False
     resp_l_off = anon_client.get(url_lista)
     assert resp_l_off.status_code == 403
 

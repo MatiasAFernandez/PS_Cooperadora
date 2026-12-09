@@ -19,6 +19,7 @@ from gastos.payments import registrar_pago_externo
 from gastos.services import cerrar_solicitud_gasto
 from identidad.services import actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import asegurar_cuenta_local
 from tests.soporte_pagos import pdf_comprobante
 
 CONTENIDO = b"%PDF-1.7\nRespaldo sintetico\n%%EOF"
@@ -240,6 +241,7 @@ def test_lectura_de_adjuntos_o_metadatos_no_habilita_el_aviso(archivo_en_revisio
     _sin_aviso(_cliente(e.staff).get(revision_url))
 
     lector = get_user_model().objects.create_user(username="lector_adjuntos_sin_revision")
+    asegurar_cuenta_local(lector)
     lector.groups.add(Group.objects.get_or_create(name="demo_lectura")[0])
     cliente = _cliente(lector)
     archivo = cliente.get(reverse("documentos:archivo", args=[e.documento.pk]))

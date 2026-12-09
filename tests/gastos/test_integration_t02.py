@@ -13,6 +13,7 @@ from gastos.auth import has_capability, resolve_actor
 from gastos.models import SolicitudGasto
 from gastos.queries import visible_expenses
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
 
@@ -32,7 +33,7 @@ def _request_with_session(user: Any) -> Any:
 
 
 @pytest.mark.django_db
-def test_cuentas_demo_resolucion_y_capacidades_reales(demo_accounts: Any) -> None:
+def test_cuentas_locales_resolucion_y_capacidades_reales(demo_accounts: Any) -> None:
     """Las cuentas sintéticas A, B, O y L resuelven actor y capacidades según contrato."""
     accounts, _ = demo_accounts
 
@@ -133,16 +134,15 @@ def test_revocacion_y_cambio_de_grupo_se_refleja_inmediatamente(
 
 
 @pytest.mark.django_db
-def test_demo_deshabilitada_con_sesion_previa_produce_ausencia_actor(
+def test_identidad_local_deshabilitada_con_sesion_previa_produce_ausencia_actor(
     demo_accounts: Any, client: Client, settings: Any
 ) -> None:
-    """Con sesión activa previa, si DEMO_IDENTITY_ENABLED=False produce ausencia de actor."""
+    """Desactivar la identidad local invalida el actor de una sesión previa."""
     accounts, _ = demo_accounts
     user_a = accounts["demo_a"]
     client.force_login(user_a)
 
-    # Desactivar demo
-    settings.DEMO_IDENTITY_ENABLED = False
+    settings.LOCAL_IDENTITY_ENABLED = False
 
     # resolve_actor retorna None
     req = _request_with_session(user_a)
@@ -152,15 +152,14 @@ def test_demo_deshabilitada_con_sesion_previa_produce_ausencia_actor(
     resp_gastos = client.get(reverse("gastos:lista"))
     assert resp_gastos.status_code == 403
 
-    # Acceso a demo responde 404 (adaptador desactivado)
-    resp_demo = client.get(reverse("identidad:login"))
-    assert resp_demo.status_code == 404
+    assert client.get(reverse("cuentas:login")).status_code == 404
 
 
 @pytest.mark.django_db
 def test_usuario_activo_sin_grupos_obtiene_actor_sin_capacidades(client: Client) -> None:
     """Un usuario activo sin grupos obtiene un Actor con capacidades vacías."""
     user = User.objects.create_user(username="usuario_neutro")
+    asegurar_cuenta_local(user)
     client.force_login(user)
 
     req = _request_with_session(user)
@@ -237,10 +236,10 @@ def test_visible_expenses_con_actores_reales(demo_accounts: Any) -> None:
 
 
 @pytest.mark.django_db
-def test_recorrido_completo_cuentas_demo_a_b_o_l(
+def test_recorrido_completo_cuentas_locales_a_b_o_l(
     demo_accounts: Any, csrf_auth_client: Any, auth_client: Any
 ) -> None:
-    """Recorrido integrado reproducible A/B/O/L con cuentas y sesiones reales de demo."""
+    """Recorrido integrado reproducible A/B/O/L con sesiones de cuentas locales."""
     accounts, _ = demo_accounts
     user_a = accounts["demo_a"]
     user_b = accounts["demo_b"]
@@ -326,8 +325,8 @@ def test_recorrido_integrado_login_next_operacion_y_logout_con_csrf_estricto(
     accounts, password = demo_accounts
     client = Client(enforce_csrf_checks=True)
     url_presentar = reverse("gastos:presentar")
-    url_login = reverse("identidad:login")
-    url_logout = reverse("identidad:logout")
+    url_login = reverse("cuentas:login")
+    url_logout = reverse("cuentas:logout")
 
     # 1. Acceso anónimo a gastos redirige al login con next
     resp_anon = client.get(url_presentar)
@@ -346,7 +345,7 @@ def test_recorrido_integrado_login_next_operacion_y_logout_con_csrf_estricto(
         resp_anon.url,
         {
             "csrfmiddlewaretoken": csrf_token,
-            "username": "demo_a",
+            "username": accounts["demo_a"].email,
             "password": password,
             "next": url_presentar,
         },

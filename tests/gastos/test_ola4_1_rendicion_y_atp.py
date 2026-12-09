@@ -28,6 +28,7 @@ from gastos.models import (
 )
 from gastos.rendicion_mensual import sanitizar_celda_csv
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
 
@@ -39,6 +40,7 @@ def _usuario(nombre: str, *grupos: str):
         username=nombre,
         email=f"{nombre}@example.test",
     )
+    asegurar_cuenta_local(usuario)
     usuario.groups.set([Group.objects.get_or_create(name=g)[0] for g in grupos])
     return usuario
 
@@ -74,8 +76,6 @@ def _guardar_documento(
 
 
 def _crear_escenario_rendicion(settings, tmp_path):
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.LOCAL_IDENTITY_ENABLED = True
     settings.DOCUMENT_STORAGE_ROOT = tmp_path
 
     operario = _usuario(

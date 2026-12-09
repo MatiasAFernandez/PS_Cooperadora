@@ -14,6 +14,7 @@ from django.urls import reverse
 from gastos.models import CentroCosto, ProveedorFrecuente
 from gastos.services import limite_mora_gastos
 from gestion.formularios import esquema_editor
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
@@ -75,8 +76,7 @@ def test_e2e_ola2c_a_hub_configuracion_editor_claro_oscuro_y_sin_js(
     settings: Any,
 ) -> None:
     """Recorre las 4 secciones del Hub + editor en 1920/1280/390, Claro/Oscuro y sin JS."""
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.LOCAL_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
 
     user = get_user_model().objects.create_user(
         username="admin_e2e_2ca",
@@ -85,6 +85,7 @@ def test_e2e_ola2c_a_hub_configuracion_editor_claro_oscuro_y_sin_js(
         first_name="Sofía",
         last_name="Configuradora",
     )
+    asegurar_cuenta_local(user)
     for grp in ("demo_administracion", "demo_gastos_pago"):
         user.groups.add(Group.objects.get_or_create(name=grp)[0])
 

@@ -44,6 +44,7 @@ from identidad.models import CambioBloqueoPresentacion, CuentaLocal
 from identidad.models import TipoCambioPermiso as Tipo
 from identidad.services import Actor, actor_para_usuario
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_identidad import activar_identidad_local
 
 pytestmark = pytest.mark.django_db
 
@@ -151,8 +152,7 @@ def _crear_factura_sin_cobro(solicitante: Any, numero: int) -> SolicitudFacturac
 @pytest.mark.django_db(transaction=True)
 def test_db03_cero_escrituras_en_get_con_mora_gastos_y_facturacion(settings: Any) -> None:
     """GET en Permisos y Usuarios ejecuta 0 escrituras/FOR UPDATE aun con mora activa."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
 
     admin = _crear_cuenta_local(
         "admin_2cb_db03", "Admin DB03", grupos=("local_administracion",)
@@ -188,8 +188,8 @@ def test_db03_cero_escrituras_en_get_con_mora_gastos_y_facturacion(settings: Any
 @pytest.mark.django_db(transaction=True)
 def test_evaluar_estados_cuentas_coincide_bit_a_bit_con_estados_cuenta(settings: Any) -> None:
     """El evaluador en lote devuelve exactamente los mismos EstadoCircuito que el individual."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
+    activar_identidad_local(settings)
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = True
 
     admin = _crear_cuenta_local(
         "admin_paridad", "Admin Paridad", grupos=("local_administracion",)
@@ -343,8 +343,7 @@ def test_db03_paginacion_25_filtros_y_queries_o1_sin_n_mas_1(
     django_assert_max_num_queries: Any,
 ) -> None:
     """Permisos pagina 25/pág, soporta q/circuito/estado y mantiene queries O(1)."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
 
     admin = _crear_cuenta_local(
         "admin_pag_o1", "Admin Paginacion", grupos=("local_administracion",)
@@ -447,8 +446,7 @@ def test_db03_paginacion_25_filtros_y_queries_o1_sin_n_mas_1(
 
 def test_retiro_configuraciones_bloqueo_titulo_y_redireccion_configurar(settings: Any) -> None:
     """Permisos ya no incluye bloqueos globales, usa marca UTN FRRe y redirige solo-configurar."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
 
     assert not (
         Path(settings.BASE_DIR) / "templates" / "gestion" / "_configuraciones_bloqueo.html"
@@ -504,8 +502,7 @@ def test_opcion_a_usuarios_ficha_volver_seguro_listado_y_o1(
     django_assert_max_num_queries: Any,
 ) -> None:
     """Usuarios muestra estado real de presentación, volver=usuario sin open redirect y O(1)."""
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
 
     admin = _crear_cuenta_local(
         "admin_op_a", "Admin Opcion A", grupos=("local_administracion",)

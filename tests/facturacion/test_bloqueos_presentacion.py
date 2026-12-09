@@ -7,7 +7,6 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied
-from django.core.management import call_command
 from django.db import connections
 from django.test import Client
 from django.urls import reverse
@@ -26,23 +25,17 @@ from gastos.services import DeudaDocumentalBloqueoError, crear_solicitud_gasto
 from gestion.permisos import AccionPermiso, CambioPermiso, cambiar_permiso
 from identidad.models import AlcanceBloqueoPresentacion, CambioBloqueoPresentacion, CuentaLocal
 from identidad.models import TipoCambioPermiso as Tipo
-from identidad.services import (
-    CAPACIDAD_PERMISOS_SOLICITANTES,
-    GRUPO_PERMISOS_SOLICITANTES,
-    Actor,
-    actor_para_usuario,
-    usuarios_con_capacidad,
-)
+from identidad.services import Actor, actor_para_usuario
 from tests.facturacion.test_cierre import aceptar, cobro, factura, resolver
 from tests.gastos.test_alertas_deuda_documental import _crear_compra_directa_pagada
+from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
 def cuentas(settings, tmp_path):
-    settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
+    activar_identidad_local(settings)
     settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
     grupos = {
         nombre: Group.objects.get_or_create(name=f"local_{nombre}")[0]
@@ -54,10 +47,7 @@ def cuentas(settings, tmp_path):
         email = f"{nombre}@example.invalid"
         user = get_user_model().objects.create_user(username=nombre, email=email)
         user.groups.add(grupos[grupo])
-        resultado[nombre] = CuentaLocal.objects.create(
-            user=user, email=email, nombre_completo=nombre,
-            estado=CuentaLocal.Estado.APROBADA, email_verificado_en=timezone.now(),
-        )
+        resultado[nombre] = asegurar_cuenta_local(user, nombre_completo=nombre)
     return resultado
 
 
@@ -472,7 +462,7 @@ def test_servicio_de_gastos_audita_el_rechazo_y_muestra_el_cupo(cuentas):
 
 
 def test_gestion_distingue_la_excepcion_por_urgencia_vigente(cuentas, settings):
-    settings.DEMO_IDENTITY_ENABLED = True
+    settings.GASTOS_EXCEPCIONES_DEUDA_ENABLED = True
     titular = cuentas["titular"]
     admin = _cliente(cuentas["admin"])
     detalle = reverse("gestion:permisos_solicitante", args=[titular.pk])
@@ -616,20 +606,19 @@ def test_perdon_historico_facturacion_excluye_solicitudes_anteriores(escenario, 
     assert SolicitudFacturacion.objects.operativas().count() == 4
 
 
-def test_administrador_demo_lista_y_gestiona_solicitantes_demo(escenario, settings, datos):
-    settings.LOCAL_IDENTITY_ENABLED = False
-    call_command("preparar_administrador", username="admin_demo_sintetico")
-    admin = Client()
-    usuario_admin = get_user_model().objects.get(username="admin_demo_sintetico")
-    admin.force_login(usuario_admin)
+def test_administrador_local_lista_y_gestiona_solicitantes(escenario, datos):
+    usuario_admin = get_user_model().objects.create_user(username="admin_local_sintetico")
+    usuario_admin.groups.add(Group.objects.get(name="local_administracion"))
+    admin = _cliente(asegurar_cuenta_local(usuario_admin))
 
     titular = escenario.usuarios["a"]
-    titular.first_name = "Ana de demo"
-    titular.save(update_fields=["first_name"])
+    cuenta = titular.cuenta_local
+    cuenta.nombre_completo = "Ana Sintética"
+    cuenta.save(update_fields=["nombre_completo"])
     otra = escenario.usuarios["b"]
     otra.groups.remove(Group.objects.get(name="demo_facturacion_solicitante"))
     url = reverse("gestion:permisos")
-    detalle = reverse("gestion:permisos_solicitante_demo", args=[titular.pk])
+    detalle = reverse("gestion:permisos_solicitante", args=[cuenta.pk])
 
     pagina = admin.get(url)
     assert pagina.status_code == 200
@@ -639,7 +628,7 @@ def test_administrador_demo_lista_y_gestiona_solicitantes_demo(escenario, settin
         texto in html
         for texto in ("Solicitante", "Permisos por circuito", titular.email, detalle)
     )
-    for filtro in ({"q": "ANA DE DEMO"}, {"q": titular.email.upper()},
+    for filtro in ({"q": "ANA SINTÉTICA"}, {"q": titular.email.upper()},
                    {"circuito": Circuito.FACTURACION}):
         respuesta = admin.get(url, filtro)
         assert [cuenta.pk for cuenta, _ in respuesta.context["filas"]] == [titular.pk]
@@ -675,42 +664,29 @@ def test_administrador_demo_lista_y_gestiona_solicitantes_demo(escenario, settin
     assert decisiones.count() == 3
 
 
-@pytest.mark.parametrize("origen", ["local", "demo"])
-def test_permisos_aisla_los_dos_adaptadores(escenario, cuentas, settings, origen):
-    settings.DEMO_IDENTITY_ENABLED = True
-    call_command("preparar_administrador", username="admin_de_demo")
-    admin_demo = get_user_model().objects.get(username="admin_de_demo")
-    admin_local = cuentas["admin"].user
-    admin_local.groups.add(Group.objects.get(name=GRUPO_PERMISOS_SOLICITANTES))
-    assert CAPACIDAD_PERMISOS_SOLICITANTES not in actor_para_usuario(admin_local).capabilities
-    assert set(usuarios_con_capacidad(CAPACIDAD_PERMISOS_SOLICITANTES)) == {admin_demo}
-
-    demo = escenario.usuarios["a"]
-    local = cuentas["titular"]
-    ambitos = {
-        "local": (admin_local, {local.user_id, cuentas["otra"].user_id}, demo, demo.email),
-        "demo": (admin_demo, {demo.pk, escenario.usuarios["b"].pk}, local.user, local.email),
-    }
-    administrador, esperados, ajeno, correo = ambitos[origen]
-    detalle_demo = reverse("gestion:permisos_solicitante_demo", args=[demo.pk])
-    detalle_local = reverse("gestion:permisos_solicitante", args=[local.pk])
-    accesible, restringido = (
-        (detalle_local, detalle_demo) if origen == "local" else (detalle_demo, detalle_local)
+def test_permisos_requiere_cuenta_local_y_perfil_solicitante(cuentas):
+    administrador = cuentas["admin"]
+    titular = cuentas["titular"]
+    ajeno = get_user_model().objects.create_user(
+        username="solicitante_sin_cuenta", email="sin.cuenta@example.invalid",
     )
-    client = Client()
-    client.force_login(administrador)
+    ajeno.groups.add(*titular.user.groups.all())
+    esperados = {titular.user_id, cuentas["otra"].user_id}
+    accesible = reverse("gestion:permisos_solicitante", args=[titular.pk])
+    restringido = reverse("gestion:permisos_solicitante", args=[administrador.pk])
+    client = _cliente(administrador)
     url = reverse("gestion:permisos")
     for circuito in ("", *Circuito.values):
         pagina = client.get(url, {"circuito": circuito})
         assert pagina.status_code == 200
         assert {cuenta.pk for cuenta, _ in pagina.context["filas"]} == esperados
-    assert client.get(url, {"q": correo}).context["filas"] == []
+    assert client.get(url, {"q": ajeno.email}).context["filas"] == []
     assert client.get(accesible).status_code == 200
     assert client.get(restringido).status_code == 404
     assert _guardar(client, restringido, Circuito.GASTO, 0).status_code == 404
     with pytest.raises(PermissionDenied):
         cambiar_permiso(
-            actor=actor_para_usuario(administrador), titular_id=ajeno.pk, revision=0,
+            actor=actor_para_usuario(administrador.user), titular_id=ajeno.pk, revision=0,
             cambios_por_circuito={Circuito.GASTO: CambioPermiso(AccionPermiso.BLOQUEAR)},
         )
     assert not CambioBloqueoPresentacion.objects.filter(titular=ajeno).exists()

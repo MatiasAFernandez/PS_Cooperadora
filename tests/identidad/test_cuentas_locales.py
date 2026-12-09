@@ -381,7 +381,6 @@ def test_resolve_actor_cuenta_aprobada_capacidades_solicitante_propias(
 ) -> None:
     """Cuenta local aprobada resuelve Actor con capacidades propias de solicitante."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
 
     decidir_cuenta(actor=actor_admin, cuenta_id=cuenta_verificada.pk, aprobar=True)
     request = _crear_request_autenticado(cuenta_verificada.user)
@@ -434,9 +433,8 @@ def test_usuario_legacy_sin_cuenta_local_no_obtiene_local_administracion(setting
 
 
 @pytest.mark.django_db
-def test_flag_demo_off_retorna_none_para_usuario_sin_cuenta_local(settings: Any) -> None:
-    """Si DEMO_IDENTITY_ENABLED está apagado, un usuario sin CuentaLocal retorna None."""
-    settings.DEMO_IDENTITY_ENABLED = False
+def test_modo_local_retorna_none_para_usuario_sin_cuenta(settings: Any) -> None:
+    """En modo local, una sesión Django sin CuentaLocal no obtiene un actor."""
     settings.LOCAL_IDENTITY_ENABLED = True
 
     user_model = get_user_model()

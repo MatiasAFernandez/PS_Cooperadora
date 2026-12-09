@@ -32,7 +32,6 @@ from identidad.services import Actor, has_capability, resolve_actor
 def configuracion_local(settings: Any) -> None:
     """Configuración predeterminada para pruebas de acceso local."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = False
     settings.LOGIN_URL = "cuentas:login"
     settings.LOGIN_REDIRECT_URL = "cuentas:inicio"
     settings.LOCAL_PUBLIC_BASE_URL = "http://testserver"

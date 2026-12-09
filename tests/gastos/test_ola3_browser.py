@@ -10,6 +10,7 @@ from django.urls import reverse
 from gastos.importacion_historica import analizar_archivo, confirmar_lote
 from gastos.models_historicos import IndiceIPCMensual
 from gestion import previa_historica
+from tests.soporte_identidad import asegurar_cuenta_local
 from tests.test_ola2c_a_browser import (
     _cookie_sesion,
     _crear_contexto,
@@ -43,14 +44,12 @@ SIN_DESBORDE = "document.documentElement.scrollWidth <= document.documentElement
 @pytest.mark.django_db(transaction=True)
 def test_ola3_reportes_y_configuracion_escritorio_movil_y_sin_js(
     live_server,
-    settings,
     monkeypatch,
     tmp_path,
 ):
-    settings.DEMO_IDENTITY_ENABLED = True
-    settings.LOCAL_IDENTITY_ENABLED = True
     monkeypatch.setattr(previa_historica, "_storage", lambda: FileSystemStorage(location=tmp_path))
     usuario = get_user_model().objects.create_user(username="ola3_e2e", email="ola3@example.test")
+    asegurar_cuenta_local(usuario)
     usuario.groups.set(
         [
             Group.objects.get_or_create(name=nombre)[0]
