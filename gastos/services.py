@@ -1,96 +1,130 @@
-"""Servicios de negocio para el módulo de gastos."""
+"""Punto de entrada de los servicios de negocio de gastos."""
 
-import hashlib
-from calendar import monthrange
 from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, connection, transaction
-from django.db.models import Q, Subquery
-from django.utils import timezone
+from django.db import connection, transaction
+from django.db.models import Q
 
 from comunes.models import Circuito, TramiteBase
-from documentos.models import Documento, RevisionDocumento
-from documentos.services import bloquear_serie
+from gastos._servicios_comunes import (
+    ConcurrencyConflictError,
+    ExpenseError,
+    ExpenseNotFoundError,
+    ExpensePermissionDeniedError,
+    InvalidCierreInputError,
+    InvalidDecisionInputError,
+    InvalidSubsanacionInputError,
+    InvalidTransitionError,
+    _validar_version_entera,
+)
 from gastos.auth import has_capability
+from gastos.cierre import (
+    EvaluacionCierreDTO,
+    PendienteCierreDTO,
+    _actor_tiene_metadatos,
+    _calcular_huella_cierre,
+    _evaluar_documento_pago_cierre,
+    _facturas_vigentes_candidatas,
+    cerrar_solicitud_gasto,
+    evaluar_requisitos_cierre,
+    puede_cerrar_solicitud,
+)
 from gastos.datos_transferencia import validar_datos_transferencia
-from gastos.excepciones_deuda import (
-    excepcion_deuda_vigente,
-    excepciones_deuda_vigentes_en_lote,
+from gastos.deuda_documental import (
+    DeudaDocumentalBloqueoError,
+    DeudaDocumentalTitularDTO,
+    ResumenDeudaDocumentalDTO,
+    TramiteDeudaDocumentalDTO,
+    _formatear_motivo_bloqueo_gastos,
+    _tramite_deuda_documental,
+    _vencimiento_factura_definitiva,
+    evaluar_mora_gastos_en_lote,
+    obtener_deuda_documental_por_titular,
+    verificar_deuda_documental_solicitante,
 )
 from gastos.models import (
-    CambioLimiteMoraGastos,
     CentroCosto,
-    CierreGasto,
-    ConfiguracionMoraGastos,
     DecisionGasto,
     EstadoSolicitud,
     PagoExterno,
-    ParametroOperativo,
     RevisionDatosTransferencia,
     SolicitudGasto,
     SubsanacionGasto,
     TipoFlujoGasto,
 )
-from gastos.queries import compras_directas_con_deuda_documental, visible_expenses
-from identidad.bloqueos_presentacion import (
-    PermisoPresentacion,
-    exigir_presentacion_habilitada,
-    observar_mora,
-    permiso_para_actor,
-    registrar_cupo_agotado,
+from gastos.parametros import (
+    CLAVE_PARAMETRO_ATP_BASE,
+    MAX_PARAMETRO_DECIMAL,
+    MAX_TRAMITES_MORA_PERMITIDOS,
+    MIN_PARAMETRO_DECIMAL,
+    VALOR_DEFECTO_ATP_BASE,
+    _validar_actor_parametros,
+    _validar_valor_parametro_decimal,
+    actualizar_base_imponible_atp,
+    actualizar_parametro_decimal,
+    cambiar_limite_mora_gastos,
+    limite_mora_gastos,
+    obtener_base_imponible_atp,
+    obtener_parametro_decimal,
 )
-from identidad.services import Actor
+from gastos.queries import visible_expenses
+from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, registrar_cupo_agotado
 
-
-class ExpenseError(Exception):
-    """Excepción base para errores de negocio del módulo de gastos."""
-
-
-class ExpenseNotFoundError(ExpenseError):
-    """Solicitud no encontrada o no visible para el actor (HTTP 404)."""
-
-
-class ExpensePermissionDeniedError(ExpenseError):
-    """Actor no autorizado para decidir sobre la solicitud (HTTP 403)."""
-
-
-class InvalidDecisionInputError(ExpenseError):
-    """Acción, versión o motivo inválidos validados dentro del servicio (HTTP 400)."""
-
-
-class InvalidSubsanacionInputError(ExpenseError):
-    """Datos o versión inválidos al subsanar una solicitud observada (HTTP 400)."""
-
-
-class InvalidCierreInputError(ExpenseError):
-    """Observación, huella o versión inválidos al cerrar una solicitud (HTTP 400)."""
-
-
-class ConcurrencyConflictError(ExpenseError):
-    """Versión desactualizada de la solicitud (HTTP 409)."""
-
-
-class InvalidTransitionError(ExpenseError):
-    """Transición no permitida desde el estado actual en base de datos (HTTP 409)."""
-
-
-class DeudaDocumentalBloqueoError(ExpenseError):
-    """Lanzada cuando un solicitante supera el máximo permitido de trámites en mora documental."""
-
-    def __init__(
-        self,
-        mensaje: str,
-        solicitudes_en_mora: tuple[Any, ...] | list[Any] = (),
-    ) -> None:
-        super().__init__(mensaje)
-        self.mensaje = mensaje
-        self.solicitudes_en_mora = tuple(solicitudes_en_mora)
+__all__ = [
+    "ACCIONES_DECISION_CON_MOTIVO_OBLIGATORIO",
+    "ACCIONES_DECISION_GASTO",
+    "CLAVE_PARAMETRO_ATP_BASE",
+    "ConcurrencyConflictError",
+    "DeudaDocumentalBloqueoError",
+    "DeudaDocumentalTitularDTO",
+    "EvaluacionCierreDTO",
+    "ExpenseError",
+    "ExpenseNotFoundError",
+    "ExpensePermissionDeniedError",
+    "InvalidCierreInputError",
+    "InvalidDecisionInputError",
+    "InvalidSubsanacionInputError",
+    "InvalidTransitionError",
+    "MAX_PARAMETRO_DECIMAL",
+    "MAX_TRAMITES_MORA_PERMITIDOS",
+    "MIN_PARAMETRO_DECIMAL",
+    "PendienteCierreDTO",
+    "ResumenDeudaDocumentalDTO",
+    "TRANSICIONES_DECISION_GASTO",
+    "TramiteDeudaDocumentalDTO",
+    "VALOR_DEFECTO_ATP_BASE",
+    "_actor_tiene_metadatos",
+    "_calcular_huella_cierre",
+    "_evaluar_documento_pago_cierre",
+    "_facturas_vigentes_candidatas",
+    "_formatear_motivo_bloqueo_gastos",
+    "_tramite_deuda_documental",
+    "_validar_actor_parametros",
+    "_validar_valor_parametro_decimal",
+    "_vencimiento_factura_definitiva",
+    "actualizar_base_imponible_atp",
+    "actualizar_parametro_decimal",
+    "cambiar_limite_mora_gastos",
+    "can_decide_expense",
+    "cerrar_solicitud_gasto",
+    "corregir_solicitud_gasto",
+    "crear_solicitud_gasto",
+    "decide_expense",
+    "evaluar_mora_gastos_en_lote",
+    "evaluar_requisitos_cierre",
+    "limite_mora_gastos",
+    "obtener_base_imponible_atp",
+    "obtener_deuda_documental_por_titular",
+    "obtener_parametro_decimal",
+    "puede_cerrar_solicitud",
+    "puede_corregir_solicitud",
+    "validate_decision_content",
+    "verificar_deuda_documental_solicitante",
+]
 
 
 TRANSICIONES_DECISION_GASTO: dict[str, dict[str, str]] = {
@@ -170,26 +204,6 @@ def can_decide_expense(
     if tiene_pago is not None and tiene_cierre is not None:
         return not (tiene_pago or tiene_cierre)
     return not _reversion_bloqueada(expense)
-
-
-def _validar_version_entera(expected_version: Any, exc_cls: type[ExpenseError]) -> int:
-    """Valida que expected_version sea un entero no negativo sin truncar ni aceptar bool."""
-    if isinstance(expected_version, bool) or expected_version is None:
-        raise exc_cls("La versión esperada debe ser un entero no negativo.")
-
-    if isinstance(expected_version, str):
-        val = expected_version.strip()
-        if not (val.isascii() and val.isdigit()):
-            raise exc_cls("La versión esperada debe ser un entero no negativo.")
-        try:
-            return int(val)
-        except ValueError:
-            raise exc_cls("La versión esperada debe ser un entero no negativo.") from None
-    if isinstance(expected_version, int) and not isinstance(expected_version, bool):
-        if expected_version < 0:
-            raise exc_cls("La versión esperada debe ser un entero no negativo.")
-        return expected_version
-    raise exc_cls("La versión esperada debe ser un entero no negativo.")
 
 
 def validate_decision_content(
@@ -329,317 +343,6 @@ def _reservar_numero_solicitud_gasto() -> int:
             )
             if not ocupado:
                 return numero
-
-
-MAX_TRAMITES_MORA_PERMITIDOS = ConfiguracionMoraGastos.LIMITE_PREDETERMINADO
-
-
-def limite_mora_gastos() -> int:
-    """Devuelve el máximo vigente de trámites vencidos permitidos en Gastos."""
-    valor = (
-        ConfiguracionMoraGastos.objects.filter(pk=1)
-        .values_list("max_tramites_vencidos", flat=True)
-        .first()
-    )
-    return MAX_TRAMITES_MORA_PERMITIDOS if valor is None else valor
-
-
-@transaction.atomic
-def cambiar_limite_mora_gastos(actor: Any, limite: int) -> None:
-    """Actualiza el límite de trámites vencidos de Gastos y registra auditoría si cambia."""
-    if not has_capability(actor, "gestion.configurar"):
-        raise PermissionDenied("No posee permisos para configurar bloqueos.")
-    if type(limite) is not int or not 0 <= limite <= 2_147_483_647:
-        raise ValidationError("Ingresá un número entero mayor o igual a 0.")
-    configuracion, _ = ConfiguracionMoraGastos.objects.select_for_update().get_or_create(pk=1)
-    anterior = configuracion.max_tramites_vencidos
-    if anterior != limite:
-        configuracion.max_tramites_vencidos = limite
-        configuracion.save(update_fields=["max_tramites_vencidos"])
-        CambioLimiteMoraGastos.objects.create(
-            autor_id=actor.subject_id,
-            anterior=anterior,
-            nuevo=limite,
-        )
-
-
-@dataclass(frozen=True)
-class TramiteDeudaDocumentalDTO:
-    """Detalle de una solicitud en seguimiento por deuda documental."""
-
-    solicitud: SolicitudGasto
-    fecha_pago: date
-    fecha_vencimiento: date
-    dias_transcurridos: int
-    en_mora: bool
-    factura_para_corregir: bool
-
-    @property
-    def solicitud_id(self) -> int:
-        return self.solicitud.pk
-
-    @property
-    def concepto(self) -> str:
-        return self.solicitud.concepto
-
-
-@dataclass(frozen=True)
-class ResumenDeudaDocumentalDTO:
-    """Consolidado de deudas documentales para un solicitante."""
-
-    solicitudes_pendientes: tuple[TramiteDeudaDocumentalDTO, ...] = ()
-    solicitudes_en_mora: tuple[TramiteDeudaDocumentalDTO, ...] = ()
-    max_mora_permitida: int = MAX_TRAMITES_MORA_PERMITIDOS
-    excepcion_urgencia_hasta: datetime | None = None
-    mora_computable: tuple[TramiteDeudaDocumentalDTO, ...] | None = None
-    cupo_restante: int = 0
-    motivo_habilitacion_anterior: str = ""
-
-    @property
-    def total_pendientes(self) -> int:
-        return len(self.solicitudes_pendientes)
-
-    @property
-    def total_en_mora(self) -> int:
-        return len(self.solicitudes_en_mora)
-
-    @property
-    def tiene_deuda(self) -> bool:
-        return len(self.solicitudes_pendientes) > 0
-
-    @property
-    def en_mora_para_bloqueo(self) -> tuple[TramiteDeudaDocumentalDTO, ...]:
-        if self.mora_computable is None:
-            return self.solicitudes_en_mora
-        return self.mora_computable
-
-    @property
-    def tiene_bloqueo(self) -> bool:
-        return (
-            len(self.en_mora_para_bloqueo) > self.max_mora_permitida
-            and self.excepcion_urgencia_hasta is None
-            and not self.cupo_restante
-        )
-
-    @property
-    def motivo_bloqueo(self) -> str | None:
-        if not self.tiene_bloqueo:
-            return None
-        return _formatear_motivo_bloqueo_gastos(
-            len(self.en_mora_para_bloqueo), self.max_mora_permitida
-        )
-
-
-def _formatear_motivo_bloqueo_gastos(cantidad_en_mora: int, limite: int) -> str:
-    return (
-        f"El solicitante registra {cantidad_en_mora} trámites con rendición de "
-        f"factura definitiva vencida (límite permitido: {limite}). "
-        "Debe regularizar los comprobantes pendientes antes de presentar nuevas solicitudes."
-    )
-
-
-@dataclass(frozen=True)
-class DeudaDocumentalTitularDTO:
-    """Rendiciones pendientes de la cuenta titular de las solicitudes."""
-
-    titular_id: int
-    nombre: str
-    tramites: tuple[TramiteDeudaDocumentalDTO, ...]
-
-    @property
-    def total_vencidas(self) -> int:
-        return sum(tramite.en_mora for tramite in self.tramites)
-
-
-def _vencimiento_factura_definitiva(fecha_pago: date) -> date:
-    vencimiento = fecha_pago + timedelta(days=settings.GASTOS_RENDICION_DIAS_GRACIA)
-    ultimo_dia = monthrange(fecha_pago.year, fecha_pago.month)[1]
-    if fecha_pago.day > ultimo_dia - settings.GASTOS_RENDICION_ULTIMOS_DIAS_MES:
-        inicio_mes_siguiente = fecha_pago.replace(day=ultimo_dia) + timedelta(days=1)
-        vencimiento_fin_de_mes = inicio_mes_siguiente.replace(
-            day=settings.GASTOS_RENDICION_DIA_MES_SIGUIENTE
-        )
-        vencimiento = max(vencimiento, vencimiento_fin_de_mes)
-    return vencimiento
-
-
-def _tramite_deuda_documental(
-    solicitud: SolicitudGasto, fecha_actual: date
-) -> TramiteDeudaDocumentalDTO:
-    fecha_pago = solicitud.pago_externo.fecha_pago
-    vencimiento = _vencimiento_factura_definitiva(fecha_pago)
-    return TramiteDeudaDocumentalDTO(
-        solicitud=solicitud,
-        fecha_pago=fecha_pago,
-        fecha_vencimiento=vencimiento,
-        dias_transcurridos=max(0, (fecha_actual - fecha_pago).days),
-        en_mora=fecha_actual > vencimiento,
-        factura_para_corregir=solicitud.factura_para_corregir,
-    )
-
-
-def verificar_deuda_documental_solicitante(
-    actor: Any,
-    *,
-    fecha_referencia: date | None = None,
-    permiso: PermisoPresentacion | None = None,
-    registrar: bool = False,
-    limite_mora: int | None = None,
-) -> ResumenDeudaDocumentalDTO:
-    """Evalúa los vencimientos de rendición del titular según GAST-R07."""
-    user_id = (
-        getattr(actor, "subject_id", None)
-        or getattr(actor, "pk", None)
-        or getattr(actor, "id", None)
-    )
-    if user_id is None:
-        return ResumenDeudaDocumentalDTO()
-
-    fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
-
-    solicitudes_qs = (
-        compras_directas_con_deuda_documental()
-        .filter(solicitante_id=user_id)
-        .select_related("pago_externo", "tramite_base")
-        .order_by("pago_externo__fecha_pago", "pk")
-    )
-    if limite_mora is None:
-        solicitudes_qs = solicitudes_qs.annotate(
-            limite_mora_vigente=Subquery(
-                ConfiguracionMoraGastos.objects.filter(pk=1).values("max_tramites_vencidos")[:1]
-            )
-        )
-    solicitudes = list(solicitudes_qs)
-
-    pendientes: list[TramiteDeudaDocumentalDTO] = []
-    en_mora: list[TramiteDeudaDocumentalDTO] = []
-
-    for solicitud in solicitudes:
-        item = _tramite_deuda_documental(solicitud, fecha_actual)
-        pendientes.append(item)
-        if item.en_mora:
-            en_mora.append(item)
-
-    if limite_mora is not None:
-        limite = limite_mora
-    elif solicitudes:
-        valor_config = solicitudes[0].limite_mora_vigente
-        limite = MAX_TRAMITES_MORA_PERMITIDOS if valor_config is None else valor_config
-    else:
-        # Sin solicitudes pendientes no se emite una consulta extra a ConfiguracionMoraGastos
-        # para preservar el presupuesto de 1 query; no afecta al bloqueo (tiene_bloqueo=False).
-        limite = MAX_TRAMITES_MORA_PERMITIDOS
-
-    supera_limite = len(en_mora) > limite
-    if permiso is None and not registrar and not supera_limite:
-        return ResumenDeudaDocumentalDTO(
-            solicitudes_pendientes=tuple(pendientes),
-            solicitudes_en_mora=tuple(en_mora),
-            max_mora_permitida=limite,
-        )
-    if permiso is None:
-        permiso = permiso_para_actor(Actor(user_id, frozenset()), Circuito.GASTO)
-    excepcion = excepcion_deuda_vigente(user_id) if supera_limite else None
-    computables = tuple(
-        item for item in en_mora
-        if permiso.perdon_desde is None
-        or item.solicitud.tramite_base.creado_en > permiso.perdon_desde
-    )
-    resumen = ResumenDeudaDocumentalDTO(
-        solicitudes_pendientes=tuple(pendientes),
-        solicitudes_en_mora=tuple(en_mora),
-        max_mora_permitida=limite,
-        excepcion_urgencia_hasta=excepcion.vence_en if excepcion else None,
-        mora_computable=computables,
-        cupo_restante=permiso.cupo_restante,
-        motivo_habilitacion_anterior=permiso.motivo_habilitacion_anterior,
-    )
-    if registrar:
-        observar_mora(
-            actor, Circuito.GASTO, permiso, resumen.motivo_bloqueo,
-            lambda vigente: verificar_deuda_documental_solicitante(
-                actor,
-                fecha_referencia=fecha_referencia,
-                permiso=vigente,
-                limite_mora=limite,
-            ).motivo_bloqueo,
-        )
-    return resumen
-
-
-def evaluar_mora_gastos_en_lote(
-    permisos_por_titular: Mapping[int, PermisoPresentacion],
-    *,
-    fecha_referencia: date | None = None,
-    limite_mora: int | None = None,
-) -> dict[int, tuple[str | None, datetime | None]]:
-    """Evalúa mora documental y excepciones vigentes de múltiples titulares en O(1) consultas."""
-    if not permisos_por_titular:
-        return {}
-    limite = limite_mora if limite_mora is not None else limite_mora_gastos()
-    fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
-    titulares_ids = list(permisos_por_titular.keys())
-
-    filas = (
-        compras_directas_con_deuda_documental()
-        .filter(solicitante_id__in=titulares_ids)
-        .values_list("solicitante_id", "pago_externo__fecha_pago", "tramite_base__creado_en")
-    )
-    total_en_mora: dict[int, int] = {}
-    computables: dict[int, int] = {}
-    for solicitante_id, fecha_pago, creado_en in filas:
-        if fecha_actual > _vencimiento_factura_definitiva(fecha_pago):
-            total_en_mora[solicitante_id] = total_en_mora.get(solicitante_id, 0) + 1
-            permiso = permisos_por_titular[solicitante_id]
-            if permiso.perdon_desde is None or creado_en > permiso.perdon_desde:
-                computables[solicitante_id] = computables.get(solicitante_id, 0) + 1
-
-    superan_limite = [
-        titular_id for titular_id in titulares_ids if total_en_mora.get(titular_id, 0) > limite
-    ]
-    excepciones = excepciones_deuda_vigentes_en_lote(superan_limite)
-
-    resultado: dict[int, tuple[str | None, datetime | None]] = {}
-    for titular_id, permiso in permisos_por_titular.items():
-        excepcion_hasta = excepciones.get(titular_id)
-        en_mora_comp = computables.get(titular_id, 0)
-        tiene_bloqueo = (
-            en_mora_comp > limite and excepcion_hasta is None and not permiso.cupo_restante
-        )
-        motivo = (
-            _formatear_motivo_bloqueo_gastos(en_mora_comp, limite) if tiene_bloqueo else None
-        )
-        resultado[titular_id] = (motivo, excepcion_hasta)
-    return resultado
-
-
-def obtener_deuda_documental_por_titular(
-    *, fecha_referencia: date | None = None
-) -> tuple[DeudaDocumentalTitularDTO, ...]:
-    """Proyección para la consulta global, ordenada por el primer vencimiento."""
-    fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
-    solicitudes = compras_directas_con_deuda_documental().select_related(
-        "solicitante", "pago_externo"
-    )
-    tramites_ordenados = sorted(
-        (_tramite_deuda_documental(solicitud, fecha_actual) for solicitud in solicitudes),
-        key=lambda tramite: (tramite.fecha_vencimiento, tramite.solicitud_id),
-    )
-    por_titular: dict[int, list[TramiteDeudaDocumentalDTO]] = {}
-    for tramite in tramites_ordenados:
-        por_titular.setdefault(tramite.solicitud.solicitante_id, []).append(tramite)
-
-    titulares = []
-    for titular_id, tramites in por_titular.items():
-        solicitante = tramites[0].solicitud.solicitante
-        titulares.append(
-            DeudaDocumentalTitularDTO(
-                titular_id=titular_id,
-                nombre=solicitante.get_full_name().strip() or solicitante.get_username(),
-                tramites=tuple(tramites),
-            )
-        )
-    return tuple(titulares)
 
 
 def _validar_monto_estimado_solicitud(monto_estimado: Any) -> Decimal:
@@ -829,97 +532,6 @@ def _guardar_solicitud_gasto(
     return solicitud
 
 
-CLAVE_PARAMETRO_ATP_BASE = "ATP_BASE_IMPONIBLE"
-VALOR_DEFECTO_ATP_BASE = Decimal("90000.00")
-MIN_PARAMETRO_DECIMAL = Decimal("0.00")
-MAX_PARAMETRO_DECIMAL = Decimal("9999999999.99")
-
-
-def obtener_parametro_decimal(clave: str, default: Decimal) -> Decimal:
-    """Recupera un parámetro decimal de base de datos con fallback determinista en código.
-
-    Devuelve el valor predeterminado si no hay una fila para la clave en ParametroOperativo.
-    """
-    try:
-        valor = (
-            ParametroOperativo.objects.filter(clave=clave)
-            .values_list("valor_decimal", flat=True)
-            .first()
-        )
-        if valor is not None:
-            return Decimal(str(valor))
-    except (DatabaseError, InvalidOperation, TypeError, ValueError):
-        pass
-    return default
-
-
-def obtener_base_imponible_atp() -> Decimal:
-    """Devuelve la base imponible vigente para retenciones de ATP provincial."""
-    return obtener_parametro_decimal(CLAVE_PARAMETRO_ATP_BASE, VALOR_DEFECTO_ATP_BASE)
-
-
-def _validar_actor_parametros(actor: Any) -> Any:
-    """Exige un actor autorizado para modificar parámetros operativos de Gastos."""
-    if actor is None or not (
-        has_capability(actor, "gastos.decidir")
-        or has_capability(actor, "gastos.registrar_pago")
-        or has_capability(actor, "gestion.configurar")
-    ):
-        raise PermissionDenied(
-            "El actor no posee permisos para modificar parámetros operativos de gastos."
-        )
-    return actor
-
-
-def _validar_valor_parametro_decimal(valor: Any) -> Decimal:
-    """Valida que el parámetro decimal sea finito y esté en [0.00, 9999999999.99]."""
-    if not isinstance(valor, Decimal) or not valor.is_finite():
-        raise ValidationError("El valor del parámetro debe ser un número decimal finito.")
-    if valor < MIN_PARAMETRO_DECIMAL or valor > MAX_PARAMETRO_DECIMAL:
-        raise ValidationError(
-            "El valor del parámetro debe estar entre 0,00 y 9.999.999.999,99."
-        )
-    return valor
-
-
-@transaction.atomic
-def actualizar_parametro_decimal(
-    *,
-    clave: str,
-    valor: Decimal,
-    actor: Any = None,
-    descripcion: str = "",
-) -> ParametroOperativo:
-    """Crea o actualiza un parámetro decimal operativo validando permiso y rango."""
-    _validar_actor_parametros(actor)
-    valor_validado = _validar_valor_parametro_decimal(valor)
-    user_id = getattr(actor, "subject_id", None) or getattr(actor, "pk", None)
-    param, _ = ParametroOperativo.objects.update_or_create(
-        clave=clave,
-        defaults={
-            "valor_decimal": valor_validado,
-            "descripcion": descripcion,
-            "modificado_por_id": user_id,
-        },
-    )
-    return param
-
-
-@transaction.atomic
-def actualizar_base_imponible_atp(
-    *,
-    base_imponible: Decimal,
-    actor: Any,
-) -> ParametroOperativo:
-    """Actualiza de forma atómica la base imponible vigente de retención ATP."""
-    return actualizar_parametro_decimal(
-        clave=CLAVE_PARAMETRO_ATP_BASE,
-        valor=base_imponible,
-        actor=actor,
-        descripcion="Base imponible mínima sujeta a retención ATP",
-    )
-
-
 def puede_corregir_solicitud(actor: Any, solicitud: SolicitudGasto | None) -> bool:
     """Indica si el titular efectivo puede corregir y reenviar una solicitud observada."""
     if actor is None or solicitud is None:
@@ -1087,465 +699,3 @@ def corregir_solicitud_gasto(
         estado_resultante=EstadoSolicitud.PRESENTADA,
     )
     return solicitud
-
-
-@dataclass(frozen=True, slots=True)
-class PendienteCierreDTO:
-    """Pendiente objetivo que impide cerrar administrativamente una solicitud."""
-
-    codigo: str
-    mensaje: str
-    ancla: str = ""
-    documento_id: int | None = None
-    tipo_accion: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class EvaluacionCierreDTO:
-    """Resultado determinista de las precondiciones de cierre para una solicitud."""
-
-    ya_cerrada: bool
-    puede_cerrar: bool
-    pendientes: tuple[PendienteCierreDTO, ...] = ()
-    pago: PagoExterno | None = None
-    documento_fiscal: Documento | None = None
-    revision_fiscal: RevisionDocumento | None = None
-    documento_comprobante_pago: Documento | None = None
-    revision_comprobante_pago: RevisionDocumento | None = None
-    documento_constancia_atp: Documento | None = None
-    revision_constancia_atp: RevisionDocumento | None = None
-    huella_cierre: str = ""
-
-
-def _actor_tiene_metadatos(actor: Any) -> bool:
-    return has_capability(actor, "documentos.consultar_metadatos") or has_capability(
-        actor, "documentos.ver_metadatos"
-    )
-
-
-def _calcular_huella_cierre(
-    *,
-    solicitud: SolicitudGasto,
-    pago: PagoExterno,
-    doc_fiscal: Documento,
-    rev_fiscal: RevisionDocumento,
-    doc_banco: Documento,
-    rev_banco: RevisionDocumento,
-    doc_atp: Documento | None,
-    rev_atp: RevisionDocumento | None,
-) -> str:
-    payload = "|".join(
-        str(x)
-        for x in (
-            solicitud.pk,
-            solicitud.version,
-            pago.version,
-            doc_fiscal.pk,
-            rev_fiscal.pk,
-            doc_banco.pk,
-            rev_banco.pk,
-            doc_atp.pk if doc_atp else 0,
-            rev_atp.pk if rev_atp else 0,
-        )
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _evaluar_documento_pago_cierre(
-    doc: Documento | None,
-    *,
-    codigo_base: str,
-    etiqueta: str,
-    mensaje_faltante: str,
-    tipo_accion_faltante: str,
-    ancla_faltante: str,
-) -> tuple[Documento | None, RevisionDocumento | None, PendienteCierreDTO | None]:
-    if doc is None:
-        return (
-            None,
-            None,
-            PendienteCierreDTO(
-                codigo=f"{codigo_base}_faltante",
-                mensaje=mensaje_faltante,
-                ancla=ancla_faltante,
-                tipo_accion=tipo_accion_faltante,
-            ),
-        )
-    if Documento.objects.filter(reemplaza_id=doc.pk).exists():
-        return (
-            None,
-            None,
-            PendienteCierreDTO(
-                codigo=f"{codigo_base}_reemplazado",
-                mensaje=(
-                    f"{etiqueta} fue reemplazado por fuera del pago; rectificá el pago "
-                    "para vincular la versión vigente."
-                ),
-                ancla="#pago-externo",
-                tipo_accion="rectificar_pago",
-            ),
-        )
-    rev = doc.revisiones.order_by("-id").first()
-    if rev is None:
-        return (
-            None,
-            None,
-            PendienteCierreDTO(
-                codigo=f"{codigo_base}_sin_revision",
-                mensaje=f"{etiqueta} pendiente de revisión.",
-                ancla="#pago-externo",
-                documento_id=doc.pk,
-                tipo_accion="revision",
-            ),
-        )
-    if rev.resultado == RevisionDocumento.Resultado.OBSERVADO:
-        return (
-            None,
-            None,
-            PendienteCierreDTO(
-                codigo=f"{codigo_base}_observado",
-                mensaje=f"{etiqueta} observado.",
-                ancla="#pago-externo",
-                documento_id=doc.pk,
-                tipo_accion="revision",
-            ),
-        )
-    if rev.resultado == RevisionDocumento.Resultado.RECHAZADO:
-        return (
-            None,
-            None,
-            PendienteCierreDTO(
-                codigo=f"{codigo_base}_rechazado",
-                mensaje=f"{etiqueta} rechazado.",
-                ancla="#pago-externo",
-                documento_id=doc.pk,
-                tipo_accion="revision",
-            ),
-        )
-    return doc, rev, None
-
-
-def _facturas_vigentes_candidatas(
-    solicitud: SolicitudGasto,
-    pago: PagoExterno | None,
-) -> list[Documento]:
-    ids_pago = {
-        doc_id
-        for doc_id in (
-            pago.comprobante_bancario_id if pago else None,
-            pago.constancia_atp_id if pago else None,
-        )
-        if doc_id is not None
-    }
-    qs = Documento.objects.filter(
-        Q(solicitud_gasto=solicitud) | Q(tramite_base_id=solicitud.tramite_base_id),
-        tipo=Documento.Tipo.FACTURA_PROVEEDOR,
-        sucesor__isnull=True,
-    )
-    if ids_pago:
-        qs = qs.exclude(pk__in=ids_pago)
-    return list(qs.order_by("-id"))
-
-
-def evaluar_requisitos_cierre(
-    solicitud: SolicitudGasto,
-    *,
-    pago: PagoExterno | None = None,
-    pago_verificado: bool = False,
-    tiene_cierre: bool | None = None,
-) -> EvaluacionCierreDTO:
-    """Evalúa de forma determinista las precondiciones de RF-005 para el cierre."""
-    cerrada = (
-        tiene_cierre
-        if tiene_cierre is not None
-        else CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists()
-    )
-    if cerrada:
-        return EvaluacionCierreDTO(ya_cerrada=True, puede_cerrar=False)
-
-    pendientes: list[PendienteCierreDTO] = []
-    if solicitud.estado != EstadoSolicitud.ACEPTADA:
-        pendientes.append(
-            PendienteCierreDTO(
-                codigo="estado_no_aceptada",
-                mensaje="La solicitud debe estar en estado Aceptada para poder cerrarse.",
-            )
-        )
-
-    pago_actual = (
-        pago
-        if (pago is not None or pago_verificado)
-        else PagoExterno.objects.filter(solicitud_id=solicitud.pk).first()
-    )
-    if pago_actual is None:
-        pendientes.append(
-            PendienteCierreDTO(
-                codigo="pago_faltante",
-                mensaje="Falta registrar el pago externo.",
-                ancla="#pago-externo",
-                tipo_accion="pago",
-            )
-        )
-
-    facturas_vigentes = _facturas_vigentes_candidatas(solicitud, pago_actual)
-    doc_fiscal: Documento | None = None
-    rev_fiscal: RevisionDocumento | None = None
-    for cand in facturas_vigentes:
-        ultima = cand.revisiones.order_by("-id").first()
-        if ultima is not None and ultima.resultado == RevisionDocumento.Resultado.ACEPTADO:
-            doc_fiscal = cand
-            rev_fiscal = ultima
-            break
-
-    if doc_fiscal is None:
-        if not facturas_vigentes:
-            pendientes.append(
-                PendienteCierreDTO(
-                    codigo="factura_faltante",
-                    mensaje="Falta incorporar la factura de proveedor definitiva.",
-                    ancla="#cargar-respaldo",
-                    tipo_accion="aporte",
-                )
-            )
-        else:
-            reciente = facturas_vigentes[0]
-            rev_reciente = reciente.revisiones.order_by("-id").first()
-            if rev_reciente is None:
-                pendientes.append(
-                    PendienteCierreDTO(
-                        codigo="factura_sin_revision",
-                        mensaje="Factura de proveedor pendiente de revisión.",
-                        ancla="#respaldo-documental",
-                        documento_id=reciente.pk,
-                        tipo_accion="revision",
-                    )
-                )
-            elif rev_reciente.resultado == RevisionDocumento.Resultado.OBSERVADO:
-                pendientes.append(
-                    PendienteCierreDTO(
-                        codigo="factura_observada",
-                        mensaje="Factura de proveedor observada.",
-                        ancla="#respaldo-documental",
-                        documento_id=reciente.pk,
-                        tipo_accion="revision",
-                    )
-                )
-            else:
-                pendientes.append(
-                    PendienteCierreDTO(
-                        codigo="factura_rechazada",
-                        mensaje="Factura de proveedor rechazada.",
-                        ancla="#respaldo-documental",
-                        documento_id=reciente.pk,
-                        tipo_accion="revision",
-                    )
-                )
-
-    doc_banco: Documento | None = None
-    rev_banco: RevisionDocumento | None = None
-    doc_atp: Documento | None = None
-    rev_atp: RevisionDocumento | None = None
-    if pago_actual is not None:
-        doc_banco, rev_banco, err_banco = _evaluar_documento_pago_cierre(
-            pago_actual.comprobante_bancario,
-            codigo_base="comprobante_banco",
-            etiqueta="Comprobante bancario",
-            mensaje_faltante="Falta incorporar el comprobante bancario del pago.",
-            tipo_accion_faltante="rectificar_pago",
-            ancla_faltante="#pago-externo",
-        )
-        if err_banco is not None:
-            pendientes.append(err_banco)
-
-        if pago_actual.monto_retencion_atp > Decimal("0.00"):
-            doc_atp, rev_atp, err_atp = _evaluar_documento_pago_cierre(
-                pago_actual.constancia_atp,
-                codigo_base="constancia_atp",
-                etiqueta="Constancia ATP",
-                mensaje_faltante="Falta incorporar la constancia de retención ATP.",
-                tipo_accion_faltante="atp",
-                ancla_faltante="#pago-externo",
-            )
-            if err_atp is not None:
-                pendientes.append(err_atp)
-
-    puede_cerrar = (
-        not pendientes
-        and pago_actual is not None
-        and doc_fiscal is not None
-        and rev_fiscal is not None
-        and doc_banco is not None
-        and rev_banco is not None
-        and (
-            pago_actual.monto_retencion_atp <= Decimal("0.00")
-            or (doc_atp is not None and rev_atp is not None)
-        )
-    )
-    huella = (
-        _calcular_huella_cierre(
-            solicitud=solicitud,
-            pago=pago_actual,
-            doc_fiscal=doc_fiscal,
-            rev_fiscal=rev_fiscal,
-            doc_banco=doc_banco,
-            rev_banco=rev_banco,
-            doc_atp=doc_atp,
-            rev_atp=rev_atp,
-        )
-        if puede_cerrar
-        else ""
-    )
-    return EvaluacionCierreDTO(
-        ya_cerrada=False,
-        puede_cerrar=puede_cerrar,
-        pendientes=tuple(pendientes),
-        pago=pago_actual,
-        documento_fiscal=doc_fiscal,
-        revision_fiscal=rev_fiscal,
-        documento_comprobante_pago=doc_banco,
-        revision_comprobante_pago=rev_banco,
-        documento_constancia_atp=doc_atp,
-        revision_constancia_atp=rev_atp,
-        huella_cierre=huella,
-    )
-
-
-def puede_cerrar_solicitud(
-    actor: Any,
-    solicitud: SolicitudGasto,
-    *,
-    evaluacion_cierre: EvaluacionCierreDTO | None = None,
-    ya_visible: bool = False,
-) -> bool:
-    """Indica si el actor tiene autoridad para acceder al cierre y el trámite es elegible."""
-    if actor is None or solicitud is None:
-        return False
-    if not has_capability(actor, "gastos.cerrar") or not _actor_tiene_metadatos(actor):
-        return False
-    if not ya_visible and not visible_expenses(actor).filter(pk=solicitud.pk).exists():
-        return False
-    evaluacion = (
-        evaluacion_cierre
-        if evaluacion_cierre is not None
-        else evaluar_requisitos_cierre(solicitud)
-    )
-    return evaluacion.puede_cerrar
-
-
-@transaction.atomic
-def cerrar_solicitud_gasto(
-    *,
-    actor: Any,
-    solicitud_id: int,
-    expected_version: Any,
-    huella_cierre: str | None = None,
-    observacion: Any = "",
-) -> CierreGasto:
-    """Cierra administrativamente un gasto conforme bajo locks canónicos e idempotencia."""
-    if actor is None:
-        raise ExpensePermissionDeniedError("Se requiere un actor autenticado.")
-
-    solicitud_inicial = visible_expenses(actor).filter(pk=solicitud_id).first()
-    if solicitud_inicial is None:
-        raise ExpenseNotFoundError(f"Solicitud #{solicitud_id} no visible o inexistente.")
-
-    if not has_capability(actor, "gastos.cerrar") or not _actor_tiene_metadatos(actor):
-        raise ExpensePermissionDeniedError(
-            "El actor no posee las capacidades requeridas para cerrar solicitudes."
-        )
-
-    version_int = _validar_version_entera(expected_version, InvalidCierreInputError)
-
-    obs_texto = "" if observacion is None else observacion
-    if not isinstance(obs_texto, str) or "\x00" in obs_texto:
-        raise InvalidCierreInputError("La observación debe ser texto válido.")
-    obs_limpia = obs_texto.strip()
-    if len(obs_limpia) > 2000:
-        raise InvalidCierreInputError("La observación no puede superar los 2000 caracteres.")
-
-    if huella_cierre is not None and not isinstance(huella_cierre, str):
-        raise InvalidCierreInputError("La huella de confirmación es inválida.")
-
-    # 1. Lock canónico: SolicitudGasto -> PagoExterno -> raíces documentales ordenadas
-    solicitud = visible_expenses(actor).select_for_update().filter(pk=solicitud_id).first()
-    if solicitud is None:
-        raise ExpenseNotFoundError(f"Solicitud #{solicitud_id} no visible o inexistente.")
-    if not has_capability(actor, "gastos.cerrar") or not _actor_tiene_metadatos(actor):
-        raise ExpensePermissionDeniedError(
-            "El actor no posee las capacidades requeridas para cerrar solicitudes."
-        )
-
-    if CierreGasto.objects.filter(solicitud_id=solicitud.pk).exists():
-        raise InvalidTransitionError("La solicitud ya fue cerrada administrativamente.")
-    if solicitud.estado != EstadoSolicitud.ACEPTADA:
-        raise InvalidTransitionError(
-            f"No se puede cerrar la solicitud desde el estado '{solicitud.estado}'."
-        )
-
-    pago = (
-        PagoExterno.objects.select_for_update(of=("self",))
-        .filter(solicitud_id=solicitud.pk)
-        .first()
-    )
-    if pago is None:
-        raise InvalidTransitionError("La solicitud no tiene un pago externo registrado.")
-
-    docs_a_bloquear: list[Documento] = _facturas_vigentes_candidatas(solicitud, pago)
-    if pago.comprobante_bancario_id:
-        docs_a_bloquear.append(pago.comprobante_bancario)
-    if pago.constancia_atp_id:
-        docs_a_bloquear.append(pago.constancia_atp)
-
-    series_vistas: set[str] = set()
-    for doc in sorted(docs_a_bloquear, key=lambda d: str(d.serie)):
-        serie_str = str(doc.serie)
-        if serie_str not in series_vistas:
-            series_vistas.add(serie_str)
-            bloquear_serie(doc)
-
-    # 2. Reevaluar precondiciones bajo todos los locks
-    evaluacion = evaluar_requisitos_cierre(solicitud, pago=pago)
-    if not evaluacion.puede_cerrar:
-        mensaje = (
-            evaluacion.pendientes[0].mensaje
-            if evaluacion.pendientes
-            else "La solicitud no reúne los requisitos documentales para el cierre."
-        )
-        raise InvalidTransitionError(mensaje)
-
-    # 3. Validar versión esperada y huella de confirmación
-    if solicitud.version != version_int:
-        raise ConcurrencyConflictError(
-            f"Conflicto de concurrencia: versión esperada {version_int}, "
-            f"actual en BD {solicitud.version}."
-        )
-    if huella_cierre is not None and huella_cierre != evaluacion.huella_cierre:
-        raise ConcurrencyConflictError(
-            "La documentación o el pago cambiaron antes de confirmar el cierre."
-        )
-
-    if (
-        evaluacion.documento_fiscal is None
-        or evaluacion.revision_fiscal is None
-        or evaluacion.documento_comprobante_pago is None
-        or evaluacion.revision_comprobante_pago is None
-    ):
-        raise InvalidTransitionError(
-            "La solicitud no reúne los requisitos documentales para el cierre."
-        )
-
-    cierre = CierreGasto.objects.create(
-        solicitud=solicitud,
-        actor_id=actor.subject_id,
-        observacion=obs_limpia,
-        pago_version=pago.version,
-        documento_fiscal=evaluacion.documento_fiscal,
-        revision_fiscal=evaluacion.revision_fiscal,
-        documento_comprobante_pago=evaluacion.documento_comprobante_pago,
-        revision_comprobante_pago=evaluacion.revision_comprobante_pago,
-        documento_constancia_atp=evaluacion.documento_constancia_atp,
-        revision_constancia_atp=evaluacion.revision_constancia_atp,
-    )
-    solicitud.version += 1
-    solicitud.save(update_fields=["version"])
-    return cierre
