@@ -1,6 +1,12 @@
-<details id="avisos-preferencias" class="ui-details card avisos-preferencias"{% if preferencias_abiertas %} open{% endif %}>
-    <summary>Mis preferencias</summary>
-    <form method="post" action="{% url 'avisos:guardar_preferencias' %}" class="avisos-preferencias-form">
+<details id="avisos-preferencias" class="avisos-preferencias"{% if preferencias_abiertas %} open{% endif %}>
+    <summary class="btn btn-secondary avisos-prefs-trigger" aria-label="Preferencias de avisos">
+        <svg class="avisos-icono" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+        </svg>
+        Preferencias
+    </summary>
+    <form method="post" action="{% url 'avisos:guardar_preferencias' %}" class="avisos-preferencias-panel">
         {% csrf_token %}
         <input type="hidden" name="estado" value="{{ estado }}">
         <input type="hidden" name="page" value="{{ page_obj.number }}">
@@ -19,6 +25,19 @@
             </fieldset>
             {% endfor %}
         </div>
-        <button class="btn btn-primary avisos-preferencias-guardar" type="submit">Guardar preferencias</button>
+        <div class="avisos-preferencias-acciones">
+            <button class="btn btn-secondary" type="button" data-avisos-cancelar hidden>Cancelar</button>
+            <button class="btn btn-primary" type="submit">Guardar preferencias</button>
+        </div>
     </form>
 </details>
+
+<dialog id="avisos-preferencias-dialog" class="avisos-dialog" aria-labelledby="avisos-dialog-title">
+    <header class="avisos-dialog-cabecera">
+        <h2 id="avisos-dialog-title" class="avisos-dialog-titulo">Preferencias de avisos</h2>
+        <button class="btn-icon" type="button" data-avisos-cerrar aria-label="Cerrar preferencias" autofocus>
+            <svg class="avisos-icono" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+    </header>
+    <div class="avisos-dialog-contenido"></div>
+</dialog>

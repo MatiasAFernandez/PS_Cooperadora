@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
-from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -31,14 +31,35 @@ from identidad.services import Actor, resolve_actor
 
 ESTADOS_VALIDOS = ("todos", "no_leidos")
 POR_PAGINA = 25
+ERROR_PERMISO = "No tenés permiso para consultar avisos."
 
 
 def _autorizar(request: HttpRequest) -> Actor:
     """Resolver el actor actual y exigir una capacidad de consulta de trámites."""
     actor = resolve_actor(request)
     if not puede_acceder_bandeja_avisos(actor):
-        raise PermissionDenied("No tenés permiso para consultar avisos.")
+        raise PermissionDenied(ERROR_PERMISO)
     return cast(Actor, actor)
+
+
+def _espera_json(request: HttpRequest) -> bool:
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "").lower()
+    )
+
+
+def _autorizar_lectura(request: HttpRequest, espera_json: bool) -> Actor | JsonResponse:
+    if not espera_json:
+        return _autorizar(request)
+    actor = resolve_actor(request)
+    if actor is None:
+        return JsonResponse(
+            {"ok": False, "error": "Sesión expirada. Volvé a iniciar sesión."}, status=401
+        )
+    if not puede_acceder_bandeja_avisos(actor):
+        return JsonResponse({"ok": False, "error": ERROR_PERMISO}, status=403)
+    return actor
 
 
 def _avisos_del_actor(actor: Actor) -> QuerySet[Aviso]:
@@ -232,16 +253,32 @@ def contador(request: HttpRequest) -> JsonResponse:
 @never_cache
 @require_POST
 def leer(request: HttpRequest, pk: int) -> HttpResponse:
-    """Marcar un aviso propio como leído de forma idempotente y redirigir."""
-    actor = _autorizar(request)
-    aviso = get_object_or_404(_avisos_del_actor(actor), pk=pk)
+    """Marcar un aviso autorizado como leído de forma idempotente."""
+    espera_json = _espera_json(request)
+    actor = _autorizar_lectura(request, espera_json)
+    if isinstance(actor, JsonResponse):
+        return actor
+
+    avisos = _avisos_del_actor(actor)
+    try:
+        aviso = get_object_or_404(avisos, pk=pk)
+    except Http404:
+        if not espera_json:
+            raise
+        return JsonResponse({"ok": False, "error": "Aviso no encontrado."}, status=404)
 
     ahora = timezone.now()
-    actualizados = (
-        _avisos_del_actor(actor)
-        .filter(pk=aviso.pk, leida_en__isnull=True)
-        .update(leida_en=ahora)
-    )
+    actualizados = avisos.filter(pk=aviso.pk, leida_en__isnull=True).update(leida_en=ahora)
+    if espera_json:
+        return JsonResponse(
+            {
+                "ok": True,
+                "id": aviso.pk,
+                "actualizado": bool(actualizados),
+                "no_leidos": avisos.filter(leida_en__isnull=True).count(),
+            }
+        )
+
     referencia = (
         "de Facturación"
         if aviso.tipo in FUENTES_FACTURACION
@@ -262,11 +299,38 @@ def leer(request: HttpRequest, pk: int) -> HttpResponse:
     return _volver_a_bandeja(request)
 
 
-def _volver_a_bandeja(request: HttpRequest, *, preferencias=False) -> HttpResponse:
+@never_cache
+@require_POST
+def leer_todos(request: HttpRequest) -> HttpResponse:
+    """Marcar los avisos no leídos del actor con una sola actualización."""
+    espera_json = _espera_json(request)
+    actor = _autorizar_lectura(request, espera_json)
+    if isinstance(actor, JsonResponse):
+        return actor
+
+    actualizados = _avisos_del_actor(actor).filter(leida_en__isnull=True).update(
+        leida_en=timezone.now()
+    )
+    if espera_json:
+        return JsonResponse({"ok": True, "actualizados": actualizados, "no_leidos": 0})
+
+    if actualizados == 1:
+        messages.success(request, "Marcaste 1 aviso como leído.")
+    elif actualizados:
+        messages.success(request, f"Marcaste {actualizados} avisos como leídos.")
+    else:
+        messages.info(request, "No tenías avisos sin leer.")
+
+    return _volver_a_bandeja(request, conservar_pagina=request.POST.get("estado") != "no_leidos")
+
+
+def _volver_a_bandeja(
+    request: HttpRequest, *, preferencias=False, conservar_pagina=True
+) -> HttpResponse:
     estado = request.POST.get("estado", "todos")
     if estado not in ESTADOS_VALIDOS:
         estado = "todos"
-    page_num = _parse_page_number(request.POST.get("page"))
+    page_num = _parse_page_number(request.POST.get("page")) if conservar_pagina else None
 
     params: list[tuple[str, str]] = [("estado", estado)]
     if page_num is not None and page_num > 1:

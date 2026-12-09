@@ -15,6 +15,27 @@
         if (dot) dot.hidden = true;
     }
 
+    function aplicarContador(n) {
+        if (!Number.isInteger(n) || n <= 0) {
+            ocultar();
+            return;
+        }
+        badge.className = "app-nav-badge";
+        badge.textContent = String(n);
+        badge.setAttribute(
+            "aria-label",
+            n === 1 ? "1 aviso sin leer" : n + " avisos sin leer"
+        );
+        badge.hidden = false;
+        if (dot) dot.hidden = false;
+    }
+
+    let actualizadoEnPagina = false;
+    window.addEventListener("avisos:contador", function (event) {
+        actualizadoEnPagina = true;
+        aplicarContador(event.detail.no_leidos);
+    });
+
     fetch(url, {
         method: "GET",
         credentials: "same-origin",
@@ -28,21 +49,9 @@
             return response.json();
         })
         .then(function (data) {
-            const n = data && data.no_leidos;
-            if (!Number.isInteger(n) || n <= 0) {
-                ocultar();
-                return;
-            }
-            badge.className = "app-nav-badge";
-            badge.textContent = String(n);
-            badge.setAttribute(
-                "aria-label",
-                n === 1 ? "1 aviso sin leer" : n + " avisos sin leer"
-            );
-            badge.hidden = false;
-            if (dot) dot.hidden = false;
+            if (!actualizadoEnPagina) aplicarContador(data && data.no_leidos);
         })
         .catch(function () {
-            ocultar();
+            if (!actualizadoEnPagina) aplicarContador(0);
         });
 })();

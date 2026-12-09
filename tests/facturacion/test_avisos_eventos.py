@@ -243,17 +243,16 @@ def test_preferencias_solo_permiten_editar_eventos_y_datos_de_la_cuenta(escenari
     ruta = reverse("avisos:guardar_preferencias")
     bandeja = reverse("avisos:lista")
     facturacion = reverse("gestion:configuracion", args=[Circuito.FACTURACION])
-    assert '<details id="avisos-preferencias" class="ui-details card avisos-preferencias">' in (
-        solicitante.get(bandeja).content.decode()
-    )
-    assert b'Mis preferencias' not in lector.get(bandeja).content
+    control_preferencias = b'id="avisos-preferencias"'
+    assert control_preferencias in solicitante.get(bandeja).content
+    assert control_preferencias not in lector.get(bandeja).content
     assert lector.post(ruta).status_code == Client().post(ruta).status_code == 403
     assert _cliente(titular, enforce_csrf_checks=True).post(ruta).status_code == 403
 
     facultad = Group.objects.get_or_create(name="demo_administracion")[0]
     operador.groups.add(facultad)
     gestion = _cliente(operador)
-    assert b'Mis preferencias' not in gestion.get(facturacion).content
+    assert control_preferencias not in gestion.get(facturacion).content
     assert gestion.post(facturacion, {"action": "guardar_preferencias"}).status_code == 400
 
     tipo_operador = TipoAviso.NUEVA_SOLICITUD_FACTURACION

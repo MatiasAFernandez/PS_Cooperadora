@@ -16,6 +16,7 @@ from gastos.models import EstadoSolicitud, SolicitudGasto
 from identidad.models import CuentaLocal
 
 User = get_user_model()
+AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest", "HTTP_ACCEPT": "application/json"}
 
 
 def _crear_usuario(
@@ -283,6 +284,131 @@ def test_get_no_muta_csrf_403_y_marcado_doble_preserva_timestamp():
     aviso.refresh_from_db()
     assert aviso.leida_en == primer_timestamp
     assert "ya estaba marcado como leído" in resp_mark_2.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+def test_leer_json_idempotente_con_contador_y_avisos_ajenos():
+    op = _crear_usuario("op_leer_json", grupos=["demo_operadora"], con_cuenta_local=True)
+    otro = _crear_usuario("otro_leer_json", grupos=["demo_operadora"], con_cuenta_local=True)
+    aviso, pendiente, ajeno = [
+        Aviso.objects.create(
+            destinatario=destinatario, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=numero
+        )
+        for numero, destinatario in enumerate((op, op, otro), start=1100)
+    ]
+    cliente = Client()
+    cliente.force_login(op)
+    ruta = reverse("avisos:leer", args=[aviso.pk])
+
+    respuesta = cliente.post(ruta, **AJAX)
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"ok": True, "id": aviso.pk, "actualizado": True, "no_leidos": 1}
+    assert "no-store" in respuesta.headers["Cache-Control"]
+    aviso.refresh_from_db()
+    fecha_leida = aviso.leida_en
+    assert fecha_leida is not None
+
+    repeticion = cliente.post(ruta, HTTP_ACCEPT="application/json")
+    assert repeticion.status_code == 200
+    assert repeticion.json() == {"ok": True, "id": aviso.pk, "actualizado": False, "no_leidos": 1}
+    aviso.refresh_from_db()
+    assert aviso.leida_en == fecha_leida
+
+    respuesta_ajeno = cliente.post(
+        reverse("avisos:leer", args=[ajeno.pk]), HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+    )
+    assert respuesta_ajeno.status_code == 404
+    assert respuesta_ajeno.json() == {"ok": False, "error": "Aviso no encontrado."}
+    ajeno.refresh_from_db()
+    pendiente.refresh_from_db()
+    assert ajeno.leida_en is None
+    assert pendiente.leida_en is None
+
+
+@pytest.mark.django_db
+@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+def test_lectura_json_distingue_sesion_expirada_y_falta_de_permiso():
+    admin = _crear_usuario(
+        "admin_lectura_json", grupos=["local_administracion"], con_cuenta_local=True
+    )
+    sin_permiso = Client()
+    sin_permiso.force_login(admin)
+
+    for ruta in (reverse("avisos:leer", args=[1]), reverse("avisos:leer_todos")):
+        anonimo = Client().post(ruta, **AJAX)
+        assert anonimo.status_code == 401
+        assert anonimo.json() == {"ok": False, "error": "Sesión expirada. Volvé a iniciar sesión."}
+        denegado = sin_permiso.post(ruta, **AJAX)
+        assert denegado.status_code == 403
+        assert denegado.json() == {"ok": False, "error": "No tenés permiso para consultar avisos."}
+
+    assert sin_permiso.post(reverse("avisos:leer_todos")).status_code == 403
+
+
+@pytest.mark.django_db
+@override_settings(LOCAL_IDENTITY_ENABLED=True, DEMO_IDENTITY_ENABLED=True)
+@pytest.mark.parametrize("espera_json", [False, True], ids=["html", "ajax"])
+def test_leer_todos_marca_solo_pendientes_autorizados(espera_json):
+    op = _crear_usuario("op_leer_todos", grupos=["demo_operadora"], con_cuenta_local=True)
+    otro = _crear_usuario("otro_leer_todos", grupos=["demo_operadora"], con_cuenta_local=True)
+    solicitud_propia = _crear_solicitud(op, 1200)
+    aviso_tramite_propio = Aviso.objects.create(
+        destinatario=op, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=solicitud_propia.pk
+    )
+    aviso_ajeno = Aviso.objects.create(
+        destinatario=otro, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=1201
+    )
+    fecha_original = timezone.now() - timedelta(days=1)
+    leido = Aviso.objects.create(
+        destinatario=op, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO,
+        solicitud_id=1201, leida_en=fecha_original,
+    )
+    pendientes = [
+        Aviso.objects.create(destinatario=op, tipo=TipoAviso.NUEVA_SOLICITUD_GASTO, solicitud_id=pk)
+        for pk in (1202, 1203)
+    ]
+    ruta = reverse("avisos:leer_todos")
+    cliente = Client()
+    cliente.force_login(op)
+    cliente_csrf = Client(enforce_csrf_checks=True)
+    cliente_csrf.force_login(op)
+    assert cliente.get(ruta).status_code == 405
+    assert cliente_csrf.post(ruta, **AJAX).status_code == 403
+    pendientes_ids = [aviso.pk for aviso in pendientes]
+    assert Aviso.objects.filter(pk__in=pendientes_ids, leida_en__isnull=True).count() == 2
+
+    datos = {"estado": "no_leidos", "page": "2"}
+    headers = AJAX if espera_json else {}
+    respuesta = cliente.post(ruta, datos, follow=not espera_json, **headers)
+    assert respuesta.status_code == 200
+    if espera_json:
+        assert respuesta.json() == {"ok": True, "actualizados": 2, "no_leidos": 0}
+    else:
+        assert respuesta.redirect_chain == [(f"{reverse('avisos:lista')}?estado=no_leidos", 302)]
+        assert "Marcaste 2 avisos como leídos." in respuesta.content.decode()
+
+    fechas = []
+    for aviso in pendientes:
+        aviso.refresh_from_db()
+        assert aviso.leida_en is not None
+        fechas.append(aviso.leida_en)
+    assert fechas[0] == fechas[1]
+    for aviso in (aviso_ajeno, aviso_tramite_propio, leido):
+        aviso.refresh_from_db()
+    assert aviso_ajeno.leida_en is None
+    assert aviso_tramite_propio.leida_en is None
+    assert leido.leida_en == fecha_original
+
+    repeticion = cliente.post(ruta, datos, follow=not espera_json, **headers)
+    assert repeticion.status_code == 200
+    if espera_json:
+        assert repeticion.json() == {"ok": True, "actualizados": 0, "no_leidos": 0}
+    else:
+        assert "No tenías avisos sin leer." in repeticion.content.decode()
+    for aviso, fecha in zip(pendientes, fechas, strict=True):
+        aviso.refresh_from_db()
+        assert aviso.leida_en == fecha
 
 
 @pytest.mark.django_db

@@ -81,6 +81,17 @@ def test_avisos_pestanas_a2_jerarquia_y_sin_boton_duplicado(settings):
     assert 'class="btn btn-secondary btn-row"' in html
     assert 'class="btn btn-ghost btn-row">Marcar como leído</button>' in html
     assert 'class="status-pill status-info">No leído</span>' in html
+    assert '<details id="avisos-preferencias" class="avisos-preferencias">' in html
+    assert 'class="btn btn-secondary avisos-prefs-trigger"' in html
+    assert 'aria-label="Preferencias de avisos"' in html
+    assert 'id="avisos-preferencias-dialog"' in html
+    assert 'aria-labelledby="avisos-dialog-title"' in html
+    assert "Marcar todos como leídos" in html
+    assert f'data-aviso-abrir-url="{reverse("avisos:leer", args=[aviso.pk])}"' in html
+
+    filtro_invalido = cliente.get(reverse("avisos:lista"), {"estado": "inválido"})
+    assert filtro_invalido.status_code == 400
+    assert "Marcar todos como leídos" not in filtro_invalido.content.decode()
 
     # Marcar como leído quita el contador de No leídos y usa mensajes_flash.
     resp_leer = cliente.post(
@@ -91,6 +102,8 @@ def test_avisos_pestanas_a2_jerarquia_y_sin_boton_duplicado(settings):
     assert resp_leer.status_code == 200
     html_leido = resp_leer.content.decode()
     assert "avisos-tab-count" not in html_leido
+    assert "Marcar todos como leídos" not in html_leido
+    assert "data-aviso-abrir-url" not in html_leido
     assert 'class="status-pill status-neutral">Leído</span>' in html_leido
 
 
@@ -99,3 +112,4 @@ def test_css_avisos_sin_important_ni_tokens_legacy():
     contenido = re.sub(r"/\*.*?\*/", "", ruta.read_text(encoding="utf-8"), flags=re.S)
     assert "!important" not in contenido
     assert "--ref-" not in contenido
+    assert ":root" not in contenido
