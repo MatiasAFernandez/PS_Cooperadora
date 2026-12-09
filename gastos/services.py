@@ -838,8 +838,7 @@ MAX_PARAMETRO_DECIMAL = Decimal("9999999999.99")
 def obtener_parametro_decimal(clave: str, default: Decimal) -> Decimal:
     """Recupera un parámetro decimal de base de datos con fallback determinista en código.
 
-    Garantiza que sobre bases vacías o en ejecuciones de prueba (como muestra_entrega)
-    sin filas en ParametroOperativo no se produzcan excepciones ni se altere el hash.
+    Devuelve el valor predeterminado si no hay una fila para la clave en ParametroOperativo.
     """
     try:
         valor = (

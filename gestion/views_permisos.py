@@ -11,7 +11,7 @@ from django.utils.cache import add_never_cache_headers
 
 from comunes.models import Circuito
 from facturacion.views import FacturacionView
-from identidad.administracion_cuentas import CAPACIDAD_ADMINISTRAR, MAX_LEN_MOTIVO
+from identidad.administracion_cuentas import MAX_LEN_MOTIVO
 from identidad.bloqueos_presentacion import (
     BloqueoPresentacionDesactualizado,
     revision_administrativa,
@@ -261,17 +261,16 @@ class PermisosView(FacturacionView):
 
 
 class PermisosSolicitanteView(FacturacionView):
-    def get(self, request, pk, demo=False):
-        return self._mostrar(request, pk, demo=demo)
+    def get(self, request, pk):
+        return self._mostrar(request, pk)
 
-    def post(self, request, pk, demo=False):
-        return self._mostrar(request, pk, demo=demo, datos=request.POST)
+    def post(self, request, pk):
+        return self._mostrar(request, pk, datos=request.POST)
 
-    def _mostrar(self, request, pk, *, demo, datos=None):
+    def _mostrar(self, request, pk, *, datos=None):
         if not puede_gestionar_permisos(self.actor):
             raise PermissionDenied
-        origen = {"pk": pk, "cuenta_local__isnull": True} if demo else {"cuenta_local__pk": pk}
-        cuenta = get_object_or_404(cuentas_solicitantes(self.actor), **origen)
+        cuenta = get_object_or_404(cuentas_solicitantes(self.actor), cuenta_local__pk=pk)
         cambios = ultimos_cambios([cuenta.pk])[cuenta.pk]
         estados = estados_cuenta(cuenta, cambios, registrar=False)
         form = RevisionPermisosForm(datos, initial={"revision": revision_administrativa(cambios)})
@@ -325,16 +324,8 @@ class PermisosSolicitanteView(FacturacionView):
         )
         pagina = Paginator(historial, 10).get_page(request.GET.get("historial_page"))
 
-        cuenta_local = getattr(cuenta, "cuenta_local", None)
-        puede_ver_ficha = (
-            not demo
-            and cuenta_local is not None
-            and has_capability(self.actor, CAPACIDAD_ADMINISTRAR)
-        )
-        url_ficha_usuario = (
-            reverse("cuentas:usuario_detalle", args=[cuenta_local.pk]) if puede_ver_ficha else ""
-        )
-        volver_usuario = request.GET.get("volver") == "usuario" and bool(url_ficha_usuario)
+        url_ficha_usuario = reverse("cuentas:usuario_detalle", args=[cuenta.cuenta_local.pk])
+        volver_usuario = request.GET.get("volver") == "usuario"
         if volver_usuario:
             listado = url_ficha_usuario
             texto_volver = "Volver a la ficha del usuario"

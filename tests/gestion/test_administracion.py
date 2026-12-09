@@ -327,24 +327,6 @@ def test_fallo_respuesta_compensa_documento(escenario, administrador, datos, mon
     assert not list(escenario.raiz.glob("documentos/*"))
 
 
-def test_preparar_administrador_no_cambia_password(settings):
-    from django.contrib.auth import get_user_model
-    from django.core.management import call_command
-
-    settings.DEMO_IDENTITY_ENABLED = True
-    call_command("preparar_administrador", username="admin_sintetico")
-    user = get_user_model().objects.get(username="admin_sintetico")
-    assert not user.has_usable_password()
-    assert not user.is_staff and not user.is_superuser
-    user.set_password("clave-sintetica-solo-prueba")
-    user.save()
-    anterior = user.password
-    call_command("preparar_administrador", username="admin_sintetico")
-    user.refresh_from_db()
-    assert user.password == anterior
-    assert user.groups.filter(name="demo_administracion").exists()
-
-
 def test_reporte_excluye_anuladas_y_solo_suma_ingresos_confirmados(escenario, datos):
     from tests.facturacion.test_cierre import cobro, resolver
 

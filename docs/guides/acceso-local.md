@@ -21,11 +21,9 @@ En las pantallas de acceso y registro, el logo de la barra superior vuelve a la 
 
 ## 2. Configuración de entorno
 
-- **Activación explícita**: configurar `LOCAL_IDENTITY_ENABLED=True`. La configuración `DEMO_IDENTITY_ENABLED` permanece independiente; cuentas locales pendientes o rechazadas no realizan fallback a demo.
-- **Inicio con ambos accesos activos**: al ingresar por `/demo/acceso/`, una
-  cuenta de demo llega por defecto a `/demo/`. Una sesión de demo que visita
-  `/cuentas/` vuelve a su inicio. Las cuentas locales aprobadas ingresan a
-  `/cuentas/` y las pendientes consultan `/cuentas/estado/`.
+- Habilitá el acceso con `LOCAL_IDENTITY_ENABLED=true` en el entorno.
+- Las cuentas aprobadas y con correo verificado ingresan a `/cuentas/`.
+  Las cuentas sin aprobación o sin verificación consultan `/cuentas/estado/`.
 - **URL pública base**: definir `LOCAL_PUBLIC_BASE_URL` con la URL canónica del host (ej. `http://127.0.0.1:8000`, sin subrutas ni barra final), requerida para la construcción de enlaces en correos.
 - **Servicio de correo**: utiliza `EMAIL_BACKEND`, `DEFAULT_FROM_EMAIL`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` y `EMAIL_USE_TLS`. Configurar las credenciales fuera de Git. Las pruebas usan el backend en memoria (`django.core.mail.backends.locmem.EmailBackend`), que no entrega correos reales. El envío real requiere SMTP configurado y verificado.
 

@@ -31,7 +31,7 @@ El incremento I3 cierra las necesidades operativas de la Asociación Cooperadora
 | [**#92**](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/92) | `I3-04` | `feat(gastos/ui): panel compacto Master-Detail con Drawer lateral, ancho expandido y privacidad bancaria` | #90, #91 | Pruebas de renderizado de drawer, permisos `SPEC-013`, ancho 1140px y optimización contra N+1 | MUST | **MERGED** (`c9f8edf`) |
 | [**#93**](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/93) | `I3-05` | `feat(gastos): política de advertencias visuales y control determinista por comprobantes adeudados` | #90 | Pruebas deterministas con fecha inyectable, banners en listado y excepción `DeudaDocumentalBloqueoError` | MUST | **MERGED** (`0576836`) |
 | [**#94**](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/94) | `I3-06` | `feat(gastos): reportería directiva agregada por cuatrimestre y centro de costo` | #89, #90 | Pruebas de agregación ORM por cuatrimestre (C1, C2, C3) y autorización con `gastos.consultar_todas` | MUST | **MERGED** (`e4611b6`) |
-| [**#95**](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/95) | `I3-07` | `chore(gastos): verificación integral, regresión suite completa (>650 tests) y entrega I3` | #89 a #94 | Ejecución de suite completa, `muestra_entrega crear/verificar`, `ruff check` y actualización de docs | MUST | **EN ENTREGA** |
+| [**#95**](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/95) | `I3-07` | `chore(gastos): verificación integral, regresión suite completa (>650 tests) y entrega I3` | #89 a #94 | Ejecución de suite completa, creación y verificación de la muestra de I3, `ruff check` y actualización de docs | MUST | **EN ENTREGA** |
 
 ---
 
@@ -43,7 +43,7 @@ El incremento I3 cierra las necesidades operativas de la Asociación Cooperadora
 - **Ajustes de auditoría:**
   - `CentroCosto(codigo, nombre, activo)`: Soporte para alta y baja lógica.
   - `ParametroOperativo(clave, valor_decimal, valor_texto, descripcion, modificado_por, fecha_modificacion)` con `modificado_por` opcional (`null=True, blank=True`).
-  - Helper `obtener_parametro_decimal(clave, default)` en `gastos/services.py` con fallback a $90.000,00 y 3,5% sin ejecutar `RunPython` en la migración SQL para no romper `muestra_entrega`.
+  - Helper `obtener_parametro_decimal(clave, default)` en `gastos/services.py` con fallback a $90.000,00 y 3,5% sin ejecutar `RunPython` en la migración SQL para conservar la compatibilidad con la muestra de I3.
   - Vista de edición protegida con capacidades existentes `gastos.decidir` o `gastos.registrar_pago`.
 - **Criterio de cierre:** Pruebas unitarias de creación, fallback de parámetros sin filas en BD, baja lógica de centros de costo y denegación de edición a usuarios sin permisos.
 
@@ -100,7 +100,7 @@ El incremento I3 cierra las necesidades operativas de la Asociación Cooperadora
   - Ejecución de la suite completa de pruebas: `pytest` superando 650 pruebas en verde.
   - `python manage.py check` y `python manage.py makemigrations --check --dry-run` limpios.
   - `ruff check .` aprobado.
-  - Ejecución exitosa de `python manage.py muestra_entrega crear` y `muestra_entrega verificar` sin fallos de hash.
+  - Creación y verificación de la muestra de I3 sin fallos de hash.
   - Actualización de `docs/evidence/` y guía reproducible.
 
 ---
@@ -113,5 +113,5 @@ El incremento I3 cierra las necesidades operativas de la Asociación Cooperadora
 | **Martes 04/11** | `feat/91-retencion-atp-pagos` | Deducción de ATP en servidor, CheckConstraint SQL y firma retrocompatible. |
 | **Miércoles 05/11** | `feat/92-panel-compacto-ui` | Listado compacto Master-Detail, Drawer lateral y copiado rápido de CBU seguro. |
 | **Jueves 06/11** | `feat/93-alertas-deuda-documental`<br/>`feat/94-reporteria-cuatrimestral` | Alertas preventivas deterministas y dashboard de reporte cuatrimestral. |
-| **Viernes 07/11** | `chore/95-verificacion-entrega-i3` | Suite de regresión completa (>650 tests), validación de `muestra_entrega` y merge a `main`. |
+| **Viernes 07/11** | `chore/95-verificacion-entrega-i3` | Suite de regresión completa (>650 tests), validación de la muestra de I3 y merge a `main`. |
 | **Sábado 08/11** | Congelamiento de código y entrega | Emisión de informe final para la carpeta académica de PPS. |

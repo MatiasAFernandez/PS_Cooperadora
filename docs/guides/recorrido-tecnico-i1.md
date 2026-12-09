@@ -1,5 +1,7 @@
 # Reproduccion local de la demostracion tecnica I1
 
+> Registro histórico de I1. El adaptador de demostración de este recorrido se retiró de la versión actual.
+
 Guia de la Issue #8 (T06). Usar solo datos sinteticos. La demostracion muestra una
 necesidad de gasto previa a un pago; no registra pagos, recibe archivos ni valida
 reglas institucionales. Cada integrante debe ejecutar y registrar su propio

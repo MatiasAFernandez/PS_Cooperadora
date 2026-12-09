@@ -36,8 +36,10 @@ class HistoricosView(View):
     @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):
         self.actor = resolve_actor(request)
-        if self.actor is None and (
-            settings.DEMO_IDENTITY_ENABLED or settings.LOCAL_IDENTITY_ENABLED
+        if (
+            self.actor is None
+            and settings.LOCAL_IDENTITY_ENABLED
+            and not request.user.is_authenticated
         ):
             return redirect_to_login(request.get_full_path())
         if not has_capability(self.actor, self.capacidad):

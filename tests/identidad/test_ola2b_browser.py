@@ -103,9 +103,8 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
     live_server: Any,
     settings: Any,
 ) -> None:
-    """Valida Inicio en 1920/1280/960/390, Claro/Oscuro, grillas 1/2/3/4/6/9, teclado y sin JS."""
+    """Valida Inicio en 1920/1280/960/390, Claro/Oscuro, grillas 1/3/4/6/9, teclado y sin JS."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
 
     sol = _crear_cuenta(
         "sol_e2e_2b",
@@ -154,14 +153,6 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         "Téc. Bruno Inicial",
         grupos=(),
     )
-    demo_dos = get_user_model().objects.create_user(
-        username="demo_dos_2b",
-        email="demo.dos.2b@example.invalid",
-        password="ClaveSinteticaBrowser2B!",
-        first_name="Demo Dos Tarjetas",
-        is_active=True,
-    )
-    demo_dos.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
 
     # Datos operativos reales: 1 gasto pendiente de decisión + 1 alta pendiente
     crear_gasto_sintetico(
@@ -181,11 +172,9 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
         "coop": _cookie_sesion(coop.user),
         "sol": _cookie_sesion(sol.user),
         "solo_cfg": _cookie_sesion(solo_cfg.user),
-        "demo_dos": _cookie_sesion(demo_dos),
         "sin_circ": _cookie_sesion(sin_circ.user),
     }
     url_inicio = f"{live_server.url}{reverse('cuentas:inicio')}"
-    url_demo = f"{live_server.url}{reverse('identidad:inicio')}"
     acciones_encabezado = ".inicio-header :is(a, button, [role='button'])"
 
     js_metricas = """() => {
@@ -261,23 +250,22 @@ def test_e2e_ola2b_inicio_responsive_temas_teclado_y_sin_js(
                 assert errores == []
                 ctx.close()
 
-            # 2. Grillas balanceadas en 1280×800 para 1, 2, 3, 4 y 6 tarjetas
+            # 2. Grillas balanceadas en 1280×800 para 1, 3, 4 y 6 tarjetas
             perfiles_grilla = (
-                ("sin_circ", url_inicio, 1, 1, 0),
-                ("demo_dos", url_demo, 2, 2, 4),
-                ("solo_cfg", url_inicio, 3, 3, 0),
-                ("admin", url_inicio, 4, 2, 2),
-                ("sol", url_inicio, 4, 2, 4),
-                ("coop", url_inicio, 6, 3, 4),
+                ("sin_circ", 1, 1, 0),
+                ("solo_cfg", 3, 3, 0),
+                ("admin", 4, 2, 2),
+                ("sol", 4, 2, 4),
+                ("coop", 6, 3, 4),
             )
-            for perfil, url_obj, tarjetas_esp, cols_esp, kpis_esp in perfiles_grilla:
+            for perfil, tarjetas_esp, cols_esp, kpis_esp in perfiles_grilla:
                 ctx = _contexto_auth(
                     browser, live_server, sesiones[perfil], width=1280, height=800
                 )
                 page = ctx.new_page()
                 errores_p: list[Any] = []
                 page.on("pageerror", lambda err, errs=errores_p: errs.append(err))
-                page.goto(url_obj)
+                page.goto(url_inicio)
                 page.wait_for_load_state("domcontentloaded")
                 assert page.locator(acciones_encabezado).count() == 0
                 info = page.evaluate(js_metricas)

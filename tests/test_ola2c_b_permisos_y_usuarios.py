@@ -11,7 +11,6 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.management import call_command
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
@@ -600,38 +599,34 @@ def test_opcion_a_usuarios_ficha_volver_seguro_listado_y_o1(
 
 
 # ---------------------------------------------------------------------------
-# 5. POST de PermisosSolicitanteView intacto (bloqueo, retiro, cupo, 409, demo vs local)
+# 5. POST de permisos locales (bloqueo, retiro, cupo y conflicto 409)
 # ---------------------------------------------------------------------------
 
 
-def test_post_permisos_solicitante_conflicto_409_y_aislamiento_demo_local(
+def test_post_permisos_solicitante_conflicto_409_y_exclusion_sin_cuenta_local(
     settings: Any,
 ) -> None:
-    """POST conserva bloqueo/retiro/cupo, conflicto 409 con Recargar y aislamiento demo/local."""
+    """Conserva bloqueo, retiro, cupo, conflicto con recarga y listado de cuentas locales."""
     settings.LOCAL_IDENTITY_ENABLED = True
-    settings.DEMO_IDENTITY_ENABLED = True
 
     admin_local = _crear_cuenta_local(
         "admin_post_2cb", "Admin Post", grupos=("local_administracion",)
     )
     titular_local = _crear_cuenta_local("tit_post_2cb", "Titular Local")
 
-    call_command("preparar_administrador", username="admin_demo_post_2cb")
-    admin_demo = get_user_model().objects.get(username="admin_demo_post_2cb")
-    titular_demo = get_user_model().objects.create_user(
-        username="tit_demo_post_2cb", email="tit.demo@example.invalid"
+    sin_cuenta = get_user_model().objects.create_user(
+        username="tit_sin_cuenta_2cb", email="tit.sin.cuenta@example.invalid"
     )
-    titular_demo.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
+    sin_cuenta.groups.add(Group.objects.get_or_create(name="demo_solicitante")[0])
 
     c_local = _cliente(admin_local.user)
-    c_demo = _cliente(admin_demo)
     url_local = reverse("gestion:permisos_solicitante", args=[titular_local.pk])
-    url_demo = reverse("gestion:permisos_solicitante_demo", args=[titular_demo.pk])
-
-    # Aislamiento demo vs local
-    assert c_local.get(url_demo).status_code == 404
-    assert c_demo.get(url_local).status_code == 404
-    assert c_demo.get(url_demo).status_code == 200
+    listado = c_local.get(reverse("gestion:permisos"))
+    assert listado.status_code == 200
+    ids_visibles = {cuenta.pk for cuenta, _ in listado.context["filas"]}
+    assert titular_local.user_id in ids_visibles
+    assert sin_cuenta.pk not in ids_visibles
+    assert c_local.get(f"/gestion/permisos/demo/{sin_cuenta.pk}/").status_code == 404
 
     # Bloqueo manual -> 302
     resp_local = c_local.get(url_local)

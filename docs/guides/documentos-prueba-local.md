@@ -1,6 +1,6 @@
 # Documentos protegidos: prueba local de #19
 
-Este primer tramo usa archivos ficticios y el adaptador de identidad de demo.
+La prueba usa archivos ficticios y cuentas locales.
 Implementa el proveedor documental para solicitudes de gastos existentes; el
 modelo técnico de facturación se agrega en el tramo de Matías de #22/#28.
 Los recorridos funcionales y la integración final siguen pendientes. Véase el
@@ -10,8 +10,16 @@ configuración institucional.
 
 ## Configuración
 
-Usar PostgreSQL como indica el README y habilitar `DEMO_IDENTITY_ENABLED=true`
-solamente en el entorno de prueba. `DOCUMENT_STORAGE_ROOT` define el directorio
+Usá PostgreSQL como indica el README y configurá `LOCAL_IDENTITY_ENABLED=true`
+en el entorno de prueba. Creá dos usuarios Django con contraseñas y correos
+sintéticos comprobados, según la [guía de acceso local](acceso-local.md).
+Prepará cada cuenta con su nombre de usuario como en el ejemplo de abajo.
+
+```powershell
+python manage.py preparar_cuenta_local --username solicitante_prueba --correo-verificado
+```
+
+`DOCUMENT_STORAGE_ROOT` define el directorio
 privado (por defecto `private_documents` dentro del proyecto); no debe servirse
 por el servidor web ni ubicarse bajo `STATIC_ROOT`. La aplicación no registra
 una `MEDIA_URL` para estos archivos. El máximo de nuevas cargas es
@@ -20,19 +28,18 @@ una `MEDIA_URL` para estos archivos. El máximo de nuevas cargas es
 PDF, JPEG y PNG con extensión, MIME declarado y firma concordantes. Los
 archivos vacíos se rechazan. Véase [SPEC-003](../specs/003-matias-documentos.md).
 
-Las capacidades sintéticas son independientes: los grupos
-`demo_documentos_aporte`, `demo_documentos_metadatos` y
-`demo_documentos_descarga` habilitan incorporar, leer metadatos y descargar,
-respectivamente, con los códigos `documentos.incorporar`,
-`documentos.consultar_metadatos` y `documentos.recuperar_contenido`. Además, el
-usuario debe poder ver el trámite mediante las capacidades de su módulo. Son
-grupos de prueba, sin asignación institucional. Los códigos previos de lectura
-y descarga siguen disponibles como alias para los consumidores de gastos.
+El perfil **Solicitante** que otorga el comando reúne las capacidades para
+incorporar, consultar metadatos y descargar documentos de trámites propios.
+Los perfiles **Aporte documental**, **Consulta documental** y **Descarga
+documental** conceden por separado `documentos.incorporar`,
+`documentos.consultar_metadatos` y `documentos.recuperar_contenido`.
+Cada operación requiere acceso al trámite. Los códigos previos de lectura y
+descarga siguen disponibles como alias para los consumidores de gastos.
 
 ## Recorrido
 
-Con una sesión de demo que tenga `demo_solicitante` y los tres grupos anteriores,
-crear una solicitud de gastos y enviar un PDF ficticio por `POST` multipart a
+Ingresá con el correo de una de esas cuentas en `/cuentas/acceso/`.
+Creá una solicitud de gastos y enviá un PDF ficticio por `POST` multipart a
 `/documentos/gastos/<id>/` con campos `archivo`,
 `tipo=FACTURA_PROVEEDOR` y `procedencia=SOLICITANTE`, incluyendo CSRF. La
 respuesta 201 contiene el ID y
@@ -46,9 +53,9 @@ trámite, pero no es elegible para el contrato de registro de pago C01 de gastos
 `FACTURA_PROVEEDOR` identifica únicamente facturas.
 
 Repetir las consultas con otra cuenta solicitante: recibe 404 para el trámite
-ajeno y para los identificadores directos. Quitar cada grupo documental por
-separado verifica que las capacidades no se sustituyen entre sí. La suite usa
-PostgreSQL y un directorio temporal, con archivos sin datos personales:
+ajeno y para los identificadores directos. La suite verifica las capacidades
+documentales por separado con PostgreSQL, un directorio temporal y archivos
+ficticios.
 
 ```powershell
 python -m pytest tests/documentos -q

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import dotenv_values
 
@@ -34,6 +35,12 @@ def test_database_from_url_rechaza_esquema_no_postgres() -> None:
         _database_from_url("sqlite:///tmp/local.db")
 
 
+def test_rutas_de_acceso_usan_cuentas_locales() -> None:
+    assert not hasattr(settings, "DEMO_" + "IDENTITY_ENABLED")
+    assert settings.LOGIN_URL == "cuentas:login"
+    assert settings.LOGIN_REDIRECT_URL == "cuentas:inicio"
+
+
 def test_manage_check_deploy_sin_advertencias_con_entorno_prod_sintetico() -> None:
     env = os.environ.copy()
     env.update(
@@ -43,7 +50,6 @@ def test_manage_check_deploy_sin_advertencias_con_entorno_prod_sintetico() -> No
             "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
             "DJANGO_CSRF_TRUSTED_ORIGINS": "https://cooperadora.ejemplo.test",
             "LOCAL_IDENTITY_ENABLED": "1",
-            "DEMO_IDENTITY_ENABLED": "0",
             "LOCAL_PUBLIC_BASE_URL": "https://cooperadora.ejemplo.test",
             "AVISOS_PUBLIC_BASE_URL": "https://cooperadora.ejemplo.test",
             "POSTGRES_HOST": "127.0.0.1",
@@ -291,7 +297,6 @@ def test_entorno_de_ejemplo_produccion_conserva_valores_seguros() -> None:
         "DJANGO_DEBUG": "false",
         "DJANGO_BEHIND_PROXY": "true",
         "DJANGO_SECURE_SSL_REDIRECT": "true",
-        "DEMO_IDENTITY_ENABLED": "false",
         "AVISOS_EMAIL_ENABLED": "false",
         "LOCAL_IDENTITY_ENABLED": "true",
         "GASTOS_PAYMENT_DOCUMENT_PROVIDER": "documentos.c01.ProveedorDocumentalGastos",

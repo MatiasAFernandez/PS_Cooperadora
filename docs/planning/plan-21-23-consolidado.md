@@ -109,9 +109,9 @@ de cierre existente no activa ninguna acción de cierre en #23; separar cargos o
 crear C no es necesario para este alcance. No reconfigurar permisos futuros por
 suposiciones de autoridad institucional.
 
-Extender `preparar_identidad_demo` con opción explícita `--facturacion`. Sin esa
-opción conserva el comportamiento I1; con ella prepara las cuentas de facturación
-con los grupos siguientes, además de sus grupos de gastos actuales:
+En este corte histórico, la opción `--facturacion` del comando de identidad
+de demostración preparaba las cuentas con los grupos siguientes, además de sus
+grupos de gastos. El adaptador de demostración se retiró de la versión actual.
 
 | Cuenta existente | Grupos adicionales con --facturacion | Correo sintético |
 |---|---|---|

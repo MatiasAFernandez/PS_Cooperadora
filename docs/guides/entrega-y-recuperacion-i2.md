@@ -1,5 +1,7 @@
 # Verificación, demostración y recuperación de I2
 
+> Registro histórico de I2. El adaptador de demostración de este recorrido se retiró de la versión actual.
+
 Guía de #29 sobre la base integrada `c1f491f` (#69). Sólo datos sintéticos en
 una instancia aislada. Las reglas y permisos de cada módulo se mantienen en sus
 specs y contratos; esta guía organiza su reproducción y la muestra de recuperación.

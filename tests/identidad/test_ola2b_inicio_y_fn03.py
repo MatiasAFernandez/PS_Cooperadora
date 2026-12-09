@@ -779,7 +779,7 @@ def test_contexto_inicio_soporta_subject_id_none(settings: Any) -> None:
         subject_id=None,  # type: ignore[arg-type]
         capabilities=frozenset({"gastos.consultar_propias", "facturacion.consultar_propias"}),
     )
-    ctx = contexto_inicio(req, actor_none, acceso_local=True)
+    ctx = contexto_inicio(req, actor_none, cuenta=CuentaLocal(nombre_completo=""))
     assert ctx["nombre_saludo"] == "Usuario Sin Subject"
     assert all(k["valor"] == 0 for k in ctx["kpis_inicio"])  # type: ignore[union-attr]
 
