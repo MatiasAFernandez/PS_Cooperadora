@@ -6,12 +6,20 @@ Usá esta guía para evaluar solicitudes, revisar respaldos, registrar operacion
 resolver trámites. También incluye la consulta de reportes para quienes tienen un perfil de
 lectura global.
 
-[Gastos](#gestionar-gastos) · [Revisión de documentos](#revisar-documentos) · [Facturación y cobros](#gestionar-facturación-y-cobros) · [Reportes](#consultar-reportes)
+[Gastos](#gestionar-gastos) · [Revisión de documentos](#revisar-documentos) · [Facturación y cobros](#gestionar-facturación-y-cobros) · [Reportes](#consultar-reportes) · [Avisos](#personalizar-avisos)
 
-Ingresá con tu cuenta local. En **Inicio** vas a ver la franja **Tu situación hoy** con los
-pendientes operativos de tu perfil y los accesos directos habilitados. Evaluar un gasto, revisar
-sus documentos, registrar el pago y cerrar son permisos distintos. Si falta una acción que
-necesitás, revisá primero el estado del trámite y consultá a Administración por tu perfil.
+Desde la portada de Cooperadora, elegí **Iniciar sesión** e ingresá con tu correo y contraseña.
+En **Inicio**, consultá **Tu situación hoy** cuando haya indicadores y usá **Accesos directos**
+para abrir los módulos habilitados. Evaluar un gasto, revisar sus documentos, registrar el pago
+y cerrar son permisos distintos. Si falta una acción que necesitás, revisá primero el estado del
+trámite y consultá a Administración por tu perfil.
+
+## Personalizar avisos
+
+Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
+**Avisos → Mis preferencias**, elegí los eventos que querés recibir y seleccioná
+**Guardar preferencias**. La elección se aplica en la bandeja y también por
+correo si está habilitado.
 
 ## Gestionar gastos
 

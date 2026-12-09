@@ -3,9 +3,10 @@
 **Asociación Cooperadora · UTN Facultad Regional Resistencia**
 
 Usá esta guía para dar de alta cuentas, asignar perfiles, gestionar bloqueos y mantener la
-configuración de los formularios. Ingresá con tu cuenta local habilitada.
+configuración de los formularios. Desde la portada de Cooperadora, elegí **Iniciar sesión**
+e ingresá con tu correo y contraseña.
 
-[Altas e invitaciones](#altas-e-invitaciones) · [Perfiles](#asignar-perfiles) · [Bloqueos y suspensión](#bloqueos-y-suspensión) · [Configuración](#configurar-formularios-y-catálogos)
+[Altas e invitaciones](#altas-e-invitaciones) · [Perfiles](#asignar-perfiles) · [Bloqueos y suspensión](#bloqueos-y-suspensión) · [Configuración](#configurar-formularios-y-catálogos) · [Avisos](#personalizar-avisos)
 
 **Administración de cuentas** abre **Solicitudes de cuenta** y **Usuarios**. **Configuración de
 formularios** habilita el editor de formularios. La consulta de reportes, la operación de
@@ -13,6 +14,10 @@ trámites y las revisiones documentales dependen de los permisos que se hayan as
 tarea.
 
 ## Altas e invitaciones
+
+En **Inicio → Accesos directos**, la tarjeta **Solicitudes de cuenta** abre las altas pendientes.
+En una instalación nueva, Sistemas prepara la primera cuenta de Administración por consola.
+[Alta inicial de Administración](despliegue-produccion-utn.md#alta-inicial-de-administración).
 
 ### Evaluar una solicitud de cuenta
 
@@ -126,3 +131,10 @@ Para la consulta y lectura de indicadores, usá la [sección de reportes del man
 operario](manual-operario.md#consultar-reportes). Si se necesita configurar el correo de la
 instalación, Sistemas puede consultar la [guía técnica de acceso
 local](acceso-local.md#2-configuración-de-entorno).
+
+## Personalizar avisos
+
+Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
+**Avisos → Mis preferencias**, elegí los eventos que querés recibir y seleccioná
+**Guardar preferencias**. La elección se aplica en la bandeja y también por
+correo si está habilitado.

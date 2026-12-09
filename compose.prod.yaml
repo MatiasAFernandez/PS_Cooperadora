@@ -1,0 +1,36 @@
+name: ps-cooperadora-prod
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Definí POSTGRES_DB en .env.prod}
+      POSTGRES_USER: ${POSTGRES_USER:?Definí POSTGRES_USER en .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env.prod}
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  web:
+    # Fijar APP_IMAGE_TAG al tag publicado para la versión v* de Git (p. ej. 1.2.3).
+    # Para fijar el digest, usar el tag con sufijo @sha256:... (p. ej. 1.2.3@sha256:...).
+    image: ghcr.io/matiasafernandez/ps_cooperadora:${APP_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      # CI sustituye la ruta por el ejemplo sin crear .env.prod.
+      - ${APP_ENV_FILE:-.env.prod}
+    # Exponer 127.0.0.1:8000 mediante Nginx, Caddy o Traefik con TLS.
+    ports: ["127.0.0.1:${APP_BIND_PORT:-8000}:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes: ["private_documents:/app/private_documents"]
+
+volumes:
+  postgres_data:
+  private_documents:

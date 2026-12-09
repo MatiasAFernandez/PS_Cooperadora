@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+from dotenv import dotenv_values
 
 from cooperadora.settings import _database_from_url
 
@@ -280,3 +281,35 @@ def test_dockerfile_copia_solo_rutas_de_aplicacion_y_dockerignore_excluye_locale
         "**/*.log",
     ):
         assert patron in dockerignore
+
+
+def test_entorno_de_ejemplo_produccion_conserva_valores_seguros() -> None:
+    plantilla = REPO_ROOT / ".env.prod.example"
+    configuracion = dotenv_values(plantilla, interpolate=False)
+
+    esperados = {
+        "DJANGO_DEBUG": "false",
+        "DJANGO_BEHIND_PROXY": "true",
+        "DJANGO_SECURE_SSL_REDIRECT": "true",
+        "DEMO_IDENTITY_ENABLED": "false",
+        "AVISOS_EMAIL_ENABLED": "false",
+        "LOCAL_IDENTITY_ENABLED": "true",
+        "GASTOS_PAYMENT_DOCUMENT_PROVIDER": "documentos.c01.ProveedorDocumentalGastos",
+    }
+    assert esperados.items() <= configuracion.items()
+    assert "example.invalid" not in plantilla.read_text(encoding="utf-8").lower()
+
+
+def test_compose_produccion_publica_solo_web_en_loopback() -> None:
+    compose = (REPO_ROOT / "compose.prod.yaml").read_text(encoding="utf-8")
+    _, web = compose.split("\n  web:\n", 1)
+    lineas_web = {linea.strip() for linea in web.splitlines()}
+    assert "image: ghcr.io/matiasafernandez/ps_cooperadora:${APP_IMAGE_TAG:-latest}" in lineas_web
+    assert 'volumes: ["private_documents:/app/private_documents"]' in lineas_web
+
+    puertos_publicados = [
+        linea.strip() for linea in compose.splitlines() if linea.lstrip().startswith("ports:")
+    ]
+    puerto_web = 'ports: ["127.0.0.1:${APP_BIND_PORT:-8000}:8000"]'
+    assert puerto_web in lineas_web
+    assert puertos_publicados == [puerto_web]
