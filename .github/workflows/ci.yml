@@ -5,12 +5,14 @@ on:
     paths-ignore:
       - README.md
       - "docs/**/*.md"
+      - "docs/guides/manuales-img/*.png"
   push:
     branches: [main]
     tags: ["v*"]
     paths-ignore:
       - README.md
       - "docs/**/*.md"
+      - "docs/guides/manuales-img/*.png"
 
 permissions:
   contents: read
