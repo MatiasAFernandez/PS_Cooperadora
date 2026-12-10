@@ -56,40 +56,39 @@
           </div>
         </div>
       </div>
-      <div class="rep-filter-actions">
-        <a href="{{ request.path }}" class="btn btn-ghost" id="btnResetFiltros">Limpiar filtros</a>
-        <noscript><button type="submit" class="btn btn-primary">Actualizar reporte</button></noscript>
-      </div>
     </div>
 
-    <details class="rep-filters"{% if modalidad or centro_costo_seleccionado %} open{% endif %}>
-      <summary>
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>
-        Más filtros
-        <svg class="ic rep-filters-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
-      </summary>
-      <div class="rep-filter-fields">
-        <div class="fld">
-          <label for="fModalidad">Modalidad</label>
-          <select id="fModalidad" name="modalidad">
-            <option value="">Todas las modalidades</option>
-            <option value="COMPRA_DIRECTA" {% if modalidad == 'COMPRA_DIRECTA' %}selected{% endif %}>Compra directa</option>
-            <option value="REINTEGRO" {% if modalidad == 'REINTEGRO' %}selected{% endif %}>Reintegro</option>
-          </select>
-        </div>
-        <div class="fld">
-          <label for="fCentroCosto">Centro de costo</label>
-          <select id="fCentroCosto" name="centro_costo" data-combobox="true" data-combobox-placeholder="Buscar centro de costo…">
-            <option value="">Todos los centros de costo</option>
-            {% for centro in centros_costo_opciones %}
-              {% with id=centro.id|stringformat:"s" %}
-                <option value="{{ id }}"{% if centro.palabras_clave_busqueda %} data-keywords="{{ centro.palabras_clave_busqueda }}"{% endif %} {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.nombre }}</option>
-              {% endwith %}
-            {% endfor %}
-          </select>
-        </div>
+    <div class="rep-filter-toolbar">
+      <div class="rep-filter-actions">
+        <noscript><button type="submit" class="btn btn-primary">Actualizar reporte</button></noscript>
+        <a href="{{ request.path }}" class="btn btn-ghost" id="btnResetFiltros">Limpiar filtros</a>
       </div>
-    </details>
+
+      <details class="rep-filters"{% if modalidad or centro_costo_seleccionado %} open{% endif %}>
+        {% include "gestion/_mas_filtros_reporte.html" only %}
+        <div class="rep-filter-fields">
+          <div class="fld">
+            <label for="fModalidad">Modalidad</label>
+            <select id="fModalidad" name="modalidad">
+              <option value="">Todas las modalidades</option>
+              <option value="COMPRA_DIRECTA" {% if modalidad == 'COMPRA_DIRECTA' %}selected{% endif %}>Compra directa</option>
+              <option value="REINTEGRO" {% if modalidad == 'REINTEGRO' %}selected{% endif %}>Reintegro</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label for="fCentroCosto">Centro de costo</label>
+            <select id="fCentroCosto" name="centro_costo" data-combobox="true" data-combobox-placeholder="Buscar centro de costo…">
+              <option value="">Todos los centros de costo</option>
+              {% for centro in centros_costo_opciones %}
+                {% with id=centro.id|stringformat:"s" %}
+                  <option value="{{ id }}"{% if centro.palabras_clave_busqueda %} data-keywords="{{ centro.palabras_clave_busqueda }}"{% endif %} {% if id == centro_costo_seleccionado %}selected{% endif %}>{{ centro.nombre }}</option>
+                {% endwith %}
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </details>
+    </div>
 
     <div class="control-meta">
       <span id="periodSummaryTxt">
