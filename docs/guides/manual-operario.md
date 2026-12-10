@@ -32,12 +32,16 @@ correo cuando ese canal está habilitado. [Consultar y marcar avisos](manual-sol
    combinar los filtros de estado, pendiente y fecha.
 2. Abrí el detalle y revisá el importe, la modalidad y el respaldo disponible. En **Presentada**
    podés **Aceptar**, **Observar**, **Postergar** o **Rechazar**. En **Postergada** podés
-   **Aceptar**, **Observar** o **Rechazar**.
+   **Aceptar**, **Observar**, **Postergar de nuevo** o **Rechazar**.
 3. Indicá el motivo al observar, postergar o rechazar. Si observás, explicá qué debe corregir el
    solicitante. Al reenviar, la solicitud vuelve a **Presentada** con el historial anterior.
+   Si postergás de nuevo, la solicitud sigue en **Postergada** y el historial conserva
+   los motivos de ambas decisiones.
 
-Si aceptaste o rechazaste por error y todavía no existe un pago ni un cierre, usá **Revertir
-decisión** con un motivo. El trámite vuelve a **Presentada** y conserva la decisión original.
+Para devolver a evaluación una solicitud **Aceptada**, **Rechazada**, **Observada** o
+**Postergada**, usá **Revertir decisión** e ingresá el motivo. La acción está disponible
+si todavía no existe un pago ni un cierre. El trámite vuelve a **Presentada** y conserva
+la decisión original en el historial.
 
 ![Detalle de gasto presentado con acciones de evaluación, importe y estado.](manuales-img/operario.png)
 

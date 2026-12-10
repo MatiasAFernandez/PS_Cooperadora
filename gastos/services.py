@@ -137,8 +137,11 @@ TRANSICIONES_DECISION_GASTO: dict[str, dict[str, str]] = {
     EstadoSolicitud.POSTERGADA: {
         "aceptar": EstadoSolicitud.ACEPTADA,
         "observar": EstadoSolicitud.OBSERVADA,
+        "postergar": EstadoSolicitud.POSTERGADA,
         "rechazar": EstadoSolicitud.RECHAZADA,
+        "revertir": EstadoSolicitud.PRESENTADA,
     },
+    EstadoSolicitud.OBSERVADA: {"revertir": EstadoSolicitud.PRESENTADA},
     EstadoSolicitud.ACEPTADA: {"revertir": EstadoSolicitud.PRESENTADA},
     EstadoSolicitud.RECHAZADA: {"revertir": EstadoSolicitud.PRESENTADA},
 }
@@ -180,7 +183,7 @@ def can_decide_expense(
     - Exige que la solicitud sea visible para el actor según visible_expenses(actor).
     - Exige que el solicitante sea distinto del actor (prohibición de auto-decisión H2).
     - Exige que la transición solicitada sea válida desde el estado actual.
-    - Para 'revertir', exige ACEPTADA o RECHAZADA y ausencia de pago externo y cierre.
+    - Para 'revertir', exige además que no haya pago externo ni cierre.
     """
     if actor is None or not isinstance(action, str):
         return False

@@ -152,21 +152,29 @@ def test_can_decide_expense_matriz_transiciones(demo_accounts: tuple[dict[str, A
     assert can_decide_expense(actor_o, solicitud, "postergar")
     assert can_decide_expense(actor_o, solicitud, "rechazar")
 
-    # En POSTERGADA: aceptar y rechazar válidos; postergar inválido
+    # Una postergación admite otra postergación o una reversión.
     solicitud.estado = EstadoSolicitud.POSTERGADA
     solicitud.save()
     assert can_decide_expense(actor_o, solicitud, "aceptar")
+    assert can_decide_expense(actor_o, solicitud, "observar")
     assert can_decide_expense(actor_o, solicitud, "rechazar")
+    assert can_decide_expense(actor_o, solicitud, "postergar")
+    assert can_decide_expense(actor_o, solicitud, "revertir")
+
+    # Una observación sólo admite reversión por el circuito de decisión.
+    solicitud.estado = EstadoSolicitud.OBSERVADA
+    solicitud.save()
+    assert can_decide_expense(actor_o, solicitud, "revertir")
+    assert not can_decide_expense(actor_o, solicitud, "aceptar")
     assert not can_decide_expense(actor_o, solicitud, "postergar")
 
-    # En ACEPTADA: terminal, ningún cambio permitido
+    # En ACEPTADA o RECHAZADA, la única decisión admitida es la reversión.
     solicitud.estado = EstadoSolicitud.ACEPTADA
     solicitud.save()
     assert not can_decide_expense(actor_o, solicitud, "aceptar")
     assert not can_decide_expense(actor_o, solicitud, "postergar")
     assert not can_decide_expense(actor_o, solicitud, "rechazar")
 
-    # En RECHAZADA: terminal, ningún cambio permitido
     solicitud.estado = EstadoSolicitud.RECHAZADA
     solicitud.save()
     assert not can_decide_expense(actor_o, solicitud, "aceptar")
@@ -232,23 +240,11 @@ def test_validate_decision_content_version_valida() -> None:
 
 
 def test_validate_decision_content_motivo_obligatorio() -> None:
-    """validate_decision_content exige motivo no vacío para postergar y rechazar, y lo limpia."""
-    # Postergar exige motivo
-    with pytest.raises(InvalidDecisionInputError, match="El motivo es obligatorio"):
-        validate_decision_content(action="postergar", expected_version=0, motivo="")
-
-    with pytest.raises(InvalidDecisionInputError, match="El motivo es obligatorio"):
-        validate_decision_content(action="postergar", expected_version=0, motivo="   ")
-
-    with pytest.raises(InvalidDecisionInputError, match="El motivo es obligatorio"):
-        validate_decision_content(action="postergar", expected_version=0, motivo=None)
-
-    # Rechazar exige motivo
-    with pytest.raises(InvalidDecisionInputError, match="El motivo es obligatorio"):
-        validate_decision_content(action="rechazar", expected_version=0, motivo="")
-
-    with pytest.raises(InvalidDecisionInputError, match="El motivo es obligatorio"):
-        validate_decision_content(action="rechazar", expected_version=0, motivo="   ")
+    """Exige un motivo al observar, postergar, rechazar o revertir."""
+    for accion in ("observar", "postergar", "rechazar", "revertir"):
+        for motivo in ("", "   ", None):
+            with pytest.raises(InvalidDecisionInputError, match="El motivo es obligatorio"):
+                validate_decision_content(action=accion, expected_version=0, motivo=motivo)
 
     # Aceptar permite motivo vacío y lo convierte a string limpio
     action, ver, mot = validate_decision_content(action="aceptar", expected_version=0, motivo="")

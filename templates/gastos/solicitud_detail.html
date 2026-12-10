@@ -227,7 +227,7 @@
                         <button type="submit" name="action" value="observar" class="btn btn-secondary">Observar</button>
                         {% endif %}
                         {% if 'postergar' in acciones_decision %}
-                        <button type="submit" name="action" value="postergar" class="btn btn-secondary">Postergar</button>
+                        <button type="submit" name="action" value="postergar" class="btn btn-secondary">Postergar{% if solicitud.estado == 'postergada' %} de nuevo{% endif %}</button>
                         {% endif %}
                         <button type="submit" name="action" value="rechazar" class="btn btn-danger">Rechazar</button>
                     </div>

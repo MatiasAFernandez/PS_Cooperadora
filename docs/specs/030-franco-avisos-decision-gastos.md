@@ -28,7 +28,7 @@ recuperación de avisos.
 | Estado anterior | Decisiones que generan aviso |
 |---|---|
 | Presentada | Aceptada, Observada, Postergada, Rechazada |
-| Postergada | Aceptada, Observada, Rechazada |
+| Postergada | Aceptada, Observada, Postergada con un nuevo motivo, Rechazada |
 
 El servicio comprueba permisos, versión esperada y el motivo que exige cada
 acción. El registro de un pago se realiza en su flujo propio.
@@ -36,9 +36,10 @@ acción. El registro de un pago se realiza en su flujo propio.
 1. Programar la generación sólo por una decisión nueva confirmada, después del
    commit efectivo. Un rollback, entrada inválida, decisión no autorizada o
    conflicto no genera avisos ni correo.
-2. Identificar el evento por `DecisionGasto.pk`. Una postergación y la aceptación
-   posterior generan dos avisos distintos para el mismo titular. Reproducir una
-   decisión ya notificada no crea duplicados, correos nuevos ni reinicia lectura.
+2. Identificar el evento por `DecisionGasto.pk`. Dos postergaciones sucesivas
+   son decisiones distintas y pueden generar un aviso cada una, según las
+   preferencias vigentes para el titular y la fecha de cada evento. Reproducir
+   una decisión ya notificada no crea duplicados, correos nuevos ni reinicia lectura.
 3. La persistencia debe admitir varias decisiones por solicitud sin debilitar la
    unicidad ya existente del aviso de nueva solicitud. Conservar IDs, lecturas e
    intenciones previas con migración aditiva, sin notificar decisiones históricas.
@@ -113,8 +114,9 @@ La guía explicará los comandos efectivos al implementar, sin otra consola web.
 Revisión de Gemini sobre el plan antes de editar código. Luego dos incrementos:
 productor/persistencia/permisos/recuperación; presentación/plantilla y guía.
 
-Probar los cuatro resultados válidos, postergación seguida de aceptación o rechazo,
-repetición del mismo evento, conflicto concurrente y rollback. Verificar titular,
+Probar los cuatro resultados válidos y las decisiones posteriores a una
+postergación, incluida otra postergación. Comprobar repetición del mismo
+evento, conflicto concurrente y rollback. Verificar titular,
 identidades inactivas/no verificadas, pérdida de permisos, ID ajeno, CSRF, contador,
 paginación y lectura independiente. Repetir autorización al enviar y reintentar;
 comprobar fallo/reintento sin perder decisión y sin duplicar hechos.

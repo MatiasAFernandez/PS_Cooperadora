@@ -2,7 +2,8 @@
 
 Cubre los casos de la matriz de pruebas aprobada (plan_t04_gastos.md):
 - T04-01 a T04-06: Transiciones válidas y persistencia de DecisionGasto.
-- T04-07 a T04-09: Transiciones inválidas y respuesta 409 Conflict.
+- T04-07: Reversiones de observaciones y postergaciones, y actualización de una postergación.
+- T04-08 y T04-09: Transiciones inválidas y respuesta 409 Conflict.
 - T04-10 y T04-11: Motivo obligatorio vacío en postergar/rechazar (400 Bad Request).
 - T04-12: Objeto ajeno + contenido inválido (404 Not Found por precedencia de visibilidad).
 - T04-13: Solicitante intenta auto-decisión sobre gasto propio (403 Forbidden).
@@ -19,14 +20,17 @@ Cubre los casos de la matriz de pruebas aprobada (plan_t04_gastos.md):
 """
 
 from decimal import Decimal
+from io import StringIO
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.management import call_command
 from django.urls import reverse
 
+from avisos.models import Aviso, PreferenciaAviso, TipoAviso
 from gastos.models import DecisionGasto, EstadoSolicitud, SolicitudGasto
 from tests.soporte_gastos import crear_gasto_sintetico
 
@@ -295,47 +299,123 @@ def test_t04_06_transicion_postergada_a_rechazada_con_motivo(
 
 
 @pytest.mark.django_db
-def test_t04_07_transicion_invalida_postergada_a_postergada(
+@pytest.mark.parametrize(
+    ("accion_previa", "estado_anterior", "accion", "estado_resultante", "recibir_aviso"),
+    [
+        pytest.param(
+            "observar", EstadoSolicitud.OBSERVADA, "revertir", EstadoSolicitud.PRESENTADA, True,
+            id="revertir-observada",
+        ),
+        pytest.param(
+            "postergar", EstadoSolicitud.POSTERGADA, "revertir", EstadoSolicitud.PRESENTADA, True,
+            id="revertir-postergada",
+        ),
+        pytest.param(
+            "postergar", EstadoSolicitud.POSTERGADA, "postergar", EstadoSolicitud.POSTERGADA, True,
+            id="postergar-de-nuevo",
+        ),
+        pytest.param(
+            "postergar", EstadoSolicitud.POSTERGADA, "postergar", EstadoSolicitud.POSTERGADA, False,
+            id="postergar-de-nuevo-con-aviso-desactivado",
+        ),
+    ],
+)
+def test_t04_07_transiciones_con_historial_y_aviso(
     csrf_auth_client: Any,
     demo_accounts: tuple[dict[str, Any], str],
     solicitud_a: SolicitudGasto,
+    django_capture_on_commit_callbacks: Any,
+    settings: Any,
+    accion_previa: str,
+    estado_anterior: str,
+    accion: str,
+    estado_resultante: str,
+    recibir_aviso: bool,
 ) -> None:
-    """T04-07: Transición inválida: postergada a postergada.
-
-    Solicitud en postergada. O intenta action="postergar".
-    HTTP 409 Conflict. Estado y versión intactos; 0 eventos adicionales.
-    """
+    """El POST conserva la decisión previa y registra una nueva sólo con motivo y versión válida."""
+    settings.AVISOS_EMAIL_ENABLED = False
     accounts, _ = demo_accounts
     client, token = csrf_auth_client(accounts["demo_o"])
     url = reverse("gastos:decidir", kwargs={"pk": solicitud_a.pk})
-
-    # Establecer estado postergada
-    solicitud_a.estado = EstadoSolicitud.POSTERGADA
-    solicitud_a.version = 1
-    solicitud_a.save()
-    DecisionGasto.objects.create(
-        solicitud=solicitud_a,
-        autor=accounts["demo_o"],
-        motivo="Pausa previa",
-        estado_anterior=EstadoSolicitud.PRESENTADA,
-        estado_resultante=EstadoSolicitud.POSTERGADA,
+    detalle = reverse("gastos:detalle", kwargs={"pk": solicitud_a.pk})
+    preferencia = PreferenciaAviso.objects.create(
+        destinatario=accounts["demo_a"], tipo=TipoAviso.DECISION_SOLICITUD_GASTO
+    )
+    avisos = Aviso.objects.filter(solicitud_id=solicitud_a.pk, tipo=preferencia.tipo).order_by(
+        "decision_id"
     )
 
-    response = client.post(
-        url,
-        {
-            "action": "postergar",
-            "version": "1",
-            "motivo": "Segunda postergación no permitida",
-            "csrfmiddlewaretoken": token,
-        },
-    )
+    motivo_original = "Resultado inicial de la evaluación"
+    with django_capture_on_commit_callbacks(execute=True):
+        inicial = client.post(
+            url,
+            {
+                "action": accion_previa,
+                "version": "0",
+                "motivo": motivo_original,
+                "csrfmiddlewaretoken": token,
+            },
+        )
+    assert inicial.status_code == 302
+    original = solicitud_a.decisiones.get()
+    assert avisos.get().decision_id == original.pk
 
-    assert response.status_code == 409
+    es_reversion = accion == "revertir"
+    html = client.get(detalle).content.decode()
+    assert ('id="revertir-decision"' if es_reversion else "Postergar de nuevo") in html
+    if not recibir_aviso:
+        preferencia.habilitado = False
+        preferencia.save(update_fields=["habilitado"])
+
+    motivo_nuevo = "La evaluación requiere una actualización"
+    datos = {
+        "action": accion,
+        "version": "1",
+        "motivo": motivo_nuevo,
+        "csrfmiddlewaretoken": token,
+    }
+    with django_capture_on_commit_callbacks(execute=True):
+        invalida = client.post(url, {**datos, "motivo": "   "})
+    assert invalida.status_code == 400
+    formulario = "reversion_form" if es_reversion else "decision_form"
+    assert "motivo" in invalida.context[formulario].errors
     solicitud_a.refresh_from_db()
-    assert solicitud_a.estado == EstadoSolicitud.POSTERGADA
+    assert solicitud_a.estado == estado_anterior
     assert solicitud_a.version == 1
     assert solicitud_a.decisiones.count() == 1
+    assert avisos.get().decision_id == original.pk
+
+    with django_capture_on_commit_callbacks(execute=True):
+        respuesta = client.post(url, datos, follow=True)
+    assert respuesta.redirect_chain == [(detalle, 302)]
+    assert respuesta.status_code == 200
+    solicitud_a.refresh_from_db()
+    assert solicitud_a.estado == estado_resultante
+    assert solicitud_a.version == 2
+    nueva = solicitud_a.decisiones.exclude(pk=original.pk).get()
+    assert (nueva.estado_anterior, nueva.estado_resultante) == (estado_anterior, estado_resultante)
+    assert nueva.motivo == motivo_nuevo
+    assert nueva.es_reversion == es_reversion
+    assert [evento.tipo_evento for evento in respuesta.context["cronologia"]] == [
+        "decision_gasto",
+        "reversion_decision_gasto" if es_reversion else "decision_gasto",
+    ]
+    assert motivo_original.encode() in respuesta.content
+    assert motivo_nuevo.encode() in respuesta.content
+
+    avisos_esperados = [(original.pk, accounts["demo_a"].pk)]
+    if not es_reversion and recibir_aviso:
+        avisos_esperados.append((nueva.pk, accounts["demo_a"].pk))
+    assert list(avisos.values_list("decision_id", "destinatario_id")) == avisos_esperados
+
+    with django_capture_on_commit_callbacks(execute=True):
+        repetida = client.post(url, datos)
+    assert repetida.status_code == 409
+    call_command("reintentar_aviso_decision_gasto", str(nueva.pk), stdout=StringIO())
+    solicitud_a.refresh_from_db()
+    assert solicitud_a.version == 2
+    assert solicitud_a.decisiones.count() == 2
+    assert list(avisos.values_list("decision_id", "destinatario_id")) == avisos_esperados
 
 
 @pytest.mark.django_db
