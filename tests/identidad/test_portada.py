@@ -96,7 +96,7 @@ def test_portada_ofrece_ingreso_y_registro_solo_con_acceso_local(
     assert "Asociación Cooperadora" in html
     assert "Gastos y reintegros" in html
     assert "Facturación y cobros" in html
-    assert "/static/identidad/portada.css?v=2" in html
+    assert "/static/identidad/portada.css?v=3" in html
     assert (f'href="{reverse("cuentas:login")}"' in html) == local
     assert (f'href="{reverse("cuentas:registro")}"' in html) == local
     assert ("portada-cabecera-ingreso" in html) == local

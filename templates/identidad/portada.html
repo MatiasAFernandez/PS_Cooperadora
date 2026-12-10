@@ -4,7 +4,7 @@
 {% block title %}Asociación Cooperadora · UTN FRRe{% endblock %}
 {% block public_header %}{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'identidad/portada.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'identidad/portada.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -103,12 +103,22 @@
                         <div class="portada-circuito-texto">
                             <h3>Gastos y reintegros</h3>
                             <p>Presentá compras directas o reintegros, adjuntá presupuestos y rendí tus facturas en línea.</p>
-                            <ol class="portada-flujo" aria-label="Etapas del circuito de gastos">
-                                <li><span>Solicitud</span></li>
-                                <li><span>Revisión</span></li>
-                                <li><span>Pago y rendición</span></li>
-                            </ol>
                         </div>
+                        <ol class="portada-flujo" role="list" aria-label="Etapas del circuito de gastos">
+                            <li><span>Solicitud</span></li>
+                            <li>
+                                <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="m9 18 6-6-6-6"/>
+                                </svg>
+                                <span>Revisión</span>
+                            </li>
+                            <li>
+                                <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="m9 18 6-6-6-6"/>
+                                </svg>
+                                <span>Pago y rendición</span>
+                            </li>
+                        </ol>
                     </li>
                     <li>
                         <span class="portada-circuito-icono" aria-hidden="true">
@@ -120,12 +130,22 @@
                         <div class="portada-circuito-texto">
                             <h3>Facturación y cobros</h3>
                             <p>Pedí la emisión de facturas y consultá en cualquier momento tus comprobantes y cobros verificados.</p>
-                            <ol class="portada-flujo" aria-label="Etapas del circuito de facturación">
-                                <li><span>Pedido</span></li>
-                                <li><span>Comprobante</span></li>
-                                <li><span>Cobro verificado</span></li>
-                            </ol>
                         </div>
+                        <ol class="portada-flujo" role="list" aria-label="Etapas del circuito de facturación">
+                            <li><span>Pedido</span></li>
+                            <li>
+                                <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="m9 18 6-6-6-6"/>
+                                </svg>
+                                <span>Comprobante</span>
+                            </li>
+                            <li>
+                                <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                    <path d="m9 18 6-6-6-6"/>
+                                </svg>
+                                <span>Cobro verificado</span>
+                            </li>
+                        </ol>
                     </li>
                 </ul>
 
