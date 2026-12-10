@@ -205,8 +205,39 @@
 
             <!-- Decisión autorizada -->
             {% if can_decide %}
-            <section id="decision-solicitud" class="sd-card" aria-labelledby="decision-heading">
-                <h2 id="decision-heading" class="sd-h2">Registrar decisión</h2>
+            <section id="decision-solicitud" class="sd-card" aria-labelledby="decision-titulo">
+                <h2 id="decision-heading" class="sd-h2 ayuda-contextual-titulo" aria-labelledby="decision-titulo">
+                    <span id="decision-titulo">Registrar decisión</span>
+                    <span class="ayuda-contextual">
+                        <button type="button" class="ayuda-contextual-boton btn-icon" popovertarget="ayuda-decisiones" aria-label="Qué hace cada decisión">
+                            <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
+                        </button>
+                    </span>
+                </h2>
+                <div class="ayuda-contextual-globo" id="ayuda-decisiones" popover="auto" role="region" aria-label="Efectos de las decisiones" tabindex="-1" autofocus>
+                    <ul class="sd-list" role="list">
+                        {% if 'aceptar' in acciones_decision %}
+                        <li><p class="sd-small"><strong>Aceptar</strong>. Pasa la solicitud a la etapa de pago. El pago externo se registra por separado.</p></li>
+                        {% endif %}
+                        {% if 'observar' in acciones_decision %}
+                        <li><p class="sd-small"><strong>Observar</strong>. Devuelve la solicitud al titular para que corrija los datos o respaldos y la reenvíe.</p></li>
+                        {% endif %}
+                        {% if 'postergar' in acciones_decision %}
+                        <li>
+                            <p class="sd-small">
+                                {% if solicitud.estado == 'postergada' %}
+                                <strong>Postergar de nuevo</strong>. Mantiene la solicitud en espera en Cooperadora y registra un nuevo motivo.
+                                {% else %}
+                                <strong>Postergar</strong>. Deja la solicitud en espera en Cooperadora.
+                                {% endif %}
+                            </p>
+                        </li>
+                        {% endif %}
+                        {% if 'rechazar' in acciones_decision %}
+                        <li><p class="sd-small"><strong>Rechazar</strong>. Detiene el trámite e impide cargar respaldos mientras la solicitud siga rechazada.</p></li>
+                        {% endif %}
+                    </ul>
+                </div>
                 {% with field_error=decision_form.motivo.errors.0 %}
                 {% if error_decision and error_decision != field_error %}
                 <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_decision }}</p></div>
@@ -245,7 +276,10 @@
                     {% if error_reversion %}
                     <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_reversion }}</p></div>
                     {% endif %}
-                    <p class="sd-small">La solicitud volverá a Presentada y quedará pendiente de decisión.</p>
+                    <div class="notice sd-card-lead" id="decision-ayuda-revertir">
+                        <p class="sd-small">La solicitud volverá a <strong>Presentada</strong> y quedará pendiente de decisión.</p>
+                        <p class="sd-muted sd-small">Podés revertir mientras no haya un pago externo registrado ni un cierre administrativo.</p>
+                    </div>
                     {% url 'gastos:decidir' pk=solicitud.pk as url_revertir %}
                     {% url 'gastos:detalle' pk=solicitud.pk as url_cancelar_reversion %}
                     <form method="post" action="{{ url_revertir }}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">
@@ -262,7 +296,7 @@
                         </div>
                         <div class="sd-actions">
                             <a href="{{ url_cancelar_reversion }}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}" class="btn btn-secondary">Cancelar</a>
-                            <button class="btn btn-danger" type="submit" name="action" value="revertir">Confirmar reversión</button>
+                            <button class="btn btn-danger" type="submit" name="action" value="revertir" aria-describedby="decision-ayuda-revertir">Confirmar reversión</button>
                         </div>
                     </form>
                 </details>
