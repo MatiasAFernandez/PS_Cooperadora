@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from avisos.correo import enviar_correos_solicitud
-from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
+from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, PreferenciaAviso, TipoAviso
 from avisos.permisos import avisos_autorizados_queryset
 from avisos.services import generar_aviso_factura_observada
 from documentos.c01 import ProveedorDocumentalGastos
@@ -72,6 +72,9 @@ def caso(settings, tmp_path):
         "documentos_aporte",
         "documentos_metadatos",
         "documentos_revision",
+    )
+    PreferenciaAviso.objects.create(
+        destinatario=revisor, tipo=TipoAviso.RESPALDO_GASTO_INCORPORADO, habilitado=False,
     )
     caso = SimpleNamespace(
         titular=titular,

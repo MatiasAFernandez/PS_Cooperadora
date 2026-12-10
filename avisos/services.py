@@ -12,6 +12,7 @@ from avisos.eventos_facturacion import (
     hechos_facturacion,
     hechos_facturacion_visibles,
 )
+from avisos.eventos_gasto import hechos_gasto, hechos_gasto_visibles
 from avisos.models import Aviso, EstadoIntencionCorreo, IntencionCorreo, TipoAviso
 from avisos.permisos import evaluar_autorizacion_aviso, revisiones_factura_observada
 from gastos.models import DecisionGasto, EventoPagoExterno, SolicitudGasto
@@ -394,6 +395,62 @@ def programar_aviso_factura_observada(revision_documento_id: int) -> None:
             )
 
     transaction.on_commit(_ejecutar)
+
+
+def generar_aviso_evento_gasto(tipo: str, origen_id: int, *, preparar_correo: bool = False) -> int:
+    """Genera un aviso por hecho confirmado y destinatario elegible."""
+    hecho = hechos_gasto(tipo).only("id", "autor_id").filter(pk=origen_id).first()
+    if hecho is None:
+        return 0
+
+    usuarios = usuarios_con_capacidad("gastos.decidir")
+    if tipo == TipoAviso.RESPALDO_GASTO_INCORPORADO:
+        usuarios |= usuarios_con_capacidad("documentos.revisar")
+    destinatarios = (
+        destinatarios_habilitados(usuarios.exclude(pk=hecho.autor_id), tipo, hecho.fecha_evento)
+        .select_related("cuenta_local").prefetch_related("groups").order_by("pk")
+    )
+    habilitar_correo = preparar_correo and settings.AVISOS_EMAIL_ENABLED
+
+    creados = 0
+    with transaction.atomic():
+        for usuario in destinatarios:
+            actor = actor_para_usuario(
+                usuario, group_names=[grupo.name for grupo in usuario.groups.all()],
+            )
+            if not hechos_gasto_visibles(tipo, actor).filter(pk=origen_id).exists():
+                continue
+            aviso, creado = Aviso.objects.get_or_create(
+                destinatario=usuario,
+                tipo=tipo,
+                origen_gasto_id=origen_id,
+                defaults={"solicitud_id": hecho.solicitud_aviso_id},
+            )
+            if creado and habilitar_correo:
+                IntencionCorreo.objects.create(aviso=aviso)
+            creados += int(creado)
+    return creados
+
+
+def programar_aviso_evento_gasto(tipo: str, origen_id: int) -> None:
+    """Aísla la generación y el envío de la transacción que confirma el hecho."""
+
+    def ejecutar() -> None:
+        try:
+            generar_aviso_evento_gasto(tipo, origen_id, preparar_correo=True)
+        except Exception:
+            logger.error("Error al generar aviso %s de Gastos para %s", tipo, origen_id)
+            return
+
+        if settings.AVISOS_EMAIL_ENABLED:
+            try:
+                from avisos.correo import enviar_correos_evento_gasto
+
+                enviar_correos_evento_gasto(tipo, origen_id)
+            except Exception:
+                logger.error("Error al enviar aviso %s de Gastos para %s", tipo, origen_id)
+
+    transaction.on_commit(ejecutar, robust=True)
 
 
 def generar_aviso_facturacion(

@@ -22,8 +22,10 @@ from django.utils import timezone
 
 from avisos.configuracion import destinatarios_habilitados
 from avisos.eventos_facturacion import FUENTES_FACTURACION, hecho_facturacion_autorizado
+from avisos.eventos_gasto import hecho_gasto_autorizado, titulo_evento_gasto
 from avisos.models import (
     TIPOS_FACTURACION,
+    TIPOS_GASTO_CON_ORIGEN,
     Aviso,
     EstadoIntencionCorreo,
     IntencionCorreo,
@@ -251,6 +253,7 @@ def _construir_mensaje(
     evento_pago: EventoPagoExterno | None = None,
     fecha_revision: datetime | None = None,
     evento_facturacion: Model | None = None,
+    evento_gasto: Model | None = None,
 ) -> EmailMultiAlternatives:
     tipo = aviso.tipo if aviso is not None else TipoAviso.NUEVA_SOLICITUD_GASTO
     if tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA:
@@ -283,6 +286,21 @@ def _construir_mensaje(
             "enlace": enlace,
         }
         plantilla = "evento_facturacion"
+    elif tipo in TIPOS_GASTO_CON_ORIGEN:
+        if evento_gasto is None or evento_gasto.solicitud_aviso_id != aviso.solicitud_id:
+            raise ValueError("Hecho de Gastos inconsistente.")
+        titulo = titulo_evento_gasto(tipo, es_reemplazo=evento_gasto.es_reemplazo)
+        asunto = f"[Cooperadora UTN FRRe] {titulo} · solicitud #{aviso.solicitud_id}"
+        fecha_local = timezone.localtime(evento_gasto.fecha_evento)
+        es_respaldo = tipo == TipoAviso.RESPALDO_GASTO_INCORPORADO
+        contexto = {
+            "titulo": titulo,
+            "numero": aviso.solicitud_id,
+            "fecha_evento": fecha_local.strftime("%d/%m/%Y %H:%M"),
+            "enlace": enlace,
+            "accion": "Ver documentos" if es_respaldo else "Ver solicitud",
+        }
+        plantilla = "evento_gasto"
     elif solicitud is None:
         raise ValueError("Falta la solicitud de gasto para construir el mensaje.")
     elif tipo == TipoAviso.DECISION_SOLICITUD_GASTO:
@@ -416,10 +434,12 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
 
         destinatario = User.objects.filter(pk=aviso.destinatario_id)
         es_facturacion = aviso.tipo in TIPOS_FACTURACION
+        es_evento_gasto = aviso.tipo in TIPOS_GASTO_CON_ORIGEN
+        usa_hecho = es_facturacion or es_evento_gasto
         solicitud = (
-            None if es_facturacion else SolicitudGasto.objects.filter(pk=aviso.solicitud_id).first()
+            None if usa_hecho else SolicitudGasto.objects.filter(pk=aviso.solicitud_id).first()
         )
-        if not es_facturacion and solicitud is None:
+        if not usa_hecho and solicitud is None:
             _marcar_resultado_seguro(
                 intencion_id,
                 EstadoIntencionCorreo.OMITIDO,
@@ -556,8 +576,11 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             if user is None:
                 return None, None, "usuario_inexistente"
             actor = actor_para_usuario(user)
-            if es_facturacion:
-                hecho = hecho_facturacion_autorizado(aviso, actor)
+            if usa_hecho:
+                autorizar_hecho = (
+                    hecho_facturacion_autorizado if es_facturacion else hecho_gasto_autorizado
+                )
+                hecho = autorizar_hecho(aviso, actor)
                 return actor, hecho, "" if hecho is not None else "sin_permisos"
             autorizado, codigo_auth = evaluar_autorizacion_aviso(
                 tipo=aviso.tipo,
@@ -570,7 +593,7 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
             )
             return actor, None, "" if autorizado else codigo_auth
 
-        actor, evento_facturacion, motivo = leer_destino_autorizado()
+        actor, hecho, motivo = leer_destino_autorizado()
         if motivo:
             return _terminar_antes_del_envio(intencion_id, EstadoIntencionCorreo.OMITIDO, motivo)
 
@@ -578,8 +601,8 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
         if motivo:
             return _terminar_antes_del_envio(intencion_id, EstadoIntencionCorreo.OMITIDO, motivo)
 
-        if evento_facturacion is not None:
-            fecha_evento = evento_facturacion.fecha_evento
+        if hecho is not None:
+            fecha_evento = hecho.fecha_evento
         elif decision is not None:
             fecha_evento = decision.fecha
         elif evento_pago is not None:
@@ -627,7 +650,8 @@ def procesar_intencion_correo(intencion_id: int) -> ResultadoEnvio:
                 decision=decision,
                 evento_pago=evento_pago,
                 fecha_revision=fecha_revision,
-                evento_facturacion=evento_facturacion,
+                evento_facturacion=hecho if es_facturacion else None,
+                evento_gasto=hecho if es_evento_gasto else None,
             )
             mail_conn = get_connection(fail_silently=False)
         except Exception:
@@ -893,6 +917,13 @@ def enviar_correos_evento_facturacion(tipo: str, origen_id: int) -> list[Resulta
             f"aviso__{campo}": origen_id,
             "aviso__tipo": tipo,
         }
+    )
+
+
+def enviar_correos_evento_gasto(tipo: str, origen_id: int) -> list[ResultadoEnvio]:
+    """Envía las intenciones pendientes de la subsanación o versión indicada."""
+    return _enviar_intenciones_filtradas(
+        {"aviso__tipo": tipo, "aviso__origen_gasto_id": origen_id},
     )
 
 

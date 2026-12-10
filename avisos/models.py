@@ -13,6 +13,8 @@ class TipoAviso(models.TextChoices):
     DECISION_SOLICITUD_GASTO = "decision_solicitud_gasto", "Decisión sobre solicitud de gasto"
     PAGO_EXTERNO_REGISTRADO = "pago_externo_registrado", "Pago externo registrado"
     FACTURA_OBSERVADA_GASTO = "factura_observada_gasto", "Factura observada"
+    SOLICITUD_GASTO_CORREGIDA = "solicitud_gasto_corregida", "Solicitud reenviada a revisión"
+    RESPALDO_GASTO_INCORPORADO = "respaldo_gasto_incorporado", "Aportes de respaldo comercial"
     SOLICITUD_FACTURACION_OBSERVADA = (
         "solicitud_facturacion_observada",
         "Solicitud de facturación observada",
@@ -28,6 +30,9 @@ class TipoAviso(models.TextChoices):
     )
 
 
+TIPOS_GASTO_CON_ORIGEN = (
+    TipoAviso.SOLICITUD_GASTO_CORREGIDA, TipoAviso.RESPALDO_GASTO_INCORPORADO,
+)
 TIPOS_FACTURACION_NUEVOS = (
     TipoAviso.FACTURA_REGISTRADA, TipoAviso.RESPALDO_FACTURA_ACTUALIZADO,
     TipoAviso.NUEVA_SOLICITUD_FACTURACION, TipoAviso.COBRO_INFORMADO,
@@ -76,6 +81,8 @@ class Aviso(models.Model):
     evento_facturacion_id = models.PositiveBigIntegerField(null=True, blank=True)
     # El tipo determina la fuente de este identificador (evento, comprobante, cobro o respaldo).
     origen_facturacion_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # Identifica la subsanación o la versión documental según el tipo de aviso.
+    origen_gasto_id = models.PositiveBigIntegerField(null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
     leida_en = models.DateTimeField(null=True, blank=True)
 
@@ -90,6 +97,7 @@ class Aviso(models.Model):
                     revision_documento_id__isnull=True,
                     evento_facturacion_id__isnull=True,
                     origen_facturacion_id__isnull=True,
+                    origen_gasto_id__isnull=True,
                 ),
                 name="unique_aviso_destinatario_tipo_solicitud",
             ),
@@ -117,6 +125,25 @@ class Aviso(models.Model):
                 fields=["destinatario", "tipo", "origen_facturacion_id"],
                 condition=Q(origen_facturacion_id__isnull=False),
                 name="unique_aviso_dest_tipo_origen_fac",
+            ),
+            models.UniqueConstraint(
+                fields=["destinatario", "tipo", "origen_gasto_id"],
+                condition=Q(origen_gasto_id__isnull=False),
+                name="unique_aviso_dest_tipo_origen_gasto",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        tipo__in=TIPOS_GASTO_CON_ORIGEN,
+                        origen_gasto_id__isnull=False,
+                        decision_id__isnull=True,
+                        evento_pago_id__isnull=True,
+                        revision_documento_id__isnull=True,
+                        evento_facturacion_id__isnull=True,
+                    )
+                    | (~Q(tipo__in=TIPOS_GASTO_CON_ORIGEN) & Q(origen_gasto_id__isnull=True))
+                ),
+                name="check_aviso_origen_gasto",
             ),
             models.CheckConstraint(
                 condition=(
@@ -173,6 +200,7 @@ class Aviso(models.Model):
                         evento_facturacion_id__isnull=False,
                     )
                     | Q(tipo__in=TIPOS_FACTURACION_NUEVOS)
+                    | Q(tipo__in=TIPOS_GASTO_CON_ORIGEN)
                     | (
                         Q(revision_documento_id__isnull=True, evento_facturacion_id__isnull=True)
                         & ~Q(tipo__in=TipoAviso.values)
@@ -196,7 +224,7 @@ class Aviso(models.Model):
                 return f"{url}?observacion={self.evento_facturacion_id}#observacion-pendiente"
             return url
         url = reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
-        if self.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
+        if self.tipo in (TipoAviso.FACTURA_OBSERVADA_GASTO, TipoAviso.RESPALDO_GASTO_INCORPORADO):
             return f"{url}#respaldo-documental"
         return url
 

@@ -10,6 +10,7 @@ from django.db import transaction
 from comunes.models import Circuito
 from comunes.services import registrar_cabecera_gasto
 from gastos.models import TipoFlujoGasto
+from gastos.proyeccion_documental import TIPOS_RESPALDO_COMERCIAL
 from identidad.services import Actor, has_capability
 
 from .acceso import (
@@ -210,7 +211,7 @@ def incorporar(
             guardado = storage.save(ruta, ContentFile(validado.contenido))
             if _escrituras is not None:
                 _escrituras.registrar(storage, guardado)
-            return Documento.objects.create(
+            documento = Documento.objects.create(
                 solicitud_gasto=destino.gasto,
                 tramite_base=base,
                 tipo=tipo,
@@ -225,6 +226,12 @@ def incorporar(
                 version=anterior.version + 1 if anterior else 1,
                 reemplaza=anterior,
             )
+            if destino.gasto is not None and tipo in TIPOS_RESPALDO_COMERCIAL:
+                from avisos.models import TipoAviso
+                from avisos.services import programar_aviso_evento_gasto
+
+                programar_aviso_evento_gasto(TipoAviso.RESPALDO_GASTO_INCORPORADO, documento.pk)
+            return documento
     except Exception as exc:
         if _escrituras is not None:
             # La operación exterior conserva la excepción y compensa tras rollback.
