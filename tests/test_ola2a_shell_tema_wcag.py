@@ -70,7 +70,8 @@ def test_login_local_extiende_base_con_marca_institucional_y_preserva_csrf_y_nex
     assert "/static/css/tokens.css" in html
     assert "/static/css/base.css" in html
     assert "/static/identidad/cuentas.css" in html
-    assert 'class="cuentas-container"' in html
+    clases_div = re.findall(r'<div\b[^>]*?\sclass="([^"]*)"', html)
+    assert any("cuentas-container" in clases.split() for clases in clases_div)
     assert 'class="cuentas-card"' in html
     assert 'class="brand-lockup-full"' in html
     assert f'href="{reverse("portada")}" class="app-brand"' in html

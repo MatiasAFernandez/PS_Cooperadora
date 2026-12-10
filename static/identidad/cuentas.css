@@ -69,6 +69,45 @@
     color: var(--ink-strong);
 }
 
+.cuentas-field input::placeholder {
+    color: var(--ink-muted);
+    opacity: 1;
+}
+
+.cuentas-clave {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+}
+
+.cuentas-clave > input,
+.cuentas-clave-toggle {
+    grid-area: 1 / 1;
+}
+
+.cuentas-clave-toggle {
+    justify-self: end;
+    background-clip: padding-box;
+}
+
+.cuentas-clave-toggle:focus-visible {
+    outline-offset: -4px;
+}
+
+.cuentas-clave:has(> .cuentas-clave-toggle:not([hidden])) > input[type] {
+    padding-inline-end: calc(var(--ctrl-h) + 8px);
+}
+
+.cuentas-clave-toggle[aria-pressed="true"] .cuentas-clave-eye,
+.cuentas-clave-toggle[aria-pressed="false"] .cuentas-clave-eye-off {
+    display: none;
+}
+
+/* Edge conserva su control nativo mientras el botón propio esté oculto. */
+.cuentas-clave:has(> .cuentas-clave-toggle:not([hidden])) > input::-ms-reveal {
+    display: none;
+}
+
 .cuentas-help {
     display: block;
     margin: 0;
@@ -285,8 +324,21 @@
         padding: 0 4px;
     }
 
+    .cuentas-container--formulario {
+        margin-block-start: 0;
+    }
+
     .cuentas-card {
         padding: 16px;
+    }
+
+    .cuentas-container--formulario .brand-lockup-full {
+        display: none;
+    }
+
+    .cuentas-container--formulario .cuentas-header,
+    .cuentas-container--formulario .cuentas-field {
+        margin-bottom: 12px;
     }
 
     .cuentas-title {

@@ -14,6 +14,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 
 from identidad.cuentas import normalizar_correo
+from identidad.forms_invitaciones import AYUDA_NUEVA_CLAVE
 from identidad.models import CuentaLocal
 from identidad.tokens_local import token_recuperacion_local
 
@@ -35,6 +36,7 @@ class RegistroForm(forms.Form):
     )
     password1 = forms.CharField(
         label="Contraseña",
+        help_text=AYUDA_NUEVA_CLAVE,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "class": "form-control"}),
     )
     password2 = forms.CharField(
@@ -45,13 +47,15 @@ class RegistroForm(forms.Form):
         max_length=150,
         required=False,
         label="Área habitual",
-        widget=forms.TextInput(attrs={"class": "form-control"}),
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "Ej. Laboratorio de electrónica"}
+        ),
     )
     cuit_cuil = forms.CharField(
         max_length=20,
         required=False,
         label="CUIT / CUIL",
-        widget=forms.TextInput(attrs={"class": "form-control"}),
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "20-12345678-9"}),
     )
     legajo = forms.CharField(
         max_length=50,
