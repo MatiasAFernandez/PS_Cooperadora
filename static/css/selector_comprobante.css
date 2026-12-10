@@ -10,58 +10,41 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 18px 16px;
-  border: 1px dashed var(--border-control-hover, #b8b8af);
-  border-radius: var(--radius-md, 8px);
-  background: var(--bg-surface-muted, #fafaf8);
-  text-align: center;
-  transition: border-color var(--transition-fast, 140ms ease), background-color var(--transition-fast, 140ms ease);
-}
-
-.sc-root .sc-dropzone:hover,
-.sc-root .sc-dropzone:focus-within,
-.sc-root .sc-dropzone.is-over {
-  border-color: var(--brand-primary, #184c7b);
-  background: var(--brand-soft, #edf3f8);
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .sc-root .sc-dropzone .sc-drop-text {
+  display: none;
   margin: 0;
   color: var(--ink-primary, #374151);
   font-size: var(--text-sm, 0.875rem);
   line-height: 1.45;
 }
 
-.sc-root .sc-dropzone .sc-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ctrl-h, 36px);
-  width: auto;
-  margin: 0;
-  padding: 0 14px;
-  border: 1px solid var(--border-control, #d5d5ce);
-  border-radius: var(--radius-md, 8px);
-  background: var(--bg-surface, #ffffff);
-  color: var(--ink-strong, #111827);
-  font-size: var(--text-sm, 0.875rem);
-  font-weight: var(--font-medium, 500);
-  text-decoration: none;
-  cursor: pointer;
+@media (min-width: 960px) and (pointer: fine) {
+  .sc-root[data-sc-init="1"] .sc-dropzone {
+    align-items: center;
+    padding: 18px 16px;
+    border: 1px dashed var(--border-control-hover);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-muted);
+    text-align: center;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  }
+
+  .sc-root[data-sc-init="1"] .sc-dropzone:is(:hover, :focus-within, .is-over) {
+    border-color: var(--brand-primary);
+    background: var(--brand-soft);
+  }
+
+  .sc-root[data-sc-init="1"] .sc-drop-text {
+    display: block;
+  }
 }
 
-.sc-root .sc-dropzone .sc-trigger:hover {
-  background: var(--bg-subtle, #f2f2ef);
-  border-color: var(--border-control-hover, #b8b8af);
-  color: var(--ink-strong, #111827);
-}
-
-.sc-root .sc-dropzone .sc-trigger:focus-visible,
-.sc-root .sc-actions .sc-btn:focus-visible {
-  outline: 2px solid var(--brand-ring, #25649e);
+.sc-root .sc-dropzone input[type="file"]:focus-visible ~ .sc-trigger {
+  outline: 2px solid var(--brand-ring);
   outline-offset: 2px;
 }
 
@@ -72,8 +55,33 @@
   font-size: var(--text-xs, 0.75rem);
 }
 
-/* Con JS activo: input oculto visualmente pero accesible programáticamente */
-html.js .sc-root .sc-dropzone input[type="file"] {
+/* El input nativo queda disponible hasta que el selector se inicializa. */
+.sc-root .sc-dropzone input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ctrl-h);
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+}
+
+.sc-root .sc-dropzone input[type="file"]::file-selector-button {
+  min-height: var(--ctrl-h);
+  margin-inline-end: 0.5rem;
+  padding-inline: 13px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--ink-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sc-root .sc-dropzone input[type="file"]:focus-visible {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+}
+
+.sc-root[data-sc-init="1"] .sc-dropzone input[type="file"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -88,40 +96,6 @@ html.js .sc-root .sc-dropzone input[type="file"] {
   border: 0;
   opacity: 0;
   pointer-events: none;
-}
-
-/* Fallback sin JS: mostrar input nativo operable y ocultar UI dependiente de JS */
-html:not(.js) .sc-root .sc-dropzone {
-  align-items: stretch;
-  text-align: left;
-  padding: 12px;
-}
-
-html:not(.js) .sc-root .sc-drop-text,
-html:not(.js) .sc-root .sc-trigger {
-  display: none;
-}
-
-html:not(.js) .sc-root .sc-dropzone input[type="file"] {
-  position: static;
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  min-height: var(--ctrl-h, 36px);
-  padding: 6px 8px;
-  margin: 0;
-  overflow: visible;
-  clip: auto;
-  clip-path: none;
-  white-space: normal;
-  border: 1px solid var(--border-control, #d5d5ce);
-  border-radius: var(--radius-md, 8px);
-  background: var(--bg-surface, #ffffff);
-  color: var(--ink-strong, #111827);
-  opacity: 1;
-  pointer-events: auto;
-  box-sizing: border-box;
 }
 
 /* Tarjeta de archivo seleccionado */
@@ -235,7 +209,6 @@ html:not(.js) .sc-root .sc-dropzone input[type="file"] {
 }
 
 @media (max-width: 959px), (pointer: coarse) {
-  .sc-root .sc-dropzone .sc-trigger,
   .sc-root .sc-actions .sc-btn {
     min-height: var(--ctrl-h, 44px);
     padding: 0 14px;

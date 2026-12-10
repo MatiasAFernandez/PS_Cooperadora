@@ -1,3 +1,5 @@
+const medioArrastreAdjuntos = window.matchMedia('(min-width: 960px) and (pointer: fine)');
+
 document.querySelectorAll('form[enctype="multipart/form-data"] input[type="file"]').forEach((campo) => {
     if (campo.closest('.rp-dropzone, .sd-dropzone, [data-aporte-drop], [data-file-drop-custom], .file-drop')) {
         return;
@@ -7,8 +9,17 @@ document.querySelectorAll('form[enctype="multipart/form-data"] input[type="file"
 
     const ayuda = document.createElement('small');
     ayuda.id = `${campo.id || campo.name}-arrastre`;
-    const instruccion = campo.multiple ? 'También podés arrastrar archivos aquí.' : 'También podés arrastrar un archivo aquí.';
-    ayuda.textContent = instruccion;
+    const textoArrastre = campo.multiple ? 'También podés arrastrar archivos aquí.' : 'También podés arrastrar un archivo aquí.';
+    const textoSelector = campo.multiple ? 'Elegí los archivos desde tu dispositivo.' : 'Elegí el archivo desde tu dispositivo.';
+    const actualizarInstruccion = () => {
+        ayuda.textContent = medioArrastreAdjuntos.matches ? textoArrastre : textoSelector;
+    };
+    actualizarInstruccion();
+    medioArrastreAdjuntos.addEventListener('change', () => {
+        if (ayuda.textContent === textoArrastre || ayuda.textContent === textoSelector) {
+            actualizarInstruccion();
+        }
+    });
     ayuda.setAttribute('aria-live', 'polite');
     campo.setAttribute('aria-describedby', [campo.getAttribute('aria-describedby'), ayuda.id].filter(Boolean).join(' '));
     campo.before(zona);
@@ -32,7 +43,7 @@ document.querySelectorAll('form[enctype="multipart/form-data"] input[type="file"
             ayuda.textContent = campo.dataset.errorPeso;
             return;
         }
-        ayuda.textContent = instruccion;
+        actualizarInstruccion();
     });
     zona.addEventListener('drop', (evento) => {
         const archivos = evento.dataTransfer.files;

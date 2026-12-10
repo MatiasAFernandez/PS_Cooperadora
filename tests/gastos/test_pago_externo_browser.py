@@ -97,7 +97,7 @@ def test_recorrido_1_detalle_y_alta_sin_respaldo(
         pago_section = page.locator("#pago-externo")
         assert pago_section.locator("text=Sin respaldo comercial elegible").is_visible()
         assert not pago_section.locator("a:has-text('Registrar pago externo')").is_visible()
-        link_doc = pago_section.locator('a[href="#cargar-respaldo"]')
+        link_doc = pago_section.locator("a[data-abrir-respaldo]")
         assert link_doc.is_visible()
         link_doc.click()
         assert page.locator("#cargar-respaldo").get_attribute("open") is not None

@@ -953,16 +953,18 @@ input[readonly]:focus {
   gap: 0.5rem;
 }
 
-.file-drop {
-  padding: .65rem;
-  background: var(--bg-surface-muted);
-  border: 1px dashed var(--border-control);
-  border-radius: var(--radius-md);
-}
+@media (min-width: 960px) and (pointer: fine) {
+  .file-drop {
+    padding: .65rem;
+    background: var(--bg-surface-muted);
+    border: 1px dashed var(--border-control);
+    border-radius: var(--radius-md);
+  }
 
-.file-drop.file-drop-active {
-  background: var(--brand-soft);
-  outline: 2px solid var(--brand-ring);
+  .file-drop.file-drop-active {
+    background: var(--brand-soft);
+    outline: 2px solid var(--brand-ring);
+  }
 }
 
 .file-drop input[type=file] { min-height: var(--ctrl-h); }

@@ -16,6 +16,7 @@
 {% block content %}
 <div class="solicitud-detalle">
     {% url 'gastos:lista' as url_volver %}
+    {% url 'gastos:detalle' pk=solicitud.pk as url_detalle %}
     {% include "comunes/_page_back.html" with url=url_volver query=bandeja_actual texto="Volver al listado" only %}
 
     {% include "comunes/mensajes_flash.html" %}
@@ -161,7 +162,7 @@
                                         {% elif item.tipo_accion == "pago" and puede_registrar_pago and pago_provider_configurado and not pago_sin_respaldo_confirmado %}
                                             <a class="btn btn-secondary btn-row" href="{% url 'gastos:pagar' pk=solicitud.pk %}">Registrar pago</a>
                                         {% elif item.tipo_accion == "pago" and pago_sin_respaldo_confirmado and puede_incorporar_documentos and detalle_aporte_form %}
-                                            <a class="btn btn-secondary btn-row" href="#cargar-respaldo" data-abrir-respaldo>Cargar respaldo</a>
+                                            <a class="btn btn-secondary btn-row" href="{{ url_detalle }}?abrir=respaldo{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" data-abrir-respaldo>Cargar respaldo</a>
                                         {% elif item.tipo_accion == "pago" %}
                                             {# La sección Pago externo ya detalla el estado de bloqueo sin enlace redundante. #}
                                         {% elif item.tipo_accion == "atp" and puede_incorporar_atp %}
@@ -169,7 +170,7 @@
                                         {% elif item.tipo_accion == "rectificar_pago" and puede_rectificar_pago %}
                                             <a class="btn btn-secondary btn-row" href="{% url 'gastos:pago_rectificar' pk=solicitud.pk %}">Rectificar pago</a>
                                         {% elif item.tipo_accion == "aporte" and puede_incorporar_documentos and detalle_aporte_form %}
-                                            <a class="btn btn-secondary btn-row" href="#cargar-respaldo" data-abrir-respaldo>Cargar respaldo</a>
+                                            <a class="btn btn-secondary btn-row" href="{{ url_detalle }}?abrir=respaldo{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" data-abrir-respaldo>Cargar respaldo</a>
                                         {% elif item.tipo_accion == "aporte" %}
                                             <a class="btn btn-secondary btn-row" href="#respaldo-documental">Ver respaldos</a>
                                         {% elif item.ancla %}
@@ -430,9 +431,8 @@
                 {% elif detalle_aporte_form %}
                 <div class="sd-subsection sd-aporte-section{% if not detalle_versiones_actuales and not detalle_respaldos_titular %} sd-aporte-section-flush{% endif %}">
                     <details id="cargar-respaldo" class="sd-details sd-details-aporte"{% if detalle_aporte_con_error or preseleccionar_reemplaza_id or abrir_respaldo %} open{% endif %}>
-                        <summary class="sd-summary-compact" data-respaldo-focus>+ Cargar respaldo comercial</summary>
+                        <summary class="btn btn-secondary sd-aporte-cabecera" id="cargar-respaldo-titulo" data-respaldo-focus>+ Cargar respaldo comercial</summary>
                         <div class="sd-details-content sd-aporte-panel">
-                            <h3 class="sd-h3 sd-h3-flush">Cargar o reemplazar respaldo comercial</h3>
                             {% include "gastos/_documento_aporte_form.html" with form=detalle_aporte_form versiones_reemplazables=detalle_aporte_versiones aporte_inline=True %}
                         </div>
                     </details>
@@ -666,7 +666,7 @@
                         <p class="sd-note sd-note-warning">No hay respaldo comercial elegible (factura, presupuesto o proforma vigente). Cargá o reemplazá un respaldo antes de registrar el pago.</p>
                         {% if puede_incorporar_documentos and detalle_aporte_form %}
                             <div class="sd-actions">
-                                <a class="btn btn-secondary btn-row" href="#cargar-respaldo" data-abrir-respaldo>Ir a cargar respaldo</a>
+                                <a class="btn btn-secondary btn-row" href="{{ url_detalle }}?abrir=respaldo{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" data-abrir-respaldo>Ir a cargar respaldo</a>
                             </div>
                         {% else %}
                             <p class="sd-muted sd-small">Acción no disponible: falta permiso de incorporación documental.</p>

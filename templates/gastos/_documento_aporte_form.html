@@ -1,6 +1,6 @@
 {% load static %}
 
-<form method="post" action="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}" enctype="multipart/form-data" class="sd-form-aporte">
+<form method="post" action="{% url 'gastos:documentos' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}{% if aporte_inline %}#cargar-respaldo{% endif %}" enctype="multipart/form-data" class="sd-form-aporte"{% if aporte_inline %} aria-labelledby="cargar-respaldo-titulo"{% endif %}>
     {% csrf_token %}
     {% if aporte_inline %}
         <input type="hidden" name="origen_aporte" value="detalle">
@@ -62,9 +62,15 @@
     <div class="sd-actions sd-form-actions">
         <button class="btn btn-primary" type="submit">Guardar documento</button>
         {% if aporte_inline %}
-            <button type="button" class="btn btn-secondary" data-aporte-cancelar>Cancelar</button>
+            <button type="submit" form="cancelar-aporte" class="btn btn-secondary" data-aporte-cancelar>Cancelar</button>
         {% else %}
             <a class="btn btn-secondary" href="{% url 'gastos:detalle' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Cancelar</a>
         {% endif %}
     </div>
 </form>
+{% if aporte_inline %}
+    <form id="cancelar-aporte" method="get" action="{% url 'gastos:documentos' pk=solicitud.pk %}" hidden>
+        <input type="hidden" name="cancelar" value="1">
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+    </form>
+{% endif %}

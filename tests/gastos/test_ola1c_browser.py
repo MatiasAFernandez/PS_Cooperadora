@@ -241,12 +241,18 @@ def test_e2e_ux12_selector_comprobante_en_presentar_detalle_y_documentos(
             # Botón Cancelar inline ([data-aporte-cancelar]) pliega el details y devuelve el foco
             page.locator("#cargar-respaldo [data-aporte-cancelar]").click()
             assert page.locator("#cargar-respaldo").get_attribute("open") is None
+            assert page.locator("#cargar-respaldo > summary").evaluate(
+                "el => el === document.activeElement"
+            )
 
             # 3. /gastos/<id>/documentos/ consolida al detalle con #cargar-respaldo abierto
             page.goto(url_documentos)
             page.wait_for_load_state("domcontentloaded")
             assert f"/gastos/{gasto.pk}/?abrir=respaldo#cargar-respaldo" in page.url
             assert page.locator("#cargar-respaldo").get_attribute("open") is not None
+            page.wait_for_function(
+                "document.activeElement === document.querySelector('#cargar-respaldo > summary')"
+            )
             assert page.locator(".sd-dropzone").count() == 0
             assert page.locator(".file-drop").count() == 0
             assert page.locator("#sd-respaldo-selector[data-selector-comprobante]").count() == 1
@@ -350,6 +356,12 @@ def test_e2e_ux12_ux13_ux19_sin_javascript_y_reportes_visuales(
             page_nojs.goto(url_documentos)
             assert f"/gastos/{gasto.pk}/?abrir=respaldo#cargar-respaldo" in page_nojs.url
             assert page_nojs.locator("#cargar-respaldo").get_attribute("open") is not None
+            page_nojs.locator("#cargar-respaldo [data-aporte-cancelar]").press("Enter")
+            page_nojs.wait_for_url(lambda url: url.endswith("#cargar-respaldo-titulo"))
+            assert page_nojs.locator("#cargar-respaldo").get_attribute("open") is None
+            cabecera = page_nojs.locator("#cargar-respaldo > summary")
+            assert cabecera.evaluate("el => el === document.activeElement")
+            page_nojs.keyboard.press("Space")
             input_doc = page_nojs.locator('#sd-respaldo-selector input[type="file"]')
             assert input_doc.is_visible()
             assert page_nojs.locator("#sd-respaldo-label").is_hidden()

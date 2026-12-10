@@ -22,7 +22,7 @@
   box-shadow: var(--shadow-xs);
 }
 
-.solicitud-detalle #respaldo-documental {
+.solicitud-detalle :is(#respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo) {
   scroll-margin-top: 24px;
 }
 
@@ -32,7 +32,7 @@
 }
 
 @media (max-width: 1279px) {
-  .solicitud-detalle #respaldo-documental {
+  .solicitud-detalle :is(#respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo) {
     scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
   }
 }
@@ -201,10 +201,6 @@
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
   color: var(--ink-strong);
-}
-
-.solicitud-detalle .sd-h3-flush {
-  margin-top: 0;
 }
 
 .solicitud-detalle .sd-subsection {
@@ -556,42 +552,31 @@
   margin-top: 0.45rem;
 }
 
-.solicitud-detalle .sd-summary-compact {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-height: var(--ctrl-h);
-  padding: 0 0.9rem;
-  border: 1px solid var(--border-control);
+.solicitud-detalle .sd-aporte-cabecera {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.solicitud-detalle .sd-details-aporte[open] {
+  background: var(--bg-surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  color: var(--ink-strong);
-  font-size: var(--text-sm);
-  font-weight: var(--font-medium);
-  cursor: pointer;
-  list-style: none;
-  width: fit-content;
-  box-shadow: var(--shadow-xs);
 }
 
-.solicitud-detalle .sd-summary-compact::-webkit-details-marker {
-  display: none;
+.solicitud-detalle .sd-details-aporte[open] > .sd-aporte-cabecera {
+  display: flex;
+  padding-inline: 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: none;
+  font-weight: var(--font-semibold);
 }
 
-.solicitud-detalle .sd-summary-compact:hover {
-  background: var(--bg-subtle);
-  border-color: var(--border-control-hover);
+.solicitud-detalle .sd-aporte-panel {
+  padding: 1rem;
 }
 
-.solicitud-detalle details[open] > .sd-summary-compact {
-  background: var(--brand-soft);
-  border-color: var(--color-info-border);
-  color: var(--brand-link);
-  margin-bottom: 0.75rem;
-}
-
-.solicitud-detalle .sd-aporte-panel,
 .solicitud-detalle .sd-transfer-panel {
   padding: 1rem;
   background: var(--bg-surface-muted);
@@ -757,7 +742,7 @@
     flex: 1 1 9rem;
   }
 
-  .solicitud-detalle .sd-summary-compact {
+  .solicitud-detalle .sd-aporte-cabecera {
     width: 100%;
   }
 
