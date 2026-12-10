@@ -60,6 +60,8 @@
     const contador = bandeja.querySelector(".avisos-tab-count");
     const formularioTodos = bandeja.querySelector("[data-avisos-leer-todos]");
     const lista = bandeja.querySelector(".avisos-lista");
+    const avisosVisibles = lista?.querySelector(".avisos-lista-inicial");
+    const avisosRestantes = lista?.querySelector(".avisos-lista-resto");
     const paginacion = bandeja.querySelector(".avisos-paginacion");
     const resumen = bandeja.querySelector(".avisos-resumen");
     const vacio = bandeja.querySelector(".avisos-vacio");
@@ -121,7 +123,7 @@
             if (lista) lista.hidden = true;
             if (paginacion) paginacion.hidden = true;
             vacio.hidden = false;
-        } else if (lista && !lista.firstElementChild) {
+        } else if (avisosVisibles && !avisosVisibles.firstElementChild) {
             window.location.reload();
         }
     }
@@ -129,9 +131,17 @@
     function aplicarLectura(fila, datos, moverFoco) {
         actualizarContadores(datos.no_leidos);
         if (soloNoLeidos) {
-            const filaVecina = fila.nextElementSibling || fila.previousElementSibling;
+            const esVisible = fila.parentElement === avisosVisibles;
+            const filaVecina = fila.nextElementSibling
+                || (esVisible && avisosRestantes?.firstElementChild)
+                || fila.previousElementSibling
+                || (!esVisible && avisosVisibles.lastElementChild);
             const enlaceVecino = datos.no_leidos > 0 && filaVecina?.querySelector(".avisos-acciones > a");
             fila.remove();
+            if (esVisible && avisosRestantes?.firstElementChild) {
+                avisosVisibles.append(avisosRestantes.firstElementChild);
+            }
+            if (!avisosRestantes?.firstElementChild) lista.removeAttribute("tabindex");
             actualizarFiltroNoLeidos(datos.no_leidos);
             if (moverFoco) (enlaceVecino || pestanaActiva).focus({ preventScroll: true });
         } else {

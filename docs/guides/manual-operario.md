@@ -17,9 +17,9 @@ trámite y consultá a Administración por tu perfil.
 ## Personalizar avisos
 
 Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
-**Avisos → Mis preferencias**, elegí los eventos que querés recibir y seleccioná
-**Guardar preferencias**. La elección se aplica en la bandeja y también por
-correo si está habilitado.
+**Avisos → Preferencias**, elegí los eventos que querés recibir y seleccioná
+**Guardar preferencias**. La elección se aplica a los avisos futuros de la bandeja y al
+correo cuando ese canal está habilitado. [Consultar y marcar avisos](manual-solicitante.md#consultar-y-personalizar-avisos)
 
 ## Gestionar gastos
 
@@ -67,10 +67,11 @@ alícuota automática. Registrá siempre el importe efectivamente retenido.
 
 ### Controlar la rendición y cerrar un gasto
 
-- Abrí **Reporte → Pendientes hoy → Ver por titular** para ver las compras directas pagadas que
-  todavía requieren una factura definitiva. Cada trámite indica el vencimiento y si falta un
-  archivo o requiere corrección. La factura vigente en revisión o aceptada saca el trámite de
-  este pendiente, aunque todavía pueda quedar trabajo para el cierre.
+- Abrí **Reportes → Gastos → Ejecución del ejercicio**. En **Pendientes hoy**, elegí **Ver por
+  titular** para ver las compras directas pagadas que todavía requieren una factura definitiva.
+  Cada trámite indica el vencimiento y si falta un archivo o requiere corrección. La factura
+  vigente en revisión o aceptada resuelve ese pendiente. Revisá por separado los requisitos
+  del cierre.
 - Quien tenga consulta global de gastos y el perfil de **Excepciones por urgencia de gastos**
   puede registrar una excepción temporal desde la ficha del titular, con motivo y vencimiento.
   También puede revocarla con motivo. La excepción suspende temporalmente el impedimento por
@@ -154,22 +155,25 @@ de confirmar.
 
 ## Consultar reportes
 
-Con consulta global, abrí **Reportes** y elegí la pestaña de **Gastos**, **Facturación** o
-**Históricos y proyecciones** según tus permisos. Seleccioná el año y el período disponibles. En
-Facturación, el período se interpreta por la fecha de presentación indicada en el reporte. Revisá
+Con consulta global, abrí **Reportes** y elegí **Gastos** o **Facturación** según tus permisos.
+En Gastos, elegí **Ejecución del ejercicio** o **Histórico y evolución**. Revisá el período y
 los filtros antes de comparar cifras.
 
 | Reporte | Qué mirar |
 | --- | --- |
-| **Gastos** | Gastos pagados, compromisos, retenciones y rendiciones pendientes. Consultá **Pendientes hoy** para ver qué requiere seguimiento y **Rendición mensual** para armar el paquete documental del mes. |
-| **Facturación** | Facturado neto, cobrado confirmado, saldos y trámites que requieren acción. Usá las tablas por período, centro o correo según lo que quieras comparar. |
-| **Históricos y proyecciones** | Series históricas importadas (aisladas de las solicitudes activas), comparación en pesos nominales vs. constantes por IPC, filtro libre de años y proyecciones a 3, 6 y 12 meses. |
+| **Gastos → Ejecución del ejercicio** | Gastos pagados, compromisos, retenciones y rendiciones pendientes. Usá **Pendientes hoy** para el seguimiento y **Rendición mensual (ZIP)** para armar el paquete documental. |
+| **Gastos → Histórico y evolución** | Evolución por año o mes. En **Más filtros** podés ver el histórico importado, las solicitudes del sistema o la serie combinada. Con cobertura de IPC, podés comparar en pesos constantes y consultar referencias orientativas a 3, 6 y 12 meses a precios de hoy. |
+| **Facturación** | Cantidad de solicitudes, monto solicitado, facturado neto, cobrado confirmado y pendientes. Elegí año, cuatrimestre o trimestre según la fecha de presentación. Usá **Ver cifras por período** y los rankings por centro de costo o correo. |
+
+En Facturación, las solicitudes de los lotes históricos activos se suman al conteo y a los
+importes solicitados del período. El facturado neto, el cobrado confirmado y los pendientes
+se calculan con los comprobantes y los trámites registrados en el sistema.
 
 ### Descargar la rendición mensual en ZIP
 
-Desde **Reportes → Gastos → Rendición mensual**, con permiso de consulta global de gastos y
-descarga documental, podés generar un paquete ZIP por mes y año (con filtro opcional por centro de
-costo):
+En **Reportes → Gastos → Ejecución del ejercicio**, elegí **Rendición mensual (ZIP)**. Con
+permiso de consulta global de gastos y descarga documental, podés generar un paquete por mes
+y año y filtrarlo por centro de costo.
 
 1. Elegí cómo organizar las carpetas del archivo (**por gasto**, **por centro de costo** o **por
    solicitante**) y qué tipos de respaldos incluir (comprobantes de pago, constancias ATP y/o

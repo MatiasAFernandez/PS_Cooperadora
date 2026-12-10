@@ -5,7 +5,7 @@
 Usá esta guía para pedir una compra, un reintegro o una factura, y para seguir tus trámites
 hasta que Cooperadora los resuelva.
 
-[Ingresar](#ingresar-y-solicitar-una-cuenta) · [Pedir un gasto](#presentar-un-gasto) · [Pedir una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes) · [Avisos](#personalizar-avisos)
+[Ingresar](#ingresar-y-solicitar-una-cuenta) · [Pedir un gasto](#presentar-un-gasto) · [Pedir una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes) · [Avisos](#consultar-y-personalizar-avisos)
 
 ## Ingresar y solicitar una cuenta
 
@@ -33,9 +33,9 @@ hizo o hará el pago.
 | **Compra directa a proveedor** | Cooperadora paga al proveedor. | Podés adjuntar un presupuesto, una proforma o una factura. Si el pago se hizo con respaldo provisorio, después cargá la factura definitiva. |
 | **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra. | Adjuntá el comprobante fiscal del gasto. Cooperadora lo necesita para registrar el reintegro. |
 
-1. Completá el concepto u observaciones y el importe estimado en pesos. Elegí un **Centro de
-   costo** si corresponde (los centros activos disponibles dependen de la configuración del
-   entorno) y completá los campos que marque tu formulario.
+1. Completá el concepto u observaciones y el importe estimado en pesos. Si corresponde, buscá el
+   **Centro de costo** por nombre y elegí una opción de la lista. Completá los demás campos que
+   marque tu formulario.
 2. En **Respaldo del gasto**, adjuntá el archivo que corresponda. La pantalla indica el formato
    y el tamaño admitidos. Usá un archivo completo y legible.
 3. Si vas a informar el destino de la transferencia, abrí **Datos de transferencia bancaria**.
@@ -54,9 +54,11 @@ hizo o hará el pago.
 ## Solicitar una factura
 
 1. Desde **Solicitud de facturación**, elegí **Nueva solicitud**.
-2. Completá el CUIT, el nombre o razón social y la condición ante el IVA del receptor. Revisá el
-   **Correo para enviar la factura**, el concepto y el importe. Completá los demás campos que
-   pida tu formulario.
+2. Completá el CUIT y el nombre o razón social del receptor. En **Condición ante el IVA**,
+   **Producto o servicio**, **Centro de costo** y **Medio o cuenta**, escribí parte del nombre
+   y elegí una opción de cada lista. Podés recorrer los resultados con las flechas y elegir
+   con **Enter**. Revisá el **Correo para enviar la factura**, el detalle y el importe solicitado.
+   Los mismos selectores están disponibles al corregir una solicitud.
 3. En **¿Presentaste comprobante de pago?**, elegí **Sí** si ya tenés el comprobante. Ingresá la
    fecha y el número de operación, y adjuntá el archivo. Si todavía no tenés un comprobante,
    elegí **No**.
@@ -103,9 +105,14 @@ datos.
 En el celular, abrí el menú para cambiar de circuito. Desde la barra superior o el menú de cuenta,
 el selector de **Tema** permite alternar entre **Claro**, **Oscuro** y **Sistema**.
 
-## Personalizar avisos
+## Consultar y personalizar avisos
 
-Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
-**Avisos → Mis preferencias**, elegí los eventos que querés recibir y seleccioná
-**Guardar preferencias**. La elección se aplica en la bandeja y también por
-correo si está habilitado.
+En **Avisos**, elegí **Todos** o **No leídos**. La lista muestra hasta seis avisos a la vez.
+Si hay más en la página, desplazate dentro de la lista para verlos. Si hay varias páginas,
+usá **Anterior** y **Siguiente**. Elegí **Ver solicitud** o **Ver documentos** para abrir
+el trámite. Podés usar **Marcar como leído** por aviso o **Marcar todos como leídos** desde
+la bandeja.
+
+Para elegir qué novedades recibir, abrí **Preferencias**, seleccioná los eventos y elegí
+**Guardar preferencias**. El cambio se aplica a los avisos futuros de la bandeja y al correo
+cuando ese canal está habilitado.

@@ -224,12 +224,97 @@ body:has(.avisos-dialog[open]) {
 }
 
 .avisos-lista {
+    --avisos-separacion: 10px;
+    --avisos-espacio-barra: 12px;
+    --avisos-color-barra: var(--ink-muted);
+    position: relative;
+}
+
+@supports (color: light-dark(white, black)) {
+    .avisos-lista {
+        --avisos-color-barra: light-dark(
+            var(--ink-muted), color-mix(in srgb, var(--ink-muted) 70%, var(--bg-surface))
+        );
+    }
+}
+
+.avisos-lista:has(> .avisos-lista-resto > .avisos-fila) {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+.avisos-lista:has(> .avisos-lista-resto > .avisos-fila) > .avisos-lista-grupo {
+    padding-inline-end: var(--avisos-espacio-barra);
+}
+
+@media not (forced-colors: active) {
+    .avisos-lista {
+        scrollbar-width: thin;
+        scrollbar-color: var(--avisos-color-barra) var(--bg-surface);
+    }
+
+    @supports selector(::-webkit-scrollbar) {
+        .avisos-lista {
+            scrollbar-width: auto;
+            scrollbar-color: auto;
+        }
+
+        .avisos-lista::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        .avisos-lista::-webkit-scrollbar-track {
+            margin-block: 3px;
+            background: var(--bg-surface);
+            border-radius: var(--radius-full);
+        }
+
+        .avisos-lista::-webkit-scrollbar-thumb {
+            background: var(--avisos-color-barra) padding-box;
+            border: 2px solid transparent;
+            border-radius: var(--radius-full);
+        }
+
+        .avisos-lista::-webkit-scrollbar-thumb:hover {
+            background-color: var(--ink-muted);
+        }
+
+        .avisos-lista::-webkit-scrollbar-button {
+            display: none;
+        }
+    }
+}
+
+@media (max-width: 959px), (pointer: coarse) {
+    .avisos-lista {
+        --avisos-espacio-barra: 8px;
+    }
+}
+
+.avisos-lista:focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 2px;
+}
+
+.avisos-lista-grupo {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--avisos-separacion);
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+/* Las primeras filas fijan el alto natural de la región desplazable. */
+.avisos-lista-resto {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    padding-block-start: var(--avisos-separacion);
+}
+
+.avisos-lista-resto:not(:has(> .avisos-fila)) {
+    display: none;
 }
 
 .avisos-fila {
