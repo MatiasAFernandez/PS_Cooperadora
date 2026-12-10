@@ -185,43 +185,37 @@ html:not(.js) .rep-wrap .rep-print-btn {
   font-weight: var(--font-semibold);
 }
 
-.rep-wrap .rep-filters {
+.rep-wrap .rep-filter-toolbar {
+  display: flow-root;
   margin-top: 10px;
 }
 
-.rep-wrap .rep-filters > summary {
-  min-height: var(--ctrl-h);
-  width: fit-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  margin-left: -10px;
-  list-style: none;
-  border-radius: var(--radius-md);
-  color: var(--brand-link);
-  font-size: var(--text-sm);
-  font-weight: var(--font-semibold);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
+.rep-wrap .rep-filter-toolbar .rep-filter-actions {
+  float: left;
+  max-width: calc(100% - 8px);
+  margin: 0 8px 6px 0;
 }
 
-.rep-wrap .rep-filters > summary::-webkit-details-marker {
-  display: none;
+.rep-wrap .rep-filter-toolbar .rep-filters > summary {
+  vertical-align: top;
 }
 
-.rep-wrap .rep-filters > summary:hover {
-  background: var(--bg-subtle);
+.rep-wrap .rep-filter-toolbar .rep-filters[open] > summary {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-control-hover);
 }
 
-.rep-wrap .rep-filters-chevron {
+.rep-wrap .rep-filter-toolbar .rep-filters-chevron {
   width: 15px;
   height: 15px;
-  transition: transform var(--transition-fast);
 }
 
-.rep-wrap .rep-filters[open] .rep-filters-chevron {
+.rep-wrap .rep-filter-toolbar .rep-filters[open] .rep-filters-chevron {
   transform: rotate(180deg);
+}
+
+.rep-wrap .rep-filter-toolbar .rep-filter-fields {
+  clear: both;
 }
 
 .rep-wrap .rep-filter-fields {
@@ -1200,7 +1194,7 @@ html:not(.js) .rep-wrap .rep-print-btn {
   .rep-wrap .kpi-detalle-enlace,
   .rep-wrap .table-head .btn,
   .rep-wrap .rep-filter-actions,
-  .rep-wrap .rep-filters {
+  .rep-wrap .rep-filter-toolbar {
     display: none;
   }
 

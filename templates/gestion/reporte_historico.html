@@ -61,10 +61,6 @@
         </div>
       </div>
 
-      <div class="rep-filter-actions">
-        <button type="submit" class="btn btn-primary">Filtrar</button>
-        <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-ghost">Limpiar filtros</a>
-      </div>
     </div>
 
     {% if form.non_field_errors or form.moneda.errors %}
@@ -74,40 +70,40 @@
       </div>
     {% endif %}
 
-    <details class="rep-filters"{% if abrir_mas_filtros %} open{% endif %}>
-      <summary>
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>
-        Más filtros
-        {% if filtros_avanzados_activos %}
-          <span class="hist-badge-count font-tabular">{{ filtros_avanzados_activos }}</span>
-        {% endif %}
-        <svg class="ic rep-filters-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
-      </summary>
-      <div class="rep-filter-fields hist-advanced-fields">
-        <div class="fld">
-          <label for="{{ form.anio_desde.id_for_label }}">{{ form.anio_desde.label }}</label>
-          {{ form.anio_desde }}
-          {{ form.anio_desde.errors }}
-        </div>
-        <div class="fld">
-          <label for="{{ form.anio_hasta.id_for_label }}">{{ form.anio_hasta.label }}</label>
-          {{ form.anio_hasta }}
-          {{ form.anio_hasta.errors }}
-        </div>
-        <div class="fld">
-          <label for="{{ form.fuente.id_for_label }}">{{ form.fuente.label }}</label>
-          {{ form.fuente }}
-          {{ form.fuente.errors }}
-        </div>
-        {% if form.fields.excluir.choices %}
-          <fieldset class="hist-excluir-fieldset">
-            <legend>Excluir años atípicos</legend>
-            {{ form.excluir.errors }}
-            <div class="hist-excluir-lista">{{ form.excluir }}</div>
-          </fieldset>
-        {% endif %}
+    <div class="rep-filter-toolbar">
+      <div class="rep-filter-actions">
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+        <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-ghost">Limpiar filtros</a>
       </div>
-    </details>
+
+      <details class="rep-filters"{% if abrir_mas_filtros %} open{% endif %}>
+        {% include "gestion/_mas_filtros_reporte.html" with filtros_avanzados_activos=filtros_avanzados_activos only %}
+        <div class="rep-filter-fields hist-advanced-fields">
+          <div class="fld">
+            <label for="{{ form.anio_desde.id_for_label }}">{{ form.anio_desde.label }}</label>
+            {{ form.anio_desde }}
+            {{ form.anio_desde.errors }}
+          </div>
+          <div class="fld">
+            <label for="{{ form.anio_hasta.id_for_label }}">{{ form.anio_hasta.label }}</label>
+            {{ form.anio_hasta }}
+            {{ form.anio_hasta.errors }}
+          </div>
+          <div class="fld">
+            <label for="{{ form.fuente.id_for_label }}">{{ form.fuente.label }}</label>
+            {{ form.fuente }}
+            {{ form.fuente.errors }}
+          </div>
+          {% if form.fields.excluir.choices %}
+            <fieldset class="hist-excluir-fieldset">
+              <legend>Excluir años atípicos</legend>
+              {{ form.excluir.errors }}
+              <div class="hist-excluir-lista">{{ form.excluir }}</div>
+            </fieldset>
+          {% endif %}
+        </div>
+      </details>
+    </div>
 
     {% if reporte %}
       <div class="control-meta">
