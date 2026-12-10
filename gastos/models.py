@@ -430,10 +430,15 @@ class DecisionGasto(models.Model):
 
     @property
     def es_reversion(self) -> bool:
-        """Indica si la decisión devolvió a presentada un gasto aceptado o rechazado."""
+        """Indica si se revirtió una decisión y el gasto volvió a Presentada."""
         return (
-            self.estado_anterior in (EstadoSolicitud.ACEPTADA, EstadoSolicitud.RECHAZADA)
-            and self.estado_resultante == EstadoSolicitud.PRESENTADA
+            self.estado_resultante == EstadoSolicitud.PRESENTADA
+            and self.estado_anterior in (
+                EstadoSolicitud.ACEPTADA,
+                EstadoSolicitud.RECHAZADA,
+                EstadoSolicitud.OBSERVADA,
+                EstadoSolicitud.POSTERGADA,
+            )
         )
 
     def como_historial(self) -> EventoHistorialDTO:
