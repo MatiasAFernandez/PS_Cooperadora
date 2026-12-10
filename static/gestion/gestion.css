@@ -41,7 +41,7 @@
 }
 
 /* -------------------------------------------------------------------------
- * Hub de Configuración (2 columnas en escritorio >= 960px, pestañas móvil)
+ * Hub de Configuración (lateral en escritorio, grilla móvil)
  * ------------------------------------------------------------------------- */
 .gestion-hub {
   display: grid;
@@ -906,12 +906,11 @@
 
   .gestion-subnav {
     position: static;
-    flex-direction: row;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
     padding: 4px 4px 8px;
     border-bottom: 1px solid var(--border-subtle);
-    -webkit-overflow-scrolling: touch;
   }
 
   .gestion-subnav-group {
@@ -923,8 +922,8 @@
   }
 
   .gestion-subnav-link {
-    flex: 0 0 auto;
-    white-space: nowrap;
+    padding-block: 4px;
+    overflow-wrap: anywhere;
   }
 
   .gestion-editor-layout {
@@ -934,6 +933,12 @@
 
   .gestion-preview-card {
     position: static;
+  }
+}
+
+@media (max-width: 359px) {
+  .gestion-subnav {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
