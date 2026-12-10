@@ -94,7 +94,8 @@ datos.
 
 | Si ves esto | Qué hacer |
 | --- | --- |
-| **Solicitud observada** | Abrí **Corregir solicitud**, modificá lo indicado y reenviá. En Gastos podés corregir concepto, importe estimado y centro de costo. Para datos bancarios o archivos, usá sus secciones en el detalle. |
+| **Solicitud observada** | Abrí **Corregir solicitud** para actualizar lo indicado. En Gastos podés editar el concepto, el importe estimado y el centro de costo. Confirmá con **Guardar y reenviar**. Para datos bancarios, usá **Datos de transferencia** en el detalle. |
+| **Gasto observado que sólo requiere corregir el respaldo** | Cargá o reemplazá el archivo desde **Respaldo comercial**. La solicitud sigue **Observada** hasta que elijas **Reenviar a revisión** en esa sección. Al confirmar, vuelve a **Presentada** aunque el archivo siga pendiente de revisión documental. |
 | **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y usá **Reemplazar** cuando esté disponible. La versión anterior queda en el historial. Si no aparece la acción, pedí ayuda a Cooperadora. |
 | **Falta la factura definitiva de un gasto pagado** | En una compra directa, abrí el gasto y usá **Adjuntar factura** o la sección **Respaldo comercial**. Tomá como referencia el vencimiento que muestra el trámite. |
 | **Bloqueo por rendición vencida** | Regularizá las facturas que indica el aviso. Si hay una urgencia, contactá a Cooperadora. La excepción temporal, cuando está disponible en el entorno, conserva tus rendiciones pendientes. |

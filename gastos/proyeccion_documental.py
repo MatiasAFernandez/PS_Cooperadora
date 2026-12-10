@@ -65,6 +65,18 @@ TIPOS_RESPALDO_COMERCIAL = (
 )
 
 
+def hay_respaldo_comercial_posterior(
+    actor: Actor, solicitud: SolicitudGasto, fecha_observacion: datetime
+) -> bool:
+    """Comprueba la incorporación de una versión comercial vigente tras la observación."""
+    return documentos_visibles(actor).filter(
+        tramite_base_id=solicitud.tramite_base_id,
+        tipo__in=TIPOS_RESPALDO_COMERCIAL,
+        fecha_incorporacion__gt=fecha_observacion,
+        sucesor__isnull=True,
+    ).exists()
+
+
 def proyectar_archivos_repetidos(
     actor: Actor | None, documento: Documento
 ) -> tuple[tuple[int, ...], bool]:

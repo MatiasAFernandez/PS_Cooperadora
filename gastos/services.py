@@ -71,6 +71,7 @@ from gastos.parametros import (
     obtener_base_imponible_atp,
     obtener_parametro_decimal,
 )
+from gastos.proyeccion_documental import hay_respaldo_comercial_posterior
 from gastos.queries import visible_expenses
 from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, registrar_cupo_agotado
 
@@ -574,69 +575,12 @@ def _validar_centro_costo_subsanacion(
     return obj
 
 
-@transaction.atomic
-def corregir_solicitud_gasto(
-    *,
-    actor: Any,
-    solicitud_id: int,
-    expected_version: Any,
+def _validar_datos_subsanacion(
+    solicitud: SolicitudGasto,
     concepto: Any,
     monto_estimado: Any,
-    centro_costo: Any = None,
-) -> SolicitudGasto:
-    """Subsanación atómica por el titular de una solicitud observada.
-
-    Orden de guardas:
-    1. Actor autenticado y visibilidad (404 si ajena/inexistente).
-    2. Titularidad efectiva y capacidad 'gastos.presentar' (403).
-    3. Estado OBSERVADA, ausencia de PagoExterno y última decisión OBSERVADA sin subsanar (409).
-    4. Validación de versión y campos editables (400).
-    5. Control de concurrencia optimista por versión (409).
-    6. Actualización de SolicitudGasto, TramiteBase y creación de SubsanacionGasto.
-    """
-    if actor is None:
-        raise ExpensePermissionDeniedError("Se requiere un actor autenticado.")
-
-    solicitud = (
-        visible_expenses(actor)
-        .select_for_update()
-        .filter(pk=solicitud_id)
-        .first()
-    )
-    if solicitud is None:
-        raise ExpenseNotFoundError(f"Solicitud #{solicitud_id} no visible o inexistente.")
-
-    if solicitud.solicitante_id != actor.subject_id:
-        raise ExpensePermissionDeniedError(
-            "Solo el titular de la solicitud puede corregirla."
-        )
-    if not has_capability(actor, "gastos.presentar"):
-        raise ExpensePermissionDeniedError(
-            "El actor no posee la capacidad 'gastos.presentar'."
-        )
-
-    if solicitud.estado != EstadoSolicitud.OBSERVADA:
-        raise InvalidTransitionError(
-            f"Solo se pueden corregir solicitudes observadas (estado actual: '{solicitud.estado}')."
-        )
-    if PagoExterno.objects.filter(solicitud_id=solicitud.pk).exists():
-        raise InvalidTransitionError(
-            "No se puede corregir una solicitud que ya registra un pago externo."
-        )
-
-    ultima_decision = solicitud.decisiones.order_by("-fecha", "-id").first()
-    if (
-        ultima_decision is None
-        or ultima_decision.solicitud_id != solicitud.pk
-        or ultima_decision.estado_resultante != EstadoSolicitud.OBSERVADA
-        or SubsanacionGasto.objects.filter(decision_observacion=ultima_decision).exists()
-    ):
-        raise InvalidTransitionError(
-            "No existe una observación vigente pendiente de subsanar para esta solicitud."
-        )
-
-    version_int = _validar_version_entera(expected_version, InvalidSubsanacionInputError)
-
+    centro_costo: Any,
+) -> tuple[str, Decimal, CentroCosto | None]:
     concepto_raw = "" if concepto is None else str(concepto)
     if "\x00" in concepto_raw:
         raise InvalidSubsanacionInputError("El concepto no puede contener caracteres nulos.")
@@ -662,31 +606,96 @@ def corregir_solicitud_gasto(
         raise InvalidSubsanacionInputError("El importe estimado excede el máximo permitido.")
 
     centro_nuevo = _validar_centro_costo_subsanacion(centro_costo, solicitud.centro_costo_id)
+    return concepto_limpio, monto_dec.quantize(Decimal("0.01")), centro_nuevo
+
+
+@transaction.atomic
+def corregir_solicitud_gasto(
+    *,
+    actor: Any,
+    solicitud_id: int,
+    expected_version: Any,
+    concepto: Any = None,
+    monto_estimado: Any = None,
+    centro_costo: Any = None,
+    reenviar_por_respaldo: bool = False,
+) -> SolicitudGasto:
+    """Subsanación atómica por el titular, con edición de datos o aporte documental."""
+    if actor is None:
+        raise ExpensePermissionDeniedError("Se requiere un actor autenticado.")
+
+    solicitud = (
+        visible_expenses(actor)
+        .select_for_update()
+        .filter(pk=solicitud_id)
+        .first()
+    )
+    if solicitud is None:
+        raise ExpenseNotFoundError(f"Solicitud #{solicitud_id} no visible o inexistente.")
+
+    if solicitud.solicitante_id != actor.subject_id:
+        raise ExpensePermissionDeniedError(
+            "Solo el titular de la solicitud puede corregirla."
+        )
+    if not has_capability(actor, "gastos.presentar"):
+        raise ExpensePermissionDeniedError(
+            "El actor no posee la capacidad 'gastos.presentar'."
+        )
+
+    if solicitud.estado != EstadoSolicitud.OBSERVADA:
+        raise InvalidTransitionError(
+            f"La solicitud está {solicitud.get_estado_display()} y ya no admite subsanación."
+        )
+    if PagoExterno.objects.filter(solicitud_id=solicitud.pk).exists():
+        raise InvalidTransitionError(
+            "No se puede corregir una solicitud que ya registra un pago externo."
+        )
+
+    ultima_decision = solicitud.decisiones.order_by("-fecha", "-id").first()
+    if (
+        ultima_decision is None
+        or ultima_decision.solicitud_id != solicitud.pk
+        or ultima_decision.estado_resultante != EstadoSolicitud.OBSERVADA
+        or SubsanacionGasto.objects.filter(decision_observacion=ultima_decision).exists()
+    ):
+        raise InvalidTransitionError(
+            "No existe una observación vigente pendiente de subsanar para esta solicitud."
+        )
+
+    version_int = _validar_version_entera(expected_version, InvalidSubsanacionInputError)
+    concepto_anterior = solicitud.concepto
+    monto_anterior = solicitud.monto_estimado
+    centro_anterior_id = solicitud.centro_costo_id
+    campos = ["estado", "version"]
+    if not reenviar_por_respaldo:
+        solicitud.concepto, solicitud.monto_estimado, solicitud.centro_costo = (
+            _validar_datos_subsanacion(solicitud, concepto, monto_estimado, centro_costo)
+        )
+        campos.extend(("concepto", "monto_estimado", "centro_costo"))
 
     if solicitud.version != version_int:
         raise ConcurrencyConflictError(
             f"Conflicto de concurrencia: versión esperada {version_int}, "
             f"actual en BD {solicitud.version}."
         )
+    if reenviar_por_respaldo and not hay_respaldo_comercial_posterior(
+        actor, solicitud, ultima_decision.fecha
+    ):
+        raise InvalidTransitionError(
+            "Cargá o reemplazá un respaldo comercial posterior a la observación para reenviar."
+        )
 
-    concepto_anterior = solicitud.concepto
-    monto_anterior = solicitud.monto_estimado
-    centro_anterior = solicitud.centro_costo
-
-    solicitud.concepto = concepto_limpio
-    solicitud.monto_estimado = monto_dec.quantize(Decimal("0.01"))
-    solicitud.centro_costo = centro_nuevo
     solicitud.estado = EstadoSolicitud.PRESENTADA
     solicitud.version += 1
-    solicitud.save(
-        update_fields=["concepto", "monto_estimado", "centro_costo", "estado", "version"]
-    )
+    solicitud.save(update_fields=campos)
 
-    tramite_base = solicitud.tramite_base
-    nuevo_codigo = centro_nuevo.codigo[:50] if centro_nuevo else None
-    if tramite_base.centro_costo_codigo != nuevo_codigo:
-        tramite_base.centro_costo_codigo = nuevo_codigo
-        tramite_base.save(update_fields=["centro_costo_codigo"])
+    if not reenviar_por_respaldo:
+        tramite_base = solicitud.tramite_base
+        centro_nuevo = solicitud.centro_costo
+        nuevo_codigo = centro_nuevo.codigo[:50] if centro_nuevo else None
+        if tramite_base.centro_costo_codigo != nuevo_codigo:
+            tramite_base.centro_costo_codigo = nuevo_codigo
+            tramite_base.save(update_fields=["centro_costo_codigo"])
 
     SubsanacionGasto.objects.create(
         solicitud=solicitud,
@@ -696,8 +705,8 @@ def corregir_solicitud_gasto(
         concepto_nuevo=solicitud.concepto,
         monto_anterior=monto_anterior,
         monto_nuevo=solicitud.monto_estimado,
-        centro_costo_anterior=centro_anterior,
-        centro_costo_nuevo=centro_nuevo,
+        centro_costo_anterior_id=centro_anterior_id,
+        centro_costo_nuevo_id=solicitud.centro_costo_id,
         estado_anterior=EstadoSolicitud.OBSERVADA,
         estado_resultante=EstadoSolicitud.PRESENTADA,
     )

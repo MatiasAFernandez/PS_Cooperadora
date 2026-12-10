@@ -47,6 +47,7 @@ from gastos.payments import (
     derivar_categoria_respaldo,
 )
 from gastos.proyeccion_documental import (
+    hay_respaldo_comercial_posterior,
     proyectar_documentos,
     proyectar_respaldos_titular,
 )
@@ -81,6 +82,7 @@ def _solicitud_detail_context(
 ) -> dict[str, Any]:
     """Construye el contexto compartido por el detalle y sus errores de decisión."""
     decisiones = list(solicitud.decisiones.order_by("fecha", "id"))
+    ultima_decision = decisiones[-1] if decisiones else None
     if "pago_externo" in solicitud._state.fields_cache:
         pago_obj = solicitud._state.fields_cache["pago_externo"]
     else:
@@ -505,6 +507,14 @@ def _solicitud_detail_context(
         puede_ver_internos=has_capability(actor, "gastos.consultar_todas"),
         titular_actor_id=solicitud.solicitante_id,
     )
+    puede_corregir = puede_corregir_solicitud(actor, solicitud)
+    puede_reenviar_por_respaldo = (
+        puede_corregir
+        and ultima_decision is not None
+        and ultima_decision.estado_resultante == EstadoSolicitud.OBSERVADA
+        and not any(s.decision_observacion_id == ultima_decision.pk for s in subsanaciones)
+        and hay_respaldo_comercial_posterior(actor, solicitud, ultima_decision.fecha)
+    )
 
     return {
         "solicitud": solicitud,
@@ -528,7 +538,7 @@ def _solicitud_detail_context(
         "bandeja_actual": bandeja,
         "tramite_id": f"gastos:{solicitud.pk}",
         "decisiones": decisiones,
-        "ultima_decision": decisiones[-1] if decisiones else None,
+        "ultima_decision": ultima_decision,
         "pago_consulta": pago_consulta,
         "cronologia": cronologia,
         "cronologia_presentacion": presentar_historial(
@@ -599,7 +609,8 @@ def _solicitud_detail_context(
             else None
         ),
         "detalle_versiones_actuales": detalle_versiones_actuales,
-        "puede_corregir_solicitud": puede_corregir_solicitud(actor, solicitud),
+        "puede_corregir_solicitud": puede_corregir,
+        "puede_reenviar_por_respaldo": puede_reenviar_por_respaldo,
         "es_titular_observada_sin_permiso": (
             solicitud.estado == EstadoSolicitud.OBSERVADA
             and detalle_es_solicitante
