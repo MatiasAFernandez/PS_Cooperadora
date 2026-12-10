@@ -266,10 +266,11 @@
 }
 
 .portada-circuitos > li {
+    container: portada-circuito / inline-size;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    gap: 0.95rem;
+    gap: 0.6rem 0.95rem;
     padding-top: 1.2rem;
     border-top: 1px solid var(--border-hairline);
 }
@@ -312,11 +313,14 @@
 }
 
 .portada-flujo {
-    display: flex;
-    flex-wrap: wrap;
+    --portada-flujo-espacio: 0.25rem;
+    --portada-flujo-relleno: 0.375rem;
+    grid-column: 1 / -1;
+    display: grid;
+    justify-items: start;
     align-items: center;
-    gap: 0.35rem 0.45rem;
-    margin: 0.6rem 0 0;
+    gap: 0.35rem var(--portada-flujo-espacio);
+    margin: 0;
     padding: 0;
     list-style: none;
     color: var(--ink-muted);
@@ -325,23 +329,42 @@
 }
 
 .portada-flujo > li {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: var(--portada-flujo-espacio);
+    min-width: 0;
 }
 
-.portada-flujo > li + li::before {
-    content: "→";
-    color: var(--ink-muted);
-    font-weight: var(--font-normal);
+.portada-flujo > li > .app-ic {
+    display: none;
 }
 
 .portada-flujo > li > span {
-    padding: 0.16rem 0.5rem;
+    padding: 0.16rem var(--portada-flujo-relleno);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-sm);
     background: var(--bg-surface-muted);
     color: var(--ink-primary);
+    overflow-wrap: anywhere;
+}
+
+/* La fila compacta usa las dos columnas para mantener juntas las tres etapas. */
+@container portada-circuito (inline-size >= 19rem) {
+    .portada-flujo {
+        display: flex;
+    }
+
+    .portada-flujo > li > .app-ic {
+        display: block;
+    }
+}
+
+@container portada-circuito (inline-size >= 24rem) {
+    .portada-flujo {
+        --portada-flujo-espacio: 0.35rem;
+        --portada-flujo-relleno: 0.5rem;
+        grid-column: 2;
+    }
 }
 
 /* Banda inferior positiva del panel: Cómo empezar */
