@@ -350,6 +350,11 @@
     font-weight: var(--font-semibold);
 }
 
+.inicio-card-badge--neutral {
+    background: var(--st-neutral-bg);
+    color: var(--st-neutral-fg);
+}
+
 .inicio-card-body {
     flex: 1 1 auto;
     min-width: 0;

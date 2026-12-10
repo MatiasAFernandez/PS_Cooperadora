@@ -8,7 +8,7 @@ referencias internas de versión, serie, archivo o hash.
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef, Prefetch, Q
 
 from comunes.contracts import EventoHistorialDTO
 from comunes.models import Circuito
@@ -63,6 +63,31 @@ TIPOS_RESPALDO_COMERCIAL = (
     Documento.Tipo.PRESUPUESTO_PROFORMA,
     Documento.Tipo.TICKET_NO_FISCAL,
 )
+
+
+def condicion_revision_documental_pendiente(actor: Actor) -> Q | None:
+    """Identifica gastos abiertos con algún respaldo vigente aún sin dictamen."""
+    if not (
+        has_capability(actor, "documentos.revisar")
+        and has_capability(actor, CAPACIDAD_CONSULTA_DOCUMENTAL)
+        and (
+            has_capability(actor, "gastos.consultar_todas")
+            or has_capability(actor, "gastos.consultar_propias")
+        )
+    ):
+        return None
+    revisiones = RevisionDocumento.objects.filter(documento_id=OuterRef("pk"))
+    respaldos_pendientes = documentos_visibles(actor).filter(
+        solicitud_gasto_id=OuterRef("pk"),
+        tramite_base__circuito=Circuito.GASTO,
+        tipo__in=TIPOS_RESPALDO_COMERCIAL,
+        sucesor__isnull=True,
+    ).filter(~Exists(revisiones))
+    return (
+        Q(cierre__isnull=True)
+        & ~Q(estado=EstadoSolicitud.RECHAZADA)
+        & Q(Exists(respaldos_pendientes))
+    )
 
 
 def hay_respaldo_comercial_posterior(

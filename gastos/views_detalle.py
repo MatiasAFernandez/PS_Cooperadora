@@ -14,7 +14,7 @@ from django.views.decorators.cache import never_cache
 
 from comunes.actores import presentar_historial, resolver_actores_visibles
 from documentos.acceso import adjuntos_gastos_visibles
-from documentos.models import Documento
+from documentos.models import Documento, RevisionDocumento
 from gastos.auth import has_capability
 from gastos.datos_transferencia import (
     consultar_revisiones_datos_transferencia,
@@ -47,6 +47,7 @@ from gastos.payments import (
     derivar_categoria_respaldo,
 )
 from gastos.proyeccion_documental import (
+    TIPOS_RESPALDO_COMERCIAL,
     hay_respaldo_comercial_posterior,
     proyectar_documentos,
     proyectar_respaldos_titular,
@@ -103,6 +104,7 @@ def _solicitud_detail_context(
         if evento_pago is not None:
             cronologia.append(evento_pago.como_historial())
     puede_ver_revision_documental = has_capability(actor, "documentos.consultar_metadatos")
+    detalle_puede_revisar = has_capability(actor, "documentos.revisar")
     puede_descargar_documentos = has_capability(actor, "documentos.recuperar_contenido")
     proyeccion_documental = proyectar_documentos(actor, solicitud, incluir_lectura_gastos=True)
     ids_adjuntos_lector = frozenset()
@@ -363,8 +365,24 @@ def _solicitud_detail_context(
         detalle_pendientes.append(
             ("Respaldo observado o rechazado", "#respaldo-documental")
         )
-    elif puede_ver_revision_documental and (
-        tiene_revision_pendiente_u_observada or tiene_revision_rechazada
+    elif puede_ver_revision_documental and any(
+        v.tipo in TIPOS_RESPALDO_COMERCIAL
+        and v.revision_actual is not None
+        and v.revision_actual.resultado in (
+            RevisionDocumento.Resultado.OBSERVADO, RevisionDocumento.Resultado.RECHAZADO,
+        )
+        for v in versiones_vigentes
+    ):
+        detalle_pendientes.append(("Respaldo observado o rechazado", "#respaldo-documental"))
+    if (
+        detalle_puede_revisar
+        and puede_ver_revision_documental
+        and not tiene_cierre
+        and solicitud.estado != EstadoSolicitud.RECHAZADA
+        and any(
+            v.tipo in TIPOS_RESPALDO_COMERCIAL and v.revision_actual is None
+            for v in versiones_vigentes
+        )
     ):
         detalle_pendientes.append(("Revisión documental pendiente", "#respaldo-documental"))
 
@@ -532,7 +550,7 @@ def _solicitud_detail_context(
             {"texto": texto, "ancla": ancla} for texto, ancla in detalle_pendientes
         ],
         "puede_ver_revision_documental": puede_ver_revision_documental,
-        "detalle_puede_revisar": has_capability(actor, "documentos.revisar"),
+        "detalle_puede_revisar": detalle_puede_revisar,
         "actor": actor,
         "actores_visibles": actores_visibles,
         "bandeja_actual": bandeja,

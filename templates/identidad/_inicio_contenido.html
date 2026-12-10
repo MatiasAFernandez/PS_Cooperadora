@@ -46,8 +46,8 @@
                     </span>
                     <div class="inicio-card-meta">
                         <span class="inicio-card-eyebrow">{{ tarjeta.grupo }}</span>
-                        {% if tarjeta.badge %}
-                        <span class="inicio-card-badge font-tabular" aria-label="{{ tarjeta.badge }} pendiente{{ tarjeta.badge|pluralize:'s' }}">{{ tarjeta.badge }}</span>
+                        {% if tarjeta.badge != None %}
+                        <span class="inicio-card-badge{% if not tarjeta.badge %} inicio-card-badge--neutral{% endif %} font-tabular" aria-label="{{ tarjeta.badge }} pendiente{{ tarjeta.badge|pluralize:'s' }}">{{ tarjeta.badge }}</span>
                         {% endif %}
                     </div>
                 </div>
