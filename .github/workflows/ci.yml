@@ -2,9 +2,15 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - README.md
+      - "docs/**/*.md"
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - README.md
+      - "docs/**/*.md"
 
 permissions:
   contents: read
@@ -15,7 +21,15 @@ concurrency:
 
 jobs:
   quality:
+    name: quality (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - suite: gastos-integracion
+            pytest_args: tests/gastos tests/integracion
+          - suite: resto
+            pytest_args: --ignore=tests/gastos --ignore=tests/integracion
     services:
       postgres:
         image: postgres:17-alpine
@@ -66,7 +80,7 @@ jobs:
           python manage.py collectstatic --noinput
 
       - name: Tests
-        run: pytest
+        run: pytest --durations=30 --durations-min=1.0 ${{ matrix.pytest_args }}
 
   sca:
     runs-on: ubuntu-latest
