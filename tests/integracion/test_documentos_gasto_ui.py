@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import Group
@@ -9,12 +10,13 @@ from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
-from pytest_django.asserts import assertContains
+from pytest_django.asserts import assertContains, assertNotContains
 
 from documentos.models import Documento, RevisionDocumento
 from documentos.revision import revisar
 from documentos.services import incorporar
-from gastos.models import EstadoSolicitud, EventoPagoExterno, PagoExterno
+from gastos.models import CentroCosto, EstadoSolicitud, EventoPagoExterno, PagoExterno
+from gastos.services import decide_expense
 from tests.soporte_gastos import crear_gasto_sintetico
 
 
@@ -43,6 +45,144 @@ def _subir(cliente, gasto_id: int, *, nombre: str = "respaldo.pdf", **campos):
             **campos,
         },
     )
+
+
+def _observar(actor, gasto):
+    decide_expense(
+        actor=actor,
+        solicitud_id=gasto.pk,
+        action="observar",
+        expected_version=gasto.version,
+        motivo="Aportá un respaldo legible.",
+    )
+    gasto.refresh_from_db()
+    return gasto.decisiones.get()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("reemplazar", [False, True], ids=["aporte", "reemplazo"])
+def test_respaldo_y_reenvio_explicito_de_una_observada(escenario_comun, reemplazar):
+    e = escenario_comun
+    centro = CentroCosto.objects.create(codigo="laboratorio-demo", nombre="Laboratorio demo")
+    gasto = crear_gasto_sintetico(
+        solicitante=e.a, centro_costo=centro, monto_estimado=Decimal("1234.56")
+    )
+    cliente = _cliente(e.a)
+    url_detalle = reverse("gastos:detalle", args=[gasto.pk])
+    url_corregir = reverse("gastos:corregir", args=[gasto.pk])
+    reemplaza_id = None
+    if reemplazar:
+        assert _subir(cliente, gasto.pk, nombre="original.pdf").status_code == 302
+        anterior = gasto.documentos.get()
+        reemplaza_id = anterior.pk
+        revisar(
+            actor=replace(
+                e.actor_staff,
+                capabilities=e.actor_staff.capabilities | {"documentos.revisar"},
+            ),
+            documento_id=anterior.pk,
+            resultado=RevisionDocumento.Resultado.OBSERVADO,
+            motivo="Imagen incompleta.",
+            revision_esperada=0,
+        )
+
+    observacion = _observar(e.actor_staff, gasto)
+    version_observada = gasto.version
+    datos_originales = (gasto.concepto, gasto.monto_estimado, gasto.centro_costo_id)
+    assertNotContains(cliente.get(url_detalle), "Reenviar a revisión")
+
+    aporte = _subir(
+        cliente,
+        gasto.pk,
+        nombre="respaldo-corregido.pdf",
+        reemplaza_id=str(reemplaza_id) if reemplaza_id else "",
+        origen_aporte="detalle",
+        bandeja="atencion=1",
+    )
+    assert aporte.status_code == 302
+    assert aporte.url == f"{url_detalle}?bandeja=atencion%3D1#respaldo-documental"
+    respaldo = gasto.documentos.get(sucesor__isnull=True)
+    assert respaldo.reemplaza_id == reemplaza_id
+    assert respaldo.fecha_incorporacion > observacion.fecha
+    assert not respaldo.revisiones.exists()
+    gasto.refresh_from_db()
+    assert (gasto.estado, gasto.version) == (EstadoSolicitud.OBSERVADA, version_observada)
+    assert not gasto.subsanaciones.exists()
+
+    cliente_csrf = Client(enforce_csrf_checks=True)
+    cliente_csrf.force_login(e.a)
+    detalle = cliente_csrf.get(aporte.url)
+    assertContains(detalle, "Reenviar a revisión")
+    assertContains(detalle, "Corregir solicitud")
+    assertContains(detalle, f'action="{url_corregir}#respaldo-documental"')
+    datos_post = {
+        "accion": "reenviar_por_respaldo",
+        "version": str(version_observada),
+        "bandeja": "atencion=1",
+        "concepto": "Otro concepto sintético",
+        "monto_estimado": "1,00",
+        "centro_costo": "",
+    }
+    assert cliente_csrf.post(url_corregir, datos_post).status_code == 403
+    datos_post["csrfmiddlewaretoken"] = cliente_csrf.cookies["csrftoken"].value
+    obsoleto = cliente_csrf.post(
+        url_corregir, {**datos_post, "version": str(version_observada - 1)}
+    )
+    assertContains(obsoleto, "La solicitud cambió", status_code=409)
+    assert cliente_csrf.post(url_corregir, {**datos_post, "version": "inválida"}).status_code == 400
+    assert not gasto.subsanaciones.exists()
+
+    reenvio = cliente_csrf.post(url_corregir, datos_post)
+    assert reenvio.status_code == 302
+    assert reenvio.url == f"{url_detalle}?bandeja=atencion%3D1#top"
+    assert cliente_csrf.post(url_corregir, datos_post).status_code == 409
+    gasto.refresh_from_db()
+    assert (gasto.estado, gasto.version) == (EstadoSolicitud.PRESENTADA, version_observada + 1)
+    assert (gasto.concepto, gasto.monto_estimado, gasto.centro_costo_id) == datos_originales
+    assert gasto.tramite_base.centro_costo_codigo == centro.codigo
+    evento = gasto.subsanaciones.get()
+    assert evento.decision_observacion_id == observacion.pk
+    assert evento.autor_id == e.a.pk
+    assert (evento.concepto_anterior, evento.monto_anterior, evento.centro_costo_anterior_id) == (
+        datos_originales
+    )
+    assert (evento.concepto_nuevo, evento.monto_nuevo, evento.centro_costo_nuevo_id) == (
+        datos_originales
+    )
+    final = cliente_csrf.get(reenvio.url)
+    assertContains(final, "Subsanación de solicitud", count=1)
+    assertNotContains(final, "Reenviar a revisión")
+    assertContains(final, f'href="{reverse("gastos:lista")}?atencion=1"')
+
+
+@pytest.mark.django_db
+def test_reenvio_por_respaldo_exige_evidencia_del_tramite_y_permiso(escenario_comun):
+    e = escenario_comun
+    gasto = crear_gasto_sintetico(solicitante=e.a)
+    titular = _cliente(e.a)
+    url_corregir = reverse("gastos:corregir", args=[gasto.pk])
+    url_detalle = reverse("gastos:detalle", args=[gasto.pk])
+    assert _subir(titular, gasto.pk, nombre="anterior.pdf").status_code == 302
+    _observar(e.actor_staff, gasto)
+    version_observada = gasto.version
+
+    otro_gasto = crear_gasto_sintetico(solicitante=e.a)
+    assert _subir(titular, otro_gasto.pk, nombre="otro-tramite.pdf").status_code == 302
+    datos_post = {"accion": "reenviar_por_respaldo", "version": str(version_observada)}
+    assertNotContains(titular.get(url_detalle), "Reenviar a revisión")
+    sin_evidencia = titular.post(url_corregir, datos_post)
+    assertContains(sin_evidencia, "Cargá o reemplazá un respaldo comercial", status_code=409)
+    assert _cliente(e.b).post(url_corregir, datos_post).status_code == 404
+    assert _cliente(e.staff).post(url_corregir, datos_post).status_code == 403
+
+    assert _subir(titular, gasto.pk, nombre="posterior.pdf").status_code == 302
+    e.a.groups.remove(Group.objects.get(name="gastos_solicitante"))
+    e.a.groups.add(Group.objects.get_or_create(name="gastos_lectura")[0])
+    assertNotContains(titular.get(url_detalle), "Reenviar a revisión")
+    assert titular.post(url_corregir, datos_post).status_code == 403
+    gasto.refresh_from_db()
+    assert (gasto.estado, gasto.version) == (EstadoSolicitud.OBSERVADA, version_observada)
+    assert not gasto.subsanaciones.exists()
 
 
 @pytest.mark.django_db

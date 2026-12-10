@@ -407,6 +407,35 @@ def test_vistas_permisos_guardas_409_datos_conservados_y_cronologia(
     assert puede_corregir_solicitud(actor_a, gasto) is False
 
 
+@pytest.mark.django_db
+def test_guardar_y_reenviar_admite_los_datos_actuales_sin_respaldo(
+    demo_accounts: tuple[dict[str, Any], str],
+) -> None:
+    accounts, _ = demo_accounts
+    titular = accounts["demo_a"]
+    gasto = crear_gasto_sintetico(solicitante=titular, monto_estimado=Decimal("1234.56"))
+    decide_expense(
+        actor=_actor(accounts["demo_o"], {"gastos.decidir", "gastos.consultar_todas"}),
+        solicitud_id=gasto.pk,
+        action="observar",
+        expected_version=gasto.version,
+        motivo="Revisar concepto.",
+    )
+    gasto.refresh_from_db()
+    cliente = _client_como(titular, {"gastos.presentar", "gastos.consultar_propias"})
+    respuesta = cliente.post(
+        reverse("gastos:corregir", args=[gasto.pk]),
+        {"version": gasto.version, "concepto": gasto.concepto, "monto_estimado": "1.234,56"},
+    )
+
+    assert respuesta.status_code == 302
+    gasto.refresh_from_db()
+    assert gasto.estado == EstadoSolicitud.PRESENTADA
+    evento = gasto.subsanaciones.get()
+    assert evento.concepto_anterior == evento.concepto_nuevo == gasto.concepto
+    assert evento.monto_anterior == evento.monto_nuevo == Decimal("1234.56")
+
+
 @pytest.mark.django_db(transaction=True)
 def test_avisos_observada_y_reenvio_no_emite_nueva_solicitud(
     demo_accounts: tuple[dict[str, Any], str],

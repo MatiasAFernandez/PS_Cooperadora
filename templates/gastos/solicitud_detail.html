@@ -87,7 +87,7 @@
         {% if solicitud.estado == "observada" %}
             {% if puede_corregir_solicitud %}
                 <div class="sd-actions">
-                    <a class="btn btn-primary" href="{% url 'gastos:corregir' pk=solicitud.pk %}">Corregir solicitud</a>
+                    <a class="btn {% if puede_reenviar_por_respaldo %}btn-secondary{% else %}btn-primary{% endif %}" href="{% url 'gastos:corregir' pk=solicitud.pk %}">Corregir solicitud</a>
                 </div>
             {% elif es_titular_observada_sin_permiso %}
                 <p class="sd-small">No tenés permiso para corregir y reenviar solicitudes.</p>
@@ -280,6 +280,19 @@
             <section id="respaldo-documental" class="sd-card" tabindex="-1" aria-labelledby="respaldo-documental-heading">
                 <h2 id="respaldo-documental-heading" class="sd-h2">Respaldo comercial</h2>
                 <p class="sd-muted sd-small sd-card-lead">Presupuesto, factura o ticket comercial del gasto. El comprobante bancario y la constancia ATP se registran en Pago externo.</p>
+
+                {% if error_reenvio_respaldo %}
+                <div class="form-error-summary" role="alert"><p>{{ error_reenvio_respaldo }}</p></div>
+                {% endif %}
+                {% if puede_reenviar_por_respaldo %}
+                <form method="post" class="sd-actions" action="{% url 'gastos:corregir' pk=solicitud.pk %}#respaldo-documental">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="reenviar_por_respaldo">
+                    <input type="hidden" name="version" value="{{ solicitud.version|unlocalize }}">
+                    {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                    <button type="submit" class="btn btn-primary">Reenviar a revisión</button>
+                </form>
+                {% endif %}
 
                 {% if puede_ver_documentos %}
                 <div id="documentos-gasto">

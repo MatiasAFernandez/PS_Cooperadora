@@ -140,6 +140,9 @@ class SolicitudGastoCorregirView(View):
             return result
         actor = result
 
+        if request.POST.get("accion") == "reenviar_por_respaldo":
+            return self._reenviar_por_respaldo(request, actor, pk)
+
         solicitud = self._solicitud_titular_autorizada(actor, pk)
         form = CorregirSolicitudGastoForm(request.POST, solicitud=solicitud)
         tiene_pago = PagoExterno.objects.filter(solicitud_id=solicitud.pk).exists()
@@ -198,6 +201,38 @@ class SolicitudGastoCorregirView(View):
             "Solicitud corregida y reenviada para evaluación.",
         )
         return redirect(_url_detalle_gasto(pk, bandeja=_bandeja_param(request)))
+
+    def _reenviar_por_respaldo(
+        self, request: HttpRequest, actor: Any, pk: int
+    ) -> HttpResponse:
+        bandeja = _bandeja_param(request)
+        status = 409
+        try:
+            corregir_solicitud_gasto(
+                actor=actor,
+                solicitud_id=pk,
+                expected_version=request.POST.get("version"),
+                reenviar_por_respaldo=True,
+            )
+        except ExpenseNotFoundError as exc:
+            raise Http404("Solicitud inexistente o no visible.") from exc
+        except ExpensePermissionDeniedError as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except InvalidSubsanacionInputError as exc:
+            error = str(exc)
+            status = 400
+        except InvalidTransitionError as exc:
+            error = str(exc)
+        except ConcurrencyConflictError:
+            error = "La solicitud cambió. Revisá el estado actual antes de volver a reenviar."
+        else:
+            messages.success(request, "Solicitud reenviada a revisión.")
+            return redirect(_url_detalle_gasto(pk, bandeja=bandeja, fragment="top"))
+
+        solicitud = self._solicitud_titular_autorizada(actor, pk)
+        context = _solicitud_detail_context(actor, solicitud, bandeja=bandeja)
+        context["error_reenvio_respaldo"] = error
+        return render(request, "gastos/solicitud_detail.html", context, status=status)
 
 
 class SolicitudGastoCerrarView(View):
