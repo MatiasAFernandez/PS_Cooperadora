@@ -100,8 +100,6 @@
         if (!root || root.dataset.scInit === "1") {
             return;
         }
-        root.dataset.scInit = "1";
-
         const dropEl = root.querySelector("[data-sc-drop]");
         const input = dropEl ? dropEl.querySelector('input[type="file"]') : null;
         const triggerEl = root.querySelector("[data-sc-trigger]");
@@ -115,7 +113,7 @@
         const statusEl = root.querySelector("[data-sc-status]");
         const avisoPerdidaEl = root.querySelector("[data-sc-aviso-perdida]");
 
-        if (!dropEl || !input || !cardEl) {
+        if (!dropEl || !input || !cardEl || !triggerEl) {
             return;
         }
 
@@ -273,8 +271,12 @@
             revocarUrl();
             estado.file = file;
             estado.objectUrl = btnVer || linkDescargar ? window.URL.createObjectURL(file) : "";
+            const focoEnSelector = dropEl.contains(document.activeElement);
             clearError();
             renderEstado();
+            if (focoEnSelector) {
+                focusControl();
+            }
             despacharCambio(true, "");
         }
 
@@ -342,14 +344,9 @@
             input.click();
         });
 
-        if (triggerEl) {
-            triggerEl.addEventListener("keydown", (evento) => {
-                if (evento.key === "Enter" || evento.key === " ") {
-                    evento.preventDefault();
-                    input.click();
-                }
-            });
-        }
+        triggerEl.addEventListener("click", () => {
+            input.click();
+        });
 
         if (btnCambiar) {
             btnCambiar.addEventListener("click", () => {
@@ -399,6 +396,9 @@
             revocarUrl();
         });
 
+        root.dataset.scInit = "1";
+        input.tabIndex = -1;
+        triggerEl.hidden = false;
         renderEstado();
     }
 

@@ -12,12 +12,9 @@
     <div class="sc-dropzone" id="{{ component_id }}-drop" data-sc-drop>
         {{ field }}
         <p class="sc-drop-text">{{ texto_arrastre|default:"Arrastrá el comprobante acá o elegilo con el botón." }}</p>
-        <label for="{{ field.id_for_label }}"
-               class="btn btn-secondary sc-trigger"
-               id="{{ component_id }}-label"
-               data-sc-trigger
-               tabindex="0">{{ etiqueta_boton|default:"Seleccionar archivo" }}</label>
-        <span class="sc-hint">{% if formatos == "csv" %}CSV{% elif formatos == "planilla" %}CSV o XLSX{% elif formatos == "pdf" %}PDF{% else %}PDF, JPG o PNG{% endif %} · hasta {{ etiqueta_limite|default:limite.etiqueta }}{% if nota_tipos %}. {{ nota_tipos }}{% endif %}</span>
+        <button type="button" class="btn btn-secondary sc-trigger" id="{{ component_id }}-label"
+                aria-describedby="{{ component_id }}-hint" data-sc-trigger hidden>{{ etiqueta_boton|default:"Seleccionar archivo" }}</button>
+        <span class="sc-hint" id="{{ component_id }}-hint">{% if formatos == "csv" %}CSV{% elif formatos == "planilla" %}CSV o XLSX{% elif formatos == "pdf" %}PDF{% else %}PDF, JPG o PNG{% endif %} · hasta {{ etiqueta_limite|default:limite.etiqueta }}{% if nota_tipos %}. {{ nota_tipos }}{% endif %}</span>
     </div>
 
     <div class="sc-card" id="{{ component_id }}-file" data-sc-card hidden>

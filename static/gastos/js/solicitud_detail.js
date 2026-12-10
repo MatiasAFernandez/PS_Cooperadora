@@ -144,6 +144,23 @@
         }
     }
 
+    function enfocarRespaldoAlCargar(accion) {
+        function aplicarTrasElAncla() {
+            // La navegación inicial al fragmento puede desplazar y quitar el foco previo.
+            window.requestAnimationFrame(function () {
+                if (document.activeElement === document.body) {
+                    accion();
+                }
+            });
+        }
+
+        if (document.readyState === 'complete') {
+            aplicarTrasElAncla();
+        } else {
+            window.addEventListener('load', aplicarTrasElAncla, { once: true });
+        }
+    }
+
     function init() {
         var raiz = document.querySelector('.solicitud-detalle');
         if (!raiz) {
@@ -207,7 +224,11 @@
         }
 
         if (destinoError) {
-            enfocarYDesplazar(destinoError);
+            enfocarRespaldoAlCargar(function () {
+                if (esVisible(destinoError)) {
+                    enfocarYDesplazar(destinoError);
+                }
+            });
             return;
         }
 
@@ -217,7 +238,11 @@
         }
 
         if (window.location.hash === '#cargar-respaldo') {
-            abrirPanelRespaldo(raiz, false);
+            enfocarRespaldoAlCargar(function () {
+                if (window.location.hash === '#cargar-respaldo') {
+                    abrirPanelRespaldo(raiz, false);
+                }
+            });
         } else if (window.location.hash === '#respaldo-documental') {
             enfocarSeccionRespaldo(raiz);
         }

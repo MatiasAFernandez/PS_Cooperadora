@@ -484,13 +484,11 @@ def test_preservacion_parametro_bandeja_al_subir_y_reemplazar_respaldo(
     html_det = resp_det.content.decode("utf-8")
     assert f'href="{reverse("gastos:lista")}?{bandeja_html}"' in html_det
     assert f'name="bandeja" value="{bandeja_html}"' in html_det
-    assert f'action="{reverse("gastos:documentos", kwargs={"pk": gasto.pk})}?{bandeja_qs}"' in (
-        html_det
-    )
+    url_doc = reverse("gastos:documentos", kwargs={"pk": gasto.pk})
+    assert f'action="{url_doc}?{bandeja_qs}#cargar-respaldo"' in html_det
     assert "%26amp%3B" not in html_det
 
     # 2. POST inline con error 400 conserva ?bandeja= en el retorno al listado
-    url_doc = reverse("gastos:documentos", kwargs={"pk": gasto.pk})
     resp_err = client.post(
         f"{url_doc}?{bandeja_qs}",
         {
@@ -561,6 +559,9 @@ def test_preservacion_parametro_bandeja_al_subir_y_reemplazar_respaldo(
     html_doc_get = resp_doc_get.content.decode("utf-8")
     assert f'href="{reverse("gastos:lista")}?{bandeja_html}"' in html_doc_get
     assert f'name="bandeja" value="{bandeja_html}"' in html_doc_get
+    resp_cancelar = client.get(f"{url_doc}?cancelar=1&{bandeja_qs}")
+    assert resp_cancelar.status_code == 302
+    assert resp_cancelar.url == f"{url_detalle_con_bandeja}#cargar-respaldo-titulo"
 
     # 6. POST desde /documentos/ reemplaza y vuelve al detalle conservando ?bandeja=
     resp_ok_dedicado = client.post(

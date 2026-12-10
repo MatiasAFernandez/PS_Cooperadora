@@ -397,8 +397,12 @@ class SolicitudGastoDocumentosView(View):
         result, solicitud = self._solicitud_autorizada(request, pk)
         if isinstance(result, HttpResponse):
             return result
-        reemplaza_param = (request.GET.get("reemplaza") or "").strip()
         bandeja = _bandeja_param(request)
+        if request.GET.get("cancelar") == "1":
+            return redirect(
+                _url_detalle_gasto(solicitud.pk, bandeja=bandeja, fragment="cargar-respaldo-titulo")
+            )
+        reemplaza_param = (request.GET.get("reemplaza") or "").strip()
         return redirect(
             _url_detalle_gasto(
                 solicitud.pk,
