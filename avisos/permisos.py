@@ -13,7 +13,8 @@ from avisos.eventos_facturacion import (
     hechos_facturacion,
     hechos_facturacion_visibles,
 )
-from avisos.models import TIPOS_FACTURACION, Aviso, TipoAviso
+from avisos.eventos_gasto import hechos_gasto_visibles
+from avisos.models import TIPOS_FACTURACION, TIPOS_GASTO_CON_ORIGEN, Aviso, TipoAviso
 from comunes.models import Circuito
 from documentos.models import Documento, RevisionDocumento
 from facturacion.models import EstadoSolicitudFacturacion, EventoFacturacion
@@ -35,6 +36,7 @@ TIPOS_AVISO_POR_CIRCUITO: dict[Circuito, tuple[str, ...]] = {
         TipoAviso.DECISION_SOLICITUD_GASTO,
         TipoAviso.PAGO_EXTERNO_REGISTRADO,
         TipoAviso.FACTURA_OBSERVADA_GASTO,
+        *TIPOS_GASTO_CON_ORIGEN,
     ),
     Circuito.FACTURACION: TIPOS_FACTURACION,
 }
@@ -280,6 +282,13 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
             )
             & revision_valida
         )
+        for tipo in TIPOS_GASTO_CON_ORIGEN:
+            origen_valido = Exists(
+                hechos_gasto_visibles(tipo, actor).filter(
+                    pk=OuterRef("origen_gasto_id"), solicitud_aviso_id=OuterRef("solicitud_id"),
+                )
+            )
+            filtros_tipo.append(Q(tipo=tipo) & origen_valido)
 
     if puede_acceder_avisos_facturacion(actor):
         for tipo, fuente in FUENTES_FACTURACION.items():

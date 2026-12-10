@@ -159,7 +159,8 @@ class ComandoCorreoAviso(BaseCommand):
                 fuente = (
                     f"decision={aviso.decision_id or '-'} "
                     f"evento_pago={aviso.evento_pago_id or '-'} "
-                    f"revision={aviso.revision_documento_id or '-'}"
+                    f"revision={aviso.revision_documento_id or '-'} "
+                    f"origen_gasto={aviso.origen_gasto_id or '-'}"
                 )
             self.stdout.write(
                 f"  intencion={intencion.pk} aviso={intencion.aviso_id} "

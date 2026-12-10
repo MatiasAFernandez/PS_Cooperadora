@@ -9,10 +9,12 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from avisos.eventos_facturacion import FUENTES_FACTURACION, puede_recibir_aviso_operador
-from avisos.models import PreferenciaAviso, TipoAviso
+from avisos.eventos_gasto import puede_recibir_aviso_operativo_gasto
+from avisos.models import TIPOS_GASTO_CON_ORIGEN, PreferenciaAviso, TipoAviso
 from avisos.permisos import (
     CAPACIDAD_CONSULTAR_PROPIAS,
     CAPACIDAD_FACTURACION_PROPIAS,
+    puede_acceder_avisos_gastos,
     puede_recibir_aviso_nuevo_gasto,
 )
 from facturacion.permissions import filtrar_solicitudes_visibles
@@ -44,8 +46,15 @@ def _grupos_disponibles(actor: Actor):
             TipoAviso.PAGO_EXTERNO_REGISTRADO,
             TipoAviso.FACTURA_OBSERVADA_GASTO,
         )
-    if puede_recibir_aviso_nuevo_gasto(actor):
-        yield "Gastos · Cooperadora", (TipoAviso.NUEVA_SOLICITUD_GASTO,)
+    if puede_acceder_avisos_gastos(actor):
+        tipos_operador_gasto = [
+            tipo for tipo in TIPOS_GASTO_CON_ORIGEN
+            if puede_recibir_aviso_operativo_gasto(tipo, actor)
+        ]
+        if puede_recibir_aviso_nuevo_gasto(actor):
+            tipos_operador_gasto.insert(0, TipoAviso.NUEVA_SOLICITUD_GASTO)
+        if tipos_operador_gasto:
+            yield "Gastos · Cooperadora", tuple(tipos_operador_gasto)
 
     if has_capability(actor, CAPACIDAD_FACTURACION_PROPIAS) or filtrar_solicitudes_visibles(
         actor,

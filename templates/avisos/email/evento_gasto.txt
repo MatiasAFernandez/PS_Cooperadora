@@ -1,0 +1,8 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+{{ titulo }}
+Solicitud de gasto #{{ numero }}
+{{ fecha_evento }}
+
+{{ accion }}
+{{ enlace }}

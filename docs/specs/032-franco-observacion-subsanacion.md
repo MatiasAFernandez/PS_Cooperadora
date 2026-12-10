@@ -37,7 +37,20 @@ La observación permite al titular subsanar los datos de la solicitud o su respa
 
 ## Avisos, interfaz y verificación
 - Los avisos web y por correo de decisión existentes representan el estado `Observada` mediante `get_estado_resultante_display()`.
-- La subsanación reintegra la solicitud al filtro `Pendiente de decisión`. Los avisos de reenvío quedan fuera de este corte.
+- La subsanación reintegra la solicitud al filtro `Pendiente de decisión`. Al confirmar
+  cualquiera de los dos reenvíos se programa **Solicitud reenviada a revisión** por
+  `SubsanacionGasto` para las cuentas habilitadas con `gastos.decidir` y acceso a la
+  solicitud, con enlace al detalle. La reversión de una decisión no genera ese aviso.
+- Cada versión comercial incorporada o reemplazada mientras el trámite admite
+  aportes genera su propio aviso por `Documento`, incluido el respaldo del alta.
+  Lo reciben las cuentas habilitadas con acceso al gasto y `gastos.decidir`, o con
+  `documentos.revisar`, consulta de metadatos y acceso al documento. El enlace abre
+  **Respaldo comercial** en el detalle vigente. Cargar mientras está `Observada`
+  genera el aviso documental y deja pendiente la confirmación del reenvío.
+- Los dos avisos excluyen al autor, se generan tras confirmar la transacción y
+  respetan las preferencias de cada destinatario. Cada destinatario recibe un
+  aviso por hecho, aunque tenga ambos perfiles. El canal de correo y la recuperación
+  de envíos se describen en la [guía de Avisos de Gastos](../guides/avisos-web-gastos.md).
 - El detalle muestra el motivo vigente y **Corregir solicitud** para el titular
   habilitado. **Reenviar a revisión** es un formulario propio en **Respaldo comercial**,
   funciona sin JavaScript y conserva el retorno a la bandeja. El formulario de

@@ -697,7 +697,7 @@ def corregir_solicitud_gasto(
             tramite_base.centro_costo_codigo = nuevo_codigo
             tramite_base.save(update_fields=["centro_costo_codigo"])
 
-    SubsanacionGasto.objects.create(
+    subsanacion = SubsanacionGasto.objects.create(
         solicitud=solicitud,
         decision_observacion=ultima_decision,
         autor_id=actor.subject_id,
@@ -710,4 +710,8 @@ def corregir_solicitud_gasto(
         estado_anterior=EstadoSolicitud.OBSERVADA,
         estado_resultante=EstadoSolicitud.PRESENTADA,
     )
+    from avisos.models import TipoAviso
+    from avisos.services import programar_aviso_evento_gasto
+
+    programar_aviso_evento_gasto(TipoAviso.SOLICITUD_GASTO_CORREGIDA, subsanacion.pk)
     return solicitud

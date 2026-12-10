@@ -19,7 +19,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from avisos.configuracion import PreferenciasAvisosForm
 from avisos.eventos_facturacion import FUENTES_FACTURACION, hechos_facturacion_visibles
-from avisos.models import Aviso, TipoAviso
+from avisos.eventos_gasto import hechos_gasto_visibles, titulo_evento_gasto
+from avisos.models import TIPOS_GASTO_CON_ORIGEN, Aviso, TipoAviso
 from avisos.permisos import (
     TIPO_EVENTO_PAGO_REGISTRADO,
     avisos_autorizados_queryset,
@@ -150,9 +151,12 @@ def lista(request: HttpRequest) -> HttpResponse:
         else {}
     )
     ids_facturacion = defaultdict(list)
+    ids_gasto = defaultdict(list)
     for aviso in page_obj.object_list:
         if fuente := FUENTES_FACTURACION.get(aviso.tipo):
             ids_facturacion[aviso.tipo].append(getattr(aviso, fuente.campo_aviso))
+        elif aviso.tipo in TIPOS_GASTO_CON_ORIGEN:
+            ids_gasto[aviso.tipo].append(aviso.origen_gasto_id)
     hechos_por_tipo_id = {
         (tipo, hecho["pk"]): hecho
         for tipo, ids in ids_facturacion.items()
@@ -160,17 +164,26 @@ def lista(request: HttpRequest) -> HttpResponse:
         .filter(pk__in=ids)
         .values("pk", "fecha_evento", "numero_visible")
     }
+    hechos_gasto_por_tipo_id = {
+        (tipo, hecho["pk"]): hecho
+        for tipo, ids in ids_gasto.items()
+        for hecho in hechos_gasto_visibles(tipo, actor)
+        .filter(pk__in=ids)
+        .values("pk", "solicitud_aviso_id", "fecha_evento", "es_reemplazo")
+    }
 
     items_pagina: list[dict[str, object]] = []
     for aviso in page_obj.object_list:
         es_decision = aviso.tipo == TipoAviso.DECISION_SOLICITUD_GASTO
         es_pago = aviso.tipo == TipoAviso.PAGO_EXTERNO_REGISTRADO
         es_factura_observada = aviso.tipo == TipoAviso.FACTURA_OBSERVADA_GASTO
+        es_respaldo_gasto = aviso.tipo == TipoAviso.RESPALDO_GASTO_INCORPORADO
         es_observacion_facturacion = aviso.tipo == TipoAviso.SOLICITUD_FACTURACION_OBSERVADA
         fuente = FUENTES_FACTURACION.get(aviso.tipo)
         resultado_evento = ""
         fecha_evento = None
         numero_visible = aviso.solicitud_id
+        titulo_gasto = ""
         if es_decision and aviso.decision_id is not None:
             decision = decisiones_por_id.get(aviso.decision_id)
             if decision is not None and decision.solicitud_id == aviso.solicitud_id:
@@ -186,6 +199,12 @@ def lista(request: HttpRequest) -> HttpResponse:
                 fecha_evento = evento_pago["fecha_hora"]
         elif es_factura_observada:
             fecha_evento = fechas_revision_por_id.get(aviso.revision_documento_id)
+        elif aviso.tipo in TIPOS_GASTO_CON_ORIGEN:
+            hecho = hechos_gasto_por_tipo_id.get((aviso.tipo, aviso.origen_gasto_id))
+            if hecho is None or hecho["solicitud_aviso_id"] != aviso.solicitud_id:
+                continue
+            fecha_evento = hecho["fecha_evento"]
+            titulo_gasto = titulo_evento_gasto(aviso.tipo, es_reemplazo=hecho["es_reemplazo"])
         elif fuente:
             hecho = hechos_por_tipo_id.get((aviso.tipo, getattr(aviso, fuente.campo_aviso)))
             if hecho is None:
@@ -198,7 +217,9 @@ def lista(request: HttpRequest) -> HttpResponse:
                 "es_decision": es_decision,
                 "es_pago": es_pago,
                 "es_factura_observada": es_factura_observada,
+                "es_respaldo_gasto": es_respaldo_gasto,
                 "es_observacion_facturacion": es_observacion_facturacion,
+                "titulo_gasto": titulo_gasto,
                 "titulo_facturacion": fuente.titulo if fuente else "",
                 "numero_visible": numero_visible,
                 "resultado_evento": resultado_evento,
