@@ -817,7 +817,10 @@ def test_detalle_avisa_ausencia_confirmada_respaldo_junto_al_acceso(
     contenido = response.content.decode()
     assert "Sin respaldo comercial elegible" in contenido
     assert _url_pagar(solicitud).encode() not in response.content
-    assert "Cargar o reemplazar respaldo comercial" in contenido
+    assert (
+        f'href="{_url_detalle(solicitud)}?abrir=respaldo#cargar-respaldo" data-abrir-respaldo'
+        ">Ir a cargar respaldo</a>"
+    ) in contenido
 
 
 def test_detalle_no_ofrece_accion_si_ya_existe_pago(
