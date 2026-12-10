@@ -23,16 +23,18 @@ from decimal import Decimal
 from io import StringIO
 from typing import Any
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.urls import reverse
+from django.utils.html import escape
 
 from avisos.models import Aviso, PreferenciaAviso, TipoAviso
 from gastos.models import DecisionGasto, EstadoSolicitud, SolicitudGasto
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import crear_gasto_sintetico, enlace_renderizado, formulario_renderizado
 
 User = get_user_model()
 
@@ -937,48 +939,100 @@ def test_b4_motivo_con_caracter_nul_retorna_400(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("accion_concurrente", "estado_vigente"),
+    [
+        pytest.param("postergar", EstadoSolicitud.POSTERGADA, id="con-acciones"),
+        pytest.param("aceptar", EstadoSolicitud.ACEPTADA, id="sin-acciones-comunes"),
+    ],
+)
 def test_t04_20_decision_repetida_con_version_desactualizada_retorna_409(
     csrf_auth_client: Any,
     demo_accounts: tuple[dict[str, Any], str],
     solicitud_a: SolicitudGasto,
+    django_capture_on_commit_callbacks: Any,
+    settings: Any,
+    accion_concurrente: str,
+    estado_vigente: EstadoSolicitud,
 ) -> None:
-    """T04-20: Decisión repetida con versión desactualizada.
-
-    Pantalla en v=0. Tras una decisión que avanzó a v=1, se reenvía la petición con v=0.
-    HTTP 409 Conflict. Solicitud permanece en v=1; 0 eventos adicionales.
-    """
+    """Conserva el borrador ante un cambio de versión y vuelve al listado de origen."""
+    settings.AVISOS_EMAIL_ENABLED = False
     accounts, _ = demo_accounts
     client_o, token_o = csrf_auth_client(accounts["demo_o"])
-    url = reverse("gastos:decidir", kwargs={"pk": solicitud_a.pk})
-
-    # Primera decisión válida: pasa de v=0 a v=1 (postergada)
-    resp1 = client_o.post(
-        url,
-        {
-            "action": "postergar",
-            "version": "0",
-            "motivo": "Postergado para análisis",
+    otro_cliente, otro_token = csrf_auth_client(accounts["demo_o"])
+    url = reverse("gastos:decidir", args=[solicitud_a.pk])
+    detalle = reverse("gastos:detalle", args=[solicitud_a.pk])
+    avisos = Aviso.objects.filter(solicitud_id=solicitud_a.pk)
+    origen = urlencode({
+        "q": "laboratório & anexos", "estado": "postergada", "periodo": "anio",
+        "anio": "2026", "page": "2",
+    })
+    detalle_con_origen = f"{detalle}?{urlencode({'bandeja': origen})}"
+    lista_con_origen = f"{reverse('gastos:lista')}?{origen}"
+    with django_capture_on_commit_callbacks(execute=True):
+        inicial = client_o.post(url, {
+            "action": "postergar", "version": "0", "motivo": "Postergado para análisis",
             "csrfmiddlewaretoken": token_o,
-        },
-    )
-    assert resp1.status_code == 302
+        })
+    assert inicial.status_code == 302
 
-    # Segunda decisión reintentando con versión vieja v=0
-    resp2 = client_o.post(
-        url,
-        {
-            "action": "aceptar",
-            "version": "0",
-            "motivo": "Intento con versión vieja",
-            "csrfmiddlewaretoken": token_o,
-        },
-    )
-    assert resp2.status_code == 409
+    pantalla = client_o.get(detalle_con_origen)
+    destino, datos = formulario_renderizado(pantalla, url, accion="postergar")
+    assert destino == url
+    assert datos["bandeja"] == origen
+    assert datos["version"] == "1"
+    invalida = client_o.post(destino, datos)
+    assert invalida.status_code == 400
+    assert enlace_renderizado(invalida, "Volver al listado") == lista_con_origen
+    destino, datos = formulario_renderizado(invalida, url, accion="postergar")
+    assert datos["bandeja"] == origen
 
+    with django_capture_on_commit_callbacks(execute=True):
+        concurrente = otro_cliente.post(url, {
+            "action": accion_concurrente, "version": "1", "motivo": "Resultado en otra sesión",
+            "csrfmiddlewaretoken": otro_token,
+        })
+    assert concurrente.status_code == 302
+    avisos_antes = avisos.count()
+    assert avisos_antes == 2
+    borrador = "Propuesta <b>provisoria</b> & anexos"
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        conflicto = client_o.post(destino, {**datos, "motivo": borrador})
+    assert conflicto.status_code == 409
+    assert not callbacks
     solicitud_a.refresh_from_db()
-    assert solicitud_a.estado == EstadoSolicitud.POSTERGADA
-    assert solicitud_a.version == 1
-    assert solicitud_a.decisiones.count() == 1
+    assert (solicitud_a.estado, solicitud_a.version) == (estado_vigente, 2)
+    assert solicitud_a.decisiones.count() == 2
+    assert avisos.count() == avisos_antes
+    html = conflicto.content.decode()
+    assert "No se registró la decisión" in html
+    assert 'data-detail-decision-error tabindex="-1" autofocus' in html
+    assert escape(borrador) in html
+    assert borrador not in html
+    assert enlace_renderizado(conflicto, "Volver al listado") == lista_con_origen
+
+    if estado_vigente == EstadoSolicitud.ACEPTADA:
+        assert "Motivo ingresado" in html
+        assert 'id="decision-solicitud"' not in html
+        assert enlace_renderizado(conflicto, "Cancelar") == detalle_con_origen
+        _, reversion = formulario_renderizado(conflicto, url, accion="revertir")
+        assert reversion["bandeja"] == origen
+        assert reversion["motivo"] == ""
+        return
+
+    assert "Postergar de nuevo" in html
+    destino, reintento = formulario_renderizado(conflicto, url, accion="postergar")
+    assert reintento["version"] == "2"
+    assert reintento["motivo"] == borrador
+    assert reintento["bandeja"] == origen
+    with django_capture_on_commit_callbacks(execute=True):
+        confirmada = client_o.post(destino, reintento, follow=True)
+    assert confirmada.redirect_chain == [(detalle_con_origen, 302)]
+    assert confirmada.status_code == 200
+    assert solicitud_a.decisiones.count() == 3
+    assert solicitud_a.decisiones.latest("fecha", "pk").motivo == borrador
+    assert avisos.count() == avisos_antes + 1
+    assert enlace_renderizado(confirmada, "Volver al listado") == lista_con_origen
 
 
 @pytest.mark.django_db

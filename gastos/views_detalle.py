@@ -65,6 +65,7 @@ from gastos.views_comunes import (
     _enforce_actor,
     _formulario_aporte_documental,
     _marcar_campos_invalidos,
+    _url_detalle_gasto,
 )
 
 
@@ -554,6 +555,7 @@ def _solicitud_detail_context(
         "actor": actor,
         "actores_visibles": actores_visibles,
         "bandeja_actual": bandeja,
+        "url_detalle_con_bandeja": _url_detalle_gasto(solicitud.pk, bandeja=bandeja),
         "tramite_id": f"gastos:{solicitud.pk}",
         "decisiones": decisiones,
         "ultima_decision": ultima_decision,

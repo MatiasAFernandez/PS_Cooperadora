@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static formato_ars %}
 
 {% block title %}Corregir solicitud #{{ solicitud.pk }} — Cooperadora UTN FRRe{% endblock %}
 
@@ -13,13 +13,35 @@
 
 {% block content %}
 <div class="solicitud-detalle nueva-solicitud">
-    {% url 'gastos:detalle' pk=solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver al detalle" only %}
+    {% include "comunes/_page_back.html" with url=url_volver_detalle texto="Volver al detalle" only %}
 
     <header class="ns-head">
-        <h1>Corregir solicitud #{{ solicitud.pk }}</h1>
+        <h1>{% if puede_editar_subsanacion %}Corregir solicitud{% else %}Solicitud{% endif %} #{{ solicitud.pk }}</h1>
+        {% if not conflicto_subsanacion %}
         <p class="ns-subtitle">Actualizá los datos observados y reenviá la solicitud para una nueva evaluación.</p>
+        {% endif %}
     </header>
+
+    {% if conflicto_subsanacion or form.errors %}
+    <div class="form-error-summary" role="alert" tabindex="-1" autofocus data-auto-focus-error>
+        {% if conflicto_subsanacion and puede_editar_subsanacion %}
+            <p>La solicitud cambió mientras editabas. Revisá la observación y los datos vigentes antes de confirmar el reenvío de tu borrador.</p>
+        {% elif conflicto_subsanacion %}
+            <p>La solicitud ya no admite subsanación. Podés copiar tu borrador y volver al detalle.</p>
+        {% else %}
+            <p>Revisá los datos antes de reenviar la solicitud.</p>
+        {% endif %}
+        {% if puede_editar_subsanacion and form.errors %}
+            <ul>
+                {% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
+                {% for err in form.version.errors %}<li>{{ err }}</li>{% endfor %}
+                {% for field in form.visible_fields %}
+                    {% for err in field.errors %}<li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ err }}</a></li>{% endfor %}
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+    {% endif %}
 
     {% if ultima_observacion %}
     <section class="sd-decision-banner sd-decision-banner--warning" aria-labelledby="obs-motivo-heading">
@@ -29,44 +51,35 @@
     </section>
     {% endif %}
 
-    {% if error_subsanacion or form.errors %}
-    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
-        {% if error_subsanacion %}
-            <p>No se pudo completar el reenvío: {{ error_subsanacion }}</p>
-        {% else %}
-            <p>Revisá los datos antes de reenviar la solicitud:</p>
-        {% endif %}
-        {% if form.errors %}
-            <ul>
-                {% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
-                {% for field in form.visible_fields %}
-                    {% for err in field.errors %}<li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ err }}</a></li>{% endfor %}
-                {% endfor %}
-            </ul>
-        {% endif %}
-    </div>
-    {% endif %}
-
-    <section class="sd-card" aria-labelledby="datos-fijos-heading">
-        <h2 id="datos-fijos-heading" class="sd-h2">Datos inmutables del trámite</h2>
+    <section class="sd-card" aria-labelledby="datos-tramite-heading">
+        <h2 id="datos-tramite-heading" class="sd-h2">{% if conflicto_subsanacion and puede_editar_subsanacion %}Datos vigentes de la solicitud{% else %}Datos del trámite{% endif %}</h2>
         <dl class="kv-list">
             <div><dt>Número</dt><dd class="font-tabular">#{{ solicitud.pk }}</dd></div>
             <div><dt>Modalidad</dt><dd>{{ solicitud.get_tipo_flujo_display }}</dd></div>
             {% if solicitud.unidad_requirente %}<div><dt>Unidad requirente</dt><dd>{{ solicitud.unidad_requirente }}</dd></div>{% endif %}
-            <div><dt>Estado actual</dt><dd><span class="status-pill status-warning">{{ solicitud.get_estado_display }}</span></dd></div>
+            <div><dt>Estado actual</dt><dd>{% if solicitud.estado == "observada" %}<span class="status-pill status-warning">{{ solicitud.get_estado_display }}</span>{% else %}{{ solicitud.get_estado_display }}{% endif %}</dd></div>
+            {% if conflicto_subsanacion and puede_editar_subsanacion %}
+            <div><dt>Concepto</dt><dd class="sd-break">{{ solicitud.concepto }}</dd></div>
+            <div><dt>Importe estimado</dt><dd class="font-tabular">{{ solicitud.monto_estimado|ars }}</dd></div>
+            <div><dt>Centro de costo</dt><dd class="sd-break">{{ solicitud.centro_costo|default:"Sin centro de costo" }}</dd></div>
+            {% endif %}
         </dl>
+        {% if puede_editar_subsanacion %}
         <p class="sd-muted sd-small">
             Si necesitás corregir datos bancarios o archivos respaldatorios, hacelo desde
-            <a href="{% url 'gastos:detalle' pk=solicitud.pk %}?abrir=transferencia#datos-transferencia">Datos de transferencia</a>
-            o <a href="{% url 'gastos:detalle' pk=solicitud.pk %}?abrir=respaldo#cargar-respaldo">Documentos del trámite</a>.
+            <a href="{{ url_datos_transferencia }}">Datos de transferencia</a>
+            o <a href="{{ url_documentos }}">Documentos del trámite</a>.
         </p>
+        {% endif %}
     </section>
 
     <section class="ns-section" aria-labelledby="form-corregir-heading">
-        <h2 id="form-corregir-heading" class="sd-h2">Datos a corregir</h2>
+        <h2 id="form-corregir-heading" class="sd-h2">{% if conflicto_subsanacion %}Borrador de corrección{% else %}Datos a corregir{% endif %}</h2>
+        {% if puede_editar_subsanacion %}
         <form method="post" action="{% url 'gastos:corregir' pk=solicitud.pk %}" novalidate>
             {% csrf_token %}
             {{ form.version }}
+            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
 
             <div class="ns-grid-primary">
                 <div class="ns-field{% if form.concepto.errors %} has-error{% endif %}">
@@ -104,13 +117,20 @@
             </div>
 
             <div class="sd-actions">
-                <button type="submit" class="btn btn-primary">Guardar y reenviar</button>
-                <a href="{% url 'gastos:detalle' pk=solicitud.pk %}" class="btn btn-secondary">Cancelar</a>
+                <button type="submit" class="btn btn-primary">{% if conflicto_subsanacion %}Confirmar corrección y reenviar{% else %}Guardar y reenviar{% endif %}</button>
+                <a href="{{ url_volver_detalle }}" class="btn btn-secondary">Cancelar</a>
             </div>
         </form>
+        {% else %}
+        <dl class="kv-list">
+            <div><dt>Concepto</dt><dd class="sd-break">{{ form.concepto.value|default:"—" }}</dd></div>
+            <div><dt>Importe estimado</dt><dd class="font-tabular sd-break">{{ form.monto_estimado.value|default:"—" }}</dd></div>
+            <div><dt>Centro de costo</dt><dd class="sd-break">{% firstof form.cleaned_data.centro_costo form.centro_costo.value "Sin centro de costo" %}</dd></div>
+        </dl>
+        {% endif %}
     </section>
 </div>
-{% if error_subsanacion or form.errors %}
+{% if conflicto_subsanacion or form.errors %}
 <script src="{% static 'js/foco_errores.js' %}" defer></script>
 {% endif %}
 <script>

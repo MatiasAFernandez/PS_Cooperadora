@@ -87,7 +87,7 @@
         {% if solicitud.estado == "observada" %}
             {% if puede_corregir_solicitud %}
                 <div class="sd-actions">
-                    <a class="btn {% if puede_reenviar_por_respaldo %}btn-secondary{% else %}btn-primary{% endif %}" href="{% url 'gastos:corregir' pk=solicitud.pk %}">Corregir solicitud</a>
+                    <a class="btn {% if puede_reenviar_por_respaldo %}btn-secondary{% else %}btn-primary{% endif %}" href="{% url 'gastos:corregir' pk=solicitud.pk %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Corregir solicitud</a>
                 </div>
             {% elif es_titular_observada_sin_permiso %}
                 <p class="sd-small">No tenés permiso para corregir y reenviar solicitudes.</p>
@@ -158,7 +158,7 @@
                                     <div class="sd-row-main">{{ item.mensaje }}</div>
                                     <div class="sd-row-actions">
                                         {% if item.tipo_accion == "revision" and item.documento_id and detalle_puede_revisar and puede_ver_revision_documental %}
-                                            <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' item.documento_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">Revisar</a>
+                                            <a class="btn btn-secondary btn-row" href="{% url 'documentos:revision' item.documento_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">Revisar</a>
                                         {% elif item.tipo_accion == "pago" and puede_registrar_pago and pago_provider_configurado and not pago_sin_respaldo_confirmado %}
                                             <a class="btn btn-secondary btn-row" href="{% url 'gastos:pagar' pk=solicitud.pk %}">Registrar pago</a>
                                         {% elif item.tipo_accion == "pago" and pago_sin_respaldo_confirmado and puede_incorporar_documentos and detalle_aporte_form %}
@@ -240,14 +240,16 @@
                 </div>
                 {% with field_error=decision_form.motivo.errors.0 %}
                 {% if error_decision and error_decision != field_error %}
-                <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_decision }}</p></div>
+                <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1" autofocus><p>{{ error_decision }}</p></div>
                 {% endif %}
                 <form method="post" action="{% url 'gastos:decidir' pk=solicitud.pk %}">
                     {% csrf_token %}
-                    <input type="hidden" name="version" value="{{ solicitud.version }}">
+                    <input type="hidden" name="version" value="{{ solicitud.version|unlocalize }}">
+                    {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
                     <div class="sd-field">
                         <label for="id_motivo">Motivo / justificación</label>
-                        <textarea name="motivo" id="id_motivo" rows="3" placeholder="{% if 'observar' in acciones_decision and 'postergar' in acciones_decision %}Obligatorio para observar, postergar o rechazar.{% elif 'observar' in acciones_decision %}Obligatorio para observar o rechazar.{% elif 'postergar' in acciones_decision %}Obligatorio para postergar o rechazar.{% else %}Obligatorio para rechazar.{% endif %} Opcional para aceptar."{% if field_error %} aria-invalid="true" aria-describedby="id_motivo_error"{% endif %}>{{ decision_form.motivo.value|default:'' }}</textarea>
+                        <textarea name="motivo" id="id_motivo" rows="3" placeholder="{% if 'observar' in acciones_decision and 'postergar' in acciones_decision %}Obligatorio para observar, postergar o rechazar.{% elif 'observar' in acciones_decision %}Obligatorio para observar o rechazar.{% elif 'postergar' in acciones_decision %}Obligatorio para postergar o rechazar.{% else %}Obligatorio para rechazar.{% endif %} Opcional para aceptar."{% if field_error %} aria-invalid="true" aria-describedby="id_motivo_error"{% endif %}>
+{{ decision_form.motivo.value|default:'' }}</textarea>
                         {% if field_error %}
                             <div id="id_motivo_error" class="sd-field-error" role="alert"{% if not error_decision or error_decision == field_error %} data-detail-decision-error tabindex="-1"{% endif %}>{{ field_error }}</div>
                         {% endif %}
@@ -266,7 +268,12 @@
                 {% endwith %}
             </section>
             {% elif error_decision %}
-            <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_decision }}</p></div>
+            <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1" autofocus>
+                <p>{{ error_decision }}</p>
+                {% if motivo_decision_ingresado %}
+                <p class="sd-break"><strong>Motivo ingresado</strong><br>{{ motivo_decision_ingresado|linebreaksbr }}</p>
+                {% endif %}
+            </div>
             {% endif %}
 
             {% if reversion_form %}
@@ -281,10 +288,10 @@
                         <p class="sd-muted sd-small">Podés revertir mientras no haya un pago externo registrado ni un cierre administrativo.</p>
                     </div>
                     {% url 'gastos:decidir' pk=solicitud.pk as url_revertir %}
-                    {% url 'gastos:detalle' pk=solicitud.pk as url_cancelar_reversion %}
-                    <form method="post" action="{{ url_revertir }}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">
+                    <form method="post" action="{{ url_revertir }}">
                         {% csrf_token %}
                         {{ reversion_form.version }}
+                        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
                         <div class="sd-field">
                             {{ reversion_form.motivo.label_tag }}
                             {{ reversion_form.motivo }}
@@ -295,7 +302,7 @@
                             {% endif %}
                         </div>
                         <div class="sd-actions">
-                            <a href="{{ url_cancelar_reversion }}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}" class="btn btn-secondary">Cancelar</a>
+                            <a href="{{ url_detalle_con_bandeja }}" class="btn btn-secondary">Cancelar</a>
                             <button class="btn btn-danger" type="submit" name="action" value="revertir" aria-describedby="decision-ayuda-revertir">Confirmar reversión</button>
                         </div>
                     </form>
@@ -499,7 +506,7 @@
                         {% if not version.vigente %}
                             <p class="sd-small sd-replaced-row">
                                 {% if puede_ver_revision_documental %}
-                                    <a href="{% url 'documentos:revision' version.documento_id %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">{{ version.nombre }} · versión {{ version.version }}</a>
+                                    <a href="{% url 'documentos:revision' version.documento_id %}{% if bandeja_actual %}?bandeja={{ bandeja_actual|urlencode }}{% endif %}">{{ version.nombre }} · versión {{ version.version }}</a>
                                 {% else %}
                                     {{ version.nombre }} · versión {{ version.version }}
                                 {% endif %}
