@@ -28,7 +28,6 @@ from gastos.forms import (
 )
 from gastos.models import (
     CierreGasto,
-    DecisionGasto,
     EstadoSolicitud,
     PagoExterno,
     SolicitudGasto,
@@ -48,6 +47,7 @@ from gastos.services import (
     corregir_solicitud_gasto,
     decide_expense,
     evaluar_requisitos_cierre,
+    obtener_observacion_pendiente,
 )
 from gastos.views_comunes import (
     _bandeja_param,
@@ -77,11 +77,10 @@ class SolicitudGastoCorregirView(View):
             raise PermissionDenied("El actor no posee la capacidad 'gastos.presentar'.")
         return solicitud
 
-    def _ultima_observacion(self, solicitud: SolicitudGasto) -> DecisionGasto | None:
+    def _estado_admite_subsanacion(self, solicitud: SolicitudGasto) -> bool:
         return (
-            solicitud.decisiones.filter(estado_resultante=EstadoSolicitud.OBSERVADA)
-            .order_by("-fecha", "-id")
-            .first()
+            solicitud.estado == EstadoSolicitud.OBSERVADA
+            and not PagoExterno.objects.filter(solicitud_id=solicitud.pk).exists()
         )
 
     def _render_form(
@@ -91,10 +90,22 @@ class SolicitudGastoCorregirView(View):
         actor: Any,
         solicitud: SolicitudGasto,
         form: CorregirSolicitudGastoForm,
-        error_subsanacion: str | None = None,
         status: int = 200,
     ) -> HttpResponse:
+        conflicto_subsanacion = status == 409
+        observacion = (
+            obtener_observacion_pendiente(solicitud)
+            if not conflicto_subsanacion or self._estado_admite_subsanacion(solicitud)
+            else None
+        )
+        puede_editar = not conflicto_subsanacion or observacion is not None
+        if conflicto_subsanacion and puede_editar:
+            datos = form.data.copy()
+            datos["version"] = str(solicitud.version)
+            form = CorregirSolicitudGastoForm(data=datos, solicitud=solicitud)
+
         _marcar_campos_invalidos(form)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             self.template_name,
@@ -102,8 +113,20 @@ class SolicitudGastoCorregirView(View):
                 "actor": actor,
                 "solicitud": solicitud,
                 "form": form,
-                "ultima_observacion": self._ultima_observacion(solicitud),
-                "error_subsanacion": error_subsanacion,
+                "ultima_observacion": observacion,
+                "conflicto_subsanacion": conflicto_subsanacion,
+                "puede_editar_subsanacion": puede_editar,
+                "bandeja_actual": bandeja,
+                "url_volver_detalle": _url_detalle_gasto(solicitud.pk, bandeja=bandeja),
+                "url_datos_transferencia": _url_detalle_gasto(
+                    solicitud.pk,
+                    bandeja=bandeja,
+                    abrir="transferencia",
+                    fragment="datos-transferencia",
+                ),
+                "url_documentos": _url_detalle_gasto(
+                    solicitud.pk, bandeja=bandeja, abrir="respaldo", fragment="cargar-respaldo"
+                ),
             },
             status=status,
         )
@@ -115,13 +138,12 @@ class SolicitudGastoCorregirView(View):
         actor = result
 
         solicitud = self._solicitud_titular_autorizada(actor, pk)
-        tiene_pago = PagoExterno.objects.filter(solicitud_id=solicitud.pk).exists()
-        if solicitud.estado != EstadoSolicitud.OBSERVADA or tiene_pago:
+        if not self._estado_admite_subsanacion(solicitud):
             messages.info(
                 request,
                 "La solicitud no admite correcciones en su estado actual.",
             )
-            return redirect(reverse("gastos:detalle", kwargs={"pk": pk}))
+            return redirect(_url_detalle_gasto(pk, bandeja=_bandeja_param(request)))
 
         form = CorregirSolicitudGastoForm(
             solicitud=solicitud,
@@ -145,17 +167,12 @@ class SolicitudGastoCorregirView(View):
 
         solicitud = self._solicitud_titular_autorizada(actor, pk)
         form = CorregirSolicitudGastoForm(request.POST, solicitud=solicitud)
-        tiene_pago = PagoExterno.objects.filter(solicitud_id=solicitud.pk).exists()
-        if solicitud.estado != EstadoSolicitud.OBSERVADA or tiene_pago:
+        if not self._estado_admite_subsanacion(solicitud):
             return self._render_form(
                 request,
                 actor=actor,
                 solicitud=solicitud,
                 form=form,
-                error_subsanacion=(
-                    "No se pudo reenviar la solicitud porque su estado actual no admite "
-                    "subsanación."
-                ),
                 status=409,
             )
 
@@ -183,16 +200,12 @@ class SolicitudGastoCorregirView(View):
                 request, actor=actor, solicitud=solicitud, form=form, status=400
             )
         except (ConcurrencyConflictError, InvalidTransitionError):
-            solicitud.refresh_from_db()
+            solicitud = self._solicitud_titular_autorizada(actor, pk)
             return self._render_form(
                 request,
                 actor=actor,
                 solicitud=solicitud,
                 form=form,
-                error_subsanacion=(
-                    "La solicitud cambió mientras editabas. Revisá el estado actual "
-                    "y volvé a intentar sin sobrescribir otros cambios."
-                ),
                 status=409,
             )
 
@@ -585,6 +598,11 @@ class SolicitudGastoDecidirView(View):
             context = _solicitud_detail_context(
                 actor, solicitud, bandeja=_bandeja_param(request)
             )
+            form = context["decision_form"]
+            if form is not None:
+                form.initial["motivo"] = motivo
+            else:
+                context["motivo_decision_ingresado"] = motivo
             context["error_decision"] = (
                 "No se registró la decisión. Revisá el estado actual de la solicitud "
                 "y las acciones disponibles."

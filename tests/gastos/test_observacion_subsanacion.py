@@ -3,10 +3,12 @@
 from decimal import Decimal
 from threading import Barrier, Thread
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 from django.core import mail
 from django.db import IntegrityError, connections
+from django.http import HttpResponse
 from django.test import Client
 from django.urls import reverse
 
@@ -17,6 +19,7 @@ from gastos.models import (
     DecisionGasto,
     EstadoSolicitud,
     PagoExterno,
+    SolicitudGasto,
     SubsanacionGasto,
     TipoFlujoGasto,
 )
@@ -32,7 +35,7 @@ from gastos.services import (
     validate_decision_content,
 )
 from identidad.services import Actor
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import crear_gasto_sintetico, enlace_renderizado, formulario_renderizado
 
 
 def _actor(user: Any, caps: set[str]) -> Actor:
@@ -285,7 +288,7 @@ def test_centro_costo_inactivo_actual_vs_otro_y_nulo(
 
 
 @pytest.mark.django_db
-def test_vistas_permisos_guardas_409_datos_conservados_y_cronologia(
+def test_vistas_permisos_para_corregir(
     demo_accounts: tuple[dict[str, Any], str],
     create_actor: Any,
 ) -> None:
@@ -345,54 +348,14 @@ def test_vistas_permisos_guardas_409_datos_conservados_y_cronologia(
     client_o.force_login(user_o)
     assert client_o.get(reverse("gastos:corregir", kwargs={"pk": gasto.pk})).status_code == 403
 
-    # POST con versión obsoleta conserva valores en el formulario y responde 409
     client_a = _client_como(user_a, ["gastos.presentar", "gastos.consultar_propias"])
     resp_get_corregir = client_a.get(reverse("gastos:corregir", kwargs={"pk": gasto.pk}))
     assert resp_get_corregir.status_code == 200
     html_corregir = resp_get_corregir.content.decode("utf-8")
     assert 'class="solicitud-detalle nueva-solicitud"' in html_corregir
     assert "solicitud_importe.js" in html_corregir
-    resp_409 = client_a.post(
-        reverse("gastos:corregir", kwargs={"pk": gasto.pk}),
-        data={
-            "version": "0",
-            "concepto": "Papelería resmas x10",
-            "monto_estimado": "1850,00",
-            "centro_costo": "",
-        },
-    )
-    assert resp_409.status_code == 409
-    html_409 = resp_409.content.decode("utf-8")
-    assert "Papelería resmas x10" in html_409
-    assert "1850,00" in html_409
-
-    # POST válido reenvía y aparece en cronología con etiqueta es-AR
-    resp_ok = client_a.post(
-        reverse("gastos:corregir", kwargs={"pk": gasto.pk}),
-        data={
-            "version": "1",
-            "concepto": "Papelería resmas x10",
-            "monto_estimado": "1850,00",
-            "centro_costo": "",
-        },
-    )
-    assert resp_ok.status_code == 302
-
-    # POST inválido sobre solicitud que ya volvió a PRESENTADA responde 409 antes de validar form
-    resp_estado_409 = client_a.post(
-        reverse("gastos:corregir", kwargs={"pk": gasto.pk}),
-        data={"version": "2", "concepto": "", "monto_estimado": "-5"},
-    )
-    assert resp_estado_409.status_code == 409
-
-    resp_det = client_a.get(reverse("gastos:detalle", kwargs={"pk": gasto.pk}))
-    html_det = resp_det.content.decode("utf-8")
-    assert "Subsanación de solicitud" in html_det
-    assert "1.850,00" in html_det
-
     # Con PagoExterno existente nunca puede corregir
-    gasto.estado = EstadoSolicitud.OBSERVADA
-    gasto.save(update_fields=["estado"])
+    gasto.refresh_from_db()
     PagoExterno.objects.create(
         solicitud=gasto,
         importe=Decimal("1000.00"),
@@ -405,6 +368,144 @@ def test_vistas_permisos_guardas_409_datos_conservados_y_cronologia(
     )
     actor_a = _actor(user_a, {"gastos.presentar", "gastos.consultar_propias"})
     assert puede_corregir_solicitud(actor_a, gasto) is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("sigue_observada", [True, False], ids=["observada-de-nuevo", "revertida"])
+def test_conflicto_de_subsanacion_conserva_borrador_y_bandeja(
+    demo_accounts: tuple[dict[str, Any], str],
+    csrf_auth_client: Any,
+    django_capture_on_commit_callbacks: Any,
+    settings: Any,
+    sigue_observada: bool,
+) -> None:
+    settings.AVISOS_EMAIL_ENABLED = False
+    cuentas, _ = demo_accounts
+    decisor = _actor(cuentas["demo_o"], {"gastos.decidir", "gastos.consultar_todas"})
+    centro_actual = CentroCosto.objects.create(codigo="bloque6-taller", nombre="Taller sintético")
+    centro_borrador = CentroCosto.objects.create(codigo="bloque6-aula", nombre="Aula sintética")
+    gasto = crear_gasto_sintetico(
+        solicitante=cuentas["demo_a"], concepto="Papelería", monto_estimado=Decimal("1200.00"),
+        centro_costo=centro_actual,
+    )
+    avisos = Aviso.objects.filter(solicitud_id=gasto.pk)
+    cliente, _ = csrf_auth_client(cuentas["demo_a"])
+
+    def decidir(accion: str, version: int, motivo: str) -> SolicitudGasto:
+        with django_capture_on_commit_callbacks(execute=True):
+            return decide_expense(
+                actor=decisor, solicitud_id=gasto.pk, action=accion,
+                expected_version=version, motivo=motivo,
+            )
+
+    def enviar_sin_escrituras(
+        destino: str, datos: dict[str, str], estado_http: int
+    ) -> HttpResponse:
+        decisiones_antes = gasto.decisiones.count()
+        avisos_antes = avisos.count()
+        with django_capture_on_commit_callbacks(execute=True) as callbacks:
+            respuesta = cliente.post(destino, datos)
+        assert respuesta.status_code == estado_http
+        assert not callbacks
+        assert gasto.decisiones.count() == decisiones_antes
+        assert avisos.count() == avisos_antes
+        assert not gasto.subsanaciones.exists()
+        return respuesta
+
+    original = "Especificar cantidad"
+    decidir("observar", 0, original)
+    origen = urlencode({
+        "q": "papelería & resmas", "estado": "observada", "periodo": "mes",
+        "mes": "12", "anio": "2026", "page": "2",
+    })
+    query = urlencode({"bandeja": origen})
+    detalle = reverse("gastos:detalle", args=[gasto.pk])
+    detalle_con_origen = f"{detalle}?{query}"
+    lista_con_origen = f"{reverse('gastos:lista')}?{origen}"
+    corregir = reverse("gastos:corregir", args=[gasto.pk])
+
+    enlace_corregir = enlace_renderizado(cliente.get(detalle_con_origen), "Corregir solicitud")
+    assert enlace_corregir == f"{corregir}?{query}"
+    pantalla = cliente.get(enlace_corregir)
+    destino, datos = formulario_renderizado(pantalla, corregir)
+    assert destino == corregir
+    assert datos["version"] == "1"
+    assert datos["bandeja"] == origen
+    assert enlace_renderizado(pantalla, "Cancelar") == detalle_con_origen
+    for texto, abrir, ancla in (
+        ("Datos de transferencia", "transferencia", "datos-transferencia"),
+        ("Documentos del trámite", "respaldo", "cargar-respaldo"),
+    ):
+        enlace = enlace_renderizado(pantalla, texto)
+        assert enlace == f"{detalle}?abrir={abrir}&{query}#{ancla}"
+
+    borrador = "Papelería resmas x10"
+    datos.update(concepto=borrador, monto_estimado="-5", centro_costo=str(centro_borrador.pk))
+    invalida = enviar_sin_escrituras(destino, datos, 400)
+    cancelar = enlace_renderizado(invalida, "Cancelar")
+    assert cancelar == detalle_con_origen
+    assert enlace_renderizado(cliente.get(cancelar), "Volver al listado") == lista_con_origen
+    destino, datos = formulario_renderizado(invalida, corregir)
+    assert datos["bandeja"] == origen
+    datos["monto_estimado"] = "1850,00"
+
+    decidir("revertir", 1, "Revisar la observación inicial")
+    if sigue_observada:
+        decidir("observar", 2, "Adjuntar un detalle actualizado")
+    conflicto = enviar_sin_escrituras(destino, datos, 409)
+    html = conflicto.content.decode()
+    assert original not in html
+    assert borrador in html
+    assert enlace_renderizado(conflicto, "Volver al detalle") == detalle_con_origen
+    if not sigue_observada:
+        assert "Estado actual</dt><dd>Presentada" in html
+        assert "Observación vigente" not in html
+        assert f'action="{corregir}"' not in html
+        assert "1850,00" in html
+        assert centro_borrador.nombre in html
+        enviar_sin_escrituras(destino, {**datos, "monto_estimado": "-5"}, 409)
+        assert cliente.get(enlace_corregir)["Location"] == detalle_con_origen
+        assert enlace_renderizado(cliente.get(detalle_con_origen), "Volver al listado") == (
+            lista_con_origen
+        )
+        return
+
+    assert "Adjuntar un detalle actualizado" in html
+    assert "Datos vigentes de la solicitud" in html
+    assert f">{gasto.concepto}</dd>" in html
+    assert "1.200,00" in html
+    assert f">{centro_actual.nombre}</dd>" in html
+    assert "Confirmar corrección y reenviar" in html
+    destino, reintento = formulario_renderizado(conflicto, corregir)
+    assert reintento["version"] == "3"
+    assert reintento["concepto"] == borrador
+    assert reintento["monto_estimado"] == "1850,00"
+    assert reintento["centro_costo"] == str(centro_borrador.pk)
+    assert reintento["bandeja"] == origen
+    assert enlace_renderizado(conflicto, "Cancelar") == detalle_con_origen
+
+    # La versión del 409 también queda obsoleta si hay otro cambio antes de confirmar.
+    decidir("revertir", 3, "Actualizar el pedido de corrección")
+    vigente = decidir("observar", 4, "Confirmar cantidad y centro de costo")
+    otro_conflicto = enviar_sin_escrituras(destino, reintento, 409)
+    assert "Confirmar cantidad y centro de costo" in otro_conflicto.content.decode()
+    destino, reintento = formulario_renderizado(otro_conflicto, corregir)
+    assert reintento["version"] == str(vigente.version)
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        guardada = cliente.post(destino, reintento, follow=True)
+    assert guardada.redirect_chain == [(detalle_con_origen, 302)]
+    assert guardada.status_code == 200
+    assert len(callbacks) == 1
+    assert gasto.decisiones.count() == 5
+    subsanacion = gasto.subsanaciones.get()
+    assert subsanacion.decision_observacion.motivo == "Confirmar cantidad y centro de costo"
+    assert subsanacion.concepto_nuevo == borrador
+    assert subsanacion.centro_costo_nuevo_id == centro_borrador.pk
+    aviso = avisos.get(tipo=TipoAviso.SOLICITUD_GASTO_CORREGIDA)
+    assert (aviso.origen_gasto_id, aviso.destinatario_id) == (subsanacion.pk, decisor.subject_id)
+    assert "Subsanación de solicitud" in guardada.content.decode()
+    assert "1.850,00" in guardada.content.decode()
+    assert enlace_renderizado(guardada, "Volver al listado") == lista_con_origen
 
 
 @pytest.mark.django_db

@@ -53,8 +53,13 @@ La observación permite al titular subsanar los datos de la solicitud o su respa
   de envíos se describen en la [guía de Avisos de Gastos](../guides/avisos-web-gastos.md).
 - El detalle muestra el motivo vigente y **Corregir solicitud** para el titular
   habilitado. **Reenviar a revisión** es un formulario propio en **Respaldo comercial**,
-  funciona sin JavaScript y conserva el retorno a la bandeja. El formulario de
-  edición conserva los valores ingresados ante `400` y `409`.
+  funciona sin JavaScript y conserva el retorno a la bandeja. La edición conserva
+  el origen al guardar, cancelar y recuperarse de un error.
+- La edición conserva el borrador ante `400` y `409`. Si el gasto todavía admite
+  subsanación tras un conflicto, muestra la observación y los datos vigentes para
+  que el titular confirme el reenvío del borrador sobre la versión que revisó.
+  Si el gasto ya no admite subsanación, muestra el estado actual, el borrador
+  copiable y el enlace al detalle. Cada reintento comprueba la versión en el servicio.
 - Verificar por HTTP el aporte y el reemplazo seguidos de confirmación, el rechazo
   de respaldos anteriores o ajenos, el permiso, la versión obsoleta y el reenvío
   repetido. Comprobar que se conserven los datos de la solicitud y que haya una sola

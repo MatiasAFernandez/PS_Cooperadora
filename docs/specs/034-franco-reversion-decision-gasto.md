@@ -39,6 +39,10 @@ nuevo motivo en **Postergar de nuevo**.
   versión y registra otra `DecisionGasto` en la misma transacción. El detalle
   muestra el motivo más reciente y el historial conserva los anteriores.
   La nueva decisión puede generar su propio aviso según SPEC-030.
+- Ante un `409` de una decisión común, el detalle muestra el estado y las acciones
+  vigentes. El motivo ingresado se puede editar si queda alguna acción común y se
+  puede copiar si ya no queda ninguna. Cada nuevo intento requiere elegir la acción.
+  Las decisiones y la reversión conservan el regreso a la bandeja de origen.
 
 ## Aceptación
 

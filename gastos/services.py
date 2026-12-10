@@ -120,6 +120,7 @@ __all__ = [
     "limite_mora_gastos",
     "obtener_base_imponible_atp",
     "obtener_deuda_documental_por_titular",
+    "obtener_observacion_pendiente",
     "obtener_parametro_decimal",
     "puede_cerrar_solicitud",
     "puede_corregir_solicitud",
@@ -551,6 +552,19 @@ def puede_corregir_solicitud(actor: Any, solicitud: SolicitudGasto | None) -> bo
     return visible_expenses(actor).filter(pk=solicitud.pk).exists()
 
 
+def obtener_observacion_pendiente(solicitud: SolicitudGasto) -> DecisionGasto | None:
+    """Devuelve la última decisión si es una observación aún sin subsanar."""
+    ultima_decision = solicitud.decisiones.order_by("-fecha", "-id").first()
+    if (
+        ultima_decision is None
+        or ultima_decision.solicitud_id != solicitud.pk
+        or ultima_decision.estado_resultante != EstadoSolicitud.OBSERVADA
+        or SubsanacionGasto.objects.filter(decision_observacion=ultima_decision).exists()
+    ):
+        return None
+    return ultima_decision
+
+
 def _validar_centro_costo_subsanacion(
     centro_costo: Any,
     centro_actual_id: int | None,
@@ -651,13 +665,8 @@ def corregir_solicitud_gasto(
             "No se puede corregir una solicitud que ya registra un pago externo."
         )
 
-    ultima_decision = solicitud.decisiones.order_by("-fecha", "-id").first()
-    if (
-        ultima_decision is None
-        or ultima_decision.solicitud_id != solicitud.pk
-        or ultima_decision.estado_resultante != EstadoSolicitud.OBSERVADA
-        or SubsanacionGasto.objects.filter(decision_observacion=ultima_decision).exists()
-    ):
+    ultima_decision = obtener_observacion_pendiente(solicitud)
+    if ultima_decision is None:
         raise InvalidTransitionError(
             "No existe una observación vigente pendiente de subsanar para esta solicitud."
         )
