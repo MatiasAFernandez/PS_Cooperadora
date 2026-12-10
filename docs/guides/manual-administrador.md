@@ -67,7 +67,7 @@ aprueba, verifica ni reactiva una cuenta.
 
 ## Bloqueos y suspensión
 
-![Listado de Permisos con una cuenta de ejemplo habilitada en Facturación y con excepción por urgencia en Gastos.](manuales-img/administrador.png)
+![Listado de Permisos filtrado por una cuenta de ejemplo con Gastos y Facturación habilitados.](manuales-img/administrador.png)
 
 *Ejemplo con datos ficticios. Revisá el nombre y el correo antes de guardar una medida.*
 
