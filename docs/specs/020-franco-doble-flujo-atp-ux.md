@@ -27,6 +27,29 @@ El contador refleja los pendientes de la cuenta. Con pendientes, el texto usa
 el color de aviso y el fondo amarillo aparece al seleccionar la pestaña. Con
 cero pendientes, incluido el acceso de solo lectura, la pestaña queda neutra.
 
+### Respaldos comerciales por revisar
+
+Con `documentos.revisar`, `documentos.consultar_metadatos` y acceso al gasto y al
+documento, **Requieren atención** y **Cualquier pendiente** incluyen los gastos abiertos
+con al menos un presupuesto o proforma, factura de proveedor o ticket no fiscal vigente
+sin revisión registrada. Cada gasto cuenta una vez, incluso si ya se pagó. Se excluyen
+los gastos cerrados o rechazados, las versiones reemplazadas, los anexos, los comprobantes
+de pago y las constancias ATP. Cualquiera de los tres resultados de revisión resuelve el
+pendiente de esa versión. Un reemplazo vigente sin revisión vuelve a contar.
+
+El filtro **Revisión documental pendiente** acota la bandeja a estos gastos. La pestaña
+cuenta la unión de pendientes antes de aplicar filtros. La fila y la vista rápida muestran
+el pendiente documental. **Revisar respaldos** abre la sección **Respaldo comercial** del
+detalle cuando se aplica el filtro documental o ése es el único pendiente operativo.
+Si hay otros pendientes en la vista general, se conserva la acción principal de la fila.
+El retorno al listado recupera los filtros de origen.
+
+**Inicio** usa el mismo conteo y enlaza al filtro. **Gastos con respaldos por revisar**
+ocupa un lugar libre o reemplaza el último indicador informativo. Si los cuatro indicadores
+son operativos, el conteo aparece en el acceso directo **Revisar respaldos**. Con cero es
+neutro. La revisión conserva el [contrato documental](../contracts/revision-documental-i2.md).
+La deuda de factura definitiva se calcula según la regla de rendición de esta especificación.
+
 ---
 
 ## 1. Problema y valor

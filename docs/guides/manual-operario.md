@@ -92,11 +92,19 @@ cualquier corrección de pago o de documentos.
 
 ## Revisar documentos
 
+Para revisar respaldos comerciales de Gastos, entrá desde **Gastos con respaldos por
+revisar** o **Revisar respaldos** en **Inicio**. También podés abrir **Requieren atención**
+en Gastos y elegir **Revisión documental pendiente**. El conteo indica cuántos gastos
+tienen al menos un respaldo vigente sin revisar, incluidos los ya pagados que siguen
+abiertos. Elegí **Revisar respaldos** para ir directo a **Respaldo comercial**. Al volver
+a la bandeja, se recuperan los filtros que usaste.
+
 1. Abrí **Revisar** desde el respaldo del trámite. Usá **Ver archivo** o la descarga si tu
    perfil la permite. Cotejá el archivo con la solicitud o el movimiento asociado.
 2. Registrá **Aceptado**, **Observado** o **Rechazado**. Para observar o rechazar, explicá qué
    falta o qué debe cambiar. Una versión reemplazada conserva su historial y la nueva requiere
-   su propia revisión.
+   su propia revisión. Si era el último respaldo sin revisar, el gasto sale del filtro
+   documental hasta que se incorpore otro respaldo sin revisar.
 3. Si aparece **Archivo idéntico en otro gasto**, revisá la coincidencia antes de decidir. Abrí
    el otro trámite desde el aviso si tu perfil lo permite. La coincidencia identifica archivos
    iguales y requiere evaluación del caso.

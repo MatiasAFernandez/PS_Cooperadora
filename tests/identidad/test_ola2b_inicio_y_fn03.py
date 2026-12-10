@@ -8,6 +8,8 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlencode
+from uuid import uuid4
 
 import pytest
 from django.conf import settings
@@ -21,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from avisos.models import Aviso, TipoAviso
+from documentos.models import Documento, RevisionDocumento
 from documentos.revision import revisar
 from facturacion.cobros import registrar_cobro, verificar_cobro
 from facturacion.comprobantes import registrar_comprobante
@@ -31,13 +34,21 @@ from facturacion.workflow import (
     observar_solicitud_facturacion,
     presentar_solicitud_facturacion,
 )
-from gastos.models import DecisionGasto, EstadoSolicitud, PagoExterno, TipoFlujoGasto
+from gastos.models import (
+    CierreGasto,
+    DecisionGasto,
+    EstadoSolicitud,
+    PagoExterno,
+    SolicitudGasto,
+    TipoFlujoGasto,
+)
 from identidad.datos_usuarios import editar_datos_cuenta, generar_referencia_edicion
 from identidad.inicio import contexto_inicio
 from identidad.models import CambioDatosCuentaLocal, CuentaLocal
 from identidad.services import Actor, actor_para_usuario
 from identidad.tokens_local import token_recuperacion_local
 from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_pagos import pdf_comprobante
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -106,6 +117,35 @@ def _registrar_pago_sin_factura(solicitud: Any, sufijo: str) -> PagoExterno:
         referencia_documental=f"doc-ref-2b-{sufijo}",
         huella_idempotencia=f"huella-2b-{sufijo}",
     )
+
+
+def _respaldo_gasto(
+    gasto: SolicitudGasto,
+    tipo: str = Documento.Tipo.FACTURA_PROVEEDOR,
+    *,
+    reemplaza: Documento | None = None,
+) -> Documento:
+    datos_version = (
+        {"serie": reemplaza.serie, "version": reemplaza.version + 1, "reemplaza": reemplaza}
+        if reemplaza else {}
+    )
+    return Documento.objects.create(
+        solicitud_gasto=gasto,
+        tramite_base=gasto.tramite_base,
+        tipo=tipo,
+        procedencia=Documento.Procedencia.SOLICITANTE,
+        autor_id=gasto.solicitante_id,
+        archivo=f"documentos/{uuid4().hex}",
+        nombre_original=f"{tipo.lower()}-sintetico.pdf",
+        formato="application/pdf",
+        tamano=128,
+        sha256="a" * 64,
+        **datos_version,
+    )
+
+
+def _url_revision_documental() -> str:
+    return f"{reverse('gastos:lista')}?atencion=1&pendiente=revision_documental"
 
 
 def _crear_facturacion(user: Any) -> Any:
@@ -832,6 +872,270 @@ def test_inicio_sin_n_mas_1_en_consultas(
     with django_assert_max_num_queries(10):
         resp_f = c_full.get(reverse("cuentas:inicio"))
     assert resp_f.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("grupos", "presentacion", "total"),
+    [
+        (("gastos_lectura", "documentos_metadatos", "documentos_revision"), "reemplazo", 2),
+        (("gastos_solicitante", "documentos_metadatos", "documentos_revision"), "propias", 1),
+        (
+            (
+                "gastos_solicitante", "facturacion_lectura", "documentos_metadatos",
+                "documentos_revision",
+            ),
+            "libre", 1,
+        ),
+        (("gastos_lectura", "documentos_metadatos"), "oculta", 0),
+        (("gastos_lectura", "documentos_revision"), "oculta", 0),
+        (("facturacion_lectura", "documentos_metadatos", "documentos_revision"), "oculta", 0),
+        (
+            (
+                "gastos_operacion", "gastos_pago", "facturacion_operacion", "local_administracion",
+                "documentos_aporte", "documentos_metadatos", "documentos_revision",
+            ),
+            "acceso", 2,
+        ),
+    ],
+)
+def test_inicio_revision_documental_segun_perfil(settings, grupos, presentacion, total):
+    settings.LOCAL_IDENTITY_ENABLED = True
+    cuenta = _crear_cuenta_local("perfil_revision", "Perfil sintético", grupos=grupos)
+    otra = _crear_cuenta_local("otra_revision", "Otro titular sintético")
+    propio = crear_gasto_sintetico(solicitante=cuenta.user)
+    ajeno = crear_gasto_sintetico(solicitante=otra.user)
+    cliente = Client()
+    cliente.force_login(cuenta.user)
+    url_inicio = reverse("cuentas:inicio")
+    url_revision = _url_revision_documental()
+
+    inicial = cliente.get(url_inicio)
+    if presentacion == "acceso":
+        assert 'inicio-card-badge--neutral font-tabular" aria-label="0 pendientes"' in (
+            inicial.content.decode()
+        )
+    elif presentacion != "oculta":
+        indicador = next(k for k in inicial.context["kpis_inicio"] if k["url"] == url_revision)
+        assert (indicador["valor"], indicador["tono"]) == (0, "neutral")
+
+    _respaldo_gasto(propio)
+    doc_ajeno = _respaldo_gasto(ajeno)
+    inicio = cliente.get(url_inicio)
+    indicadores = {k["clave"]: k for k in inicio.context["kpis_inicio"]}
+    acceso = next((t for t in inicio.context["tarjetas_inicio"] if t["url"] == url_revision), None)
+    bandeja = cliente.get(url_revision)
+    assert bandeja.context["page_obj"].paginator.count == total
+    if presentacion == "oculta":
+        assert "gastos_revision_documental" not in indicadores
+        assert acceso is None
+        assert bandeja.context["filtro_form"].has_error("pendiente", "invalid_choice")
+    elif presentacion == "acceso":
+        assert set(indicadores) == {
+            "gastos_por_decidir", "gastos_listos_para_pagar", "facturacion_por_emitir",
+            "cuentas_altas_pendientes",
+        }
+        assert acceso["titulo"] == "Revisar respaldos"
+        assert acceso["badge"] == total
+    else:
+        indicador = indicadores["gastos_revision_documental"]
+        assert indicador["etiqueta"] == "Gastos con respaldos por revisar"
+        assert (indicador["url"], indicador["valor"], indicador["tono"]) == (
+            url_revision, total, "warn",
+        )
+        assert len(indicadores) == 4
+        assert acceso is None
+        if presentacion == "reemplazo":
+            assert set(indicadores) == {
+                "gastos_presentados", "gastos_aceptados", "avisos_sin_leer",
+                "gastos_revision_documental",
+            }
+            assert tuple(bandeja.context["filtro_form"].fields["pendiente"].choices)[2:] == (
+                ("revision_documental", "Revisión documental pendiente"),
+            )
+        if presentacion in {"propias", "libre"}:
+            assert {s.pk for s in bandeja.context["solicitudes"]} == {propio.pk}
+            assert cliente.get(reverse("gastos:detalle", args=[ajeno.pk])).status_code == 404
+            url_ajeno = reverse("documentos:revision", args=[doc_ajeno.pk])
+            assert cliente.get(url_ajeno).status_code == 404
+
+
+def test_bandeja_revision_documental_union_y_retorno(settings):
+    settings.LOCAL_IDENTITY_ENABLED = True
+    revisor = _crear_cuenta_local(
+        "rev_bandeja", "Revisor sintético",
+        grupos=("gastos_operacion", "documentos_metadatos", "documentos_revision"),
+    )
+    titular = _crear_cuenta_local("rev_bandeja_titular", "Titular sintético")
+    mixto = crear_gasto_sintetico(solicitante=titular.user, concepto="Insumos de laboratorio")
+    _respaldo_gasto(mixto, Documento.Tipo.PRESUPUESTO_PROFORMA)
+    _respaldo_gasto(mixto, Documento.Tipo.TICKET_NO_FISCAL)
+    decision = crear_gasto_sintetico(solicitante=titular.user, concepto="Sólo decisión")
+    pagado = crear_gasto_sintetico(
+        solicitante=titular.user, estado=EstadoSolicitud.ACEPTADA, concepto="Compra de equipos",
+        tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+    )
+    _registrar_pago_sin_factura(pagado, "revision-pagado")
+    factura = _respaldo_gasto(pagado)
+    cliente = Client()
+    cliente.force_login(revisor.user)
+    url_lista = reverse("gastos:lista")
+
+    general = cliente.get(url_lista, {"atencion": "1", "pendiente": "cualquiera"})
+    filas = {s.pk: s for s in general.context["solicitudes"]}
+    assert set(filas) == {mixto.pk, decision.pk, pagado.pk}
+    assert general.context["total_atencion"] == 3
+    assert filas[mixto.pk].accion_bandeja == "Revisar solicitud"
+    assert filas[mixto.pk].revision_documental_bandeja is True
+    assert filas[pagado.pk].accion_bandeja == "Revisar respaldos"
+    panel = general.content.decode().split(f'id="resumen-{mixto.pk}"', 1)[1].split("</dialog>")[0]
+    assert "Revisión documental pendiente" in panel
+    assert "Pendiente de decisión" in panel
+
+    revision = cliente.get(_url_revision_documental())
+    assert {s.pk for s in revision.context["solicitudes"]} == {mixto.pk, pagado.pk}
+    assert all(s.accion_bandeja == "Revisar respaldos" for s in revision.context["solicitudes"])
+
+    filtros = {
+        "atencion": "1", "q": "equipos", "estado": "pagada", "pendiente": "revision_documental",
+        "periodo": "anio", "anio": str(timezone.localdate().year),
+    }
+    retorno = urlencode(filtros)
+    filtrada = cliente.get(url_lista, filtros)
+    assert filtrada.context["total_atencion"] == 3
+    assert [s.pk for s in filtrada.context["solicitudes"]] == [pagado.pk]
+    todas = cliente.get(filtrada.context["url_tab_todas"])
+    assert todas.context["url_tab_atencion"] == f"{url_lista}?{retorno}"
+
+    query_detalle = urlencode({"bandeja": retorno})
+    url_detalle = f"{reverse('gastos:detalle', args=[pagado.pk])}?{query_detalle}"
+    html = filtrada.content.decode()
+    assert html.count(f'href="{url_detalle}#respaldo-documental"') == 2
+    detalle = cliente.get(url_detalle)
+    assert detalle.status_code == 200
+    html_detalle = detalle.content.decode()
+    url_factura = reverse("documentos:revision", args=[factura.pk])
+    assert f'href="{url_factura}?{query_detalle}">Revisar</a>' in html_detalle
+    assert f'href="{url_lista}?{retorno.replace("&", "&amp;")}"' in html_detalle
+
+
+@pytest.mark.parametrize("resultado", RevisionDocumento.Resultado.values)
+def test_revision_registrada_y_reemplazo_recalculan_pendiente(settings, tmp_path, resultado):
+    settings.LOCAL_IDENTITY_ENABLED = True
+    settings.DOCUMENT_STORAGE_ROOT = tmp_path / "privado"
+    revisor = _crear_cuenta_local(
+        "rev_resultado", "Revisor sintético",
+        grupos=(
+            "gastos_lectura", "documentos_revision", "documentos_metadatos", "documentos_aporte",
+        ),
+    )
+    titular = _crear_cuenta_local("rev_resultado_titular", "Titular sintético")
+    gasto = crear_gasto_sintetico(solicitante=titular.user)
+    anterior = _respaldo_gasto(gasto)
+    cliente = Client()
+    cliente.force_login(revisor.user)
+    url = _url_revision_documental()
+    assert cliente.get(url).context["page_obj"].paginator.count == 1
+
+    revision = cliente.post(
+        reverse("documentos:revision", args=[anterior.pk]),
+        {"resultado": resultado, "motivo": "Revisión sintética", "revision_esperada": "0"},
+    )
+    assert revision.status_code == 302
+    assert anterior.revisiones.get().resultado == resultado
+    assert cliente.get(url).context["page_obj"].paginator.count == 0
+    detalle = cliente.get(reverse("gastos:detalle", args=[gasto.pk])).content.decode()
+    assert "Revisión documental pendiente" not in detalle
+
+    reemplazo = cliente.post(
+        reverse("gastos:documentos", args=[gasto.pk]),
+        {
+            "tipo": anterior.tipo, "procedencia": Documento.Procedencia.INTERNO_COOPERADORA,
+            "reemplaza_id": anterior.pk, "archivo": pdf_comprobante("respaldo-nuevo.pdf"),
+            "origen_aporte": "detalle",
+        },
+    )
+    assert reemplazo.status_code == 302
+    assert not anterior.sucesor.revisiones.exists()
+    assert cliente.get(url).context["page_obj"].paginator.count == 1
+
+
+def test_revision_documental_excluye_tipos_versiones_y_estados(settings):
+    settings.LOCAL_IDENTITY_ENABLED = True
+    revisor = _crear_cuenta_local(
+        "rev_exclusion", "Revisor sintético",
+        grupos=("gastos_lectura", "documentos_metadatos", "documentos_revision"),
+    )
+    titular = _crear_cuenta_local("rev_exclusion_titular", "Titular sintético")
+    gasto = crear_gasto_sintetico(solicitante=titular.user)
+    for tipo in (
+        Documento.Tipo.ANEXO_SOLICITUD, Documento.Tipo.COMPROBANTE_PAGO,
+        Documento.Tipo.CONSTANCIA_RETENCION_ATP,
+    ):
+        _respaldo_gasto(gasto, tipo)
+    anterior = _respaldo_gasto(gasto)
+    actual = _respaldo_gasto(gasto, reemplaza=anterior)
+    RevisionDocumento.objects.create(documento=actual, resultado="ACEPTADO", actor=revisor.user)
+
+    rechazado = crear_gasto_sintetico(solicitante=titular.user, estado=EstadoSolicitud.RECHAZADA)
+    _respaldo_gasto(rechazado)
+    cerrado = crear_gasto_sintetico(solicitante=titular.user, estado=EstadoSolicitud.ACEPTADA)
+    factura = _respaldo_gasto(cerrado)
+    bancario = _respaldo_gasto(cerrado, Documento.Tipo.COMPROBANTE_PAGO)
+    _respaldo_gasto(cerrado, Documento.Tipo.TICKET_NO_FISCAL)
+    pago = PagoExterno.objects.create(
+        solicitud=cerrado, monto_bruto=cerrado.monto_estimado, importe=cerrado.monto_estimado,
+        comprobante_bancario=bancario, referencia_documental=str(factura.referencia_version),
+        fecha_pago=timezone.localdate(), huella_idempotencia="huella-revision-cerrado",
+    )
+    CierreGasto.objects.create(
+        solicitud=cerrado, actor=revisor.user, pago_version=pago.version,
+        documento_fiscal=factura,
+        revision_fiscal=RevisionDocumento.objects.create(
+            documento=factura, resultado="ACEPTADO", actor=revisor.user,
+        ),
+        documento_comprobante_pago=bancario,
+        revision_comprobante_pago=RevisionDocumento.objects.create(
+            documento=bancario, resultado="ACEPTADO", actor=revisor.user,
+        ),
+    )
+    cliente = Client()
+    cliente.force_login(revisor.user)
+    respuesta = cliente.get(_url_revision_documental())
+    assert respuesta.context["total_atencion"] == 0
+    assert not respuesta.context["solicitudes"]
+
+
+def test_inicio_y_bandeja_revision_documental_mantienen_consultas_constantes(settings):
+    settings.LOCAL_IDENTITY_ENABLED = True
+    revisor = _crear_cuenta_local(
+        "rev_queries", "Revisor sintético",
+        grupos=("gastos_lectura", "documentos_metadatos", "documentos_revision"),
+    )
+    titular = _crear_cuenta_local("rev_queries_titular", "Titular sintético")
+    gasto = crear_gasto_sintetico(solicitante=titular.user)
+    _respaldo_gasto(gasto)
+    cliente = Client()
+    cliente.force_login(revisor.user)
+    url_inicio = reverse("cuentas:inicio")
+    url_bandeja = _url_revision_documental()
+
+    with CaptureQueriesContext(connection) as inicio_antes:
+        assert cliente.get(url_inicio).status_code == 200
+    with CaptureQueriesContext(connection) as bandeja_antes:
+        assert cliente.get(url_bandeja).status_code == 200
+
+    for _ in range(6):
+        nuevo = crear_gasto_sintetico(solicitante=titular.user)
+        _respaldo_gasto(nuevo)
+        _respaldo_gasto(nuevo, Documento.Tipo.TICKET_NO_FISCAL)
+    with CaptureQueriesContext(connection) as inicio_despues:
+        inicio = cliente.get(url_inicio)
+    with CaptureQueriesContext(connection) as bandeja_despues:
+        bandeja = cliente.get(url_bandeja)
+    assert len(inicio_antes) == len(inicio_despues)
+    assert len(bandeja_antes) == len(bandeja_despues)
+    kpi = next(k for k in inicio.context["kpis_inicio"] if k["url"] == url_bandeja)
+    assert kpi["valor"] == bandeja.context["page_obj"].paginator.count == 7
 
 
 def test_fn03_sincronizacion_atomica_http_menu_inicio_y_busqueda_gastos(settings: Any) -> None:

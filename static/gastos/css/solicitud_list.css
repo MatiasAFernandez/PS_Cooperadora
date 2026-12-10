@@ -777,6 +777,10 @@ body:has(.bandeja-panel[open]) {
         flex: 0 0 196px;
     }
 
+    .bandeja-filtros .form-group:has(#id_pendiente option[value="revision_documental"]) {
+        flex-basis: 248px;
+    }
+
     .bandeja-filtros .form-group:has(#id_periodo) {
         flex: 0 0 160px;
     }

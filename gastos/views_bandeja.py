@@ -27,6 +27,7 @@ from gastos.models import (
     EstadoSolicitud,
     RevisionDatosTransferencia,
 )
+from gastos.proyeccion_documental import condicion_revision_documental_pendiente
 from gastos.queries import visible_expenses
 from gastos.rendicion_mensual import puede_descargar_rendicion_mensual
 from gastos.reportes_historicos import resumen_historicos_activos
@@ -125,7 +126,7 @@ class SolicitudGastoListView(View):
         es_operador = puede_decidir or puede_registrar_pago
         puede_presentar = has_capability(actor, "gastos.presentar")
         puede_incorporar = has_capability(actor, "documentos.incorporar")
-        ofrece_atencion = puede_decidir or puede_pagar or puede_presentar
+        revision_documental = condicion_revision_documental_pendiente(actor)
 
         resumen_deuda = verificar_deuda_documental_solicitante(actor) if puede_presentar else None
         deuda_por_solicitud = (
@@ -141,31 +142,27 @@ class SolicitudGastoListView(View):
             pago_externo__constancia_atp__isnull=True,
         )
         condiciones_pendiente: dict[str, Q] = {}
-        atencion = Q(pk__in=[])
         if puede_decidir:
-            decision = en_revision & ~Q(solicitante_id=actor.subject_id)
-            condiciones_pendiente["decision"] = decision
-            atencion |= decision
+            condiciones_pendiente["decision"] = en_revision & ~Q(solicitante_id=actor.subject_id)
         if puede_pagar:
             condiciones_pendiente["pago"] = sin_pago
             condiciones_pendiente["atp"] = sin_atp
-            atencion |= sin_pago | sin_atp
         if puede_presentar:
-            deuda_q = Q(pk__in=deuda_por_solicitud)
-            subsanacion_q = Q(
+            condiciones_pendiente["deuda"] = Q(pk__in=deuda_por_solicitud)
+            condiciones_pendiente["subsanacion"] = Q(
                 estado=EstadoSolicitud.OBSERVADA,
                 solicitante_id=actor.subject_id,
                 cierre__isnull=True,
             )
-            condiciones_pendiente["deuda"] = deuda_q
-            condiciones_pendiente["subsanacion"] = subsanacion_q
-            atencion |= deuda_q | subsanacion_q
+        if revision_documental is not None:
+            condiciones_pendiente["revision_documental"] = revision_documental
 
-        cualquier_pendiente = Q(pk__in=[])
+        ofrece_atencion = bool(condiciones_pendiente)
+        atencion = Q(pk__in=[])
         for condicion in condiciones_pendiente.values():
-            cualquier_pendiente |= condicion
-        if condiciones_pendiente:
-            condiciones_pendiente["cualquiera"] = cualquier_pendiente
+            atencion |= condicion
+        if ofrece_atencion:
+            condiciones_pendiente["cualquiera"] = atencion
 
         base_solicitudes = visible_expenses(actor)
         total_atencion = (
@@ -184,10 +181,11 @@ class SolicitudGastoListView(View):
             motivo_bandeja=Subquery(motivo),
             proveedor_titular_vigente=Subquery(ultima_transferencia.values("titular_nombre")[:1]),
             proveedor_cuit_vigente=Subquery(ultima_transferencia.values("identificacion")[:1]),
+            revision_documental_bandeja=(
+                revision_documental if revision_documental is not None else Value(False)
+            ),
         )
         solo_atencion = request.GET.get("atencion") == "1"
-        if solo_atencion:
-            solicitudes = solicitudes.filter(atencion)
         opciones_pendiente = [
             (clave, etiqueta)
             for clave, etiqueta in (
@@ -196,6 +194,7 @@ class SolicitudGastoListView(View):
                 ("pago", "Sin pago registrado"),
                 ("atp", "Constancia ATP pendiente"),
                 ("deuda", "Factura pendiente"),
+                ("revision_documental", "Revisión documental pendiente"),
             )
             if clave in condiciones_pendiente
         ]
@@ -204,6 +203,7 @@ class SolicitudGastoListView(View):
             pendientes=opciones_pendiente,
             incluir_proveedor=puede_registrar_pago or puede_presentar,
         )
+        pendiente = ""
         if filtro_form.is_valid():
             solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
             estado = filtro_form.cleaned_data["estado"]
@@ -269,6 +269,8 @@ class SolicitudGastoListView(View):
             pendiente = filtro_form.cleaned_data["pendiente"]
             if pendiente:
                 solicitudes = solicitudes.filter(condiciones_pendiente[pendiente])
+            elif solo_atencion:
+                solicitudes = solicitudes.filter(atencion)
         else:
             solicitudes = solicitudes.none()
 
@@ -328,6 +330,12 @@ class SolicitudGastoListView(View):
                     s.pendiente_bandeja = "Constancia ATP pendiente"
                     s.accion_bandeja = "Ver pago"
                     s.ancla_bandeja = "#pago-externo"
+            if s.revision_documental_bandeja and (
+                pendiente == "revision_documental"
+                or (s.accion_bandeja == "Ver detalle" and not s.deuda_documental_bandeja)
+            ):
+                s.accion_bandeja = "Revisar respaldos"
+                s.ancla_bandeja = "#respaldo-documental"
 
         parametros = request.GET.copy()
         parametros.pop("page", None)
@@ -352,6 +360,12 @@ class SolicitudGastoListView(View):
                 {EstadoSolicitud.OBSERVADA, EstadoSolicitud.ACEPTADA, "pagada"}
             )
             pendientes_compatibles_atencion.update({"subsanacion", "deuda"})
+        if revision_documental is not None:
+            estados_compatibles_atencion.update(
+                set(EstadoSolicitud.values) - {EstadoSolicitud.RECHAZADA}
+            )
+            estados_compatibles_atencion.add("pagada")
+            pendientes_compatibles_atencion.add("revision_documental")
         if pendientes_compatibles_atencion and "cualquiera" in condiciones_pendiente:
             pendientes_compatibles_atencion.add("cualquiera")
 

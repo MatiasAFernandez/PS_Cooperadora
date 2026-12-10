@@ -16,6 +16,8 @@ from facturacion.models import (
     SolicitudFacturacion,
 )
 from gastos.models import EstadoSolicitud, SolicitudGasto, TipoFlujoGasto
+from gastos.proyeccion_documental import condicion_revision_documental_pendiente
+from gastos.queries import visible_expenses
 from identidad.models import CuentaLocal
 from identidad.services import Actor
 
@@ -217,6 +219,10 @@ def _avisos_sin_leer(actor: Actor) -> int:
     return int(avisos_autorizados_queryset(actor).filter(leida_en__isnull=True).count())
 
 
+def _url_revision_documental_gastos() -> str:
+    return f"{reverse('gastos:lista')}?atencion=1&pendiente=revision_documental"
+
+
 def _construir_kpi(
     *,
     clave: str,
@@ -240,6 +246,7 @@ def _construir_kpi(
         "etiqueta": etiqueta,
         "valor": valor,
         "url": url,
+        "accionable": accionable,
         "tono": tono_activo if activo else "neutral",
         "estado_texto": texto_activo if activo else estado_neutro,
     }
@@ -518,7 +525,29 @@ def _kpis_y_badges(
             )
         )
 
-    return kpis[:4], badges
+    kpis = kpis[:4]
+    revision_documental = condicion_revision_documental_pendiente(actor)
+    if revision_documental is not None:
+        total = visible_expenses(actor).filter(revision_documental).count()
+        indicador = _construir_kpi(
+            clave="gastos_revision_documental",
+            etiqueta="Gastos con respaldos por revisar",
+            valor=total,
+            url=_url_revision_documental_gastos(),
+            accionable=True,
+            texto_activo="Por revisar",
+        )
+        if len(kpis) < 4:
+            kpis.append(indicador)
+        else:
+            for indice in reversed(range(len(kpis))):
+                if not kpis[indice]["accionable"]:
+                    kpis[indice] = indicador
+                    break
+            else:
+                badges["gastos_revision_documental"] = total
+
+    return kpis, badges
 
 
 def _encabezado_inicio(
@@ -604,7 +633,7 @@ def tarjetas_inicio(
         cta: str,
         url: str,
         icono: str,
-        badge: int = 0,
+        badge: int | None = None,
     ) -> None:
         tarjetas.append(
             {
@@ -615,7 +644,7 @@ def tarjetas_inicio(
                 "cta": cta,
                 "url": url,
                 "icono": icono,
-                "badge": badge if badge > 0 else None,
+                "badge": badge,
             }
         )
 
@@ -646,6 +675,17 @@ def tarjetas_inicio(
             cta="Nueva solicitud",
             url=reverse("gastos:presentar"),
             icono="receipt",
+        )
+
+    if "gastos_revision_documental" in conteos:
+        _agregar(
+            grupo="Trámites",
+            titulo="Revisar respaldos",
+            descripcion="Presupuestos, facturas de proveedor y tickets no fiscales sin revisar.",
+            cta="Ver pendientes",
+            url=_url_revision_documental_gastos(),
+            icono="file-text",
+            badge=conteos["gastos_revision_documental"],
         )
 
     if "facturacion.consultar_todas" in caps:
@@ -685,7 +725,7 @@ def tarjetas_inicio(
             cta="Revisar solicitudes",
             url=reverse("cuentas:altas"),
             icono="user-plus",
-            badge=conteos.get("cuentas_altas", 0),
+            badge=conteos.get("cuentas_altas") or None,
         )
         _agregar(
             grupo="Gestión",
@@ -749,7 +789,7 @@ def tarjetas_inicio(
             cta="Ver avisos",
             url=reverse("avisos:lista"),
             icono="bell",
-            badge=conteos.get("avisos", 0),
+            badge=conteos.get("avisos") or None,
         )
 
     _agregar(

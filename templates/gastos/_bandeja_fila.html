@@ -14,6 +14,7 @@
                 {% if s.cerrada_bandeja %}<span class="bandeja-chip bandeja-chip-cerrada">Cerrada</span>{% endif %}
             </div>
             {% if s.pendiente_bandeja %}<span class="bandeja-subestado{% if s.deuda_documental_bandeja.en_mora %} bandeja-subestado--err{% endif %}">{{ s.pendiente_bandeja }}</span>{% endif %}
+            {% if s.revision_documental_bandeja %}<span class="bandeja-subestado">Revisión documental pendiente</span>{% endif %}
             {% if s.deuda_documental_bandeja %}
                 {% with deuda=s.deuda_documental_bandeja %}
                     <span class="bandeja-subestado{% if deuda.en_mora %} bandeja-subestado--err{% endif %} font-tabular">
@@ -48,6 +49,9 @@
                 </div>
                 {% if s.pendiente_bandeja %}
                     <p class="bandeja-pendiente{% if s.deuda_documental_bandeja.en_mora %} bandeja-pendiente--err{% endif %}">{{ s.pendiente_bandeja }}</p>
+                {% endif %}
+                {% if s.revision_documental_bandeja %}
+                    <p class="bandeja-pendiente">Revisión documental pendiente</p>
                 {% endif %}
                 {% if s.motivo_bandeja and s.estado == "observada" or s.motivo_bandeja and s.estado == "postergada" or s.motivo_bandeja and s.estado == "rechazada" %}
                     <p class="bandeja-panel-motivo"><strong>Motivo:</strong> {{ s.motivo_bandeja }}</p>
