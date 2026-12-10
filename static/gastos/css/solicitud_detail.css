@@ -534,9 +534,13 @@
   flex: none;
 }
 
+html:not([data-ps-copy-init="1"]) .solicitud-detalle .sd-copy-row > .btn-copy {
+  display: none;
+}
+
 @media (max-width: 959px), (pointer: coarse) {
   .solicitud-detalle .btn-copy {
-    min-height: 36px;
+    min-height: var(--ctrl-h);
     padding: 0.35rem 0.65rem;
   }
 }
