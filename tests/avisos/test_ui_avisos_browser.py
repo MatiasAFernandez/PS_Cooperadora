@@ -232,15 +232,19 @@ def test_e2e_seis_avisos_visibles_y_desplazamiento(
             expect(visibles).to_have_count(6)
             expect(restantes).to_have_count(2)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            assert lista.evaluate("""(el) => {
+            assert lista.evaluate("""(el, separacion) => {
                 const borde = el.getBoundingClientRect().bottom;
                 const sexto = el.querySelector('.avisos-lista-inicial > li:last-child');
                 const septimo = el.querySelector('.avisos-lista-resto > li:first-child');
+                const derecha = el.getBoundingClientRect().left + el.clientWidth;
+                const bordeSexto = sexto.getBoundingClientRect().right;
                 return getComputedStyle(el).overflowY === "auto"
                     && el.scrollWidth === el.clientWidth && el.scrollHeight > el.clientHeight
                     && sexto.getBoundingClientRect().bottom <= borde + 1
-                    && septimo.getBoundingClientRect().top >= borde - 1;
-            }""")
+                    && septimo.getBoundingClientRect().top >= borde - 1
+                    && Math.abs(derecha - bordeSexto - separacion) <= 1
+                    && Math.abs(septimo.getBoundingClientRect().right - bordeSexto) <= 1;
+            }""", 8 if ancho == 390 else 12)
             if con_js:
                 lista.press("End")
                 page.wait_for_function(
@@ -254,6 +258,9 @@ def test_e2e_seis_avisos_visibles_y_desplazamiento(
                     expect(visibles).to_have_count(6)
                 expect(page.locator(".avisos-lista[tabindex]")).to_have_count(0)
                 assert lista.evaluate("(el) => el.scrollHeight === el.clientHeight")
+                assert lista.evaluate(
+                    "(el) => getComputedStyle(el.firstElementChild).paddingInlineEnd === '0px'"
+                )
             else:
                 enlace = restantes.last.get_by_role("link", name="Ver solicitud")
                 enlace.focus()
