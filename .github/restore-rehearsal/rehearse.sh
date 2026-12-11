@@ -83,14 +83,32 @@ PY
 preparar_proxy() {
     local tls="$scratch/tls"
     mkdir "$tls"
+    cat > "$tls/ca.ext" <<'EOF'
+[req]
+distinguished_name = dn
+[dn]
+[ca_ext]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+EOF
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+        -config "$tls/ca.ext" -extensions ca_ext \
         -subj '/CN=CA del ensayo de restauracion' -keyout "$tls/ca.key" \
         -out "$tls/ca.pem" >/dev/null 2>&1
     openssl req -new -newkey rsa:2048 -nodes \
         -subj '/CN=127.0.0.1' -keyout "$tls/web.key" -out "$tls/web.csr" >/dev/null 2>&1
-    printf '%s\n' 'subjectAltName = IP:127.0.0.1' 'extendedKeyUsage = serverAuth' > "$tls/web.ext"
+    cat > "$tls/web.ext" <<'EOF'
+[server_ext]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = IP:127.0.0.1
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
+EOF
     openssl x509 -req -days 1 -in "$tls/web.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" \
-        -CAcreateserial -extfile "$tls/web.ext" -out "$tls/web.pem"
+        -CAcreateserial -extfile "$tls/web.ext" -extensions server_ext -out "$tls/web.pem"
     mkdir "$scratch/nginx"
     cat > "$scratch/nginx/ensayo.conf" <<'EOF'
 server {
