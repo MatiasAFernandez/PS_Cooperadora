@@ -21,8 +21,7 @@ def main():
     from django.utils import timezone
 
     from documentos.models import Documento
-    from documentos.services import incorporar
-    from documentos.storage import almacenamiento
+    from documentos.services import almacenamiento, incorporar
     from gastos.models import CentroCosto
     from gastos.services import crear_solicitud_gasto
     from identidad.models import CuentaLocal
