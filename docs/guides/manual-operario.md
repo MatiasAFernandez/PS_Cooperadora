@@ -184,14 +184,20 @@ se calculan con los comprobantes y los trámites registrados en el sistema.
 ### Descargar la rendición mensual en ZIP
 
 En **Reportes → Gastos → Ejecución del ejercicio**, elegí **Rendición mensual (ZIP)**. Con
-permiso de consulta global de gastos y descarga documental, podés generar un paquete por mes
-y año y filtrarlo por centro de costo.
+permiso de consulta global de Gastos y descarga documental, podés generar el paquete del
+mes según la fecha de pago de cada gasto.
 
-1. Elegí cómo organizar las carpetas del archivo (**por gasto**, **por centro de costo** o **por
-   solicitante**) y qué tipos de respaldos incluir (comprobantes de pago, constancias ATP y/o
-   facturas o respaldos comerciales).
-2. Revisá la vista previa del período y elegí **Descargar paquete ZIP**. El archivo incluye siempre
-   un `indice.csv` con el detalle de los gastos del mes junto con los documentos seleccionados.
+1. Elegí **Año** y **Mes**. En **Alcance**, podés incluir **Todos los pagados del
+   mes** o elegir **Solo trámites cerrados** para quedarte con los pagados de ese
+   mes que ya tengan cierre.
+2. En **Opciones del paquete (organización y documentos)**, elegí **Por fecha de
+   pago** (predeterminado), **Por centro de costo**, **Por solicitante** o **Por
+   tipo de documento** para organizar las carpetas. En **Documentos a incluir**,
+   marcá una o más opciones entre **Comprobantes bancarios**, **Constancias ATP**
+   y **Facturas y respaldos comerciales**.
+3. Elegí **Consultar mes** y revisá la vista previa. Luego elegí **Descargar paquete ZIP**.
+   El ZIP incluye los documentos seleccionados que estén disponibles y un `indice.csv`
+   con el detalle de los gastos del período y alcance elegidos.
 
 En un perfil de lectura, consultá el detalle y los respaldos disponibles con tus permisos. Los
 datos bancarios se muestran sólo a los perfiles habilitados para verlos en ese trámite.
