@@ -1,0 +1,30 @@
+name: "Ensayo de restauración #164"
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/ensayo-restauracion-164.yml"
+      - ".github/restore-rehearsal/**"
+
+permissions:
+  contents: read
+
+jobs:
+  restaurar:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'codex/164-ensayo-restauracion-linux'
+    name: Restaurar respaldo sintético y verificar PDF por HTTPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Ensayar respaldo y restauración
+        env:
+          APP_IMAGE_TAG: sha-3b7b4d2@sha256:8ca7c181e0c0f4bf079a9926880fac771e9c215e92408effa7d01aeac1360adb
+        run: bash .github/restore-rehearsal/rehearse.sh
