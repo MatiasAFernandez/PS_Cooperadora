@@ -8,7 +8,13 @@ Aplicar las migraciones con `python manage.py migrate`. La migración `avisos.00
 incorpora la referencia a la revisión documental. La migración `avisos.0010`
 incorpora el origen de las subsanaciones y aportes comerciales. Los avisos de
 estos dos tipos se generan para los hechos nuevos confirmados a partir del despliegue.
-Habilitar el adaptador de identidad para que las cuentas operativas reciban avisos.
+
+Habilitar `LOCAL_IDENTITY_ENABLED`. La cuenta local debe estar aprobada, tener
+el correo verificado y pertenecer a un usuario activo. Para usar la bandeja y
+el contador, iniciar sesión con esa cuenta. Las capacidades surgen de los
+grupos asignados en Cooperadora, también para las cuentas administradoras.
+La elegibilidad para cada aviso depende de esas capacidades y del acceso
+al trámite o documento que corresponda al evento.
 
 Autorización vigente por tipo de evento en la bandeja, el contador y el envío por correo:
 
@@ -24,7 +30,6 @@ Autorización vigente por tipo de evento en la bandeja, el contador y el envío 
   metadatos y acceso a esa versión. Si una cuenta reúne ambos perfiles, recibe un
   solo aviso. El autor de la subsanación o del aporte queda excluido de su aviso.
 - **Bandeja y contador.** Cada identidad con `gastos.consultar_propias` o `gastos.consultar_todas` consulta sus propios avisos.
-- Las cuentas locales también deben estar aprobadas y tener el correo verificado. Sin cuenta local se requiere identidad demo habilitada. La administración de cuentas, `is_staff` o `is_superuser` por sí solos no habilitan avisos.
 
 En **Avisos → Preferencias → Gastos · Cooperadora**, la cuenta ve las opciones
 de reenvíos y aportes de respaldo comercial según sus permisos. Ambas están

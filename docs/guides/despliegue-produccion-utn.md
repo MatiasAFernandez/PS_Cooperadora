@@ -168,7 +168,7 @@ El ejemplo supone que `/srv/respaldos` ya existe y tiene acceso restringido.
 Para PostgreSQL externo, coordiná el volcado o la copia con Sistemas durante
 la misma pausa. Comprobá que ambas copias terminaron correctamente y conservá
 junto al conjunto el digest y la referencia a la configuración privada.
-Probá la restauración en un destino aislado. [Ensayo de entrega y recuperación de I2](entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra).
+Comprobá el resguardo con el [ensayo de restauración en Linux](#ensayar-la-restauración-en-linux).
 
 Si la ventana era sólo para resguardo, iniciá `web` con
 `dc up -d --no-deps --wait web` y reactivá los crons cuando el sitio esté disponible.
@@ -185,6 +185,120 @@ digest anterior en `.env.prod`, ejecutá `dc pull web` y recreá `web` con
 Si se necesita recuperar el estado anterior, restaurá juntos el volcado y los
 archivos de ese corte con las escrituras detenidas. Si ya hubo actividad con
 la versión nueva, preservá esos datos y acordá su recuperación antes de restaurar.
+
+### Ensayar la restauración en Linux
+
+Usá un destino Linux aislado con PostgreSQL de Compose. Elegí un proyecto
+Compose nuevo por intento (en el ejemplo, `ps-cooperadora-ensayo-01`).
+Comprobá con `docker volume ls` que todavía no existan los volúmenes
+`postgres_data` y `private_documents` con el prefijo de ese proyecto.
+Reservá un puerto libre distinto del de producción. Mantené los crons del
+ensayo detenidos y el destino aislado del SMTP de producción.
+
+Para el ensayo, usá `cooperadora.dump` y `private_documents.tar` del mismo
+corte sintético y el digest de la imagen registrado con ese respaldo.
+Identificá un gasto del corte y una cuenta local de prueba que pueda consultarlo
+y descargar su PDF. La cuenta debe tener usuario activo, aprobación y correo
+verificado. Guardá el SHA-256 del PDF de origen para comprobar la descarga.
+El ejemplo de adjuntos usa el backend `filesystem`.
+
+Desde un directorio nuevo con los archivos del paquete, abrí una sesión sin
+variables de otras instalaciones y prepará el entorno privado. `--env-file`
+controla la interpolación de Compose. `APP_ENV_FILE` señala el archivo del
+que Compose carga las variables de `web`.
+
+```sh
+umask 077
+cp .env.prod.example .env.ensayo
+chmod 600 .env.ensayo
+ensayo() {
+    APP_ENV_FILE=.env.ensayo docker compose -p ps-cooperadora-ensayo-01 \
+        -f compose.prod.yaml --env-file .env.ensayo "$@"
+}
+```
+
+En `.env.ensayo`, ajustá los valores siguientes y generá claves de ensayo
+para Django y PostgreSQL como en la instalación. Fijá `APP_IMAGE_TAG` al
+tag con el digest del resguardo. Configurá el dominio y certificado de
+ensayo en el proxy HTTPS, con `proxy_pass http://127.0.0.1:18000;` y las
+cabeceras del ejemplo de Nginx. El backend de correo `dummy` descarta los envíos.
+`DATABASE_URL` tiene prioridad sobre `POSTGRES_*` en Django. Dejala vacía
+para usar la base de Compose.
+
+```dotenv
+APP_IMAGE_TAG=1.2.3@sha256:<digest-del-resguardo>
+APP_BIND_PORT=18000
+DJANGO_ALLOWED_HOSTS=cooperadora-ensayo.ejemplo.test
+DJANGO_CSRF_TRUSTED_ORIGINS=https://cooperadora-ensayo.ejemplo.test
+POSTGRES_DB=cooperadora_ensayo
+POSTGRES_HOST=db
+POSTGRES_PORT=5432
+DATABASE_URL=
+DOCUMENT_STORAGE_BACKEND=filesystem
+DOCUMENT_STORAGE_ROOT=/app/private_documents
+LOCAL_IDENTITY_ENABLED=true
+LOCAL_PUBLIC_BASE_URL=https://cooperadora-ensayo.ejemplo.test
+AVISOS_PUBLIC_BASE_URL=https://cooperadora-ensayo.ejemplo.test
+AVISOS_EMAIL_ENABLED=false
+EMAIL_BACKEND=django.core.mail.backends.dummy.EmailBackend
+```
+
+Reemplazá `resguardo` por la ruta privada del corte. Antes de restaurar la
+base vacía, el bloque exige que `DATABASE_URL` esté vacía y verifica el
+host, el puerto y la base de Django. Extrae los adjuntos en el volumen de
+`web` con el usuario `appuser` de la imagen.
+
+```sh
+(
+    set -eu
+    resguardo=/srv/respaldos/cooperadora.XXXXXXXX
+    ensayo config --quiet
+    ensayo pull
+    ensayo run --rm --no-deps -T web python manage.py shell <<'PY'
+import os
+
+from django.conf import settings
+
+if os.environ.get("DATABASE_URL", "").strip():
+    raise SystemExit("Dejá DATABASE_URL vacía para el ensayo con PostgreSQL de Compose.")
+
+db = settings.DATABASES["default"]
+destino = (db["HOST"], db["PORT"], db["NAME"])
+if destino != ("db", "5432", "cooperadora_ensayo"):
+    raise SystemExit("Django no apunta a la base de ensayo.")
+print("Base de ensayo:", *destino)
+PY
+    ensayo up -d --wait db
+    ensayo exec -T db sh -c 'pg_restore --single-transaction --no-owner --no-privileges \
+        -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$resguardo/cooperadora.dump"
+    ensayo run --rm --no-deps -T web tar -C /app/private_documents --no-same-owner -xf - \
+        < "$resguardo/private_documents.tar"
+    ensayo run --rm --no-deps -T web python manage.py migrate --check
+    ensayo run --rm --no-deps -T web python manage.py check --deploy --fail-level WARNING
+    ensayo up -d --no-deps --wait web
+)
+```
+
+Para dar el ensayo por válido, ingresá por HTTPS con la cuenta local sintética,
+abrí el gasto y descargá su PDF desde la aplicación. Calculá la huella con
+`sha256sum /ruta/al/pdf-descargado` y confirmá que coincide con la del PDF de
+origen. Registrá el corte, el digest y el resultado de las comprobaciones.
+Al terminar, detené el proyecto con `ensayo stop`.
+
+**PostgreSQL administrado.** Coordiná con Sistemas la provisión de una base
+vacía y aislada, el rol y los permisos de destino, y la restauración del
+mismo corte con un `pg_restore` compatible o con la copia del proveedor.
+Omití el arranque y la restauración de `db` de Compose. Configurá
+`DATABASE_URL` con el host, puerto y base de ensayo y mantené la política TLS
+acordada (por ejemplo, `sslmode=verify-full`) en ambos clientes. Si requiere
+una CA propia, hacela accesible al cliente de restauración y montala en
+`web` en modo de sólo lectura. Configurá `sslrootcert` con la ruta visible
+para cada cliente. Comprobá el destino y las opciones TLS efectivas de
+Django con los valores del ensayo y retomá el bloque desde la restauración
+de adjuntos.
+
+El [registro histórico de I2](entrega-y-recuperacion-i2.md#ensayar-copia-y-restauración-de-la-muestra)
+documenta el ensayo de aquella versión.
 
 ## Opciones de identidad
 
