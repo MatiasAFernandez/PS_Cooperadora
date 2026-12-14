@@ -1,7 +1,7 @@
-boto3==1.44.21
+boto3==1.44.23
 defusedxml==0.7.1
 Django==5.2.20
 openpyxl==3.1.5
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
 python-dotenv==1.2.4
 reportlab==5.1.3
