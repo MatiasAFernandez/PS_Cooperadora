@@ -12,7 +12,7 @@ from django.urls import reverse
 from gastos.auth import has_capability, resolve_actor
 from gastos.models import SolicitudGasto
 from gastos.queries import visible_expenses
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
@@ -247,6 +247,7 @@ def test_recorrido_completo_cuentas_locales_a_b_o_l(
     user_l = accounts["demo_l"]
 
     # 1. A presenta una solicitud por $45.000 con sesión y CSRF válidos
+    centro = asegurar_centro_costo_activo()
     client_a, csrf_token_a = csrf_auth_client(user_a)
     url_presentar = reverse("gastos:presentar")
     payload = {
@@ -254,6 +255,7 @@ def test_recorrido_completo_cuentas_locales_a_b_o_l(
         "concepto": "Resmas de papel para secretaría",
         "monto_estimado": "45000.00",
         "unidad_requirente": "Secretaría Académica",
+        "centro_costo": str(centro.pk),
     }
     resp_presentar = client_a.post(url_presentar, payload)
     assert resp_presentar.status_code == 302
@@ -360,6 +362,7 @@ def test_recorrido_integrado_login_next_operacion_y_logout_con_csrf_estricto(
     assert resp_pantalla.context["actor"].subject_id == accounts["demo_a"].pk
 
     # Operación de presentación con CSRF válido
+    centro = asegurar_centro_costo_activo()
     csrf_token_gasto = client.cookies["csrftoken"].value
     resp_crear = client.post(
         url_presentar,
@@ -368,6 +371,7 @@ def test_recorrido_integrado_login_next_operacion_y_logout_con_csrf_estricto(
             "concepto": "Insumos solicitados en ciclo completo login",
             "monto_estimado": "18000.00",
             "unidad_requirente": "Secretaría Académica",
+            "centro_costo": str(centro.pk),
         },
     )
     assert resp_crear.status_code == 302

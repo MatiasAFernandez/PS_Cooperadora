@@ -16,6 +16,7 @@ from facturacion.models import SolicitudFacturacion
 from gastos.models import DecisionGasto, EstadoSolicitud, SolicitudGasto
 from gastos.services import crear_solicitud_gasto
 from tests.soporte_gastos import (
+    asegurar_centro_costo_activo,
     crear_gasto_sintetico,
     reservar_numero_solicitud_gasto,
 )
@@ -35,14 +36,16 @@ def _base(numero: int, titular_id: int, circuito: str = Circuito.GASTO) -> Trami
 
 
 def test_servicio_crea_cabecera_y_solicitud_consistentes(actor_factory: Any) -> None:
-    """El alta reserva el número y fija titular, estado, versión y centro NULL."""
+    """El alta reserva el número y fija titular, estado, versión y código de centro."""
     user, actor = actor_factory(["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
 
     solicitud = crear_solicitud_gasto(
         actor=actor,
         concepto="Compra sintética",
         monto_estimado=Decimal("250.00"),
         unidad_requirente="Unidad que no es centro de costo",
+        centro_costo=centro,
     )
 
     base = TramiteBase.objects.get()
@@ -50,7 +53,7 @@ def test_servicio_crea_cabecera_y_solicitud_consistentes(actor_factory: Any) -> 
     assert solicitud.tramite_base_id == base.pk
     assert base.circuito == Circuito.GASTO
     assert base.solicitante_actor_id == str(user.pk)
-    assert base.centro_costo_codigo is None
+    assert base.centro_costo_codigo == centro.codigo
     assert solicitud.solicitante_id == user.pk
     assert solicitud.estado == EstadoSolicitud.PRESENTADA
     assert solicitud.version == 0
@@ -78,6 +81,7 @@ def test_servicio_revierte_cabecera_si_falla_el_gasto(
 ) -> None:
     """La cabecera y la solicitud comparten la misma transacción atómica."""
     _, actor = actor_factory(["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
 
     def fallo(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("fallo sintético al crear la solicitud")
@@ -89,6 +93,7 @@ def test_servicio_revierte_cabecera_si_falla_el_gasto(
             concepto="Alta que debe revertirse",
             monto_estimado=Decimal("1.00"),
             unidad_requirente="Unidad",
+            centro_costo=centro,
         )
 
     assert not SolicitudGasto.objects.exists()
@@ -100,6 +105,7 @@ def test_servicio_descarta_numero_ocupado_por_gasto_historico(
 ) -> None:
     """Una fila cargada con pk explícito no se reutiliza si la secuencia la alcanza."""
     user, actor = actor_factory(["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
     numero_reservado = reservar_numero_solicitud_gasto()
     existente = crear_gasto_sintetico(pk=numero_reservado + 1, solicitante=user)
 
@@ -108,6 +114,7 @@ def test_servicio_descarta_numero_ocupado_por_gasto_historico(
         concepto="Alta después de un número ocupado",
         monto_estimado=Decimal("1.00"),
         unidad_requirente="Unidad",
+        centro_costo=centro,
     )
 
     assert solicitud.pk == numero_reservado + 2
@@ -118,11 +125,13 @@ def test_servicio_descarta_numero_ocupado_por_gasto_historico(
 def test_puente_existente_reutiliza_la_cabecera_del_gasto(actor_factory: Any) -> None:
     """La creación válida mantiene operativo el puente temporal de documentos."""
     user, actor = actor_factory(["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
     solicitud = crear_solicitud_gasto(
         actor=actor,
         concepto="Gasto para puente",
         monto_estimado=Decimal("1.00"),
         unidad_requirente="Unidad",
+        centro_costo=centro,
     )
 
     base = registrar_cabecera_gasto(solicitud)
@@ -351,6 +360,7 @@ def test_mismo_numero_en_dos_circuitos_no_cruza_cabeceras(actor_factory: Any) ->
 def test_dos_altas_concurrentes_no_duplican_cabeceras(actor_factory: Any) -> None:
     """Dos conexiones reservan números distintos y dejan pares completos."""
     _, actor = actor_factory(["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
     barrier = Barrier(2)
     resultados: list[Any] = [None, None]
 
@@ -363,6 +373,7 @@ def test_dos_altas_concurrentes_no_duplican_cabeceras(actor_factory: Any) -> Non
                 concepto=f"Alta concurrente {indice}",
                 monto_estimado=Decimal("1.00"),
                 unidad_requirente="Unidad",
+                centro_costo=centro,
             )
         except Exception as exc:
             resultados[indice] = exc
@@ -383,4 +394,4 @@ def test_dos_altas_concurrentes_no_duplican_cabeceras(actor_factory: Any) -> Non
         base = TramiteBase.objects.get(pk=solicitud.tramite_base_id)
         assert base.numero_publico == solicitud.pk
         assert base.solicitante_actor_id == str(actor.subject_id)
-        assert base.centro_costo_codigo is None
+        assert base.centro_costo_codigo == centro.codigo

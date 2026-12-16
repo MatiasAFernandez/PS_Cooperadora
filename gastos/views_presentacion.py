@@ -13,10 +13,7 @@ from django.urls import reverse
 from django.views import View
 
 from comunes.models import Circuito
-from documentos.models import Documento
-from documentos.operaciones import operacion_documental
 from documentos.policy import ArchivoInvalido, validar_archivo
-from documentos.services import incorporar
 from gastos.auth import has_capability
 from gastos.datos_transferencia import (
     CAMPOS_BANCARIOS_TRANSFERENCIA,
@@ -59,8 +56,13 @@ class SolicitudGastoCreateView(View):
         datos_form: DatosTransferenciaForm,
         respaldo_form: RespaldoSolicitudForm,
         resumen_deuda: Any,
+        *,
+        tiene_centros_activos: bool,
     ) -> dict[str, Any]:
         _marcar_campos_invalidos(form, datos_form, respaldo_form)
+        modalidad_actual = (
+            form["tipo_flujo"].value() or TipoFlujoGasto.COMPRA_DIRECTA
+        )
         return {
             "form": form,
             "datos_form": datos_form,
@@ -68,6 +70,11 @@ class SolicitudGastoCreateView(View):
             "actor": actor,
             "resumen_deuda": resumen_deuda,
             "puede_adjuntar_respaldo": _puede_adjuntar_respaldo(actor),
+            "respaldo_archivo_enviado": bool(
+                respaldo_form.files and "respaldo_archivo" in respaldo_form.files
+            ),
+            "tiene_centros_activos": tiene_centros_activos,
+            "modalidad_seleccionada": modalidad_actual,
             "tiene_proveedores_frecuentes": ProveedorFrecuente.objects.filter(
                 activo=True
             ).exists(),
@@ -93,13 +100,25 @@ class SolicitudGastoCreateView(View):
                 "url_listado": "gastos:lista",
                 "circuito": "Gastos",
             }, status=403)
+        tiene_centros_activos = CentroCosto.objects.filter(activo=True).exists()
+        puede_adjuntar = _puede_adjuntar_respaldo(actor)
         form = SolicitudGastoForm()
         datos_form = DatosTransferenciaForm()
-        respaldo_form = RespaldoSolicitudForm()
+        respaldo_form = RespaldoSolicitudForm(
+            tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+            puede_adjuntar=puede_adjuntar,
+        )
         return render(
             request,
             "gastos/solicitud_form.html",
-            self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+            self._contexto(
+                actor,
+                form,
+                datos_form,
+                respaldo_form,
+                resumen_deuda,
+                tiene_centros_activos=tiene_centros_activos,
+            ),
         )
 
     def post(self, request: HttpRequest) -> HttpResponse:
@@ -111,13 +130,15 @@ class SolicitudGastoCreateView(View):
         if not has_capability(actor, "gastos.presentar"):
             raise PermissionDenied("No posee capacidad para presentar gastos.")
 
-        if request.FILES and not _puede_adjuntar_respaldo(actor):
+        puede_adjuntar = _puede_adjuntar_respaldo(actor)
+        if request.FILES and not puede_adjuntar:
             raise PermissionDenied("No posee permiso para adjuntar el respaldo.")
 
         permiso = permiso_para_actor(actor, Circuito.GASTO)
         resumen_deuda = verificar_deuda_documental_solicitante(
             actor, permiso=permiso, registrar=True,
         )
+        tiene_centros_activos = CentroCosto.objects.filter(activo=True).exists()
 
         tiene_datos_bancarios = any(
             (request.POST.get(c) or "").strip() for c in CAMPOS_BANCARIOS_TRANSFERENCIA
@@ -180,9 +201,17 @@ class SolicitudGastoCreateView(View):
         else:
             datos_form = DatosTransferenciaForm({})
 
-        respaldo_form = RespaldoSolicitudForm(request.POST, request.FILES)
+        tipo_flujo_raw = (
+            (request.POST.get("tipo_flujo") or "").strip() or TipoFlujoGasto.COMPRA_DIRECTA
+        )
+        respaldo_form = RespaldoSolicitudForm(
+            request.POST,
+            request.FILES,
+            tipo_flujo=tipo_flujo_raw,
+            puede_adjuntar=puede_adjuntar,
+        )
         # La limpieza previa evita que full_clean descarte el error de cantidad.
-        respaldo_form.is_valid()
+        respaldo_valido = respaldo_form.is_valid()
         error_carga = (
             "Adjuntá un solo archivo de respaldo."
             if _carga_respaldo_multiple(request, form.campos_adicionales)
@@ -190,6 +219,7 @@ class SolicitudGastoCreateView(View):
         )
         if error_carga:
             respaldo_form.add_error("respaldo_archivo", error_carga)
+            respaldo_valido = False
 
         if permiso.manual_impide_presentar or resumen_deuda.tiene_bloqueo:
             total = len(resumen_deuda.en_mora_para_bloqueo)
@@ -203,11 +233,49 @@ class SolicitudGastoCreateView(View):
             return render(
                 request,
                 "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
                 status=400,
             )
 
+        if tipo_flujo_raw == TipoFlujoGasto.REINTEGRO and not puede_adjuntar:
+            return render(
+                request,
+                "gastos/solicitud_form.html",
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
+                status=403,
+            )
+
         form_valido = form.is_valid()
+        if not tiene_centros_activos:
+            if "centro_costo" in form.errors:
+                form.errors["centro_costo"] = form.error_class(
+                    [
+                        "No hay centros de costo activos configurados. Solicitá a Cooperadora "
+                        "la configuración de un centro de costo antes de presentar."
+                    ]
+                )
+            else:
+                form.add_error(
+                    "centro_costo",
+                    "No hay centros de costo activos configurados. Solicitá a Cooperadora "
+                    "la configuración de un centro de costo antes de presentar.",
+                )
+            form_valido = False
+
         if conflicto_proveedor_manual:
             form.add_error(
                 "proveedor_frecuente",
@@ -217,19 +285,22 @@ class SolicitudGastoCreateView(View):
             datos_valido = False
         else:
             datos_valido = datos_form.is_valid()
-        if error_carga or conflicto_proveedor_manual or not (form_valido and datos_valido):
+        if (
+            error_carga
+            or conflicto_proveedor_manual
+            or not (form_valido and datos_valido and respaldo_valido)
+        ):
             return render(
                 request,
                 "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
-                status=400,
-            )
-
-        if not respaldo_form.is_valid():
-            return render(
-                request,
-                "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
                 status=400,
             )
 
@@ -243,7 +314,14 @@ class SolicitudGastoCreateView(View):
                 return render(
                     request,
                     "gastos/solicitud_form.html",
-                    self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                    self._contexto(
+                        actor,
+                        form,
+                        datos_form,
+                        respaldo_form,
+                        resumen_deuda,
+                        tiene_centros_activos=tiene_centros_activos,
+                    ),
                     status=400,
                 )
 
@@ -259,61 +337,47 @@ class SolicitudGastoCreateView(View):
         )
 
         try:
-            if archivo is None and not request.FILES:
-                solicitud = crear_solicitud_gasto(
-                    actor=actor,
-                    concepto=form.cleaned_data["concepto"],
-                    monto_estimado=form.cleaned_data["monto_estimado"],
-                    unidad_requirente="",
-                    tipo_flujo=form.cleaned_data.get(
-                        "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
-                    ),
-                    centro_costo=form.cleaned_data.get("centro_costo"),
-                    datos_transferencia=datos_transferencia_final,
-                    origen_proveedor_frecuente=proveedor_elegido is not None,
-                    datos_formulario=solicitud_post, archivos_formulario=request.FILES,
-                )
-            else:
-                # El tipo se deriva de la modalidad ya validada, nunca del POST.
-                tipo_respaldo = (
-                    Documento.Tipo.FACTURA_PROVEEDOR
-                    if form.cleaned_data.get("tipo_flujo") == TipoFlujoGasto.REINTEGRO
-                    else Documento.Tipo.PRESUPUESTO_PROFORMA
-                )
-                with operacion_documental() as escrituras:
-                    solicitud = crear_solicitud_gasto(
-                        actor=actor,
-                        concepto=form.cleaned_data["concepto"],
-                        monto_estimado=form.cleaned_data["monto_estimado"],
-                        unidad_requirente="",
-                        tipo_flujo=form.cleaned_data.get(
-                            "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
-                        ),
-                        centro_costo=form.cleaned_data.get("centro_costo"),
-                        datos_transferencia=datos_transferencia_final,
-                        origen_proveedor_frecuente=proveedor_elegido is not None,
-                        datos_formulario=solicitud_post, archivos_formulario=request.FILES,
-                        _escrituras=escrituras,
-                    )
-                    if archivo is not None:
-                        procedencia_respaldo = (
-                            Documento.Procedencia.INTERNO_COOPERADORA
-                            if has_capability(actor, "gastos.consultar_todas")
-                            else Documento.Procedencia.SOLICITANTE
-                        )
-                        incorporar(
-                            actor=actor,
-                            referencia=f"gastos:{solicitud.pk}",
-                            archivo=archivo,
-                            tipo=tipo_respaldo,
-                            procedencia=procedencia_respaldo,
-                            _escrituras=escrituras,
-                        )
+            solicitud = crear_solicitud_gasto(
+                actor=actor,
+                concepto=form.cleaned_data["concepto"],
+                monto_estimado=form.cleaned_data["monto_estimado"],
+                unidad_requirente="",
+                tipo_flujo=form.cleaned_data.get(
+                    "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
+                ),
+                centro_costo=cc_validado,
+                datos_transferencia=datos_transferencia_final,
+                origen_proveedor_frecuente=proveedor_elegido is not None,
+                respaldo_archivo=archivo,
+                tipo_respaldo=respaldo_form.cleaned_data.get("tipo_respaldo_efectivo"),
+                datos_formulario=solicitud_post,
+                archivos_formulario=request.FILES,
+            )
         except ValidationError as exc:
-            form.add_error(None, " ".join(exc.messages))
-            return render(request, "gastos/solicitud_form.html",
-                          self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
-                          status=400)
+            if hasattr(exc, "message_dict"):
+                for campo, errores in exc.message_dict.items():
+                    for error in errores:
+                        if campo in respaldo_form.fields:
+                            respaldo_form.add_error(campo, error)
+                        elif campo in form.fields:
+                            form.add_error(campo, error)
+                        else:
+                            form.add_error(None, error)
+            else:
+                form.add_error(None, " ".join(exc.messages))
+            return render(
+                request,
+                "gastos/solicitud_form.html",
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=CentroCosto.objects.filter(activo=True).exists(),
+                ),
+                status=400,
+            )
         except DeudaDocumentalBloqueoError as exc:
             form.add_error(None, str(exc))
             # Si había adjuntos, la operación exterior pudo revertir la observación.
@@ -321,7 +385,14 @@ class SolicitudGastoCreateView(View):
             return render(
                 request,
                 "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
                 status=400,
             )
         except DatosTransferenciaInvalidInputError as exc:
@@ -329,7 +400,14 @@ class SolicitudGastoCreateView(View):
             return render(
                 request,
                 "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
                 status=400,
             )
         except ArchivoInvalido as exc:
@@ -339,11 +417,18 @@ class SolicitudGastoCreateView(View):
             return render(
                 request,
                 "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
                 status=400,
             )
         except OSError:
-            if archivo is None:
+            if archivo is None and not request.FILES:
                 raise
             respaldo_form.add_error(
                 "respaldo_archivo",
@@ -353,7 +438,14 @@ class SolicitudGastoCreateView(View):
             return render(
                 request,
                 "gastos/solicitud_form.html",
-                self._contexto(actor, form, datos_form, respaldo_form, resumen_deuda),
+                self._contexto(
+                    actor,
+                    form,
+                    datos_form,
+                    respaldo_form,
+                    resumen_deuda,
+                    tiene_centros_activos=tiene_centros_activos,
+                ),
                 status=503,
             )
 

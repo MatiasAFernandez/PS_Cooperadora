@@ -8,7 +8,7 @@ referencias internas de versión, serie, archivo o hash.
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
 
 from comunes.contracts import EventoHistorialDTO
 from comunes.models import Circuito
@@ -19,7 +19,7 @@ from documentos.acceso import (
 )
 from documentos.models import Documento, RevisionDocumento
 from gastos.auth import has_capability
-from gastos.models import CierreGasto, EstadoSolicitud, SolicitudGasto
+from gastos.models import CierreGasto, EstadoSolicitud, SolicitudGasto, TipoFlujoGasto
 from identidad.services import Actor
 
 CAPACIDAD_CONSULTA_DOCUMENTAL = "documentos.consultar_metadatos"
@@ -90,16 +90,187 @@ def condicion_revision_documental_pendiente(actor: Actor) -> Q | None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class EstadoRespaldoReintegro:
+    """Estado de la factura de proveedor vigente en una solicitud de reintegro."""
+
+    estado: str
+    documento_id: int | None
+    valido_para_subsanar: bool
+    etiqueta_estado: str
+    mensaje_ayuda: str
+    mensaje_error: str
+
+
+def evaluar_respaldo_vigente_reintegro(
+    solicitud: SolicitudGasto, *, bloquear: bool = False
+) -> EstadoRespaldoReintegro:
+    """Distingue estado documental de la factura del proveedor en un reintegro.
+
+    Nunca trata una versión reemplazada (`sucesor__isnull=False`) como vigente ni
+    asimila una factura pendiente de revisión a una factura rechazada.
+    """
+    ids_pago = _ids_vinculados_pago(solicitud.pk)
+    base_qs = Documento.objects.filter(
+        Q(solicitud_gasto_id=solicitud.pk)
+        | Q(solicitud_gasto_id__isnull=True, tramite_base_id=solicitud.tramite_base_id),
+        tipo=Documento.Tipo.FACTURA_PROVEEDOR,
+    )
+    if ids_pago:
+        base_qs = base_qs.exclude(pk__in=ids_pago)
+
+    if bloquear:
+        from documentos.services import bloquear_serie
+
+        series_vistas: set[str] = set()
+        for doc in sorted(base_qs.only("pk", "serie"), key=lambda d: str(d.serie)):
+            serie_str = str(doc.serie)
+            if serie_str not in series_vistas:
+                series_vistas.add(serie_str)
+                bloquear_serie(doc)
+
+    docs = list(
+        base_qs.annotate(
+            reemplazada=Exists(Documento.objects.filter(reemplaza=OuterRef("pk")))
+        )
+        .prefetch_related(
+            Prefetch(
+                "revisiones",
+                queryset=RevisionDocumento.objects.order_by("fecha", "id"),
+                to_attr="revisiones_ordenadas",
+            )
+        )
+        .order_by("fecha_incorporacion", "pk")
+    )
+
+    if not docs:
+        return EstadoRespaldoReintegro(
+            estado="ausente",
+            documento_id=None,
+            valido_para_subsanar=False,
+            etiqueta_estado="Sin factura del proveedor",
+            mensaje_ayuda=(
+                "Este reintegro todavía no tiene una factura del proveedor vigente. "
+                "Cargala desde Respaldo comercial en el detalle antes de reenviar."
+            ),
+            mensaje_error=(
+                "Este reintegro no tiene una factura del proveedor vigente. "
+                "Cargá la factura desde Respaldo comercial en el detalle antes de reenviar."
+            ),
+        )
+
+    vigentes = [doc for doc in docs if not doc.reemplazada]
+    if not vigentes:
+        return EstadoRespaldoReintegro(
+            estado="reemplazada",
+            documento_id=None,
+            valido_para_subsanar=False,
+            etiqueta_estado="Factura anterior reemplazada",
+            mensaje_ayuda=(
+                "Las versiones anteriores de la factura fueron reemplazadas y no hay una "
+                "factura vigente. Cargá una factura vigente desde Respaldo comercial."
+            ),
+            mensaje_error=(
+                "No hay una factura del proveedor vigente para este reintegro. "
+                "Cargá una factura vigente desde Respaldo comercial antes de reenviar."
+            ),
+        )
+
+    aceptada = None
+    pendiente = None
+    observada = None
+    rechazada = None
+    for doc in reversed(vigentes):
+        revs = getattr(doc, "revisiones_ordenadas", ())
+        if not revs:
+            pendiente = pendiente or doc
+            continue
+        resultado = revs[-1].resultado
+        if resultado == RevisionDocumento.Resultado.ACEPTADO:
+            aceptada = aceptada or doc
+        elif resultado == RevisionDocumento.Resultado.OBSERVADO:
+            observada = observada or doc
+        elif resultado == RevisionDocumento.Resultado.RECHAZADO:
+            rechazada = rechazada or doc
+
+    if aceptada is not None:
+        return EstadoRespaldoReintegro(
+            estado="aceptada",
+            documento_id=aceptada.pk,
+            valido_para_subsanar=True,
+            etiqueta_estado="Aceptada",
+            mensaje_ayuda=(
+                "Ya tenés una factura del proveedor vigente aceptada. "
+                "No necesitás volver a subirla para corregir otros datos."
+            ),
+            mensaje_error="",
+        )
+    if pendiente is not None:
+        return EstadoRespaldoReintegro(
+            estado="pendiente_revision",
+            documento_id=pendiente.pk,
+            valido_para_subsanar=True,
+            etiqueta_estado="Pendiente de revisión",
+            mensaje_ayuda=(
+                "Ya tenés una factura del proveedor vigente pendiente de revisión. "
+                "No necesitás volver a subirla para corregir otros datos."
+            ),
+            mensaje_error="",
+        )
+    if observada is not None:
+        return EstadoRespaldoReintegro(
+            estado="observada",
+            documento_id=observada.pk,
+            valido_para_subsanar=False,
+            etiqueta_estado="Observada",
+            mensaje_ayuda=(
+                "La factura del proveedor vigente fue observada. Reemplazala desde "
+                "Respaldo comercial en el detalle antes de reenviar la solicitud."
+            ),
+            mensaje_error=(
+                "La factura del proveedor vigente fue observada. Reemplazala desde "
+                "Respaldo comercial en el detalle antes de reenviar la solicitud."
+            ),
+        )
+    return EstadoRespaldoReintegro(
+        estado="rechazada",
+        documento_id=rechazada.pk if rechazada is not None else vigentes[-1].pk,
+        valido_para_subsanar=False,
+        etiqueta_estado="Rechazada",
+        mensaje_ayuda=(
+            "La factura del proveedor vigente fue rechazada. Reemplazala desde "
+            "Respaldo comercial en el detalle antes de reenviar la solicitud."
+        ),
+        mensaje_error=(
+            "La factura del proveedor vigente fue rechazada. Reemplazala desde "
+            "Respaldo comercial en el detalle antes de reenviar la solicitud."
+        ),
+    )
+
+
 def hay_respaldo_comercial_posterior(
     actor: Actor, solicitud: SolicitudGasto, fecha_observacion: datetime
 ) -> bool:
     """Comprueba la incorporación de una versión comercial vigente tras la observación."""
-    return documentos_visibles(actor).filter(
+    qs = documentos_visibles(actor).filter(
         tramite_base_id=solicitud.tramite_base_id,
-        tipo__in=TIPOS_RESPALDO_COMERCIAL,
         fecha_incorporacion__gt=fecha_observacion,
         sucesor__isnull=True,
-    ).exists()
+    )
+    if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO:
+        ultima_revision = RevisionDocumento.objects.filter(
+            documento_id=OuterRef("pk")
+        ).order_by("-id")
+        return (
+            qs.filter(tipo=Documento.Tipo.FACTURA_PROVEEDOR)
+            .alias(ultimo_resultado=Subquery(ultima_revision.values("resultado")[:1]))
+            .filter(
+                Q(ultimo_resultado__isnull=True)
+                | Q(ultimo_resultado=RevisionDocumento.Resultado.ACEPTADO)
+            )
+            .exists()
+        )
+    return qs.filter(tipo__in=TIPOS_RESPALDO_COMERCIAL).exists()
 
 
 def proyectar_archivos_repetidos(

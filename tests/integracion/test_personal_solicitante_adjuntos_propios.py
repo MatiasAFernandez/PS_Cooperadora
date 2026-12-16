@@ -61,26 +61,39 @@ def personal_con_solicitante(db, settings, tmp_path):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    ("tipo_flujo", "tipo_esperado"),
+    ("tipo_flujo", "tipo_respaldo", "tipo_esperado"),
     [
-        (TipoFlujoGasto.COMPRA_DIRECTA, Documento.Tipo.PRESUPUESTO_PROFORMA),
-        (TipoFlujoGasto.REINTEGRO, Documento.Tipo.FACTURA_PROVEEDOR),
+        (
+            TipoFlujoGasto.COMPRA_DIRECTA,
+            Documento.Tipo.PRESUPUESTO_PROFORMA,
+            Documento.Tipo.PRESUPUESTO_PROFORMA,
+        ),
+        (
+            TipoFlujoGasto.COMPRA_DIRECTA,
+            Documento.Tipo.FACTURA_PROVEEDOR,
+            Documento.Tipo.FACTURA_PROVEEDOR,
+        ),
+        (
+            TipoFlujoGasto.REINTEGRO,
+            "",
+            Documento.Tipo.FACTURA_PROVEEDOR,
+        ),
     ],
 )
 def test_personal_con_perfil_solicitante_presenta_gasto_propio_con_respaldo(
-    personal_con_solicitante, tipo_flujo, tipo_esperado
+    personal_con_solicitante, tipo_flujo, tipo_respaldo, tipo_esperado
 ):
     personal, _tercero, centro, cliente = personal_con_solicitante
-    respuesta = cliente.post(
-        reverse("gastos:presentar"),
-        {
-            "tipo_flujo": tipo_flujo,
-            "concepto": f"Gasto propio personal {tipo_flujo}",
-            "monto_estimado": "12500.00",
-            "centro_costo": str(centro.pk),
-            "respaldo_archivo": _pdf("respaldo-propio.pdf"),
-        },
-    )
+    payload = {
+        "tipo_flujo": tipo_flujo,
+        "concepto": f"Gasto propio personal {tipo_flujo} {tipo_esperado}",
+        "monto_estimado": "12500.00",
+        "centro_costo": str(centro.pk),
+        "respaldo_archivo": _pdf("respaldo-propio.pdf"),
+    }
+    if tipo_respaldo:
+        payload["tipo_respaldo"] = tipo_respaldo
+    respuesta = cliente.post(reverse("gastos:presentar"), payload)
     assert respuesta.status_code == 302
     gasto = SolicitudGasto.objects.get(solicitante=personal)
     doc = Documento.objects.get(solicitud_gasto=gasto)

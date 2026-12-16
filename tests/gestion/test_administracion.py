@@ -14,6 +14,7 @@ from facturacion.workflow import emitir_token, presentar_solicitud_facturacion
 from gestion.formularios import configuracion, guardar_campo
 from gestion.models import RespuestaFormulario, VersionFormulario
 from gestion.reportes import reporte_facturacion
+from tests.soporte_gastos import asegurar_centro_costo_activo
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -158,6 +159,7 @@ def test_catalogo_con_opciones_nuevas(escenario, administrador, datos):
 
 def test_documento_adicional_gasto_protegido(escenario, administrador):
     clave = campo(administrador.actor, circuito="GASTO", tipo="documento")
+    centro = asegurar_centro_costo_activo()
     cliente = Client()
     cliente.force_login(escenario.usuarios["a"])
     respuesta = cliente.post(
@@ -167,6 +169,7 @@ def test_documento_adicional_gasto_protegido(escenario, administrador):
             monto_estimado="100.25",
             unidad_requirente="Laboratorio",
             tipo_flujo="COMPRA_DIRECTA",
+            centro_costo=str(centro.pk),
             configuracion_revision=1,
             **{
                 clave: SimpleUploadedFile(

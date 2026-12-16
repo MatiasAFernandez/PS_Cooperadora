@@ -59,6 +59,9 @@
             <div><dt>Modalidad</dt><dd>{{ solicitud.get_tipo_flujo_display }}</dd></div>
             {% if solicitud.unidad_requirente %}<div><dt>Unidad requirente</dt><dd>{{ solicitud.unidad_requirente }}</dd></div>{% endif %}
             <div><dt>Estado actual</dt><dd>{% if solicitud.estado == "observada" %}<span class="status-pill status-warning">{{ solicitud.get_estado_display }}</span>{% else %}{{ solicitud.get_estado_display }}{% endif %}</dd></div>
+            {% if estado_factura_reintegro %}
+            <div><dt>Factura del proveedor</dt><dd>{{ estado_factura_reintegro.etiqueta_estado }}</dd></div>
+            {% endif %}
             {% if conflicto_subsanacion and puede_editar_subsanacion %}
             <div><dt>Concepto</dt><dd class="sd-break">{{ solicitud.concepto }}</dd></div>
             <div><dt>Importe estimado</dt><dd class="font-tabular">{{ solicitud.monto_estimado|ars }}</dd></div>
@@ -66,6 +69,17 @@
             {% endif %}
         </dl>
         {% if puede_editar_subsanacion %}
+        {% if estado_factura_reintegro %}
+            {% if estado_factura_reintegro.valido_para_subsanar %}
+                <p class="sd-muted sd-small">{{ estado_factura_reintegro.mensaje_ayuda }}</p>
+            {% else %}
+                <div class="ns-banner ns-banner--warning" role="alert">
+                    <div class="ns-banner-copy">
+                        <p><strong>Respaldo fiscal requerido para reenviar:</strong> {{ estado_factura_reintegro.mensaje_ayuda }} <a href="{{ url_documentos }}">Ir a Respaldo comercial</a>.</p>
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
         <p class="sd-muted sd-small">
             Si necesitás corregir datos bancarios o archivos respaldatorios, hacelo desde
             <a href="{{ url_datos_transferencia }}">Datos de transferencia</a>
@@ -109,9 +123,14 @@
 
             <div class="ns-field{% if form.centro_costo.errors %} has-error{% endif %}">
                 <div class="ns-label-row">
-                    <label for="{{ form.centro_costo.id_for_label }}">{{ form.centro_costo.label }} <span class="field-optional">(Opcional)</span></label>
+                    <label for="{{ form.centro_costo.id_for_label }}">{{ form.centro_costo.label }}{% if not form.centro_costo.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
                 </div>
                 {{ form.centro_costo }}
+                {% if form.centro_costo_actual_inactivo %}
+                    <p class="sd-field-help">El centro de costo actual está inactivo; podés conservarlo o elegir otro centro de costo activo.</p>
+                {% elif not solicitud.centro_costo_id and not form.centro_costo.field.required %}
+                    <p class="sd-field-help">No hay centros de costo activos configurados en este momento; podés conservar esta solicitud sin centro mientras actualizás los demás datos.</p>
+                {% endif %}
                 {% if form.centro_costo.errors %}
                     <div id="{{ form.centro_costo.id_for_label }}_error" class="ns-field-error" role="alert">{{ form.centro_costo.errors }}</div>
                 {% endif %}

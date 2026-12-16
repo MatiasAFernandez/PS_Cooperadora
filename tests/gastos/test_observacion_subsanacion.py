@@ -190,7 +190,7 @@ def test_subsanacion_completa_historial_inmutabilidad_y_concurrencia(
         expected_version=3,
         concepto="Concepto final",
         monto_estimado=Decimal("3000.00"),
-        centro_costo=None,
+        centro_costo=cc_nuevo,
     )
     with pytest.raises(InvalidTransitionError):
         corregir_solicitud_gasto(
@@ -199,7 +199,7 @@ def test_subsanacion_completa_historial_inmutabilidad_y_concurrencia(
             expected_version=3,
             concepto="Reintento ilegal",
             monto_estimado=Decimal("3100.00"),
-            centro_costo=None,
+            centro_costo=cc_nuevo,
         )
 
     # Versión obsoleta mientras sigue observada -> ConcurrencyConflictError
@@ -217,7 +217,7 @@ def test_subsanacion_completa_historial_inmutabilidad_y_concurrencia(
             expected_version=4,
             concepto="Versión vieja",
             monto_estimado=Decimal("3200.00"),
-            centro_costo=None,
+            centro_costo=cc_nuevo,
         )
     assert SubsanacionGasto.objects.filter(solicitud=gasto).count() == 2
 

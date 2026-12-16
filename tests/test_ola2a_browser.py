@@ -13,6 +13,7 @@ from django.test.client import Client
 from django.urls import reverse
 
 from identidad.models import CuentaLocal
+from tests.soporte_gastos import asegurar_centro_costo_activo
 from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
@@ -135,6 +136,7 @@ def test_e2e_ola2a_tema_portada_login_local_errores_y_sin_js(
         email_verificado_en=datetime(2026, 11, 20, tzinfo=UTC),
     )
     admin_session = _obtener_cookie_sesion(admin)
+    asegurar_centro_costo_activo()
 
     url_portada = f"{live_server.url}{reverse('portada')}"
     url_login = f"{live_server.url}{reverse('cuentas:login')}"

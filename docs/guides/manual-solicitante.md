@@ -30,14 +30,18 @@ hizo o hará el pago.
 
 | Modalidad | Cuándo elegirla | Qué respaldo usar |
 | --- | --- | --- |
-| **Compra directa a proveedor** | Cooperadora paga al proveedor. | Podés adjuntar un presupuesto, una proforma o una factura. Si el pago se hizo con respaldo provisorio, después cargá la factura definitiva. |
-| **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra. | Adjuntá el comprobante fiscal del gasto. Cooperadora lo necesita para registrar el reintegro. |
+| **Compra directa a proveedor** | Cooperadora paga al proveedor. | Opcional al presentar. Si adjuntás un archivo, elegí explícitamente si es **Presupuesto o proforma** o **Factura del proveedor** (adjuntar una factura no implica que el gasto haya sido pagado ni aprobado documentalmente). Si el pago se realiza con presupuesto o proforma, después cargá la factura definitiva. |
+| **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra. | Obligatorio al presentar: adjuntá la **Factura del proveedor** correspondiente al gasto (no se admiten presupuestos, proformas ni tickets no fiscales). |
 
-1. Completá el concepto u observaciones y el importe estimado en pesos. Si corresponde, buscá el
-   **Centro de costo** por nombre y elegí una opción de la lista. Completá los demás campos que
-   marque tu formulario.
-2. En **Respaldo del gasto**, adjuntá el archivo que corresponda. La pantalla indica el formato
-   y el tamaño admitidos. Usá un archivo completo y legible.
+1. Completá el concepto u observaciones y el importe estimado en pesos. Buscá y seleccioná un
+   **Centro de costo** activo (es obligatorio para toda nueva solicitud; si no hay centros
+   activos configurados, pedí a Cooperadora que configure uno antes de presentar). Completá los
+   demás campos que marque tu formulario.
+2. En **Respaldo comercial** (o **Factura del proveedor** si elegiste **Reintegro**), adjuntá el
+   archivo que corresponda. En **Compra directa**, si cargás un archivo debés indicar su **Tipo
+   de documento**; si cambiás de modalidad, el formulario limpia el archivo cargado para evitar
+   reclasificaciones silenciosas. La pantalla indica el formato y el tamaño admitidos. Usá un
+   archivo completo y legible.
 3. Si vas a informar el destino de la transferencia, abrí **Datos de transferencia bancaria**.
    Podés elegir un **Proveedor frecuente** del catálogo de Cooperadora (el selector muestra sólo
    nombre y CUIT/CUIL, y el CBU/alias y el correo bancario quedan resguardados para Tesorería
@@ -94,7 +98,7 @@ datos.
 
 | Si ves esto | Qué hacer |
 | --- | --- |
-| **Solicitud observada** | Abrí **Corregir solicitud** para actualizar lo indicado. En Gastos podés editar el concepto, el importe estimado y el centro de costo. Confirmá con **Guardar y reenviar**. Para datos bancarios, usá **Datos de transferencia** en el detalle. |
+| **Solicitud observada** | Abrí **Corregir solicitud** para actualizar lo indicado. En Gastos podés editar el concepto, el importe estimado y el centro de costo (si la solicitud ya tenía centro, no puede quedar vacío; si era previa sin centro y existen centros activos, elegí uno activo). En **Reintegro**, para reenviar debés contar con una factura vigente aceptada o pendiente de revisión. Confirmá con **Guardar y reenviar**. Para datos bancarios, usá **Datos de transferencia** en el detalle. |
 | **Gasto observado que sólo requiere corregir el respaldo** | Cargá o reemplazá el archivo desde **Respaldo comercial**. La solicitud sigue **Observada** hasta que elijas **Reenviar a revisión** en esa sección. Al confirmar, vuelve a **Presentada** aunque el archivo siga pendiente de revisión documental. |
 | **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y usá **Reemplazar** cuando esté disponible. La versión anterior queda en el historial. Si no aparece la acción, pedí ayuda a Cooperadora. |
 | **Falta la factura definitiva de un gasto pagado** | En una compra directa, abrí el gasto y usá **Adjuntar factura** o la sección **Respaldo comercial**. Tomá como referencia el vencimiento que muestra el trámite. |

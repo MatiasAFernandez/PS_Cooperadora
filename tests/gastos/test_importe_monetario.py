@@ -27,6 +27,7 @@ from gastos.forms import (
 from gastos.models import EstadoSolicitud, EventoPagoExterno, PagoExterno, SolicitudGasto
 from gastos.services import decide_expense, obtener_base_imponible_atp
 from gestion.forms_historicos import MesIPCForm
+from tests.soporte_gastos import asegurar_centro_costo_activo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 IMPORTE_JS = REPO_ROOT / "static" / "js" / "importe_monetario.js"
@@ -449,6 +450,7 @@ def test_alta_gasto_http_acepta_importe_editado_y_rechaza_ambiguo_conservando_en
     user, actor = create_actor(
         "sol_importe_g16", ["gastos.presentar", "gastos.consultar_propias"]
     )
+    centro = asegurar_centro_costo_activo()
     client, token = csrf_auth_client(user, actor)
     url = reverse("gastos:presentar")
 
@@ -466,6 +468,7 @@ def test_alta_gasto_http_acepta_importe_editado_y_rechaza_ambiguo_conservando_en
             "concepto": "Equipamiento laboratorio",
             "monto_estimado": "1.234",
             "tipo_flujo": "COMPRA_DIRECTA",
+            "centro_costo": str(centro.pk),
         },
     )
     assert resp_err.status_code == 400
@@ -481,6 +484,7 @@ def test_alta_gasto_http_acepta_importe_editado_y_rechaza_ambiguo_conservando_en
             "concepto": "Equipamiento laboratorio",
             "monto_estimado": "1.000.000,75",
             "tipo_flujo": "COMPRA_DIRECTA",
+            "centro_costo": str(centro.pk),
         },
     )
     assert resp_ok.status_code == 302

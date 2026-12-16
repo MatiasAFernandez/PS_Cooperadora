@@ -38,7 +38,7 @@ from gastos.models import (
 from gastos.payments import registrar_pago_externo
 from gastos.services import crear_solicitud_gasto
 from identidad.services import Actor
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 from tests.soporte_pagos import pdf_comprobante
 
 User = get_user_model()
@@ -113,6 +113,7 @@ def test_formulario_inicial_sin_datos_crea_gasto_sin_revision(
         "titular_inicial_vacio", ["gastos.presentar", "gastos.consultar_propias"]
     )
     client = auth_client(user, actor)
+    centro = asegurar_centro_costo_activo()
 
     response = client.post(
         reverse("gastos:presentar"),
@@ -120,6 +121,7 @@ def test_formulario_inicial_sin_datos_crea_gasto_sin_revision(
             "concepto": "Insumos sin datos de transferencia",
             "monto_estimado": "1500.00",
             "unidad_requirente": "Unidad sintética",
+            "centro_costo": str(centro.pk),
         },
     )
 
@@ -135,6 +137,7 @@ def test_formulario_inicial_completo_crea_solicitud_y_primera_revision(
         "titular_inicial_completo", ["gastos.presentar", "gastos.consultar_propias"]
     )
     client, token = csrf_auth_client(user, _actor)
+    centro = asegurar_centro_costo_activo()
 
     response = client.post(
         reverse("gastos:presentar"),
@@ -144,6 +147,7 @@ def test_formulario_inicial_completo_crea_solicitud_y_primera_revision(
             "monto_estimado": "2500.00",
             "unidad_requirente": "Unidad sintética",
             **DATOS_COMPLETOS,
+            "centro_costo": [str(centro.pk), DATOS_COMPLETOS["centro_costo"]],
         },
     )
 
@@ -155,7 +159,7 @@ def test_formulario_inicial_completo_crea_solicitud_y_primera_revision(
     assert revision.actor_id == user.pk
     assert revision.fecha_hora is not None
     assert datos_de_revision(revision) == DATOS_COMPLETOS
-    assert gasto.tramite_base.centro_costo_codigo is None
+    assert gasto.tramite_base.centro_costo_codigo == centro.codigo
     assert response.url == reverse("gastos:detalle", kwargs={"pk": gasto.pk})
 
 
@@ -171,6 +175,7 @@ def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
         ["gastos.presentar", "gastos.consultar_propias"],
     )
     client = auth_client(user, actor)
+    centro = asegurar_centro_costo_activo()
     datos = {campo: valor for campo, valor in DATOS_COMPLETOS.items() if campo != campo_faltante}
 
     response = client.post(
@@ -180,6 +185,7 @@ def test_formulario_inicial_parcial_no_crea_solicitud_ni_revision(
             "monto_estimado": "2500.00",
             "unidad_requirente": "Unidad sintética",
             **datos,
+            "centro_costo": [str(centro.pk), datos.get("centro_costo", "")],
         },
     )
 
@@ -208,6 +214,7 @@ def test_formulario_inicial_rechaza_correo_de_destino_invalido(
         ["gastos.presentar", "gastos.consultar_propias"],
     )
     client = auth_client(user, actor)
+    centro = asegurar_centro_costo_activo()
 
     response = client.post(
         reverse("gastos:presentar"),
@@ -216,6 +223,7 @@ def test_formulario_inicial_rechaza_correo_de_destino_invalido(
             "monto_estimado": "1500.00",
             "unidad_requirente": "Unidad sintética",
             **{**DATOS_COMPLETOS, "correo_comprobante": "destino-sin-arroba"},
+            "centro_costo": [str(centro.pk), DATOS_COMPLETOS["centro_costo"]],
         },
     )
 
@@ -238,6 +246,7 @@ def test_formulario_inicial_rechaza_literal_frecuente_como_cbu_alias(
         ["gastos.presentar", "gastos.consultar_propias"],
     )
     client = auth_client(user, actor)
+    centro = asegurar_centro_costo_activo()
 
     response = client.post(
         reverse("gastos:presentar"),
@@ -246,6 +255,7 @@ def test_formulario_inicial_rechaza_literal_frecuente_como_cbu_alias(
             "monto_estimado": "1500.00",
             "unidad_requirente": "Unidad sintética",
             **{**DATOS_COMPLETOS, "cbu_alias": cbu_alias},
+            "centro_costo": [str(centro.pk), DATOS_COMPLETOS["centro_costo"]],
         },
     )
 
@@ -266,6 +276,7 @@ def test_formulario_inicial_conserva_el_correo_de_destino_normalizado(
         email="correo.sesion@example.test",
     )
     client = auth_client(user, actor)
+    centro = asegurar_centro_costo_activo()
 
     response = client.post(
         reverse("gastos:presentar"),
@@ -277,6 +288,7 @@ def test_formulario_inicial_conserva_el_correo_de_destino_normalizado(
                 **DATOS_COMPLETOS,
                 "correo_comprobante": "  Destino.Sintetico@Example.Test  ",
             },
+            "centro_costo": [str(centro.pk), DATOS_COMPLETOS["centro_costo"]],
         },
     )
 
@@ -300,6 +312,7 @@ def test_servicio_de_alta_rechaza_bloque_parcial_sin_reservar_numero(
             concepto="Alta parcial inválida",
             monto_estimado=Decimal("100.00"),
             unidad_requirente="Unidad sintética",
+            centro_costo=asegurar_centro_costo_activo(),
             datos_transferencia=datos,
         )
 
@@ -318,6 +331,7 @@ def test_servicio_de_alta_crea_primera_revision_con_actor_del_servidor(
         concepto="Alta con transferencia",
         monto_estimado=Decimal("100.00"),
         unidad_requirente="Unidad sintética",
+        centro_costo=asegurar_centro_costo_activo(),
         datos_transferencia=DATOS_COMPLETOS,
     )
 

@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from comunes.models import Circuito, TramiteBase
 from gastos.models import EstadoSolicitud, SolicitudGasto
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 
 User = get_user_model()
 
@@ -21,12 +21,14 @@ def test_alta_solicitud_valida(create_actor: Any, csrf_auth_client: Any) -> None
     user, actor = create_actor("solicitante_a", ["gastos.presentar", "gastos.consultar_propias"])
     client, csrf_token = csrf_auth_client(user, actor)
 
+    centro = asegurar_centro_costo_activo()
     url = reverse("gastos:presentar")
     data = {
         "csrfmiddlewaretoken": csrf_token,
         "concepto": "Resmas de papel para secretaría",
         "monto_estimado": "45000.00",
         "unidad_requirente": "Secretaría Académica",
+        "centro_costo": str(centro.pk),
     }
     response = client.post(url, data)
 
@@ -49,19 +51,26 @@ def test_alta_solicitud_valida(create_actor: Any, csrf_auth_client: Any) -> None
     assert base.circuito == Circuito.GASTO
     assert base.numero_publico == solicitud.pk
     assert base.solicitante_actor_id == str(user.pk)
-    assert base.centro_costo_codigo is None
+    assert base.centro_costo_codigo == centro.codigo
 
 
 @pytest.mark.django_db
 def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client: Any) -> None:
     """I1-R01: Concepto vacío, unidad vacía o importe inválido no persisten."""
     user, actor = create_actor("solicitante_val", ["gastos.presentar", "gastos.consultar_propias"])
+    centro = asegurar_centro_costo_activo()
     client = auth_client(user, actor)
     url = reverse("gastos:presentar")
 
     # Concepto vacío
     resp1 = client.post(
-        url, {"concepto": "   ", "monto_estimado": "1000.00", "unidad_requirente": "Lab"}
+        url,
+        {
+            "concepto": "   ",
+            "monto_estimado": "1000.00",
+            "unidad_requirente": "Lab",
+            "centro_costo": str(centro.pk),
+        },
     )
     assert resp1.status_code == 400
     assert "concepto" in resp1.context["form"].errors
@@ -69,14 +78,26 @@ def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client:
 
     # Importe cero o negativo
     resp3 = client.post(
-        url, {"concepto": "Insumos", "monto_estimado": "0.00", "unidad_requirente": "Lab"}
+        url,
+        {
+            "concepto": "Insumos",
+            "monto_estimado": "0.00",
+            "unidad_requirente": "Lab",
+            "centro_costo": str(centro.pk),
+        },
     )
     assert resp3.status_code == 400
     assert "monto_estimado" in resp3.context["form"].errors
     assert SolicitudGasto.objects.count() == 0
 
     resp4 = client.post(
-        url, {"concepto": "Insumos", "monto_estimado": "-150.00", "unidad_requirente": "Lab"}
+        url,
+        {
+            "concepto": "Insumos",
+            "monto_estimado": "-150.00",
+            "unidad_requirente": "Lab",
+            "centro_costo": str(centro.pk),
+        },
     )
     assert resp4.status_code == 400
     assert "monto_estimado" in resp4.context["form"].errors
@@ -84,7 +105,14 @@ def test_alta_solicitud_campos_invalidos_no_crea(create_actor: Any, auth_client:
     assert not TramiteBase.objects.exists()
 
     # Sin unidad_requirente (campo retirado del formulario de alta) sí persiste
-    resp2 = client.post(url, {"concepto": "Insumos sin unidad", "monto_estimado": "1000.00"})
+    resp2 = client.post(
+        url,
+        {
+            "concepto": "Insumos sin unidad",
+            "monto_estimado": "1000.00",
+            "centro_costo": str(centro.pk),
+        },
+    )
     assert resp2.status_code == 302
     assert SolicitudGasto.objects.filter(
         concepto="Insumos sin unidad", unidad_requirente=""
@@ -98,6 +126,7 @@ def test_ct06_manipulacion_payload_solicitante_estado_version_y_fecha(
     """CT-06: Intento de manipular solicitante, estado, version o fecha vía POST con CSRF válido."""
     user, actor = create_actor("solicitante_ct06", ["gastos.presentar", "gastos.consultar_propias"])
     otro_user = User.objects.create_user("otro_usuario")
+    centro = asegurar_centro_costo_activo()
     client, csrf_token = csrf_auth_client(user, actor)
 
     url = reverse("gastos:presentar")
@@ -106,6 +135,7 @@ def test_ct06_manipulacion_payload_solicitante_estado_version_y_fecha(
         "concepto": "Gasto con payload manipulado",
         "monto_estimado": "25000.00",
         "unidad_requirente": "Sistemas",
+        "centro_costo": str(centro.pk),
         "solicitante": otro_user.pk,
         "solicitante_id": otro_user.pk,
         "estado": EstadoSolicitud.ACEPTADA,

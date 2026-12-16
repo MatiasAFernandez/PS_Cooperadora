@@ -13,6 +13,7 @@ from comunes.models import TramiteBase
 from documentos.models import Documento
 from facturacion.models import SolicitudFacturacion
 from gastos.models import EventoPagoExterno, PagoExterno, SolicitudGasto
+from tests.soporte_gastos import asegurar_centro_costo_activo
 
 from .helpers import archivo_pdf
 
@@ -34,9 +35,15 @@ def recorridos(escenario_facturacion, settings):
         clientes[rol] = Client()
         clientes[rol].force_login(usuario)
     a, b = clientes["a"], clientes["b"]
+    centro = asegurar_centro_costo_activo()
     respuesta = a.post(
         reverse("gastos:presentar"),
-        {"concepto": "Insumo ficticio", "monto_estimado": "100.25", "unidad_requirente": "Demo"},
+        {
+            "concepto": "Insumo ficticio",
+            "monto_estimado": "100.25",
+            "unidad_requirente": "Demo",
+            "centro_costo": str(centro.pk),
+        },
     )
     assert respuesta.status_code == 302
     gasto = SolicitudGasto.objects.get()

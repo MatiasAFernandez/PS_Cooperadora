@@ -88,6 +88,7 @@ def _alta(caso):
             "concepto": "Concepto privado sintético",
             "monto_estimado": "1200,00",
             "centro_costo": centro.pk,
+            "tipo_respaldo": Documento.Tipo.PRESUPUESTO_PROFORMA,
             "respaldo_archivo": pdf_comprobante(NOMBRE_ARCHIVO),
         },
     )
@@ -120,7 +121,11 @@ def _reenviar(caso, gasto, *, por_respaldo=False):
     if por_respaldo:
         datos["accion"] = "reenviar_por_respaldo"
     else:
-        datos.update(concepto="Concepto corregido sintético", monto_estimado="55,00")
+        datos.update(
+            concepto="Concepto corregido sintético",
+            monto_estimado="55,00",
+            centro_costo=gasto.centro_costo_id or "",
+        )
     return caso.cliente.post(reverse("gastos:corregir", args=[gasto.pk]), datos)
 
 
@@ -257,7 +262,7 @@ def test_rollback_exterior_del_alta_y_subsanacion_descarta_los_avisos(caso, mail
         assert not Aviso.objects.exists()
         raise ArchivoInvalido("Rechazo sintético después de guardar el archivo.")
 
-    with patch("gastos.views_presentacion.incorporar", side_effect=incorporar_y_revertir):
+    with patch("gastos.services.incorporar", side_effect=incorporar_y_revertir):
         assert _alta(caso).status_code == 400
     assert not SolicitudGasto.objects.exists()
     assert not Documento.objects.exists()
@@ -265,7 +270,10 @@ def test_rollback_exterior_del_alta_y_subsanacion_descarta_los_avisos(caso, mail
     assert not list(caso.raiz.glob("documentos/*"))
     assert not mailoutbox
 
-    gasto = crear_gasto_sintetico(solicitante=caso.titular)
+    gasto = crear_gasto_sintetico(
+        solicitante=caso.titular,
+        centro_costo=CentroCosto.objects.get(codigo="SINT"),
+    )
     _observar(caso, gasto)
     with transaction.atomic():
         assert _reenviar(caso, gasto).status_code == 302

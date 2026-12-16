@@ -11,6 +11,7 @@ from facturacion.workflow import (
     presentar_solicitud_facturacion,
 )
 from gastos.services import crear_solicitud_gasto
+from tests.soporte_gastos import asegurar_centro_costo_activo
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -47,6 +48,7 @@ def test_numeracion_por_titular_filtros_y_accesos(escenario, datos):
         concepto="Gasto ficticio",
         monto_estimado="10.00",
         unidad_requirente="Unidad ficticia",
+        centro_costo=asegurar_centro_costo_activo(),
     )
     b1 = presentar(escenario, datos, "b")
     a2 = presentar(escenario, datos)

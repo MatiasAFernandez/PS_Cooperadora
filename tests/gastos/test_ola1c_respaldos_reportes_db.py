@@ -40,7 +40,7 @@ from gastos.reports import (
 from gastos.services import crear_solicitud_gasto
 from gestion.models import ConfiguracionFormulario
 from identidad.services import Actor
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -159,12 +159,15 @@ def test_ux12_presentar_detalle_y_documentos_usan_selector_comprobante_sin_sd_dr
         assert etiqueta in html_pres
 
     # Reenvío fallido en /gastos/presentar/ con archivo pasa aviso_perdida sin duplicarlo
+    centro = asegurar_centro_costo_activo()
     resp_pres_err = client.post(
         reverse("gastos:presentar"),
         {
             "concepto": "",
             "monto_estimado": "15000,00",
             "tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA,
+            "centro_costo": str(centro.pk),
+            "tipo_respaldo": Documento.Tipo.PRESUPUESTO_PROFORMA,
             "respaldo_archivo": _pdf_sintetico("presupuesto-err.pdf"),
         },
     )
@@ -666,12 +669,14 @@ def test_db01_crear_solicitud_gasto_rechaza_montos_invalidos_sin_config_revision
     """Con config_revision == 0, crear_solicitud_gasto rechaza NaN/Inf/negativos/bool/exceso."""
     ConfiguracionFormulario.objects.filter(circuito="GASTO").delete()
     _, actor = create_actor("sol_srv_db01", ["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
 
     with pytest.raises(ValidationError):
         crear_solicitud_gasto(
             actor=actor,
             concepto="Prueba monto inválido",
             monto_estimado=monto_invalido,
+            centro_costo=centro,
         )
     assert SolicitudGasto.objects.count() == 0
 
@@ -684,11 +689,13 @@ def test_db01_crear_solicitud_gasto_acepta_decimal_int_y_str_validos(
     """Con config_revision == 0, crear_solicitud_gasto acepta Decimal, int y str válidos."""
     ConfiguracionFormulario.objects.filter(circuito="GASTO").delete()
     _, actor = create_actor(f"sol_ok_{str(monto_valido).replace('.', '_')}", ["gastos.presentar"])
+    centro = asegurar_centro_costo_activo()
 
     solicitud = crear_solicitud_gasto(
         actor=actor,
         concepto="Compra válida DB-01",
         monto_estimado=monto_valido,
+        centro_costo=centro,
     )
     esperado = Decimal(str(monto_valido)).quantize(Decimal("0.01"))
     assert solicitud.pk is not None
