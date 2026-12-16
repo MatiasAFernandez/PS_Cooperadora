@@ -33,8 +33,8 @@ from gastos.forms_catalogos import (
     ParametrosATPForm,
 )
 from gastos.forms_pagos import (
-    _RE_ASCII_SIN_SEPARADORES,
     ConstanciaATPForm,
+    MontoMonetarioField,
     PagoExternoForm,
     RectificacionPagoForm,
     _parse_decimal_finito,
@@ -229,21 +229,6 @@ class OptionalProveedorFrecuenteChoiceField(forms.ModelChoiceField):
         return super().to_python(pk_valido)
 
 
-class MontoMonetarioField(forms.DecimalField):
-    def to_python(self, value: Any) -> Decimal | None:
-        if value in self.empty_values:
-            return None
-        if isinstance(value, str):
-            value = normalizar_importe_monetario(value)
-            if value == "":
-                return None
-            if not _RE_ASCII_SIN_SEPARADORES.fullmatch(value):
-                raise ValidationError(
-                    self.error_messages["invalid"], code="invalid"
-                )
-        return super().to_python(value)
-
-
 class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
     """Formulario para la presentación de una necesidad de gasto."""
 
@@ -303,7 +288,9 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
                 attrs={
                     "class": "form-control",
                     "inputmode": "decimal",
+                    "autocomplete": "off",
                     "placeholder": "0,00",
+                    "data-importe-monetario": "true",
                 }
             ),
         }
@@ -602,7 +589,10 @@ class CorregirSolicitudGastoForm(forms.Form):
             attrs={
                 "class": "form-control",
                 "inputmode": "decimal",
+                "autocomplete": "off",
                 "placeholder": "0,00",
+                "data-importe-monetario": "true",
+                "data-importe-inline-error": "monto-inline-error",
             }
         ),
     )

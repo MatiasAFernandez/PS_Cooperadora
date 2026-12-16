@@ -1,31 +1,27 @@
+/**
+ * Adaptador de importe estimado para los formularios de solicitud de gasto.
+ * Delega el formateo, edición con cursor y normalización al componente compartido
+ * `static/js/importe_monetario.js` (`window.CooperadoraImporteMonetario`).
+ */
 (function () {
-  const input = document.getElementById("id_monto_estimado");
-  if (!input) return;
+  "use strict";
 
-  const formatter = new Intl.NumberFormat("es-AR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  function iniciar() {
+    const api = window.CooperadoraImporteMonetario;
+    const campo = document.getElementById("id_monto_estimado");
+    if (!api || !campo) return;
 
-  function parsearImporte(raw) {
-    const s = raw.trim();
-    if (!s) return null;
-    if (/^\d+(?:[.,]\d{1,2})?$/.test(s)) {
-      return Number(s.replace(",", "."));
+    const opciones = { permitirCero: false };
+    const errorBox = document.getElementById("monto-inline-error");
+    if (errorBox) {
+      opciones.inlineErrorId = "monto-inline-error";
     }
-    if (/^\d{1,3}(?:\.\d{3})*,\d{1,2}$/.test(s)) {
-      return Number(s.replace(/\./g, "").replace(",", "."));
-    }
-    if (/^\d{1,3}(?:,\d{3})*\.\d{1,2}$/.test(s)) {
-      return Number(s.replace(/,/g, ""));
-    }
-    return null;
+    api.vincularCampoImporte(campo, opciones);
   }
 
-  input.addEventListener("blur", function () {
-    const numero = parsearImporte(input.value);
-    if (numero !== null && Number.isFinite(numero) && numero > 0 && numero < 1e10) {
-      input.value = formatter.format(numero);
-    }
-  });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", iniciar);
+  } else {
+    iniciar();
+  }
 })();

@@ -127,7 +127,7 @@
                             <div class="rp-fields rp-fields-spaced">
                                 <div>
                                     <label for="rp-base">Base del cálculo · ARS</label>
-                                    <input id="rp-base" type="text" inputmode="decimal" value="{{ monto_estimado_formateado }}">
+                                    <input id="rp-base" type="text" inputmode="decimal" autocomplete="off" data-importe-monetario="true" value="{{ monto_estimado_formateado }}">
                                 </div>
                                 <div>
                                     <label for="rp-rate">Porcentaje informado · %</label>
@@ -250,5 +250,6 @@
 <script src="{% static 'js/copiar_portapapeles.js' %}" defer></script>
 <script src="{% static 'js/visor_documentos.js' %}" defer></script>
 <script src="{% static 'js/selector_comprobante.js' %}" defer></script>
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
 <script src="{% static 'gastos/js/pago_externo.js' %}" defer></script>
 {% endblock %}

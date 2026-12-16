@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django import forms
+from django.core.exceptions import ValidationError
 
 from gastos.contracts import OpcionDocumental
 
@@ -58,6 +59,23 @@ def _parse_decimal_finito(valor: str | None) -> Decimal | None:
     return numero if numero.is_finite() else None
 
 
+class MontoMonetarioField(forms.DecimalField):
+    """Campo decimal que normaliza importes ARS/estándar sin relajar reglas ambiguas."""
+
+    def to_python(self, value: Any) -> Decimal | None:
+        if value in self.empty_values:
+            return None
+        if isinstance(value, str):
+            value = normalizar_importe_monetario(value)
+            if value == "":
+                return None
+            if not _RE_ASCII_SIN_SEPARADORES.fullmatch(value):
+                raise ValidationError(
+                    self.error_messages["invalid"], code="invalid"
+                )
+        return super().to_python(value)
+
+
 class PagoExternoForm(forms.Form):
     """Captura del pago externo documentado.
 
@@ -78,6 +96,7 @@ class PagoExternoForm(forms.Form):
                 "autocomplete": "off",
                 "placeholder": "0,00",
                 "data-campo": "bruto",
+                "data-importe-monetario": "true",
             }
         ),
     )
@@ -92,6 +111,8 @@ class PagoExternoForm(forms.Form):
                 "autocomplete": "off",
                 "placeholder": "0,00",
                 "data-campo": "retencion",
+                "data-importe-monetario": "true",
+                "data-importe-permitir-cero": "true",
             }
         ),
         help_text="Importe informado por ATP. No se aplica una alícuota automáticamente.",
@@ -281,7 +302,14 @@ class RectificacionPagoForm(forms.Form):
         label="Monto bruto · ARS",
         strip=False,
         widget=forms.TextInput(
-            attrs={"class": "form-control", "inputmode": "decimal", "data-campo": "bruto"}
+            attrs={
+                "class": "form-control",
+                "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "0,00",
+                "data-campo": "bruto",
+                "data-importe-monetario": "true",
+            }
         ),
     )
     monto_retencion_atp = forms.CharField(
@@ -291,7 +319,11 @@ class RectificacionPagoForm(forms.Form):
             attrs={
                 "class": "form-control",
                 "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "0,00",
                 "data-campo": "retencion",
+                "data-importe-monetario": "true",
+                "data-importe-permitir-cero": "true",
             }
         ),
     )

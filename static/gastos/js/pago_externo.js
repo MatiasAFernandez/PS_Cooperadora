@@ -26,60 +26,43 @@
     baseEditada: false,
   };
 
-  const RE_ASCII_SIN_SEPARADORES = /^[+-]?\d+(?:\.\d{1,2})?$/;
-  const RE_ASCII_CON_MILES = /^[+-]?\d{1,3}(?:,\d{3})+\.\d{1,2}$/;
-  const RE_ASCII_SOLO_MILES = /^[+-]?\d{1,3}(?:,\d{3}){2,}$/;
-  const RE_ES_AR_SIN_MILES = /^[+-]?\d+,\d{1,2}$/;
-  const RE_ES_AR_CON_MILES = /^[+-]?\d{1,3}(?:\.\d{3})+,\d{1,2}$/;
-  const RE_ES_AR_SOLO_MILES = /^[+-]?\d{1,3}(?:\.\d{3}){2,}$/;
+  const importeApi = window.CooperadoraImporteMonetario || null;
 
-  function parseMoney(raw) {
-    if (raw === null || raw === undefined) return null;
-    let s = String(raw).trim();
-    if (!s) return null;
-    if (s.startsWith("$")) s = s.slice(1).trim();
-    if (!s) return null;
-
-    let normalized = null;
-    if (RE_ASCII_SIN_SEPARADORES.test(s)) {
-      normalized = s;
-    } else if (RE_ASCII_CON_MILES.test(s) || RE_ASCII_SOLO_MILES.test(s)) {
-      normalized = s.replace(/,/g, "");
-    } else if (RE_ES_AR_SIN_MILES.test(s)) {
-      normalized = s.replace(",", ".");
-    } else if (RE_ES_AR_CON_MILES.test(s) || RE_ES_AR_SOLO_MILES.test(s)) {
-      normalized = s.replace(/\./g, "").replace(",", ".");
-    } else {
-      return null;
-    }
-
-    if (normalized.startsWith("-")) return null;
-    if (normalized.startsWith("+")) normalized = normalized.slice(1);
-    if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(normalized)) return null;
-
-    const [entero, decimales = ""] = normalized.split(".");
-    const centavos = Number(entero) * 100 + Number(decimales.padEnd(2, "0"));
-    return Number.isSafeInteger(centavos) ? centavos : null;
+  const baseInput = $("rp-base");
+  if (importeApi) {
+    if (brutoInput) importeApi.vincularCampoImporte(brutoInput, { permitirCero: false });
+    if (retencionInput) importeApi.vincularCampoImporte(retencionInput, { permitirCero: true });
+    if (baseInput) importeApi.vincularCampoImporte(baseInput, { permitirCero: false });
   }
 
-  const baseImponibleCentavos = parseMoney(form?.dataset.baseImponible) || 0;
+  function leerCentavosCampo(input, permitirCero = true) {
+    if (!input || !importeApi) return null;
+    return importeApi.obtenerCentavos(input, { permitirCero });
+  }
+
+  function establecerCentavosCampo(input, centavos) {
+    if (!input || !importeApi) return;
+    importeApi.establecerCentavos(input, centavos);
+  }
+
+  const baseImponibleCentavos =
+    (importeApi && importeApi.parsearACentavos(form?.dataset.baseImponible, { permitirCero: true })) ||
+    0;
 
   function formatMoneyEsAR(centavos) {
-    if (centavos === null || isNaN(centavos)) return "";
-    const n = centavos / 100;
-    return n.toLocaleString("es-AR", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+    if (!importeApi || centavos === null || !Number.isSafeInteger(centavos)) return "";
+    return importeApi.formatearCentavosEsAR(centavos);
   }
 
   function money(centavos) {
-    return centavos === null || isNaN(centavos) ? "—" : `$ ${formatMoneyEsAR(centavos)}`;
+    return centavos === null || !Number.isSafeInteger(centavos) ? "—" : `$ ${formatMoneyEsAR(centavos)}`;
   }
 
-  function canonico(raw) {
-    const centavos = parseMoney(raw);
-    return centavos === null ? String(raw ?? "") : (centavos / 100).toFixed(2);
+  function canonicoCentavos(centavos, fallbackRaw) {
+    if (!importeApi || centavos === null || !Number.isSafeInteger(centavos)) {
+      return String(fallbackRaw ?? "");
+    }
+    return importeApi.centavosACanonico(centavos);
   }
 
   function fechaLegible(valor) {
@@ -114,8 +97,8 @@
 
   function actualizarResumen() {
     if (modo !== "alta" && modo !== "rectificacion") return;
-    const bruto = parseMoney(brutoInput?.value);
-    const retencion = parseMoney(retencionInput?.value);
+    const bruto = leerCentavosCampo(brutoInput, false);
+    const retencion = leerCentavosCampo(retencionInput, true);
 
     const inlineError = $("rp-retencion-inline-error");
     let neto = null;
@@ -247,7 +230,7 @@
   }
 
   function calcularPorcentaje() {
-    const base = parseMoney($("rp-base")?.value);
+    const base = leerCentavosCampo(baseInput, false);
     const tasaRaw = String($("rp-rate")?.value || "").trim().replace(",", ".");
     const resultado = $("rp-rate-result");
     const usar = $("rp-use");
@@ -323,9 +306,13 @@
           brutoInput.removeAttribute("aria-invalid");
         }
       }
-      if (!estado.baseEditada) {
-        const base = $("rp-base");
-        if (base) base.value = brutoInput.value;
+      if (!estado.baseEditada && baseInput) {
+        const brutoCentavos = leerCentavosCampo(brutoInput, false);
+        if (brutoCentavos !== null) {
+          establecerCentavosCampo(baseInput, brutoCentavos);
+        } else {
+          baseInput.value = brutoInput.value;
+        }
       }
       invalidarSugerencia();
       actualizarResumen();
@@ -334,14 +321,13 @@
       const raw = brutoInput.value.trim();
       const inlineError = $("rp-bruto-inline-error");
       if (raw) {
-        const centavos = parseMoney(raw);
+        const centavos = leerCentavosCampo(brutoInput, false);
         if (centavos !== null && centavos > 0) {
           if (inlineError) {
             inlineError.hidden = true;
             inlineError.textContent = "";
           }
           brutoInput.removeAttribute("aria-invalid");
-          brutoInput.value = formatMoneyEsAR(centavos);
         } else if (modo === "alta") {
           if (inlineError) {
             inlineError.hidden = false;
@@ -379,7 +365,7 @@
       const raw = retencionInput.value.trim();
       const inlineError = $("rp-retencion-inline-error");
       if (raw) {
-        const centavos = parseMoney(raw);
+        const centavos = leerCentavosCampo(retencionInput, true);
         if (centavos !== null && centavos >= 0) {
           if (inlineError && inlineError.dataset.errorTipo === "formato") {
             inlineError.hidden = true;
@@ -387,7 +373,6 @@
             delete inlineError.dataset.errorTipo;
             retencionInput.removeAttribute("aria-invalid");
           }
-          retencionInput.value = formatMoneyEsAR(centavos);
         } else if (modo === "alta") {
           if (inlineError) {
             inlineError.hidden = false;
@@ -423,17 +408,10 @@
     respaldoSelect.addEventListener("change", actualizarResumen);
   }
 
-  const baseInput = $("rp-base");
   if (baseInput) {
     baseInput.addEventListener("input", () => {
       estado.baseEditada = true;
       invalidarSugerencia();
-    });
-    baseInput.addEventListener("blur", () => {
-      const centavos = parseMoney(baseInput.value);
-      if (centavos !== null && centavos > 0) {
-        baseInput.value = formatMoneyEsAR(centavos);
-      }
     });
   }
 
@@ -447,7 +425,7 @@
   if (usar) {
     usar.addEventListener("click", () => {
       if (estado.sugerencia === null || !retencionInput) return;
-      retencionInput.value = formatMoneyEsAR(estado.sugerencia);
+      establecerCentavosCampo(retencionInput, estado.sugerencia);
       invalidarSugerencia();
       actualizarResumen();
     });
@@ -469,8 +447,8 @@
     const problemas = [];
     const marcar = (id, mensaje) => problemas.push({ id, mensaje });
     if (!fechaInput?.value) marcar("id_fecha_pago", "Indicá la fecha del pago.");
-    const bruto = parseMoney(brutoInput?.value);
-    const retencion = parseMoney(retencionInput?.value);
+    const bruto = leerCentavosCampo(brutoInput, false);
+    const retencion = leerCentavosCampo(retencionInput, true);
     if (bruto === null || bruto <= 0) {
       marcar("id_monto_bruto", "Ingresá un bruto positivo, con hasta dos decimales.");
     }
@@ -493,8 +471,8 @@
     const problemas = [];
     const marcar = (id, mensaje) => problemas.push({ id, mensaje });
     if (!fechaInput?.value) marcar("id_fecha_pago", "Indicá la fecha del pago.");
-    const bruto = parseMoney(brutoInput?.value);
-    const retencion = parseMoney(retencionInput?.value);
+    const bruto = leerCentavosCampo(brutoInput, false);
+    const retencion = leerCentavosCampo(retencionInput, true);
     if (bruto === null || bruto <= 0) marcar("id_monto_bruto", "Ingresá un bruto positivo.");
     if (retencion === null || retencion < 0 || (bruto !== null && retencion >= bruto)) {
       marcar("id_monto_retencion_atp", "La retención debe ser menor que el bruto.");
@@ -566,7 +544,7 @@
 
     if (campo === "atp") {
       const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
-      const retencion = parseMoney(retencionInput?.value);
+      const retencion = leerCentavosCampo(retencionInput, true);
       if (estado.atp || decision === "despues" || retencion === 0) {
         setEstadoDocumento("atp", "", false);
         const input = $("id_constancia_atp");
@@ -695,7 +673,7 @@
               true
             );
           }
-          const retencion = parseMoney(retencionInput?.value);
+          const retencion = leerCentavosCampo(retencionInput, true);
           const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
           if (retencion !== null && retencion > 0 && decision === "ahora" && !estado.atp) {
             setEstadoDocumento(
@@ -726,8 +704,14 @@
         if (atpFile) atpFile.disabled = true;
       }
 
-      if (brutoInput) brutoInput.value = canonico(brutoInput.value);
-      if (retencionInput) retencionInput.value = canonico(retencionInput.value);
+      if (brutoInput) {
+        const brutoCentavos = leerCentavosCampo(brutoInput, false);
+        brutoInput.value = canonicoCentavos(brutoCentavos, brutoInput.value);
+      }
+      if (retencionInput) {
+        const retCentavos = leerCentavosCampo(retencionInput, true);
+        retencionInput.value = canonicoCentavos(retCentavos, retencionInput.value);
+      }
       const boton = form.querySelector('button[type="submit"]');
       if (boton) setTimeout(() => { boton.disabled = true; }, 0);
     });
