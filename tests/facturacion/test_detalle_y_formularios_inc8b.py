@@ -171,7 +171,8 @@ def test_defaults_d5_selects_y_explicacion_inline_checkboxes(escenario, datos):
 
     resp_cobro = cliente.get(reverse("facturacion:registrar_cobro", args=[solicitud.pk]))
     html_cobro = resp_cobro.content.decode()
-    assert resp_cobro.context["form"]["confirmar_al_registrar"].value() is True
+    assert resp_cobro.context["form"]["confirmar_al_registrar"].value() is False
+    assert "checked" not in str(resp_cobro.context["form"]["confirmar_al_registrar"])
     assert 'class="fac-checkbox-card"' in html_cobro
     assert "Sin marcar, el cobro queda pendiente." in html_cobro
     assert 'class="page-back"' in html_cobro
@@ -179,7 +180,8 @@ def test_defaults_d5_selects_y_explicacion_inline_checkboxes(escenario, datos):
 
     resp_comp = cliente.get(reverse("facturacion:registrar_comprobante", args=[solicitud.pk]))
     html_comp = resp_comp.content.decode()
-    assert resp_comp.context["form"]["aceptar_respaldo"].value() is True
+    assert resp_comp.context["form"]["aceptar_respaldo"].value() is False
+    assert "checked" not in str(resp_comp.context["form"]["aceptar_respaldo"])
     assert "Guarda la conformidad documental a tu nombre" in html_comp
     assert "Informar el envío es opcional" in html_comp
 

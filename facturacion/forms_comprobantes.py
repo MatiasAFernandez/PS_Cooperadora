@@ -6,6 +6,7 @@ from django import forms
 
 from documentos.models import Documento
 
+from .consentimiento import CampoConsentimientoExplicito
 from .envios import EnvioForm
 from .models import ComprobanteExterno
 from .validation import validar_cuit
@@ -68,11 +69,12 @@ class ComprobanteExternoForm(EnvioForm):
         max_length=200,
         help_text="Obligatoria si seleccionás Otro.",
     )
-    aceptar_respaldo = forms.BooleanField(
+    aceptar_respaldo = CampoConsentimientoExplicito(
         label="Revisé el PDF y doy conformidad al documento de respaldo",
-        required=False,
-        initial=True,
-        help_text="Guarda la conformidad documental a tu nombre junto con el comprobante.",
+        help_text=(
+            "Guarda la conformidad documental a tu nombre junto con el comprobante "
+            "(el PDF queda aceptado). Sin marcar, el PDF queda pendiente de revisión."
+        ),
     )
 
     def __init__(self, *args, puede_aceptar=False, **kwargs):

@@ -133,7 +133,8 @@ def test_alta_confirmada_http_y_solicitante_no_puede_confirmar(escenario, solici
     )
     cliente.force_login(escenario.usuarios["o"])
     formulario = cliente.get(url).context["form"]
-    assert formulario["confirmar_al_registrar"].value()
+    assert formulario["confirmar_al_registrar"].value() is False
+    assert "checked" not in str(formulario["confirmar_al_registrar"])
     respuesta = cliente.post(url, dict(entrada, confirmar_al_registrar="on", archivo=pdf()))
     assert respuesta.status_code == 302
     assert CobroExterno.objects.get().resultado == "CONFIRMADO"
@@ -172,14 +173,30 @@ def test_alta_confirmada_error_conserva_casilla_y_datos(escenario, solicitud, en
     )
     cliente = Client()
     cliente.force_login(escenario.usuarios["o"])
-    respuesta = cliente.post(
-        reverse("facturacion:registrar_cobro", args=[solicitud.pk]),
+    url = reverse("facturacion:registrar_cobro", args=[solicitud.pk])
+
+    respuesta_marcada = cliente.post(
+        url,
         dict(entrada, importe="-1", confirmar_al_registrar="on", archivo=pdf()),
     )
-    assert respuesta.status_code == 400
-    assert respuesta.context["form"]["confirmar_al_registrar"].value()
-    assert respuesta.context["form"]["numero_operacion"].value() == entrada["numero_operacion"]
+    assert respuesta_marcada.status_code == 400
+    assert respuesta_marcada.context["form"]["confirmar_al_registrar"].value() is True
+    assert "checked" in str(respuesta_marcada.context["form"]["confirmar_al_registrar"])
+    assert (
+        respuesta_marcada.context["form"]["numero_operacion"].value()
+        == entrada["numero_operacion"]
+    )
+
+    respuesta_desmarcada = cliente.post(
+        url,
+        dict(entrada, importe="-1", archivo=pdf()),
+    )
+    assert respuesta_desmarcada.status_code == 400
+    assert respuesta_desmarcada.context["form"]["confirmar_al_registrar"].value() is False
+    assert "checked" not in str(respuesta_desmarcada.context["form"]["confirmar_al_registrar"])
     assert not CobroExterno.objects.exists()
+    assert not VerificacionCobro.objects.exists()
+    assert not RevisionDocumento.objects.exists()
     assert not Documento.objects.exists()
 
 
@@ -190,6 +207,63 @@ def test_operadora_sin_casilla_conserva_pendiente(escenario, solicitud, entrada)
     )
     assert cobro.resultado == "PENDIENTE"
     assert not RevisionDocumento.objects.exists()
+
+
+def test_alta_http_operadora_sin_confirmar_deja_pendiente_y_sin_impacto_en_saldo(
+    escenario, solicitud, entrada
+):
+    from facturacion.seguimiento import diagnostico
+
+    url = reverse("facturacion:registrar_cobro", args=[solicitud.pk])
+    cliente = Client()
+    # Sin permisos completos (falta verificar_cobro y documentos.revisar): POST manipulado -> 403.
+    cliente.force_login(escenario.usuarios["o"])
+    assert "confirmar_al_registrar" not in cliente.get(url).context["form"].fields
+    resp_sin_permiso = cliente.post(url, dict(entrada, confirmar_al_registrar="on", archivo=pdf()))
+    assert resp_sin_permiso.status_code == 403
+    assert not CobroExterno.objects.exists()
+    assert not VerificacionCobro.objects.exists()
+    assert not RevisionDocumento.objects.exists()
+
+    # Con permisos completos: formulario nuevo desmarcado y POST sin casilla deja todo pendiente.
+    escenario.usuarios["o"].groups.add(
+        Group.objects.get(name="facturacion_verificacion_cobros"),
+        Group.objects.get(name="documentos_revision"),
+    )
+    get_resp = cliente.get(url)
+    assert get_resp.status_code == 200
+    assert get_resp.context["form"]["confirmar_al_registrar"].value() is False
+    assert "checked" not in str(get_resp.context["form"]["confirmar_al_registrar"])
+
+    post_resp = cliente.post(url, dict(entrada, archivo=pdf()))
+    assert post_resp.status_code == 302
+    cobro = CobroExterno.objects.get()
+    assert cobro.resultado == "PENDIENTE"
+    assert not VerificacionCobro.objects.exists()
+    assert not RevisionDocumento.objects.exists()
+    assert resumen_cobros(solicitud)[1]["CONFIRMADO"] == Decimal("0.00")
+    assert resumen_cobros(solicitud)[1]["PENDIENTE"] == Decimal("60.10")
+    assert diagnostico(solicitud)["confirmado"] == Decimal("0.00")
+
+    # Valores explícitamente falsos o arbitrarios ("0", "false", "basura") tampoco confirman.
+    for sufijo, valor in (("CERO", "0"), ("FALSO", "false"), ("ARBITRARIO", "basura")):
+        datos_no = dict(
+            entrada,
+            numero_operacion=f"OP-NO-CONFIRMA-{sufijo}",
+            confirmar_al_registrar=valor,
+        )
+        resp_err = cliente.post(url, dict(datos_no, importe="-1", archivo=pdf()))
+        assert resp_err.status_code == 400
+        assert resp_err.context["form"]["confirmar_al_registrar"].value() is False
+        assert "checked" not in str(resp_err.context["form"]["confirmar_al_registrar"])
+
+        resp_no = cliente.post(url, dict(datos_no, archivo=pdf()))
+        assert resp_no.status_code == 302
+        creado = CobroExterno.objects.get(numero_operacion=datos_no["numero_operacion"])
+        assert creado.resultado == "PENDIENTE"
+    assert not VerificacionCobro.objects.exists()
+    assert not RevisionDocumento.objects.exists()
+    assert diagnostico(solicitud)["confirmado"] == Decimal("0.00")
 
 
 def test_fallo_alta_confirmada_revierte_hechos_y_archivo(

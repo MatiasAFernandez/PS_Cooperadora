@@ -172,6 +172,8 @@ def test_comprobante_form_migra_selector_pdf_y_preserva_origen_otro_y_conformida
     assert "PDF · hasta 5 MB" in html
     assert 'id="id_archivo_pdf"' in html
     assert 'id="id_aceptar_respaldo"' in html
+    assert resp_get.context["form"]["aceptar_respaldo"].value() is False
+    assert "checked" not in str(resp_get.context["form"]["aceptar_respaldo"])
     assert "selector-comprobante:change" in html
 
     # Sin JS: Otro origen exige PDF en servidor y conserva el aviso sc-notice
