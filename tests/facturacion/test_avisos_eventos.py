@@ -22,6 +22,7 @@ from gastos.services import crear_solicitud_gasto
 from tests.facturacion.test_avisos_observacion import _corregir, _observar, _presentar
 from tests.facturacion.test_cierre import cobro, operador, pdf
 from tests.facturacion.test_correccion_cobros import corregir
+from tests.soporte_gastos import asegurar_centro_costo_activo
 
 pytestmark = pytest.mark.django_db(transaction=True)
 BASE_URL = "http://127.0.0.1:8000"
@@ -297,7 +298,7 @@ def test_operadores_eligen_aviso_y_reintento_por_cuenta(escenario, datos, mailou
     nueva = _presentar(escenario, datos)
     gasto = crear_solicitud_gasto(
         actor=escenario.actores["a"], concepto="Prueba", monto_estimado="20.00",
-        unidad_requirente="Laboratorio",
+        unidad_requirente="Laboratorio", centro_costo=asegurar_centro_costo_activo(),
     )
     for tipo, solicitud in ((tipo_fac, nueva), (tipo_gasto, gasto)):
         aviso = Aviso.objects.get(tipo=tipo, solicitud_id=solicitud.pk)

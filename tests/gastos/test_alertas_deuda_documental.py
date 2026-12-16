@@ -40,7 +40,7 @@ from gastos.services import (
     obtener_deuda_documental_por_titular,
     verificar_deuda_documental_solicitante,
 )
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 
 User = get_user_model()
 
@@ -317,6 +317,7 @@ def test_compra_directa_dentro_plazo_gracia_genera_aviso_sin_bloqueo(create_acto
         concepto="Nueva solicitud autorizada",
         monto_estimado=Decimal("12000.00"),
         unidad_requirente="Laboratorio",
+        centro_costo=asegurar_centro_costo_activo(),
         fecha_referencia=fecha_eval,
     )
     assert nueva.pk is not None
@@ -405,6 +406,7 @@ def test_dia_16_entra_en_mora_pero_1_tramite_no_bloquea(create_actor: Any) -> No
         concepto="Solicitud con 1 mora permitida",
         monto_estimado=Decimal("5000.00"),
         unidad_requirente="Dpto",
+        centro_costo=asegurar_centro_costo_activo(),
         fecha_referencia=fecha_eval,
     )
     assert nueva.pk is not None
@@ -436,6 +438,7 @@ def test_dos_tramites_en_mora_no_bloquean_max_permitido(create_actor: Any) -> No
         concepto="Solicitud con 2 moras permitidas",
         monto_estimado=Decimal("8000.00"),
         unidad_requirente="Dpto",
+        centro_costo=asegurar_centro_costo_activo(),
         fecha_referencia=fecha_eval,
     )
     assert nueva.pk is not None
@@ -473,6 +476,7 @@ def test_tres_tramites_en_mora_bloquean_con_excepcion_especifica(create_actor: A
             concepto="Intento de solicitud bloqueada",
             monto_estimado=Decimal("5000.00"),
             unidad_requirente="Dpto",
+            centro_costo=asegurar_centro_costo_activo(),
             fecha_referencia=fecha_eval,
         )
 
@@ -518,6 +522,7 @@ def test_desbloqueo_al_incorporar_factura_proveedor(create_actor: Any) -> None:
         concepto="Nueva solicitud tras regularizar 1 factura",
         monto_estimado=Decimal("15000.00"),
         unidad_requirente="Secretaría",
+        centro_costo=asegurar_centro_costo_activo(),
         fecha_referencia=fecha_eval,
     )
     assert nueva.pk is not None
@@ -567,6 +572,7 @@ def test_factura_rechazada_no_cancela_deuda_y_mantiene_bloqueo(create_actor: Any
             concepto="Intento fallido tras factura rechazada",
             monto_estimado=Decimal("2000.00"),
             unidad_requirente="Dpto",
+            centro_costo=asegurar_centro_costo_activo(),
             fecha_referencia=fecha_eval,
         )
 
@@ -711,6 +717,7 @@ def test_vista_alta_post_bloqueado_retorna_400(
     from django.utils import timezone
     monkeypatch.setattr(timezone, "localdate", lambda: date(2026, 11, 16))
 
+    centro = asegurar_centro_costo_activo()
     conteo_previo = SolicitudGasto.objects.count()
     response = client.post(
         reverse("gastos:presentar"),
@@ -719,6 +726,7 @@ def test_vista_alta_post_bloqueado_retorna_400(
             "monto_estimado": "10000.00",
             "unidad_requirente": "Laboratorio",
             "tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA,
+            "centro_costo": str(centro.pk),
         },
     )
 
@@ -825,6 +833,7 @@ def test_aislamiento_deuda_entre_solicitantes(
         concepto="Solicitud independiente de B",
         monto_estimado=Decimal("25000.00"),
         unidad_requirente="Electrónica",
+        centro_costo=asegurar_centro_costo_activo(),
         fecha_referencia=fecha_eval,
     )
     assert solicitud_b.pk is not None

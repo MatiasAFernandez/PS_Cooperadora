@@ -25,6 +25,7 @@ from tests.facturacion.test_avisos_eventos import correo_simulado as correo_simu
 from tests.facturacion.test_avisos_observacion import _fallo_smtp, _presentar
 from tests.facturacion.test_cierre import cobro, operador
 from tests.facturacion.test_correccion_cobros import corregir
+from tests.soporte_gastos import asegurar_centro_costo_activo
 from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -33,7 +34,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def _gasto(escenario):
     return crear_solicitud_gasto(
         actor=escenario.actores["a"], concepto="Compra de prueba", monto_estimado="20.00",
-        unidad_requirente="Laboratorio",
+        unidad_requirente="Laboratorio", centro_costo=asegurar_centro_costo_activo(),
     )
 
 

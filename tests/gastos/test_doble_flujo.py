@@ -15,8 +15,10 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.urls import reverse
 
+from documentos.models import Documento
 from gastos.contracts import DocumentoVerificado, DocumentVerificationError, OpcionDocumental
 from gastos.datos_transferencia import registrar_revision_datos_transferencia
 from gastos.forms import DatosTransferenciaForm, PagoExternoForm, SolicitudGastoForm
@@ -30,13 +32,22 @@ from gastos.models import (
 )
 from gastos.payments import registrar_pago_externo
 from gastos.services import crear_solicitud_gasto
+from identidad.services import actor_para_usuario
 from tests.gastos.conftest import FakeDocumentVerificationPort, issue_csrf_credentials
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 from tests.soporte_pagos import pdf_comprobante
 
 User = get_user_model()
 
 pytestmark = pytest.mark.django_db(transaction=True)
+
+
+def _con_aporte(user: Any) -> Any:
+    """Otorga documentos_aporte al solicitante y recalcula su Actor."""
+    user.groups.add(Group.objects.get_or_create(name="documentos_aporte")[0])
+    actor = actor_para_usuario(user)
+    assert actor is not None
+    return actor
 
 
 # ---------------------------------------------------------------------------
@@ -82,7 +93,8 @@ def test_modelo_solicitud_con_tipo_flujo_reintegro_y_centro_costo(create_actor: 
 
 def test_crear_solicitud_gasto_con_flujo_y_centro_costo(create_actor: Any) -> None:
     """crear_solicitud_gasto asigna tipo_flujo, centro_costo y sincroniza TramiteBase."""
-    user, actor = create_actor("demo_solicitante_3", ["gastos.presentar"])
+    user, _ = create_actor("demo_solicitante_3", ["gastos.presentar"])
+    actor = _con_aporte(user)
     centro = CentroCosto.objects.create(
         codigo="dpto-sistemas",
         nombre="Departamento de Sistemas",
@@ -96,11 +108,15 @@ def test_crear_solicitud_gasto_con_flujo_y_centro_costo(create_actor: Any) -> No
         unidad_requirente="Área de Infraestructura",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=centro,
+        respaldo_archivo=pdf_comprobante("factura-sistemas.pdf"),
     )
 
     assert solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
     assert solicitud.centro_costo == centro
     assert solicitud.tramite_base.centro_costo_codigo == "dpto-sistemas"
+    assert Documento.objects.filter(
+        solicitud_gasto=solicitud, tipo=Documento.Tipo.FACTURA_PROVEEDOR
+    ).exists()
 
 
 def test_sincronizacion_automatica_centro_costo_en_transferencia_gast_r02(
@@ -110,7 +126,8 @@ def test_sincronizacion_automatica_centro_costo_en_transferencia_gast_r02(
 
     se auto-puebla RevisionDatosTransferencia.centro_costo con centro_costo.nombre en el servidor.
     """
-    user, actor = create_actor("demo_solicitante_4", ["gastos.presentar"])
+    user, _ = create_actor("demo_solicitante_4", ["gastos.presentar"])
+    actor = _con_aporte(user)
     centro = CentroCosto.objects.create(
         codigo="lab-quimica",
         nombre="Laboratorio de Química",
@@ -133,6 +150,7 @@ def test_sincronizacion_automatica_centro_costo_en_transferencia_gast_r02(
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=centro,
         datos_transferencia=datos_transferencia,
+        respaldo_archivo=pdf_comprobante("factura-reactivos.pdf"),
     )
 
     revision = solicitud.revisiones_datos_transferencia.get(numero_revision=1)
@@ -173,7 +191,8 @@ def test_sincronizacion_centro_costo_respeta_valor_explicito(create_actor: Any) 
 
 def test_sincronizacion_en_nueva_revision_posterior(create_actor: Any) -> None:
     """Al registrar una revisión posterior con centro_costo vacío, hereda centro_costo.nombre."""
-    user, actor = create_actor("demo_solicitante_6", ["gastos.presentar"])
+    user, _ = create_actor("demo_solicitante_6", ["gastos.presentar"])
+    actor = _con_aporte(user)
     centro = CentroCosto.objects.create(
         codigo="cadi",
         nombre="Centro de Apoyo al Desarrollo Infantil",
@@ -187,6 +206,7 @@ def test_sincronizacion_en_nueva_revision_posterior(create_actor: Any) -> None:
         unidad_requirente="CADI",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=centro,
+        respaldo_archivo=pdf_comprobante("factura-cadi.pdf"),
     )
 
     revision = registrar_revision_datos_transferencia(
@@ -258,6 +278,7 @@ def test_solicitud_gasto_form_validacion_tipo_flujo() -> None:
             "monto_estimado": "12500.00",
             "unidad_requirente": "Taller Mecánico",
             "tipo_flujo": "FLUJO_FANTASMA",
+            "centro_costo": str(c_activo.pk),
         }
     )
     assert not form_invalido.is_valid()
@@ -296,7 +317,8 @@ def test_reintegro_exige_factura_proveedor_y_rechaza_presupuesto_gast_r03(
     Si el proveedor sólo tiene o valida presupuestos, el pago es rechazado con
     DocumentVerificationError.
     """
-    _, solicitante = create_actor("solic_reintegro", ["gastos.presentar"])
+    user_sol, _ = create_actor("solic_reintegro", ["gastos.presentar"])
+    solicitante = _con_aporte(user_sol)
     _, pagador = actor_factory(
         ("gastos.registrar_pago", "gastos.consultar_todas", "documentos.incorporar")
     )
@@ -307,6 +329,8 @@ def test_reintegro_exige_factura_proveedor_y_rechaza_presupuesto_gast_r03(
         monto_estimado=Decimal("5000.00"),
         unidad_requirente="Mantenimiento",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
+        centro_costo=asegurar_centro_costo_activo(),
+        respaldo_archivo=pdf_comprobante("factura-tornillos.pdf"),
     )
     solicitud.estado = EstadoSolicitud.ACEPTADA
     solicitud.save(update_fields=["estado"])
@@ -344,7 +368,8 @@ def test_reintegro_admite_pago_con_factura_proveedor_gast_r03(
     capacidad_registrar_pago: Any,
 ) -> None:
     """GAST-R03: En REINTEGRO, el pago con factura fiscal de proveedor se registra con éxito."""
-    _, solicitante = create_actor("solic_reintegro_ok", ["gastos.presentar"])
+    user_sol, _ = create_actor("solic_reintegro_ok", ["gastos.presentar"])
+    solicitante = _con_aporte(user_sol)
     _, pagador = actor_factory(
         ("gastos.registrar_pago", "gastos.consultar_todas", "documentos.incorporar")
     )
@@ -355,6 +380,8 @@ def test_reintegro_admite_pago_con_factura_proveedor_gast_r03(
         monto_estimado=Decimal("18000.00"),
         unidad_requirente="Cátedra Vías de Comunicación",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
+        centro_costo=asegurar_centro_costo_activo(),
+        respaldo_archivo=pdf_comprobante("factura-combustible.pdf"),
     )
     solicitud.estado = EstadoSolicitud.ACEPTADA
     solicitud.save(update_fields=["estado"])
@@ -396,6 +423,8 @@ def test_compra_directa_admite_presupuesto_y_factura(
         ("gastos.registrar_pago", "gastos.consultar_todas", "documentos.incorporar")
     )
 
+    centro = asegurar_centro_costo_activo()
+
     # 1. Pago con presupuesto
     solicitud_pres = crear_solicitud_gasto(
         actor=solicitante,
@@ -403,6 +432,7 @@ def test_compra_directa_admite_presupuesto_y_factura(
         monto_estimado=Decimal("80000.00"),
         unidad_requirente="Laboratorio Central",
         tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+        centro_costo=centro,
     )
     solicitud_pres.estado = EstadoSolicitud.ACEPTADA
     solicitud_pres.save(update_fields=["estado"])
@@ -437,6 +467,7 @@ def test_compra_directa_admite_presupuesto_y_factura(
         monto_estimado=Decimal("60000.00"),
         unidad_requirente="Laboratorio Central",
         tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+        centro_costo=centro,
     )
     solicitud_fac.estado = EstadoSolicitud.ACEPTADA
     solicitud_fac.save(update_fields=["estado"])
@@ -485,6 +516,7 @@ def test_view_presentar_solicitud_con_doble_flujo_y_centro_costo(
 ) -> None:
     """POST a gastos:presentar persiste tipo_flujo y centro_costo correctamente."""
     user, _ = create_actor("solic_view", ["gastos.presentar"])
+    _con_aporte(user)
     client = auth_client(user)
 
     centro = CentroCosto.objects.create(
@@ -504,6 +536,7 @@ def test_view_presentar_solicitud_con_doble_flujo_y_centro_costo(
             "unidad_requirente": "Laboratorio Central",
             "tipo_flujo": TipoFlujoGasto.REINTEGRO,
             "centro_costo": str(centro.pk),
+            "respaldo_archivo": pdf_comprobante("factura-microscopio.pdf"),
         },
     )
 

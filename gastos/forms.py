@@ -70,10 +70,20 @@ __all__ = [
     "RespaldoSolicitudForm",
     "ReversionDecisionGastoForm",
     "SolicitudGastoForm",
+    "TIPOS_RESPALDO_ALTA_COMPRA_DIRECTA",
+    "TIPOS_RESPALDO_ALTA_VALIDOS",
     "_parse_decimal_finito",
     "normalizar_importe_monetario",
     "parse_pk_positivo_ascii",
 ]
+
+TIPOS_RESPALDO_ALTA_COMPRA_DIRECTA: tuple[tuple[str, str], ...] = (
+    (Documento.Tipo.PRESUPUESTO_PROFORMA, "Presupuesto o proforma"),
+    (Documento.Tipo.FACTURA_PROVEEDOR, "Factura del proveedor"),
+)
+TIPOS_RESPALDO_ALTA_VALIDOS: frozenset[str] = frozenset(
+    codigo for codigo, _ in TIPOS_RESPALDO_ALTA_COMPRA_DIRECTA
+)
 
 
 class FiltroEstadoGastoForm(FiltroFechaForm):
@@ -188,10 +198,11 @@ def _keywords_proveedor_frecuente(proveedor: ProveedorFrecuente) -> str:
 
 
 class OptionalCentroCostoChoiceField(forms.ModelChoiceField):
-    """Campo de centro de costo activo opcional que rechaza PKs inválidos o inactivos."""
+    """Campo de centro de costo activo que rechaza PKs inválidos o inactivos."""
 
     default_error_messages = {
         **forms.ModelChoiceField.default_error_messages,
+        "required": "Seleccioná un centro de costo activo.",
         "invalid_choice": "Seleccioná un centro de costo activo válido.",
     }
 
@@ -242,8 +253,8 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
     centro_costo = OptionalCentroCostoChoiceField(
         label="Centro de costo",
         queryset=CentroCosto.objects.filter(activo=True).order_by(Lower("nombre"), "pk"),
-        required=False,
-        empty_label="Sin centro de costo",
+        required=True,
+        empty_label="Seleccioná un centro de costo…",
         widget=ComboboxSelect(
             placeholder="Buscar centro de costo…",
             keywords_resolver=_keywords_centro_costo,
@@ -327,8 +338,25 @@ class SolicitudGastoForm(FormularioConfigurableMixin, forms.ModelForm):
 
 
 class RespaldoSolicitudForm(FormularioConfigurableMixin, forms.Form):
-    """Adjunto opcional del alta; la vista aplica la política del archivo."""
+    """Respaldo comercial del alta; obligatorio en reintegros y tipificado en compra directa."""
 
+    tipo_respaldo = forms.ChoiceField(
+        label="Tipo de documento",
+        required=False,
+        choices=(
+            ("", "Seleccioná el tipo de documento"),
+            *TIPOS_RESPALDO_ALTA_COMPRA_DIRECTA,
+        ),
+        widget=forms.Select(
+            attrs={"class": "form-control", "aria-describedby": "id_tipo_respaldo_help"}
+        ),
+        error_messages={
+            "invalid_choice": (
+                "Seleccioná un tipo de documento válido "
+                "(presupuesto/proforma o factura del proveedor)."
+            ),
+        },
+    )
     respaldo_archivo = forms.FileField(
         label="Respaldo comercial",
         required=False,
@@ -337,10 +365,75 @@ class RespaldoSolicitudForm(FormularioConfigurableMixin, forms.Form):
         ),
     )
 
-
-    def __init__(self, *args, **kwargs):
+    def __init__(
+        self,
+        *args: Any,
+        tipo_flujo: str | None = TipoFlujoGasto.COMPRA_DIRECTA,
+        puede_adjuntar: bool = True,
+        cargar_configuracion: bool = True,
+        **kwargs: Any,
+    ) -> None:
+        self.tipo_flujo = (
+            tipo_flujo
+            if tipo_flujo in TipoFlujoGasto.values
+            else TipoFlujoGasto.COMPRA_DIRECTA
+        )
+        self.puede_adjuntar = puede_adjuntar
         super().__init__(*args, **kwargs)
-        self.configurar("GASTO", solo_base=True)
+        if cargar_configuracion:
+            self.configurar("GASTO", solo_base=True)
+        else:
+            self.config_solo_base = True
+
+    def clean(self) -> dict[str, Any]:
+        datos = super().clean()
+        archivo = datos.get("respaldo_archivo")
+        tipo_elegido = (datos.get("tipo_respaldo") or "").strip()
+
+        if self.tipo_flujo == TipoFlujoGasto.REINTEGRO:
+            if not self.puede_adjuntar:
+                self.add_error(
+                    None,
+                    "Para presentar un reintegro necesitás permiso para incorporar documentos "
+                    "y adjuntar la factura del proveedor. Podés cambiar a Compra directa o "
+                    "solicitar el permiso a Administración.",
+                )
+                datos["tipo_respaldo_efectivo"] = None
+                return datos
+            if tipo_elegido and tipo_elegido != Documento.Tipo.FACTURA_PROVEEDOR:
+                self.add_error(
+                    "tipo_respaldo",
+                    "En un reintegro sólo se admite una factura del proveedor como respaldo.",
+                )
+            if not archivo and "respaldo_archivo" not in self.errors:
+                self.add_error(
+                    "respaldo_archivo",
+                    "En un reintegro debés adjuntar la factura del proveedor.",
+                )
+            datos["tipo_respaldo_efectivo"] = (
+                Documento.Tipo.FACTURA_PROVEEDOR
+                if archivo and not self.errors
+                else None
+            )
+            return datos
+
+        if archivo:
+            if not self.puede_adjuntar:
+                self.add_error(
+                    None,
+                    "No tenés permiso para adjuntar documentos en esta solicitud.",
+                )
+            elif not tipo_elegido and "tipo_respaldo" not in self.errors:
+                self.add_error(
+                    "tipo_respaldo",
+                    "Indicá si el archivo adjunto es un presupuesto o proforma, "
+                    "o una factura del proveedor.",
+                )
+            datos["tipo_respaldo_efectivo"] = tipo_elegido or None
+        else:
+            # Sin archivo no se crea documento ni se persiste clasificación documental.
+            datos["tipo_respaldo_efectivo"] = None
+        return datos
 
 
 class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
@@ -596,11 +689,11 @@ class CorregirSolicitudGastoForm(forms.Form):
             }
         ),
     )
-    centro_costo = forms.ModelChoiceField(
+    centro_costo = OptionalCentroCostoChoiceField(
         label="Centro de costo",
         queryset=CentroCosto.objects.none(),
         required=False,
-        empty_label="Sin centro de costo",
+        empty_label="Seleccioná un centro de costo…",
         widget=ComboboxSelect(
             placeholder="Buscar centro de costo…",
             keywords_resolver=_keywords_centro_costo,
@@ -609,13 +702,33 @@ class CorregirSolicitudGastoForm(forms.Form):
 
     def __init__(self, *args: Any, solicitud: SolicitudGasto, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        hay_activos = CentroCosto.objects.filter(activo=True).exists()
+        self.hay_centros_activos = hay_activos
+        self.centro_costo_actual_inactivo = bool(
+            solicitud.centro_costo_id
+            and solicitud.centro_costo is not None
+            and not solicitud.centro_costo.activo
+        )
+        campo_cc = self.fields["centro_costo"]
         if solicitud.centro_costo_id:
             qs = CentroCosto.objects.filter(
                 Q(activo=True) | Q(pk=solicitud.centro_costo_id)
             )
+            campo_cc.required = True
+            campo_cc.empty_label = "Seleccioná un centro de costo…"
+            campo_cc.error_messages["required"] = (
+                "La solicitud ya tiene un centro de costo asignado y no puede quedar vacío."
+            )
         else:
             qs = CentroCosto.objects.filter(activo=True)
-        self.fields["centro_costo"].queryset = qs.order_by(Lower("nombre"), "pk")
+            campo_cc.required = hay_activos
+            campo_cc.empty_label = (
+                "Seleccioná un centro de costo…" if hay_activos else "Sin centro de costo"
+            )
+            campo_cc.error_messages["required"] = (
+                "Seleccioná un centro de costo activo para reenviar la solicitud."
+            )
+        campo_cc.queryset = qs.order_by(Lower("nombre"), "pk")
 
     def clean_concepto(self) -> str:
         concepto = (self.cleaned_data.get("concepto") or "").strip()

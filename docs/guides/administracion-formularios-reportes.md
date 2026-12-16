@@ -27,7 +27,10 @@ desplegar Catálogos y parámetros para Centros de costo y ATP.
 
 Editar permite cambiar nombre y leyenda del campo y, cuando corresponde,
 obligatoriedad, opciones y visibilidad. Los campos esenciales se identifican como
-protegidos. Agregar campo o sección permite respuestas de texto, casillas,
+protegidos; en Gastos, `centro_costo` y `respaldo_archivo` quedan protegidos como
+requisitos del circuito (su etiqueta y leyenda pueden editarse, pero no pueden
+ocultarse ni relajarse), mientras que en Facturación `centro_costo` y
+`observaciones` conservan su configurabilidad habitual. Agregar campo o sección permite respuestas de texto, casillas,
 botones de opción, listas y adjuntos. Los adicionales aparecen al final, en el
 orden configurado. Desmarcar Visible retira el campo sin eliminar sus datos.
 

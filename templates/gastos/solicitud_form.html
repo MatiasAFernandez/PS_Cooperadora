@@ -111,6 +111,27 @@
         </section>
     {% endif %}
 
+    {% if not tiene_centros_activos %}
+        <section id="ns-sin-centros-banner" class="ns-banner ns-banner--warning" role="alert" aria-labelledby="ns-sin-centros-titulo">
+            <div class="ns-banner-head">
+                <span class="ns-banner-icon-wrap" aria-hidden="true">
+                    <svg class="ns-banner-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </span>
+                <div class="ns-banner-copy">
+                    <h2 id="ns-sin-centros-titulo" class="ns-banner-title">No hay centros de costo activos configurados</h2>
+                    <p>
+                        Para presentar una nueva solicitud de gasto es obligatorio imputar un centro de costo activo.
+                        Solicitá a Cooperadora la configuración de al menos un centro de costo antes de continuar.
+                    </p>
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
     {% if form.errors or datos_form.errors or respaldo_form.errors %}
         <div id="ns-error-summary" class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
             <p>Revisá los datos antes de enviar la solicitud:</p>
@@ -176,7 +197,13 @@
                         <label for="{{ form.centro_costo.id_for_label }}">{{ form.centro_costo.label }}{% if not form.centro_costo.field.required %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
                         {% include "comunes/_ayuda_campo.html" with field=form.centro_costo only %}
                     </div>
-                    {{ form.centro_costo }}
+                    {% if tiene_centros_activos %}
+                        {{ form.centro_costo }}
+                    {% else %}
+                        <p id="{{ form.centro_costo.id_for_label }}" class="ns-empty-catalog-note" tabindex="-1">
+                            No hay centros de costo activos disponibles. Pedí a Cooperadora que configure un centro de costo para habilitar nuevas solicitudes.
+                        </p>
+                    {% endif %}
                     {% if form.centro_costo.errors %}
                         <div id="{{ form.centro_costo.id_for_label }}_error" class="ns-field-error" role="alert">{{ form.centro_costo.errors }}</div>
                     {% endif %}
@@ -194,14 +221,14 @@
         </div>
 
         {% if puede_adjuntar_respaldo %}
-        <details{% if respaldo_form.respaldo_archivo.is_hidden %} hidden{% endif %} class="ns-transfer-details ns-respaldo-details{% if respaldo_form.errors %} has-error{% endif %}" id="ns-respaldo-details" data-respaldo-details{% if respaldo_form.errors or respaldo_form.files %} open{% endif %}>
+        <details{% if respaldo_form.respaldo_archivo.is_hidden %} hidden{% endif %} class="ns-transfer-details ns-respaldo-details{% if respaldo_form.errors %} has-error{% endif %}" id="ns-respaldo-details" data-respaldo-details{% if respaldo_form.errors or respaldo_form.files or modalidad_seleccionada == "REINTEGRO" %} open{% endif %}>
             <summary class="ns-transfer-summary">
                 <span class="ns-transfer-summary-left">
-                    <span>Respaldo del gasto</span>
-                    <span class="field-optional">(Opcional al solicitar)</span>
+                    <span data-respaldo-titulo>{% if modalidad_seleccionada == "REINTEGRO" %}Factura del proveedor{% else %}Respaldo comercial{% endif %}</span>
+                    <span data-respaldo-requisito class="{% if modalidad_seleccionada == 'REINTEGRO' %}ns-field-required-note{% else %}field-optional{% endif %}">{% if modalidad_seleccionada == "REINTEGRO" %}(Obligatoria){% else %}(Opcional al solicitar){% endif %}</span>
                 </span>
                 <span class="ns-transfer-summary-right">
-                    <span data-respaldo-tipo>{% if form.tipo_flujo.value == "REINTEGRO" %}Factura o ticket factura{% else %}Presupuesto o proforma{% endif %}</span>
+                    <span data-respaldo-tipo>{% if modalidad_seleccionada == "REINTEGRO" %}Factura del proveedor{% elif respaldo_form.tipo_respaldo.value == "FACTURA_PROVEEDOR" %}Factura del proveedor{% elif respaldo_form.tipo_respaldo.value == "PRESUPUESTO_PROFORMA" %}Presupuesto o proforma{% else %}Presupuesto, proforma o factura{% endif %}</span>
                     <svg class="ns-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                         <path d="m6 9 6 6 6-6"/>
                     </svg>
@@ -209,8 +236,8 @@
             </summary>
 
             <div class="ns-transfer-body">
-                <p class="ns-transfer-context">Podés presentar la solicitud sin adjuntarlo ahora; si se aprueba, será obligatorio cargar presupuesto, proforma o factura para emitir el pago.</p>
-                <noscript><p class="ns-transfer-context">Compra directa: presupuesto o proforma. Reintegro: factura o ticket factura.</p></noscript>
+                <p class="ns-transfer-context" data-respaldo-contexto>{% if modalidad_seleccionada == "REINTEGRO" %}Adjuntá la factura correspondiente al gasto por el que solicitás el reintegro. No se admiten presupuestos, proformas ni tickets no fiscales.{% else %}Podés adjuntar un presupuesto, una proforma o una factura emitida por el proveedor. Si todavía no tenés el documento, podés incorporarlo después; si se aprueba la solicitud, será obligatorio contar con respaldo para emitir el pago. Adjuntar una factura emitida no acredita el pago ni su revisión documental.{% endif %}</p>
+                <noscript><p class="ns-transfer-context" data-respaldo-nojs>Compra directa: respaldo opcional; si adjuntás un archivo, elegí si es presupuesto/proforma o factura del proveedor. Reintegro: es obligatorio adjuntar la factura del proveedor.</p></noscript>
 
                 {% if respaldo_form.non_field_errors %}
                     <div class="ns-error-box" role="alert">
@@ -218,13 +245,46 @@
                     </div>
                 {% endif %}
 
-                {% if respaldo_form.files %}
+                <div class="ns-field ns-respaldo-tipo-grupo{% if respaldo_form.tipo_respaldo.errors %} has-error{% endif %}" data-respaldo-tipo-grupo>
+                    <div class="ns-label-row">
+                        <label for="{{ respaldo_form.tipo_respaldo.id_for_label }}">{{ respaldo_form.tipo_respaldo.label }}</label>
+                    </div>
+                    {{ respaldo_form.tipo_respaldo }}
+                    <p class="ns-field-help" id="{{ respaldo_form.tipo_respaldo.id_for_label }}_help">Obligatorio si adjuntás un archivo en compra directa. En reintegro se registra siempre como factura del proveedor. Adjuntar una factura no implica pago ni aprobación documental.</p>
+                    {% if respaldo_form.tipo_respaldo.errors %}
+                        <div id="{{ respaldo_form.tipo_respaldo.id_for_label }}_error" class="ns-field-error" role="alert">{{ respaldo_form.tipo_respaldo.errors }}</div>
+                    {% endif %}
+                </div>
+
+                {% if respaldo_archivo_enviado %}
                     {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" ocultar_label=True aviso_perdida="Volvé a elegir el archivo antes de enviar." %}
                 {% else %}
                     {% include "gastos/_documento_archivo.html" with field=respaldo_form.respaldo_archivo component_id="ns-respaldo" ocultar_label=True %}
                 {% endif %}
             </div>
         </details>
+        {% else %}
+        <section id="ns-reintegro-sin-permiso" class="ns-banner ns-banner--warning" role="alert" data-reintegro-sin-permiso{% if modalidad_seleccionada != "REINTEGRO" and not respaldo_form.errors %} hidden{% endif %}>
+            <div class="ns-banner-head">
+                <span class="ns-banner-icon-wrap" aria-hidden="true">
+                    <svg class="ns-banner-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </span>
+                <div class="ns-banner-copy">
+                    <h2 class="ns-banner-title">No podés adjuntar la factura obligatoria de reintegro</h2>
+                    <p>
+                        Para presentar un reintegro es obligatorio adjuntar la factura del proveedor, pero tu cuenta no tiene permiso para incorporar documentos.
+                        Podés presentar una compra directa o solicitar el permiso de aporte documental a Administración.
+                    </p>
+                </div>
+            </div>
+        </section>
+        <noscript>
+            <p class="ns-transfer-context">Tu cuenta no tiene permiso para adjuntar documentos: podés presentar compras directas sin respaldo, pero no reintegros hasta solicitar el permiso a Administración.</p>
+        </noscript>
         {% endif %}
 
         <details class="ns-transfer-details{% if datos_form.errors or form.proveedor_frecuente.errors %} has-error{% endif %}" id="ns-transfer-details"{% if datos_form.errors or form.proveedor_frecuente.errors or form.proveedor_frecuente.value or datos_form.titular_nombre.value or datos_form.identificacion.value or datos_form.cbu_alias.value or datos_form.correo_comprobante.value %} open{% endif %}>
@@ -333,6 +393,8 @@
             <div class="ns-actions-buttons">
                 {% if resumen_deuda and resumen_deuda.tiene_bloqueo %}
                     <button type="submit" class="btn btn-primary" disabled>Presentación bloqueada</button>
+                {% elif not tiene_centros_activos %}
+                    <button type="submit" class="btn btn-primary" disabled aria-disabled="true">Enviar solicitud</button>
                 {% else %}
                     <button type="submit" class="btn btn-primary">Enviar solicitud</button>
                 {% endif %}
@@ -345,6 +407,15 @@
                         <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                     </svg>
                     <span>Para habilitar el envío, regularizá los comprobantes adeudados desde los enlaces del aviso.</span>
+                </p>
+            {% elif not tiene_centros_activos %}
+                <p class="ns-actions-note" role="status">
+                    <svg class="ns-actions-note-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                    <span>No se puede enviar hasta que Cooperadora configure al menos un centro de costo activo.</span>
                 </p>
             {% endif %}
         </div>

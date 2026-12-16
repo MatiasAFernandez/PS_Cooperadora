@@ -21,6 +21,7 @@ from gastos.models import EstadoSolicitud, SolicitudGasto
 from gastos.services import crear_solicitud_gasto
 from identidad.models import CuentaLocal
 from identidad.services import Actor
+from tests.soporte_gastos import asegurar_centro_costo_activo
 from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
@@ -212,6 +213,7 @@ def test_creacion_real_dispara_callback_on_commit(django_capture_on_commit_callb
             concepto="Compra sintética real",
             monto_estimado=Decimal("320.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert solicitud.estado == EstadoSolicitud.PRESENTADA
@@ -236,6 +238,7 @@ def test_outer_rollback_no_crea_avisos(django_capture_on_commit_callbacks):
                     concepto="Compra revertida",
                     monto_estimado=Decimal("100.00"),
                     unidad_requirente="Área sintética",
+                    centro_costo=asegurar_centro_costo_activo(),
                 )
                 raise RuntimeError("Fallo simulado para revertir")
         except RuntimeError:
@@ -270,6 +273,7 @@ def test_fallo_callback_no_pierde_solicitud_y_reintento_recupera(
             concepto="Compra con fallo de aviso",
             monto_estimado=Decimal("450.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert SolicitudGasto.objects.filter(pk=solicitud.pk).exists()

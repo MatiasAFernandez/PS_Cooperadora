@@ -108,11 +108,12 @@ Al presentar la solicitud, quien cuenta con permiso de aporte documental y visib
 
 | Característica | Flujo A: Compra Institucional Directa (`COMPRA_DIRECTA`) | Flujo B: Reintegro de Gastos Menores (`REINTEGRO`) |
 |---|---|---|
-| **Respaldo inicial** | Presupuesto o Factura Proforma comercial. | Estimación previa; comprobante rendido tras el gasto. |
+| **Centro de costo al presentar** | Obligatorio (catálogo activo), validado en formulario y servicio (criterio de diseño del producto; no sustituye acuerdos institucionales pendientes de validación formal). | Obligatorio (catálogo activo), validado en formulario y servicio. |
+| **Respaldo inicial** | Opcional al presentar. Si se adjunta archivo, exige selección explícita de `PRESUPUESTO_PROFORMA` o `FACTURA_PROVEEDOR` (adjuntar factura no implica pago ni aceptación documental). | Obligatorio al presentar: exclusivamente `FACTURA_PROVEEDOR` válida; creación y guardado documental en una única operación atómica. |
 | **Destinatario del pago** | Cuenta bancaria del proveedor / comercio. | Cuenta bancaria del solicitante / docente. |
 | **Documento para habilitar pago (C01)** | `PRESUPUESTO_PROFORMA` o `FACTURA_PROVEEDOR`. | Exclusivamente `FACTURA_PROVEEDOR` verificada. |
-| **Estado post-pago** | *Pendiente de Factura Definitiva* (deuda documental). | *Saldado / Finalizado* (sin deuda documental). |
-| **Acción posterior requerida** | Solicitante rinde factura fiscal oficial definitiva; Cooperadora revisa y cierra. | Ninguna; el gasto queda completamente rendido. |
+| **Estado post-pago** | *Pendiente de Factura Definitiva* si el pago se respaldó en presupuesto/proforma; sin deuda falsa si ya existe `FACTURA_PROVEEDOR` vigente pendiente o aceptada. | *Saldado / Finalizado* (sin deuda documental). |
+| **Acción posterior requerida** | Si falta factura definitiva vigente, el solicitante la rinde; Cooperadora revisa y cierra. | Cooperadora revisa y cierra. |
 
 ### Factura definitiva y restricción por mora (GAST-R07)
 

@@ -24,6 +24,7 @@ from tests.gastos.test_alertas_deuda_documental import (
     _adjuntar_factura,
     _crear_compra_directa_pagada,
 )
+from tests.soporte_gastos import asegurar_centro_costo_activo
 from tests.soporte_identidad import asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
@@ -285,11 +286,13 @@ def test_la_excepcion_solo_levanta_el_bloqueo_mientras_corresponde(
 
     cliente = auth_client(usuario)
     presentar = reverse("gastos:presentar")
+    centro = asegurar_centro_costo_activo()
     solicitud = {
         "concepto": "Compra de insumos con excepción",
         "monto_estimado": "10000.00",
         "unidad_requirente": "Laboratorio",
         "tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA,
+        "centro_costo": str(centro.pk),
     }
     assert cliente.post(presentar, solicitud).status_code == 400
     vence_en = instante + timedelta(days=1)

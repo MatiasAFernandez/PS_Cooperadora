@@ -50,14 +50,17 @@ DATOS_BANCARIOS_MANUALES = {
 def test_fn02_presentar_transferencia_manual_sin_centro_costo_usa_fallback(
     create_actor: Any, auth_client: Any
 ) -> None:
-    """Completar los 4 campos bancarios sin centro en /presentar/ usa 'Sin centro de costo'."""
+    """En /presentar/ el centro de costo es obligatorio (G01) y sincroniza la transferencia."""
     user, actor = create_actor(
         "sol_fn02_presentar", ["gastos.presentar", "gastos.consultar_propias"]
     )
     client = auth_client(user, actor)
+    centro = CentroCosto.objects.create(
+        codigo="FN02-CC", nombre="Departamento FN02", activo=True
+    )
 
-    # Replica el POST real del navegador: dos inputs name="centro_costo" vacíos (select + hidden).
-    response = client.post(
+    # Dos inputs name="centro_costo" vacíos (select + hidden) son rechazados por G01.
+    response_vacio = client.post(
         reverse("gastos:presentar"),
         {
             "concepto": "Compra manual sin centro de costo",
@@ -67,17 +70,32 @@ def test_fn02_presentar_transferencia_manual_sin_centro_costo_usa_fallback(
             **DATOS_BANCARIOS_MANUALES,
         },
     )
+    assert response_vacio.status_code == 400
+    assert "centro_costo" in response_vacio.context["form"].errors
+    assert SolicitudGasto.objects.count() == 0
+
+    # Con centro activo en el select y hidden vacío, sincroniza centro.nombre en transferencia.
+    response = client.post(
+        reverse("gastos:presentar"),
+        {
+            "concepto": "Compra manual con centro de costo",
+            "monto_estimado": "19500,00",
+            "tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA,
+            "centro_costo": [str(centro.pk), ""],
+            **DATOS_BANCARIOS_MANUALES,
+        },
+    )
 
     assert response.status_code == 302
-    solicitud = SolicitudGasto.objects.get(concepto="Compra manual sin centro de costo")
-    assert solicitud.centro_costo is None
+    solicitud = SolicitudGasto.objects.get(concepto="Compra manual con centro de costo")
+    assert solicitud.centro_costo == centro
     assert solicitud.unidad_requirente == ""
     rev = RevisionDatosTransferencia.objects.get(solicitud=solicitud, numero_revision=1)
     assert rev.titular_nombre == DATOS_BANCARIOS_MANUALES["titular_nombre"]
     assert rev.identificacion == DATOS_BANCARIOS_MANUALES["identificacion"]
     assert rev.cbu_alias == DATOS_BANCARIOS_MANUALES["cbu_alias"]
     assert rev.correo_comprobante == DATOS_BANCARIOS_MANUALES["correo_comprobante"]
-    assert rev.centro_costo == CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
+    assert rev.centro_costo == centro.nombre
     assert rev.origen_proveedor_frecuente is False
 
 
@@ -275,13 +293,17 @@ def test_fn04_presentar_rechaza_centro_costo_inactivo_inexistente_o_malformado(
 def test_fn04_presentar_preserva_compatibilidad_texto_transferencia_legado(
     create_actor: Any, auth_client: Any
 ) -> None:
-    """Un POST heredado con un único centro_costo textual no numérico se guarda en transferencia."""
+    """Un texto de transferencia no sustituye el centro de costo del catálogo (G01 + FN-04)."""
     user, actor = create_actor(
         "sol_fn04_legado", ["gastos.presentar", "gastos.consultar_propias"]
     )
     client = auth_client(user, actor)
+    centro = CentroCosto.objects.create(
+        codigo="FN04-CAT", nombre="Catálogo FN04", activo=True
+    )
 
-    resp = client.post(
+    # Un único valor textual en centro_costo no sustituye la selección obligatoria del catálogo.
+    resp_sin_cat = client.post(
         reverse("gastos:presentar"),
         {
             "concepto": "Compra heredada SPEC-013",
@@ -290,9 +312,24 @@ def test_fn04_presentar_preserva_compatibilidad_texto_transferencia_legado(
             **DATOS_BANCARIOS_MANUALES,
         },
     )
+    assert resp_sin_cat.status_code == 400
+    assert "centro_costo" in resp_sin_cat.context["form"].errors
+    assert resp_sin_cat.context["datos_form"]["centro_costo"].value() == "Laboratorio Central"
+    assert SolicitudGasto.objects.count() == 0
+
+    # Al enviar catálogo + texto de transferencia, se preservan ambos de forma diferenciada.
+    resp = client.post(
+        reverse("gastos:presentar"),
+        {
+            "concepto": "Compra heredada SPEC-013",
+            "monto_estimado": "5500.00",
+            "centro_costo": [str(centro.pk), "Laboratorio Central"],
+            **DATOS_BANCARIOS_MANUALES,
+        },
+    )
     assert resp.status_code == 302
     solicitud = SolicitudGasto.objects.get(concepto="Compra heredada SPEC-013")
-    assert solicitud.centro_costo is None
+    assert solicitud.centro_costo == centro
     rev = RevisionDatosTransferencia.objects.get(solicitud=solicitud, numero_revision=1)
     assert rev.centro_costo == "Laboratorio Central"
 
@@ -310,6 +347,11 @@ def test_ux20_presentar_sin_tooltips_por_defecto_novalidate_opcionales_y_placeho
         "sol_ux20", ["gastos.presentar", "gastos.consultar_propias"]
     )
     client = auth_client(user, actor)
+    CentroCosto.objects.create(
+        codigo="UX20-CC",
+        nombre="Centro UX20",
+        activo=True,
+    )
     ProveedorFrecuente.objects.create(
         nombre="Papelera Sintética S.R.L.",
         identificacion="30-70965354-3",
@@ -333,7 +375,7 @@ def test_ux20_presentar_sin_tooltips_por_defecto_novalidate_opcionales_y_placeho
 
     # Unificación de (Opcional) / (Opcional al solicitar) sin pills badge-neutral Opcional
     assert '<span class="badge badge-neutral">Opcional</span>' not in html
-    assert html.count('<span class="field-optional">(Opcional') >= 3
+    assert html.count('<span class="field-optional">(Opcional') >= 2
     assert (
         'for="id_proveedor_frecuente">Proveedor frecuente '
         '<span class="field-optional">(Opcional)</span></label>'

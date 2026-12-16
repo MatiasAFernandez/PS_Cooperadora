@@ -22,15 +22,24 @@ La observación permite al titular subsanar los datos de la solicitud o su respa
   una observación pendiente de subsanar. Una entrada inválida devuelve `400`.
   Un conflicto de estado, observación, versión o evidencia documental devuelve `409`.
 - **Guardar y reenviar** permite corregir el concepto, el importe estimado
-  positivo y el centro de costo. El centro es opcional y se puede conservar el
-  asignado. Una nueva selección debe estar activa. La transacción sincroniza
+  positivo y el centro de costo. Por criterio de diseño acordado para la
+  continuidad de registros previos (sin migración retroactiva y pendiente de
+  validación institucional formal cuando corresponda): una solicitud que ya tenía
+  centro no puede quedar vacía (si su centro fue desactivado puede conservarlo o
+  elegir otro activo); una solicitud preexistente sin centro exige elegir uno
+  activo si existe catálogo activo, y sólo conserva la ausencia si no hay centros
+  activos configurados. En `REINTEGRO`, además, el reenvío exige contar con una
+  `FACTURA_PROVEEDOR` vigente aceptada o pendiente de revisión (sin exigir volver
+  a subirla si sólo se corrigen otros datos, y bloqueando si está ausente,
+  observada, rechazada o reemplazada). La transacción sincroniza
   `TramiteBase.centro_costo_codigo`. También se puede reenviar con los datos actuales.
-- **Reenviar a revisión** se ofrece en **Respaldo comercial** con un presupuesto o
-  proforma, factura o ticket vigente del mismo trámite, incorporado o reemplazado
-  después de la observación. El respaldo puede estar pendiente de revisión documental.
-  Cargar o reemplazar conserva el estado `Observada`. Al confirmar el reenvío se
-  comprueba la evidencia y se toman el concepto, el importe y el centro de costo
-  de la fila bloqueada.
+- **Reenviar a revisión** se ofrece en **Respaldo comercial** con un respaldo
+  comercial vigente del mismo trámite incorporado o reemplazado después de la
+  observación (en `COMPRA_DIRECTA`: presupuesto/proforma, factura o ticket; en
+  `REINTEGRO`: exclusivamente `FACTURA_PROVEEDOR` vigente pendiente o aceptada).
+  El respaldo puede estar pendiente de revisión documental. Cargar o reemplazar
+  conserva el estado `Observada`. Al confirmar el reenvío se comprueba la evidencia
+  y se toman el concepto, el importe y el centro de costo de la fila bloqueada.
 - Ambos recorridos guardan `Presentada`, incrementan la versión y registran en la
   misma transacción una única `SubsanacionGasto` inmutable vinculada a la observación.
   El evento queda en la cronología común (`tipo_evento="subsanacion_gasto"`).

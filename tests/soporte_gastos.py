@@ -16,7 +16,22 @@ from django.http import HttpResponse
 from django.test.html import Element, parse_html
 
 from comunes.models import Circuito, TramiteBase
-from gastos.models import EstadoSolicitud, SolicitudGasto
+from gastos.models import CentroCosto, EstadoSolicitud, SolicitudGasto
+
+
+def asegurar_centro_costo_activo(
+    codigo: str = "cc-sintetico-default",
+    nombre: str = "Centro de costo sintético",
+) -> CentroCosto:
+    """Obtiene o crea un centro de costo activo para pruebas de alta actual."""
+    centro, _ = CentroCosto.objects.get_or_create(
+        codigo=codigo,
+        defaults={"nombre": nombre, "activo": True},
+    )
+    if not centro.activo:
+        centro.activo = True
+        centro.save(update_fields=["activo"])
+    return centro
 
 
 def _elementos_html(nodo: Element, etiqueta: str) -> Iterator[Element]:

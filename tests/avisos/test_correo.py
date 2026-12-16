@@ -26,6 +26,7 @@ from comunes.models import Circuito, TramiteBase
 from gastos.models import EstadoSolicitud, SolicitudGasto
 from gastos.services import crear_solicitud_gasto
 from identidad.services import Actor
+from tests.soporte_gastos import asegurar_centro_costo_activo
 from tests.soporte_identidad import asegurar_cuenta_local
 
 User = get_user_model()
@@ -89,6 +90,7 @@ def test_canal_apagado_no_prepara_ni_envia_y_bloquea_reintento(
             concepto="Compra sin correo",
             monto_estimado=Decimal("100.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert Aviso.objects.filter(destinatario=op, solicitud_id=solicitud.pk).count() == 1
@@ -122,6 +124,7 @@ def test_rollback_externo_no_crea_intenciones_ni_envia(django_capture_on_commit_
                     concepto="Compra revertida",
                     monto_estimado=Decimal("200.00"),
                     unidad_requirente="Área sintética",
+                    centro_costo=asegurar_centro_costo_activo(),
                 )
                 raise RuntimeError("Rollback simulado")
         except RuntimeError:
@@ -160,6 +163,7 @@ def test_post_commit_envia_correo_minimo_y_respeta_aceptado(
             concepto="Dato sensible que no debe viajar",
             monto_estimado=Decimal("777.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert len(mail.outbox) == 1
@@ -240,6 +244,7 @@ def test_error_open_queda_fallido_y_reintento_recupera(django_capture_on_commit_
             concepto="Compra con error SMTP open",
             monto_estimado=Decimal("310.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert SolicitudGasto.objects.filter(pk=solicitud.pk).exists()
@@ -289,6 +294,7 @@ def test_error_send_queda_incierto_y_error_close_no_degrada_aceptado(
             concepto="Compra incierta",
             monto_estimado=Decimal("410.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     intencion = IntencionCorreo.objects.get(
@@ -654,6 +660,7 @@ def test_error_constructor_backend_queda_fallido_sin_filtrar_secreto_y_reintenta
             concepto="Compra con error en constructor backend",
             monto_estimado=Decimal("320.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert Aviso.objects.filter(solicitud_id=solicitud.pk).count() == 2
@@ -727,6 +734,7 @@ def test_commit_real_ejecuta_smtp_fuera_de_atomic_con_aviso_e_intencion_persisti
             concepto="Compra con commit real",
             monto_estimado=Decimal("550.00"),
             unidad_requirente="Área sintética",
+            centro_costo=asegurar_centro_costo_activo(),
         )
 
     assert observado["open_called"] is True

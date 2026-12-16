@@ -31,9 +31,11 @@ from gastos.models import (
     EstadoSolicitud,
     PagoExterno,
     SolicitudGasto,
+    TipoFlujoGasto,
     formatear_importe_es_ar,
 )
 from gastos.payments import consultar_pago_externo
+from gastos.proyeccion_documental import evaluar_respaldo_vigente_reintegro
 from gastos.queries import visible_expenses
 from gastos.services import (
     ConcurrencyConflictError,
@@ -106,6 +108,11 @@ class SolicitudGastoCorregirView(View):
 
         _marcar_campos_invalidos(form)
         bandeja = _bandeja_param(request)
+        estado_factura_reintegro = (
+            evaluar_respaldo_vigente_reintegro(solicitud)
+            if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+            else None
+        )
         return render(
             request,
             self.template_name,
@@ -114,6 +121,7 @@ class SolicitudGastoCorregirView(View):
                 "solicitud": solicitud,
                 "form": form,
                 "ultima_observacion": observacion,
+                "estado_factura_reintegro": estado_factura_reintegro,
                 "conflicto_subsanacion": conflicto_subsanacion,
                 "puede_editar_subsanacion": puede_editar,
                 "bandeja_actual": bandeja,

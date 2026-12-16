@@ -20,7 +20,7 @@ from gastos.models import (
     TipoFlujoGasto,
 )
 from identidad.services import Actor, actor_para_usuario
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 
 pytestmark = pytest.mark.django_db
 
@@ -223,6 +223,7 @@ def test_corregir_y_cerrar_conservan_navegacion_sidebar(create_actor: Any) -> No
 def test_presentar_errores_enfocables_opcional_y_sentence_case(create_actor: Any) -> None:
     """GET y POST inválido en /gastos/presentar/ usan (Opcional), foco y sentence case."""
     solicitante, _ = create_actor("sol_pres_inc8a", ["gastos.presentar"])
+    asegurar_centro_costo_activo()
     client = Client()
     client.force_login(solicitante)
 
@@ -230,7 +231,7 @@ def test_presentar_errores_enfocables_opcional_y_sentence_case(create_actor: Any
     assert resp_get.status_code == 200
     html_get = resp_get.content.decode()
     assert 'class="page-back' in html_get
-    assert "(Opcional)" in html_get
+    assert "(Opcional al solicitar)" in html_get
     assert "Enviar solicitud" in html_get
     assert "Enviar Solicitud" not in html_get
     assert "ns-req" not in html_get

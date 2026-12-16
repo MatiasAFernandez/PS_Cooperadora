@@ -20,7 +20,7 @@ from gastos.models import (
 from gastos.proveedores_frecuentes import ProveedorFrecuenteEdicionForm, ProveedorFrecuenteForm
 from gestion.formularios import esquema_editor
 from gestion.models import ConfiguracionFormulario, RespuestaFormulario
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 
 
 @pytest.mark.django_db
@@ -171,11 +171,13 @@ def test_alta_rechaza_proveedor_frecuente_simultaneo_con_datos_manuales_o_inacti
         activo=False,
     )
 
+    centro = asegurar_centro_costo_activo()
     resp_conflicto = client.post(
         reverse("gastos:presentar"),
         {
             "concepto": "Compra ambigua",
             "monto_estimado": "1000.00",
+            "centro_costo": str(centro.pk),
             "proveedor_frecuente": str(prov_activo.pk),
             "titular_nombre": "Otro Titular Manual",
             "identificacion": "20-12345678-9",
@@ -192,6 +194,7 @@ def test_alta_rechaza_proveedor_frecuente_simultaneo_con_datos_manuales_o_inacti
         {
             "concepto": "Compra con proveedor inactivo",
             "monto_estimado": "1000.00",
+            "centro_costo": str(centro.pk),
             "proveedor_frecuente": str(prov_inactivo.pk),
         },
     )

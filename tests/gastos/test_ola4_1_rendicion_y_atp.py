@@ -507,7 +507,10 @@ def test_pago_form_sin_atp_ni_referencia_y_fecha_precargada(
     assert r_nueva.status_code == 200
     html_nueva = r_nueva.content.decode("utf-8")
     assert "(Opcional al solicitar)" in html_nueva
-    assert "si se aprueba, será obligatorio cargar presupuesto" in html_nueva
+    assert (
+        "si se aprueba la solicitud, será obligatorio contar con respaldo para emitir el pago"
+        in html_nueva
+    )
     assert "Presentar la solicitud no implica pago inmediato." in html_nueva
     assert 'class="sr-only"' in html_nueva
 

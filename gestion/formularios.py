@@ -32,6 +32,11 @@ NO_EDITABLES = {
     "configuracion_revision",
     "unidad_requirente",
     "proveedor_frecuente",
+    "tipo_respaldo",
+}
+OPCIONALES_CONFIGURABLES = {
+    "GASTO": frozenset(),
+    "FACTURACION": frozenset({"observaciones", "centro_costo"}),
 }
 CLAVE_EXTRA_RE = re.compile(r"^extra_[a-z0-9_]{1,40}$")
 
@@ -55,7 +60,8 @@ def campos_base(circuito):
 
         for origen in (DatosTransferenciaForm, RespaldoSolicitudForm):
             for clave, campo in origen.base_fields.items():
-                campos.setdefault(clave, campo)
+                if clave not in NO_EDITABLES:
+                    campos.setdefault(clave, campo)
     else:
         campos["centro_costo"] = copy.deepcopy(campos["centro_costo"])
         campos["centro_costo"].choices = [
@@ -65,11 +71,9 @@ def campos_base(circuito):
 
 
 def protegido(circuito, clave):
-    return clave in campos_base(circuito) and clave not in {
-        "observaciones",
-        "centro_costo",
-        "respaldo_archivo",
-    }
+    return clave in campos_base(circuito) and clave not in OPCIONALES_CONFIGURABLES.get(
+        circuito, frozenset()
+    )
 
 
 def configuracion(circuito):
@@ -98,8 +102,12 @@ def esquema_editor(circuito):
             opciones=opciones_campo(campo),
             orden=len(resultado),
         )
+        es_protegido = protegido(circuito, clave)
         valor.update(por_clave.pop(clave, {}))
-        valor["protegido"] = protegido(circuito, clave)
+        if es_protegido:
+            valor["requerido"] = campo.required
+            valor["activo"] = True
+        valor["protegido"] = es_protegido
         valor["opciones_editables"] = bool(valor["opciones"])
         resultado.append(valor)
     resultado.extend(

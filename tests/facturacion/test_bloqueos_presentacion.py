@@ -28,6 +28,7 @@ from identidad.models import TipoCambioPermiso as Tipo
 from identidad.services import Actor, actor_para_usuario
 from tests.facturacion.test_cierre import aceptar, cobro, factura, resolver
 from tests.gastos.test_alertas_deuda_documental import _crear_compra_directa_pagada
+from tests.soporte_gastos import asegurar_centro_costo_activo
 from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -87,8 +88,10 @@ def test_bloqueo_por_circuito_se_aplica_en_ambas_altas(cuentas, datos):
     gestion_url = reverse("gestion:permisos_solicitante", args=[titular.pk])
     gasto_url = reverse("gastos:presentar")
     fac_url = reverse("facturacion:presentar")
+    centro = asegurar_centro_costo_activo()
     gasto = dict(concepto="Gasto sintético", monto_estimado="123.45",
-                 unidad_requirente="Laboratorio", tipo_flujo="COMPRA_DIRECTA")
+                 unidad_requirente="Laboratorio", tipo_flujo="COMPRA_DIRECTA",
+                 centro_costo=str(centro.pk))
     detalle_fac = client.post(
         fac_url, dict(datos, token_presentacion=emitir_token(actor_para_usuario(titular.user))),
     ).url
@@ -407,9 +410,11 @@ def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, d
     bandeja_gastos = reverse("gastos:lista")
     assert not client.get(bandeja_gastos).context["resumen_deuda"].tiene_bloqueo
     assert client.get(gastos).status_code == 200
+    centro = asegurar_centro_costo_activo()
     assert client.post(gastos, {
         "concepto": "Compra sintética", "monto_estimado": "25.00",
         "unidad_requirente": "Laboratorio", "tipo_flujo": "COMPRA_DIRECTA",
+        "centro_costo": str(centro.pk),
     }).status_code == 302
     respuesta = client.get(gastos)
     assert respuesta.context["resumen_deuda"].tiene_bloqueo
@@ -434,8 +439,9 @@ def test_servicio_de_gastos_audita_el_rechazo_y_muestra_el_cupo(cuentas):
     for numero in range(3):
         _crear_compra_directa_pagada(titular.user, f"Compra vencida {numero}", fecha_pago)
 
+    centro = asegurar_centro_costo_activo()
     datos = dict(actor=actor, concepto="Gasto sintético", monto_estimado="25.00",
-                 unidad_requirente="Laboratorio")
+                 unidad_requirente="Laboratorio", centro_costo=centro)
     eventos = CambioBloqueoPresentacion.objects.filter(titular=titular.user, alcance=Circuito.GASTO)
     for _ in range(2):
         with pytest.raises(DeudaDocumentalBloqueoError) as error:

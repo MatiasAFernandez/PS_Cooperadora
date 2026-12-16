@@ -10,6 +10,10 @@ from django.db import connection, transaction
 from django.db.models import Q
 
 from comunes.models import Circuito, TramiteBase
+from documentos.models import Documento
+from documentos.operaciones import operacion_documental
+from documentos.policy import ArchivoValidado, validar_archivo
+from documentos.services import incorporar
 from gastos._servicios_comunes import (
     ConcurrencyConflictError,
     ExpenseError,
@@ -71,7 +75,10 @@ from gastos.parametros import (
     obtener_base_imponible_atp,
     obtener_parametro_decimal,
 )
-from gastos.proyeccion_documental import hay_respaldo_comercial_posterior
+from gastos.proyeccion_documental import (
+    evaluar_respaldo_vigente_reintegro,
+    hay_respaldo_comercial_posterior,
+)
 from gastos.queries import visible_expenses
 from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, registrar_cupo_agotado
 
@@ -398,6 +405,134 @@ def _validar_monto_estimado_solicitud(monto_estimado: Any) -> Decimal:
     return monto.quantize(Decimal("0.01"))
 
 
+def _actor_puede_adjuntar_respaldo(actor: Any) -> bool:
+    """Adjuntar respaldo exige aporte documental y visibilidad propia o global del gasto."""
+    return has_capability(actor, "documentos.incorporar") and (
+        has_capability(actor, "gastos.consultar_propias")
+        or has_capability(actor, "gastos.consultar_todas")
+    )
+
+
+def _resolver_centro_costo_alta(
+    centro_costo: Any,
+    *,
+    bloquear: bool = False,
+) -> CentroCosto:
+    """Resuelve y valida en BD un centro de costo existente y activo para el alta."""
+    from gastos.forms import parse_pk_positivo_ascii
+
+    if centro_costo is None or centro_costo == "":
+        if not CentroCosto.objects.filter(activo=True).exists():
+            raise ValidationError(
+                {
+                    "centro_costo": [
+                        "No hay centros de costo activos configurados. Solicitá a Cooperadora "
+                        "la configuración de un centro de costo antes de presentar."
+                    ]
+                }
+            )
+        raise ValidationError({"centro_costo": ["Seleccioná un centro de costo activo."]})
+
+    if isinstance(centro_costo, CentroCosto):
+        pk = parse_pk_positivo_ascii(centro_costo.pk)
+    else:
+        pk = parse_pk_positivo_ascii(centro_costo)
+
+    if pk is None:
+        raise ValidationError({"centro_costo": ["Seleccioná un centro de costo activo válido."]})
+
+    qs = CentroCosto.objects.select_for_update() if bloquear else CentroCosto.objects
+    obj = qs.filter(pk=pk).first()
+    if obj is None:
+        raise ValidationError({"centro_costo": ["El centro de costo seleccionado no existe."]})
+    if not obj.activo:
+        raise ValidationError(
+            {"centro_costo": ["El centro de costo seleccionado se encuentra inactivo."]}
+        )
+    return obj
+
+
+def _preparar_respaldo_alta(
+    actor: Any,
+    *,
+    tipo_flujo: str,
+    respaldo_archivo: Any,
+    tipo_respaldo: Any,
+) -> tuple[ArchivoValidado | None, str | None]:
+    """Valida permisos, combinación modalidad/tipo y archivo antes de escribir en BD/storage."""
+    from gastos.forms import TIPOS_RESPALDO_ALTA_VALIDOS
+
+    if tipo_respaldo is None:
+        tipo_norm = ""
+    elif isinstance(tipo_respaldo, str):
+        tipo_norm = tipo_respaldo.strip()
+    else:
+        raise ValidationError(
+            {
+                "tipo_respaldo": [
+                    "Seleccioná un tipo de documento válido "
+                    "(presupuesto/proforma o factura del proveedor)."
+                ]
+            }
+        )
+
+    if tipo_flujo == TipoFlujoGasto.REINTEGRO:
+        if not _actor_puede_adjuntar_respaldo(actor):
+            raise PermissionDenied(
+                "Para presentar un reintegro necesitás permiso para incorporar documentos "
+                "y adjuntar la factura del proveedor. Podés presentar una compra directa o "
+                "solicitar el permiso a Administración."
+            )
+        if tipo_norm and tipo_norm != Documento.Tipo.FACTURA_PROVEEDOR:
+            raise ValidationError(
+                {
+                    "tipo_respaldo": [
+                        "En un reintegro sólo se admite una factura del proveedor como respaldo."
+                    ]
+                }
+            )
+        if respaldo_archivo is None:
+            raise ValidationError(
+                {"respaldo_archivo": ["En un reintegro debés adjuntar la factura del proveedor."]}
+            )
+        validado = (
+            respaldo_archivo
+            if isinstance(respaldo_archivo, ArchivoValidado)
+            else validar_archivo(respaldo_archivo)
+        )
+        return validado, Documento.Tipo.FACTURA_PROVEEDOR
+
+    # COMPRA_DIRECTA
+    if tipo_norm and tipo_norm not in TIPOS_RESPALDO_ALTA_VALIDOS:
+        raise ValidationError(
+            {
+                "tipo_respaldo": [
+                    "Seleccioná un tipo de documento válido "
+                    "(presupuesto/proforma o factura del proveedor)."
+                ]
+            }
+        )
+    if respaldo_archivo is None:
+        return None, None
+    if not _actor_puede_adjuntar_respaldo(actor):
+        raise PermissionDenied("No tenés permiso para adjuntar el respaldo comercial.")
+    if not tipo_norm:
+        raise ValidationError(
+            {
+                "tipo_respaldo": [
+                    "Indicá si el archivo adjunto es un presupuesto o proforma, "
+                    "o una factura del proveedor."
+                ]
+            }
+        )
+    validado = (
+        respaldo_archivo
+        if isinstance(respaldo_archivo, ArchivoValidado)
+        else validar_archivo(respaldo_archivo)
+    )
+    return validado, tipo_norm
+
+
 def crear_solicitud_gasto(
     *,
     actor: Any,
@@ -408,23 +543,37 @@ def crear_solicitud_gasto(
     centro_costo: Any = None,
     datos_transferencia: Mapping[str, Any] | None = None,
     origen_proveedor_frecuente: bool = False,
+    respaldo_archivo: Any = None,
+    tipo_respaldo: str | None = None,
     fecha_referencia: date | None = None,
-    datos_formulario=None, archivos_formulario=None, _escrituras=None,
+    datos_formulario=None,
+    archivos_formulario=None,
+    _escrituras=None,
 ) -> SolicitudGasto:
     """Crea cabecera y solicitud juntas con valores fijados por el servidor.
 
-    La capacidad se revalida dentro del servicio, el número público se reserva
-    con la secuencia de PostgreSQL. Admite la especificación de la modalidad
-    operativa (tipo_flujo) y la imputación a un centro de costo del catálogo.
-    Si se selecciona un centro de costo y no se ingresó texto libre en la
-    transferencia, el nombre del centro se sincroniza automáticamente en la
-    revisión de datos de transferencia.
+    Exige un centro de costo existente y activo (G01), exige factura del proveedor
+    en reintegros (G02) y valida la clasificación explícita del respaldo en compra
+    directa (G03). Cuando hay escritura documental, administra `operacion_documental`
+    (o usa `_escrituras`) para garantizar rollback y compensación de archivos.
     Aplica control determinista de mora documental (GAST-R07) para compras directas.
     """
     if not has_capability(actor, "gastos.presentar"):
         raise PermissionDenied("El actor no posee la capacidad 'gastos.presentar'.")
 
+    if tipo_flujo is None or tipo_flujo == "":
+        tipo_flujo = TipoFlujoGasto.COMPRA_DIRECTA
+    if tipo_flujo not in TipoFlujoGasto.values:
+        raise ValidationError({"tipo_flujo": ["Seleccioná una modalidad de gasto válida."]})
+
     monto_validado = _validar_monto_estimado_solicitud(monto_estimado)
+    centro_costo_pre = _resolver_centro_costo_alta(centro_costo)
+    archivo_validado, tipo_respaldo_resuelto = _preparar_respaldo_alta(
+        actor,
+        tipo_flujo=tipo_flujo,
+        respaldo_archivo=respaldo_archivo,
+        tipo_respaldo=tipo_respaldo,
+    )
 
     from gastos.forms import SolicitudGastoForm
 
@@ -434,33 +583,57 @@ def crear_solicitud_gasto(
         monto_estimado=monto_validado,
         unidad_requirente=unidad_requirente,
         tipo_flujo=tipo_flujo,
-        centro_costo=getattr(centro_costo, "pk", centro_costo) or "",
+        centro_costo=centro_costo_pre.pk,
     )
     formulario = SolicitudGastoForm(entrada, archivos_formulario)
     if formulario.config_revision:
         if not formulario.is_valid():
             raise ValidationError({k: list(v) for k, v in formulario.errors.items()})
 
-    with transaction.atomic():
+    tiene_archivos_adicionales = bool(
+        archivos_formulario
+        and any(archivos_formulario.get(clave) for clave in formulario.campos_adicionales)
+    )
+    requiere_escritura_documental = archivo_validado is not None or tiene_archivos_adicionales
+
+    def _ejecutar_alta(escrituras_activas: Any):
         permiso = exigir_presentacion_habilitada(actor, Circuito.GASTO)
-        resumen_deuda = verificar_deuda_documental_solicitante(
+        resumen = verificar_deuda_documental_solicitante(
             actor, fecha_referencia=fecha_referencia, permiso=permiso, registrar=True,
         )
-        motivo = permiso.mensaje_bloqueo_automatico(resumen_deuda.motivo_bloqueo)
-        if motivo is None:
-            solicitud = _guardar_solicitud_gasto(
-                actor=actor, concepto=concepto, monto_estimado=monto_validado,
-                unidad_requirente=unidad_requirente, tipo_flujo=tipo_flujo,
-                centro_costo=centro_costo, datos_transferencia=datos_transferencia,
-                origen_proveedor_frecuente=origen_proveedor_frecuente,
-                formulario=formulario, escrituras=_escrituras,
+        motivo_bloqueo = permiso.mensaje_bloqueo_automatico(resumen.motivo_bloqueo)
+        if motivo_bloqueo is not None:
+            return None, motivo_bloqueo, resumen
+        nueva = _guardar_solicitud_gasto(
+            actor=actor,
+            concepto=concepto,
+            monto_estimado=monto_validado,
+            unidad_requirente=unidad_requirente,
+            tipo_flujo=tipo_flujo,
+            centro_costo=centro_costo,
+            datos_transferencia=datos_transferencia,
+            origen_proveedor_frecuente=origen_proveedor_frecuente,
+            archivo_validado=archivo_validado,
+            tipo_respaldo=tipo_respaldo_resuelto,
+            formulario=formulario,
+            escrituras=escrituras_activas,
+        )
+        if permiso.cupo_restante == 1:
+            registrar_cupo_agotado(actor, nueva.tramite_base, permiso)
+            verificar_deuda_documental_solicitante(
+                actor, fecha_referencia=fecha_referencia, registrar=True,
             )
-            if permiso.cupo_restante == 1:
-                registrar_cupo_agotado(actor, solicitud.tramite_base, permiso)
-                verificar_deuda_documental_solicitante(
-                    actor, fecha_referencia=fecha_referencia, registrar=True,
-                )
-            return solicitud
+        return nueva, None, resumen
+
+    if requiere_escritura_documental and _escrituras is None:
+        with operacion_documental() as escrituras_nuevas:
+            solicitud, motivo, resumen_deuda = _ejecutar_alta(escrituras_nuevas)
+    else:
+        with transaction.atomic():
+            solicitud, motivo, resumen_deuda = _ejecutar_alta(_escrituras)
+
+    if solicitud is not None:
+        return solicitud
 
     # El rechazo no revierte la observación cuando el servicio se llama directamente.
     raise DeudaDocumentalBloqueoError(
@@ -469,20 +642,24 @@ def crear_solicitud_gasto(
 
 
 def _guardar_solicitud_gasto(
-    *, actor, concepto, monto_estimado, unidad_requirente, tipo_flujo,
-    centro_costo, datos_transferencia, origen_proveedor_frecuente,
-    formulario, escrituras,
+    *,
+    actor,
+    concepto,
+    monto_estimado,
+    unidad_requirente,
+    tipo_flujo,
+    centro_costo,
+    datos_transferencia,
+    origen_proveedor_frecuente,
+    archivo_validado,
+    tipo_respaldo,
+    formulario,
+    escrituras,
 ) -> SolicitudGasto:
     from gestion.formularios import guardar_respuesta
 
-    if tipo_flujo not in TipoFlujoGasto.values:
-        tipo_flujo = TipoFlujoGasto.COMPRA_DIRECTA
-
-    centro_costo_obj = None
-    if isinstance(centro_costo, CentroCosto):
-        centro_costo_obj = centro_costo
-    elif isinstance(centro_costo, int):
-        centro_costo_obj = CentroCosto.objects.filter(pk=centro_costo).first()
+    # Revalidación fresca bajo bloqueo de fila para cubrir bajas concurrentes.
+    centro_costo_obj = _resolver_centro_costo_alta(centro_costo, bloquear=True)
 
     # Sincronización automática de Centro de Costo (GAST-R02)
     tiene_otros_campos = (
@@ -493,8 +670,7 @@ def _guardar_solicitud_gasto(
         )
     )
     if (
-        centro_costo_obj is not None
-        and tiene_otros_campos
+        tiene_otros_campos
         and not (datos_transferencia.get("centro_costo") or "").strip()
     ):
         datos_transferencia = dict(datos_transferencia)
@@ -507,7 +683,7 @@ def _guardar_solicitud_gasto(
         circuito=Circuito.GASTO,
         numero_publico=numero,
         solicitante_actor_id=str(actor.subject_id),
-        centro_costo_codigo=centro_costo_obj.codigo[:50] if centro_costo_obj else None,
+        centro_costo_codigo=centro_costo_obj.codigo[:50],
     )
     solicitud = SolicitudGasto.objects.create(
         pk=numero,
@@ -528,6 +704,20 @@ def _guardar_solicitud_gasto(
             actor_id=actor.subject_id,
             origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
             **datos_validos,
+        )
+    if archivo_validado is not None:
+        procedencia_respaldo = (
+            Documento.Procedencia.INTERNO_COOPERADORA
+            if has_capability(actor, "gastos.consultar_todas")
+            else Documento.Procedencia.SOLICITANTE
+        )
+        incorporar(
+            actor=actor,
+            referencia=f"gastos:{solicitud.pk}",
+            archivo=archivo_validado,
+            tipo=tipo_respaldo,
+            procedencia=procedencia_respaldo,
+            _escrituras=escrituras,
         )
     guardar_respuesta(actor=actor, tramite=base, form=formulario, escrituras=escrituras)
 
@@ -569,19 +759,31 @@ def _validar_centro_costo_subsanacion(
     centro_costo: Any,
     centro_actual_id: int | None,
 ) -> CentroCosto | None:
-    """Valida que el centro de costo sea None, activo o el ya asignado a la solicitud."""
+    """Valida centro de costo en subsanación aplicando D2 con lectura fresca en BD."""
+    from gastos.forms import parse_pk_positivo_ascii
+
     if centro_costo is None or centro_costo == "":
+        if centro_actual_id is not None:
+            raise InvalidSubsanacionInputError(
+                "La solicitud ya tiene un centro de costo asignado y no puede quedar vacío."
+            )
+        if CentroCosto.objects.filter(activo=True).exists():
+            raise InvalidSubsanacionInputError(
+                "Seleccioná un centro de costo activo para reenviar la solicitud."
+            )
         return None
+
     if isinstance(centro_costo, CentroCosto):
-        obj = centro_costo
+        cc_id = parse_pk_positivo_ascii(centro_costo.pk)
     else:
-        try:
-            cc_id = int(str(centro_costo).strip())
-        except (TypeError, ValueError) as exc:
-            raise InvalidSubsanacionInputError("El centro de costo indicado no es válido.") from exc
-        obj = CentroCosto.objects.filter(pk=cc_id).first()
-        if obj is None:
-            raise InvalidSubsanacionInputError("El centro de costo seleccionado no existe.")
+        cc_id = parse_pk_positivo_ascii(centro_costo)
+
+    if cc_id is None:
+        raise InvalidSubsanacionInputError("El centro de costo indicado no es válido.")
+
+    obj = CentroCosto.objects.select_for_update().filter(pk=cc_id).first()
+    if obj is None:
+        raise InvalidSubsanacionInputError("El centro de costo seleccionado no existe.")
     if not obj.activo and obj.pk != centro_actual_id:
         raise InvalidSubsanacionInputError(
             "El centro de costo seleccionado se encuentra inactivo."
@@ -687,6 +889,10 @@ def corregir_solicitud_gasto(
             f"Conflicto de concurrencia: versión esperada {version_int}, "
             f"actual en BD {solicitud.version}."
         )
+    if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO:
+        estado_factura = evaluar_respaldo_vigente_reintegro(solicitud, bloquear=True)
+        if not estado_factura.valido_para_subsanar:
+            raise InvalidSubsanacionInputError(estado_factura.mensaje_error)
     if reenviar_por_respaldo and not hay_respaldo_comercial_posterior(
         actor, solicitud, ultima_decision.fecha
     ):

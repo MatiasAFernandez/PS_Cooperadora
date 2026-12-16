@@ -45,7 +45,7 @@ from gastos.services import (
 from gestion.formularios import guardar_campo, guardar_respuesta
 from gestion.models import ConfiguracionFormulario
 from identidad.services import Actor, actor_para_usuario
-from tests.soporte_gastos import crear_gasto_sintetico
+from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
 from tests.soporte_identidad import activar_identidad_local, asegurar_cuenta_local
 
 pytestmark = pytest.mark.django_db
@@ -453,12 +453,14 @@ def test_db06_guardar_respuesta_sin_lock_for_update_y_detecta_cambio_revision(
     activar_identidad_local(settings)
     ConfiguracionFormulario.objects.filter(circuito="GASTO").delete()
     sol_user, sol_actor = _crear_solicitante("solo_gastos", "sol_db06")
+    centro = asegurar_centro_costo_activo()
     gasto = crear_gasto_sintetico(solicitante=sol_user)
     form = SolicitudGastoForm(
         {
             "concepto": "Compra DB-06",
             "monto_estimado": "100.00",
             "tipo_flujo": TipoFlujoGasto.COMPRA_DIRECTA,
+            "centro_costo": str(centro.pk),
             "configuracion_revision": 0,
         }
     )
