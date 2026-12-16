@@ -14,6 +14,7 @@ from documentos.revision import ConflictoRevision, revisar
 from documentos.services import almacenamiento, incorporar
 from identidad.services import has_capability
 
+from .consentimiento import consentimiento_explicito
 from .forms_comprobantes import DATOS_COMPROBANTE, ComprobanteExternoForm, ModificarComprobanteForm
 from .models import ComprobanteExterno, SolicitudFacturacion
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles
@@ -73,9 +74,7 @@ def pdf_comprobante(archivo):
 def registrar_comprobante(*, actor, numero_publico, datos, archivo_pdf):
     autorizar_registro(actor, numero_publico)
     puede_aceptar = puede_aceptar_al_registrar(actor)
-    aceptar = ComprobanteExternoForm.base_fields["aceptar_respaldo"].clean(
-        datos.get("aceptar_respaldo")
-    )
+    aceptar = consentimiento_explicito(datos.get("aceptar_respaldo"))
     if archivo_pdf and not has_capability(actor, "documentos.incorporar"):
         raise PermissionDenied("No tenés permiso para incorporar archivos.")
     if aceptar and not puede_aceptar:
@@ -140,7 +139,7 @@ def registrar_comprobante(*, actor, numero_publico, datos, archivo_pdf):
                 importe=limpio["importe"],
                 **identidad,
             )
-            if aceptar and documento is not None:
+            if limpio.get("aceptar_respaldo") and documento is not None:
                 revisar(
                     actor=actor,
                     documento_id=documento.pk,

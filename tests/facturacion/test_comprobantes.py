@@ -80,8 +80,12 @@ def test_http_acepta_el_pdf_al_registrar(escenario, solicitud, entrada, tipo):
     assert form["importe"].value() == solicitud.importe_factura
     assert "aceptar_respaldo" not in form.fields
     assert cliente.post(url, dict(datos, archivo_pdf=pdf())).status_code == 403
+    assert not solicitud.comprobantes.filter(tipo=tipo).exists()
+    assert not RevisionDocumento.objects.exists()
     operador.groups.add(Group.objects.get(name="documentos_revision"))
-    assert cliente.get(url).context["form"]["aceptar_respaldo"].value() is True
+    form_habilitado = cliente.get(url).context["form"]
+    assert form_habilitado["aceptar_respaldo"].value() is False
+    assert "checked" not in str(form_habilitado["aceptar_respaldo"])
     respuesta = cliente.post(url, dict(datos, archivo_pdf=pdf()), follow=True)
     assert respuesta.redirect_chain == [(reverse("facturacion:detalle", args=[solicitud.pk]), 302)]
     assert "Revisión documental:" in respuesta.content.decode()
@@ -91,6 +95,71 @@ def test_http_acepta_el_pdf_al_registrar(escenario, solicitud, entrada, tipo):
     assert comprobante.importe == Decimal("75.50")
     revision = comprobante.documento.revisiones.get()
     assert revision.resultado == "ACEPTADO" and revision.actor_id == operador.pk
+
+
+def test_http_comprobante_sin_conformidad_expresa_deja_pendiente_y_conserva_eleccion_en_error(
+    escenario, solicitud, entrada
+):
+    operador = escenario.usuarios["o"]
+    operador.groups.add(Group.objects.get(name="documentos_revision"))
+    cliente = Client()
+    cliente.force_login(operador)
+    url = reverse("facturacion:registrar_comprobante", args=[solicitud.pk])
+
+    # Formulario nuevo aparece desmarcado.
+    form_inicial = cliente.get(url).context["form"]
+    assert form_inicial["aceptar_respaldo"].value() is False
+    assert "checked" not in str(form_inicial["aceptar_respaldo"])
+
+    # Error de validación conserva elección marcada explícitamente.
+    resp_marcada = cliente.post(
+        url,
+        dict(entrada, importe="-1", aceptar_respaldo="on", archivo_pdf=pdf()),
+    )
+    assert resp_marcada.status_code == 400
+    assert resp_marcada.context["form"]["aceptar_respaldo"].value() is True
+    assert "checked" in str(resp_marcada.context["form"]["aceptar_respaldo"])
+
+    # Error de validación conserva elección desmarcada.
+    resp_desmarcada = cliente.post(
+        url,
+        dict(entrada, importe="-1", archivo_pdf=pdf()),
+    )
+    assert resp_desmarcada.status_code == 400
+    assert resp_desmarcada.context["form"]["aceptar_respaldo"].value() is False
+    assert "checked" not in str(resp_desmarcada.context["form"]["aceptar_respaldo"])
+    assert not ComprobanteExterno.objects.exists()
+    assert not Documento.objects.exists()
+    assert not RevisionDocumento.objects.exists()
+
+    # Alta válida con PDF sin marcar aceptar_respaldo deja el documento pendiente de revisión.
+    resp_ok = cliente.post(url, dict(entrada, archivo_pdf=pdf()))
+    assert resp_ok.status_code == 302
+    comprobante = solicitud.comprobantes.get(tipo="FACTURA")
+    assert comprobante.documento is not None
+    assert not RevisionDocumento.objects.filter(documento=comprobante.documento).exists()
+    detalle = cliente.get(reverse("facturacion:detalle", args=[solicitud.pk]))
+    assert comprobante.documento_id in [d.pk for d in detalle.context["pendientes_revision"]]
+
+    # Valores como "0" o texto arbitrario no aceptan el PDF ni quedan marcados tras un error.
+    for numero_nota, valor in (("2", "0"), ("3", "basura")):
+        datos_nota = dict(
+            entrada,
+            tipo="NOTA_CREDITO",
+            numero=numero_nota,
+            importe="10.00",
+            aceptar_respaldo=valor,
+        )
+        resp_err_nota = cliente.post(url, dict(datos_nota, importe="-1", archivo_pdf=pdf()))
+        assert resp_err_nota.status_code == 400
+        assert resp_err_nota.context["form"]["aceptar_respaldo"].value() is False
+        assert "checked" not in str(resp_err_nota.context["form"]["aceptar_respaldo"])
+
+        resp_nota = cliente.post(url, dict(datos_nota, archivo_pdf=pdf()))
+        assert resp_nota.status_code == 302
+        nota = solicitud.comprobantes.get(tipo="NOTA_CREDITO", numero=int(numero_nota))
+        assert not RevisionDocumento.objects.filter(documento=nota.documento).exists()
+    assert not RevisionDocumento.objects.exists()
 
 
 @pytest.mark.parametrize(

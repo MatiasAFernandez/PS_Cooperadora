@@ -98,7 +98,7 @@ y su respaldo para reconstruir su situación sin conciliar archivos manualmente.
 - El operador con capacidades
   de registro, verificación de cobro, revisión documental y metadatos puede marcar
   «Cotejé el ingreso externo y doy conformidad al documento de respaldo» en el alta. La casilla
-  empieza marcada y puede desmarcarse. En una sola operación atómica se registran el cobro,
+  empieza desmarcada y debe marcarse expresamente tras cotejar el ingreso y el respaldo. En una sola operación atómica se registran el cobro,
   la conformidad documental ACEPTADO y la verificación CONFIRMADO, atribuidas al
   mismo actor. La conformidad no se presenta como revisión independiente.
   Un respaldo existente ya aceptado conserva su revisión; uno observado o rechazado

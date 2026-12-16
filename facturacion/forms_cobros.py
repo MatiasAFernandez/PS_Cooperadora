@@ -5,6 +5,7 @@ from django import forms
 from documentos.models import Documento
 
 from .choices import MEDIOS_PAGO_EFECTIVOS, ModalidadCobro
+from .consentimiento import CampoConsentimientoExplicito
 from .models import VerificacionCobro
 
 DATOS_COBRO = ("medio", "numero_operacion", "fecha_operacion", "importe")
@@ -43,13 +44,12 @@ class CobroForm(forms.Form):
             attrs={"accept": "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png"}
         ),
     )
-    confirmar_al_registrar = forms.BooleanField(
+    confirmar_al_registrar = CampoConsentimientoExplicito(
         label="Cotejé el ingreso externo y doy conformidad al documento de respaldo",
-        required=False,
-        initial=True,
         help_text=(
-            "Confirma el ingreso y registra tu conformidad documental en esta misma carga. "
-            "No constituye una revisión por otra persona. Sin marcar, el cobro queda pendiente."
+            "Si la marcás, confirma el ingreso en el saldo y registra tu conformidad "
+            "documental en esta misma carga. No constituye una revisión por otra persona. "
+            "Sin marcar, el cobro queda pendiente."
         ),
     )
 

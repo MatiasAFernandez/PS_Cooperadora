@@ -13,6 +13,7 @@ from documentos.revision import ConflictoRevision, revisar, ultima_revision, ver
 from documentos.services import incorporar
 from identidad.services import has_capability
 
+from .consentimiento import consentimiento_explicito
 from .forms_cobros import DATOS_COBRO, CobroForm, VerificacionCobroForm
 from .models import (
     ActualizacionRespaldo,
@@ -86,9 +87,7 @@ def _avisar_cobro_informado(cobro):
 def registrar_cobro(*, actor, numero, datos, archivo=None):
     solicitud = autorizar_cobro(actor, numero)
     puede_confirmar = puede_confirmar_al_registrar(actor)
-    confirmar = CobroForm.base_fields["confirmar_al_registrar"].clean(
-        datos.get("confirmar_al_registrar")
-    )
+    confirmar = consentimiento_explicito(datos.get("confirmar_al_registrar"))
     if confirmar and not puede_confirmar:
         raise PermissionDenied(
             "No tenés permiso para confirmar el ingreso y el documento de respaldo."

@@ -23,7 +23,8 @@ propuesta para #76, sin implementación ni cambio del requisito vigente de PDF.
 
 El formulario de factura y notas ofrece la conformidad documental en la misma
 carga a la operadora con permiso de revisar y consultar metadatos. La casilla
-aparece marcada y puede desmarcarse para dejar el PDF pendiente. Cuando se confirma,
+empieza desmarcada y puede marcarse expresamente cuando se adjunta el PDF; sin
+marcar, el PDF queda pendiente de revisión. Cuando se confirma,
 se guardan el PDF, el comprobante y el resultado documental **Aceptado** en una
 sola operación. El historial atribuye la conformidad a quien registró el comprobante.
 

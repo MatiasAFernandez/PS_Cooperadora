@@ -171,8 +171,8 @@ confirmación original y la rectificación. El cobro rectificado sale del total
 confirmado y el detalle recalcula el saldo pendiente. Aplicar la migración 0020.
 
 Al registrar un cobro como operadora, **Cotejé el ingreso externo y doy
-conformidad al documento de respaldo** aparece marcada. Revisar la casilla antes de guardar.
-Esta opción requiere
+conformidad al documento de respaldo** empieza desmarcada. Marcala expresamente sólo después de
+cotejar el ingreso y el respaldo. Esta opción requiere
 los permisos explícitos de registro, verificación, revisión documental y metadatos.
 Guarda cobro, conformidad del respaldo y confirmación en una sola operación,
 conservando actor y fecha; no representa revisión por otra persona. Sin marcar,
