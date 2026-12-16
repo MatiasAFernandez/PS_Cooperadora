@@ -270,7 +270,10 @@ def test_rollback_exterior_del_alta_y_subsanacion_descarta_los_avisos(caso, mail
     assert not list(caso.raiz.glob("documentos/*"))
     assert not mailoutbox
 
-    gasto = crear_gasto_sintetico(solicitante=caso.titular)
+    gasto = crear_gasto_sintetico(
+        solicitante=caso.titular,
+        centro_costo=CentroCosto.objects.get(codigo="SINT"),
+    )
     _observar(caso, gasto)
     with transaction.atomic():
         assert _reenviar(caso, gasto).status_code == 302
