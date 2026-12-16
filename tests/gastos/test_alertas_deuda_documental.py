@@ -658,6 +658,7 @@ def test_vista_alta_muestra_banner_warning_preventivo_dentro_de_gracia(
     # Fijar fecha del sistema simulada
     from django.utils import timezone
     monkeypatch.setattr(timezone, "localdate", lambda: date(2026, 11, 15))
+    asegurar_centro_costo_activo()
 
     response = client.get(reverse("gastos:presentar"))
     assert response.status_code == 200

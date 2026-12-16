@@ -963,7 +963,9 @@ def test_g02_subsanacion_reintegro_observado_distingue_los_6_estados_documentale
     )
     sol_actor = _con_grupos(sol_user, "documentos_aporte", "documentos_metadatos")
     op_user, _ = create_actor("op_obs_reint_7b", ["gastos.decidir", "gastos.consultar_todas"])
-    op_actor = _con_grupos(op_user, "documentos_revision", "documentos_metadatos")
+    op_actor = _con_grupos(
+        op_user, "documentos_aporte", "documentos_revision", "documentos_metadatos"
+    )
     centro = asegurar_centro_costo_activo()
     client = auth_client(sol_user, sol_actor)
 
@@ -999,7 +1001,7 @@ def test_g02_subsanacion_reintegro_observado_distingue_los_6_estados_documentale
         reverse("gastos:corregir", args=[sol.pk]),
         {"accion": "reenviar_por_respaldo", "version": str(sol.version)},
     )
-    assert resp_reenvio_ticket.status_code == 409
+    assert resp_reenvio_ticket.status_code == 400
 
     with pytest.raises(InvalidSubsanacionInputError):
         corregir_solicitud_gasto(
@@ -1093,12 +1095,13 @@ def test_g02_subsanacion_reintegro_observado_distingue_los_6_estados_documentale
     assert sol.estado == EstadoSolicitud.PRESENTADA
 
     # rechazada -> versión anterior aceptada reemplazada NUNCA vuelve a contar como vigente.
+    # SEC-01: un solicitante no puede reemplazar un documento aceptado; lo hace un operador.
     fac_v3 = incorporar(
-        actor=sol_actor,
+        actor=op_actor,
         referencia=f"gastos:{sol.pk}",
         archivo=pdf_comprobante("factura-v3-mala.pdf"),
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
-        procedencia=Documento.Procedencia.SOLICITANTE,
+        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
         reemplaza_id=fac_v2.pk,
     )
     revisar(
@@ -1119,7 +1122,7 @@ def test_g02_subsanacion_reintegro_observado_distingue_los_6_estados_documentale
     est_rech = evaluar_respaldo_vigente_reintegro(sol)
     assert est_rech.estado == "rechazada"
     assert est_rech.valido_para_subsanar is False
-    assert est_rech.documento is not None and est_rech.documento.pk == fac_v3.pk
+    assert est_rech.documento_id == fac_v3.pk
     with pytest.raises(InvalidSubsanacionInputError):
         corregir_solicitud_gasto(
             actor=sol_actor,
@@ -1130,12 +1133,13 @@ def test_g02_subsanacion_reintegro_observado_distingue_los_6_estados_documentale
             centro_costo=centro.pk,
         )
 
+    # fac_v3 fue incorporada por operación; el reemplazo coherente lo realiza el operador.
     incorporar(
-        actor=sol_actor,
+        actor=op_actor,
         referencia=f"gastos:{sol.pk}",
         archivo=pdf_comprobante("factura-v4-ok.pdf"),
         tipo=Documento.Tipo.FACTURA_PROVEEDOR,
-        procedencia=Documento.Procedencia.SOLICITANTE,
+        procedencia=Documento.Procedencia.INTERNO_COOPERADORA,
         reemplaza_id=fac_v3.pk,
     )
     resp_reenvio_ok = client.post(
