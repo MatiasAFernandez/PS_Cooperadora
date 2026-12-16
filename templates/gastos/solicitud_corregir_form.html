@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_detail.css' %}">
 <link rel="stylesheet" href="{% static 'gastos/css/solicitud_form.css' %}">
 <link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_importe.js' %}" defer></script>
 <script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endblock %}
@@ -133,42 +134,4 @@
 {% if conflicto_subsanacion or form.errors %}
 <script src="{% static 'js/foco_errores.js' %}" defer></script>
 {% endif %}
-<script>
-(function () {
-  const input = document.getElementById("id_monto_estimado");
-  const errorBox = document.getElementById("monto-inline-error");
-  if (!input || !errorBox) return;
-
-  function esMontoValido(raw) {
-    const s = raw.trim();
-    if (!s) return false;
-    let numero = null;
-    if (/^\d+(?:[.,]\d{1,2})?$/.test(s)) {
-      numero = Number(s.replace(",", "."));
-    } else if (/^\d{1,3}(?:\.\d{3})*,\d{1,2}$/.test(s)) {
-      numero = Number(s.replace(/\./g, "").replace(",", "."));
-    } else if (/^\d{1,3}(?:,\d{3})*\.\d{1,2}$/.test(s)) {
-      numero = Number(s.replace(/,/g, ""));
-    }
-    return numero !== null && Number.isFinite(numero) && numero > 0 && numero < 1e10;
-  }
-
-  input.addEventListener("blur", function () {
-    const valido = esMontoValido(input.value);
-    errorBox.hidden = valido;
-    if (valido) {
-      input.removeAttribute("aria-invalid");
-    } else {
-      input.setAttribute("aria-invalid", "true");
-    }
-  });
-
-  input.addEventListener("input", function () {
-    if (!errorBox.hidden && esMontoValido(input.value)) {
-      errorBox.hidden = true;
-      input.removeAttribute("aria-invalid");
-    }
-  });
-})();
-</script>
 {% endblock %}

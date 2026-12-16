@@ -64,5 +64,8 @@
     </div>
   </div>
 </div>
+{% if seccion == 'atp' %}
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
+{% endif %}
 <script src="{% static 'gastos/js/gestion_catalogos.js' %}" defer></script>
 {% endblock %}

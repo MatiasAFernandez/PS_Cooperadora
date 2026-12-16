@@ -30,6 +30,7 @@ from gastos.forms import (
 from gastos.models import (
     CentroCosto,
     ProveedorFrecuente,
+    formatear_importe_es_ar,
 )
 from gastos.proveedores_frecuentes import ProveedorFrecuenteForm
 from gastos.services import (
@@ -87,7 +88,7 @@ def contexto_catalogos(
     atp_form = (
         ParametrosATPForm(
             initial={
-                "base_imponible_atp": obtener_base_imponible_atp(),
+                "base_imponible_atp": formatear_importe_es_ar(obtener_base_imponible_atp()),
             }
         )
         if incluir_atp

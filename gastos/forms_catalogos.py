@@ -7,6 +7,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
+from gastos.forms_pagos import MontoMonetarioField
 from gastos.models import CentroCosto, ConfiguracionMoraGastos, generar_codigo_centro_costo
 
 
@@ -151,14 +152,21 @@ class CentroCostoEdicionForm(forms.ModelForm):
 class ParametrosATPForm(forms.Form):
     """Formulario para la configuración de la base imponible de retención ATP."""
 
-    base_imponible_atp = forms.DecimalField(
+    base_imponible_atp = MontoMonetarioField(
         label="Base imponible de retención ATP (ARS)",
         min_value=Decimal("0.00"),
         max_value=Decimal("9999999999.99"),
         max_digits=12,
         decimal_places=2,
-        widget=forms.NumberInput(
-            attrs={"class": "form-control", "step": "0.01", "placeholder": "90000.00"}
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "90.000,00",
+                "data-importe-monetario": "true",
+                "data-importe-permitir-cero": "true",
+            }
         ),
         help_text=(
             "Monto bruto a partir del cual se muestra el recordatorio preventivo de "
