@@ -14,7 +14,13 @@ from documentos.services import incorporar
 from identidad.services import has_capability
 
 from .forms_cobros import DATOS_COBRO, CobroForm, VerificacionCobroForm
-from .models import CobroExterno, RectificacionCobro, SolicitudFacturacion, VerificacionCobro
+from .models import (
+    ActualizacionRespaldo,
+    CobroExterno,
+    RectificacionCobro,
+    SolicitudFacturacion,
+    VerificacionCobro,
+)
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles
 from .workflow import ConflictoConcurrenciaError
 
@@ -48,18 +54,25 @@ def autorizar_cobro(actor, numero, *, verificar=False):
     return solicitud
 
 
-def respaldos_cobro(actor, solicitud):
+def respaldos_cobro(actor, solicitud, *, refrescar=False):
     if not has_capability(actor, "documentos.consultar_metadatos"):
         return Documento.objects.none()
-    return (
+    from .seguimiento import respaldos_retirados_sin_uso
+
+    retirados = respaldos_retirados_sin_uso(solicitud, refrescar=refrescar)
+    consulta = (
         documentos_visibles(actor)
         .filter(
             tramite_base=solicitud.tramite_base,
             tipo="COMPROBANTE_COBRO",
+            sucesor__isnull=True,
             cobroexterno__isnull=True,
         )
-        .order_by("fecha_incorporacion", "pk")
+        .exclude(pk__in=ActualizacionRespaldo.objects.values("nuevo_id"))
     )
+    if retirados:
+        consulta = consulta.exclude(pk__in=retirados)
+    return consulta.order_by("fecha_incorporacion", "pk")
 
 
 def _avisar_cobro_informado(cobro):
@@ -87,7 +100,7 @@ def registrar_cobro(*, actor, numero, datos, archivo=None):
     form = CobroForm(
         datos,
         {"archivo": archivo} if archivo else None,
-        documentos=respaldos_cobro(actor, solicitud),
+        documentos=respaldos_cobro(actor, solicitud, refrescar=True),
         puede_confirmar=puede_confirmar,
     )
     if not form.is_valid():
@@ -104,7 +117,11 @@ def registrar_cobro(*, actor, numero, datos, archivo=None):
                 raise ConflictoConcurrenciaError("Esa operación de cobro ya está registrada.")
             documento = d["documento"]
             if documento:
-                if not respaldos_cobro(actor, solicitud).filter(pk=documento.pk).exists():
+                if (
+                    not respaldos_cobro(actor, solicitud, refrescar=True)
+                    .filter(pk=documento.pk)
+                    .exists()
+                ):
                     raise ConflictoConcurrenciaError(
                         "El documento de respaldo cambió. Recargá el formulario."
                     )
@@ -194,7 +211,7 @@ def verificar_cobro(*, actor, numero, cobro_id, datos):
         if VerificacionCobro.objects.filter(cobro=cobro).exists():
             raise ConflictoConcurrenciaError("Ese ingreso ya fue verificado. Recargá el detalle.")
         if form.cleaned_data["resultado"] == "CONFIRMADO" and not version_aceptada(
-            respaldo_actual(cobro)
+            respaldo_actual(cobro, refrescar=True)
         ):
             raise ValidationError(
                 "Para confirmar el ingreso, primero aceptá el documento de respaldo vigente."
@@ -231,7 +248,13 @@ def rectificar_cobro(*, actor, numero, cobro_id, motivo):
 
 
 def resumen_cobros(solicitud):
-    cobros = list(solicitud.cobros.select_related("verificacion__rectificacion", "documento"))
+    from .seguimiento import prefetch_actualizaciones_respaldo
+
+    cobros = list(
+        solicitud.cobros.select_related(
+            "verificacion__rectificacion", "documento"
+        ).prefetch_related(prefetch_actualizaciones_respaldo())
+    )
     resultados = ("PENDIENTE", "CONFIRMADO", "RECHAZADO")
     totales = dict.fromkeys(resultados, Decimal("0.00"))
     eventos = []
@@ -295,6 +318,7 @@ def corregir_cobro(
     from .forms_cobros import CorreccionCobroForm
     from .seguimiento import (
         diagnostico,
+        documento_retirado_sin_uso,
         puede_actualizar_respaldo,
         respaldo_actual,
         sucesores_respaldo_cobro,
@@ -344,16 +368,28 @@ def corregir_cobro(
                 .exists()
             ):
                 raise ValidationError("Esa operación ya está registrada en otro cobro.")
-            anterior = respaldo_actual(previo)
+            anterior = respaldo_actual(previo, refrescar=True)
             ultima_version = Documento.objects.filter(serie=anterior.serie).latest("version")
             fuente = anterior
             if nuevo_id:
                 if not puede_actualizar_respaldo(actor):
                     raise PermissionDenied("No tenés permiso para vincular una versión existente.")
-                fuente = sucesores_respaldo_cobro(actor, anterior).filter(pk=nuevo_id).first()
+                fuente = (
+                    sucesores_respaldo_cobro(
+                        actor, anterior, solicitud=solicitud, refrescar=True
+                    )
+                    .filter(pk=nuevo_id)
+                    .first()
+                )
                 if fuente is None:
                     raise ValidationError("Seleccioná una versión sucesora vigente y disponible.")
             if archivo is None:
+                if documento_retirado_sin_uso(solicitud, fuente, refrescar=True):
+                    raise ValidationError(
+                        "El documento de respaldo anterior fue retirado y ya no tiene uso "
+                        "vigente. Adjuntá un archivo nuevo o elegí una versión sucesora "
+                        "disponible."
+                    )
                 with almacenamiento().open(fuente.archivo, "rb") as origen:
                     archivo = SimpleUploadedFile(
                         fuente.nombre_original, origen.read(), fuente.formato

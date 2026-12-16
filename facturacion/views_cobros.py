@@ -118,7 +118,11 @@ class ModificarCobroView(FacturacionView):
                 revision=diagnostico(solicitud)["revision"],
                 puede_corregir=puede_corregir,
                 puede_adjuntar=has_capability(self.actor, "documentos.incorporar"),
-                opciones=sucesores_respaldo_cobro(self.actor, anterior) if puede_vincular else None,
+                opciones=(
+                    sucesores_respaldo_cobro(self.actor, anterior, solicitud=solicitud)
+                    if puede_vincular
+                    else None
+                ),
             ),
             puede_corregir=puede_corregir,
             puede_solo_documento=puede_solo_documento,

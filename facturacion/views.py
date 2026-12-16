@@ -44,6 +44,7 @@ from .seguimiento import (
     diagnostico_visible,
     importes_cobro,
     respaldo_actual,
+    respaldos_retirados_sin_uso,
     respaldos_solo_rectificados,
 )
 from .workflow import (
@@ -500,13 +501,16 @@ def _contexto_detalle(
 
         from documentos.models import RevisionDocumento
 
+        excluidos = respaldos_solo_rectificados(cobros) | respaldos_retirados_sin_uso(
+            solicitud, cobros=cobros, eventos=eventos
+        )
         pendientes_revision = (
             documentos_visibles(actor)
             .filter(
                 tramite_base=solicitud.tramite_base,
                 sucesor__isnull=True,
             )
-            .exclude(pk__in=respaldos_solo_rectificados(cobros))
+            .exclude(pk__in=excluidos)
             .annotate(
                 resultado_revision=Subquery(
                     RevisionDocumento.objects.filter(documento_id=OuterRef("pk"))
@@ -543,7 +547,13 @@ def _contexto_detalle(
             if tiene_observacion_pendiente and ultima_observacion is not None
             else None
         ),
-        "acciones_inmediatas": acciones_inmediatas(actor, solicitud),
+        "acciones_inmediatas": acciones_inmediatas(
+            actor,
+            solicitud,
+            comprobantes=comprobantes,
+            cobros=cobros,
+            eventos=eventos,
+        ),
         "mostrar_acciones_inmediatas": not (
             observacion_aviso is not None and tiene_observacion_pendiente and puede_corregir
         ),

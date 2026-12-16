@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Prefetch
 
 from comunes.models import TramiteBase
 from documentos.acceso import documentos_visibles
@@ -18,7 +19,13 @@ from identidad.services import has_capability
 
 from .choices import ModalidadCobro
 from .comprobantes import pdf_comprobante
-from .models import ActualizacionRespaldo, CobroExterno, ComprobanteExterno, SolicitudFacturacion
+from .models import (
+    ActualizacionRespaldo,
+    CobroExterno,
+    ComprobanteExterno,
+    EventoFacturacion,
+    SolicitudFacturacion,
+)
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles
 from .workflow import ConflictoConcurrenciaError, _evento, _serializar
 
@@ -73,9 +80,175 @@ def motivo_valido(motivo, *, obligatorio=True):
     return motivo.strip()
 
 
-def respaldo_actual(objeto):
-    actualizacion = objeto.actualizaciones_respaldo.select_related("nuevo").last()
+def prefetch_actualizaciones_respaldo():
+    """Prefetch independiente de actualizaciones de respaldo ordenadas por ID."""
+    return Prefetch(
+        "actualizaciones_respaldo",
+        queryset=ActualizacionRespaldo.objects.select_related("nuevo").order_by("id"),
+    )
+
+
+def _id_respaldo_actual(objeto, *, refrescar=False):
+    if not refrescar:
+        cache = getattr(objeto, "_prefetched_objects_cache", None)
+        if cache and "actualizaciones_respaldo" in cache:
+            actualizaciones = cache["actualizaciones_respaldo"]
+            if actualizaciones:
+                return max(actualizaciones, key=lambda a: a.pk).nuevo_id
+            return objeto.documento_id
+    actualizacion_id = (
+        objeto.actualizaciones_respaldo.order_by("id").values_list("nuevo_id", flat=True).last()
+    )
+    return actualizacion_id if actualizacion_id is not None else objeto.documento_id
+
+
+def respaldo_actual(objeto, *, refrescar=False):
+    if not refrescar:
+        cache = getattr(objeto, "_prefetched_objects_cache", None)
+        if cache and "actualizaciones_respaldo" in cache:
+            actualizaciones = cache["actualizaciones_respaldo"]
+            if actualizaciones:
+                return max(actualizaciones, key=lambda a: a.pk).nuevo
+            return objeto.documento
+    actualizacion = objeto.actualizaciones_respaldo.select_related("nuevo").order_by("id").last()
     return actualizacion.nuevo if actualizacion else objeto.documento
+
+
+def _id_respaldo_inicial_retirado(snapshot) -> int | None:
+    """Extrae de forma estricta (fail-closed) el ID retirado en un snapshot v1 de CORRECCION."""
+    if not isinstance(snapshot, dict):
+        return None
+    esquema = snapshot.get("esquema_version")
+    if type(esquema) is not int or esquema != 1:
+        return None
+    if snapshot.get("tipo_evento") != "CORRECCION":
+        return None
+    antes = snapshot.get("antes")
+    despues = snapshot.get("despues")
+    if not isinstance(antes, dict) or not isinstance(despues, dict):
+        return None
+    if (
+        "documento_comprobante_inicial" not in antes
+        or "documento_comprobante_inicial" not in despues
+    ):
+        return None
+    if despues["documento_comprobante_inicial"] is not None:
+        return None
+    antes_doc = antes["documento_comprobante_inicial"]
+    if not isinstance(antes_doc, dict):
+        return None
+    if antes_doc.get("tipo") != "COMPROBANTE_COBRO":
+        return None
+    doc_id = antes_doc.get("id")
+    if type(doc_id) is not int or doc_id <= 0:
+        return None
+    return doc_id
+
+
+def _eventos_correccion(solicitud, *, eventos=None, refrescar=False):
+    if refrescar:
+        return list(
+            EventoFacturacion.objects.filter(
+                solicitud_id=solicitud.pk,
+                tipo_evento="CORRECCION",
+            ).only("id", "tipo_evento", "snapshot_datos")
+        )
+    if eventos is not None:
+        return [evento for evento in eventos if evento.tipo_evento == "CORRECCION"]
+    if hasattr(solicitud, "eventos_correccion"):
+        return [
+            evento
+            for evento in solicitud.eventos_correccion
+            if evento.tipo_evento == "CORRECCION"
+        ]
+    cache = getattr(solicitud, "_prefetched_objects_cache", None)
+    if cache and "eventos" in cache:
+        return [evento for evento in cache["eventos"] if evento.tipo_evento == "CORRECCION"]
+    return list(
+        solicitud.eventos.filter(tipo_evento="CORRECCION").only(
+            "id", "tipo_evento", "snapshot_datos"
+        )
+    )
+
+
+def _cobros_vigentes_para_retiro(solicitud, *, cobros=None, refrescar=False):
+    if not refrescar:
+        if cobros is not None:
+            return cobros
+        cache = getattr(solicitud, "_prefetched_objects_cache", None)
+        if cache and "cobros" in cache:
+            return list(cache["cobros"])
+    return list(
+        CobroExterno.objects.filter(solicitud_id=solicitud.pk)
+        .select_related("verificacion__rectificacion")
+        .prefetch_related(
+            Prefetch(
+                "actualizaciones_respaldo",
+                queryset=ActualizacionRespaldo.objects.only(
+                    "id", "cobro_id", "nuevo_id"
+                ).order_by("id"),
+            )
+        )
+    )
+
+
+def respaldos_retirados_sin_uso(
+    solicitud, *, cobros=None, eventos=None, refrescar=False
+) -> set[int]:
+    """IDs de comprobantes iniciales retirados explícitamente sin otro uso vigente."""
+    retirados = {
+        doc_id
+        for evento in _eventos_correccion(solicitud, eventos=eventos, refrescar=refrescar)
+        if (doc_id := _id_respaldo_inicial_retirado(evento.snapshot_datos)) is not None
+    }
+    if not retirados:
+        return set()
+    if refrescar:
+        inicial_id = (
+            SolicitudFacturacion.objects.filter(pk=solicitud.pk)
+            .values_list("documento_comprobante_inicial_id", flat=True)
+            .first()
+        )
+    else:
+        inicial_id = solicitud.documento_comprobante_inicial_id
+    en_uso: set[int] = set()
+    if inicial_id:
+        en_uso.add(inicial_id)
+    for cobro in _cobros_vigentes_para_retiro(solicitud, cobros=cobros, refrescar=refrescar):
+        if not cobro.sustituido and cobro.resultado != "RECTIFICADO":
+            en_uso.add(cobro.documento_id)
+            actual_id = _id_respaldo_actual(cobro, refrescar=False)
+            if actual_id:
+                en_uso.add(actual_id)
+    return retirados - en_uso
+
+
+def documento_retirado_sin_uso(solicitud, documento, *, refrescar=False) -> bool:
+    """Indica si un comprobante inicial de Facturación fue retirado y carece de uso vigente."""
+    if (
+        documento is None
+        or documento.tipo != "COMPROBANTE_COBRO"
+        or documento.tramite_base_id != solicitud.tramite_base_id
+    ):
+        return False
+    return documento.pk in respaldos_retirados_sin_uso(solicitud, refrescar=refrescar)
+
+
+def _solicitud_de_documento(documento, *, solicitud=None, refrescar=False):
+    if solicitud is not None:
+        return solicitud
+    if not refrescar:
+        try:
+            return documento.tramite_base.solicitud_facturacion
+        except SolicitudFacturacion.DoesNotExist:
+            return None
+    return (
+        SolicitudFacturacion.objects.only(
+            "pk", "tramite_base_id", "documento_comprobante_inicial_id"
+        )
+        .filter(tramite_base_id=documento.tramite_base_id)
+        .first()
+    )
 
 
 def puede_actualizar_respaldo(actor):
@@ -84,20 +257,29 @@ def puede_actualizar_respaldo(actor):
     )
 
 
-def sucesores_respaldo(actor, anterior):
-    return documentos_visibles(actor).filter(
+def sucesores_respaldo(actor, anterior, *, solicitud=None, refrescar=False):
+    consulta = documentos_visibles(actor).filter(
         tramite_base_id=anterior.tramite_base_id,
         serie=anterior.serie,
         tipo=anterior.tipo,
         version__gt=anterior.version,
         sucesor__isnull=True,
     )
+    if anterior.tipo == "COMPROBANTE_COBRO":
+        sol = _solicitud_de_documento(anterior, solicitud=solicitud, refrescar=refrescar)
+        if sol is not None:
+            retirados = respaldos_retirados_sin_uso(sol, refrescar=refrescar)
+            if retirados:
+                consulta = consulta.exclude(pk__in=retirados)
+    return consulta
 
 
-def sucesores_respaldo_cobro(actor, anterior):
-    return sucesores_respaldo(actor, anterior).exclude(
-        pk__in=ActualizacionRespaldo.objects.values("nuevo_id")
-    ).exclude(pk__in=CobroExterno.todos.values("documento_id"))
+def sucesores_respaldo_cobro(actor, anterior, *, solicitud=None, refrescar=False):
+    return (
+        sucesores_respaldo(actor, anterior, solicitud=solicitud, refrescar=refrescar)
+        .exclude(pk__in=ActualizacionRespaldo.objects.values("nuevo_id"))
+        .exclude(pk__in=CobroExterno.todos.values("documento_id"))
+    )
 
 
 def sucesores_respaldo_comprobante(actor, anterior):
@@ -110,14 +292,22 @@ def respaldos_solo_rectificados(cobros):
     rectificados = [cobro for cobro in cobros if cobro.resultado == "RECTIFICADO"]
     if not rectificados:
         return set()
-    return {respaldo_actual(cobro).pk for cobro in rectificados} - {
-        respaldo_actual(cobro).pk for cobro in cobros if cobro.resultado != "RECTIFICADO"
+    return {_id_respaldo_actual(cobro) for cobro in rectificados} - {
+        _id_respaldo_actual(cobro) for cobro in cobros if cobro.resultado != "RECTIFICADO"
     }
 
 
 def diagnostico(solicitud):
-    comprobantes = list(solicitud.comprobantes.select_related("documento"))
-    cobros = list(solicitud.cobros.select_related("documento", "verificacion__rectificacion"))
+    comprobantes = list(
+        solicitud.comprobantes.select_related("documento").prefetch_related(
+            prefetch_actualizaciones_respaldo()
+        )
+    )
+    cobros = list(
+        solicitud.cobros.select_related(
+            "documento", "verificacion__rectificacion"
+        ).prefetch_related(prefetch_actualizaciones_respaldo())
+    )
     importes = importes_cobro(comprobantes, cobros)
     neto, confirmado, factura = importes["neto"], importes["confirmado"], importes["hay_factura"]
     faltas_cierre, faltas_anulacion = {}, {}
@@ -298,7 +488,7 @@ def actualizar_respaldo(
             raise ObjetoNoVisibleError
         if clase == "cobro" and objeto.resultado == "RECTIFICADO":
             raise ValidationError("Para reutilizar el cobro rectificado, corregí sus datos.")
-        anterior = respaldo_actual(objeto)
+        anterior = respaldo_actual(objeto, refrescar=True)
         if anterior is None:
             raise ValidationError("Aportá el primer PDF desde Modificar comprobante externo.")
         bloquear_serie(anterior)
@@ -319,7 +509,11 @@ def actualizar_respaldo(
                 _escrituras=escrituras,
             )
             nuevo_id = nuevo.pk
-        nuevo = sucesores_respaldo(actor, anterior).filter(pk=nuevo_id).first()
+        nuevo = (
+            sucesores_respaldo(actor, anterior, solicitud=solicitud, refrescar=True)
+            .filter(pk=nuevo_id)
+            .first()
+        )
         if nuevo is None:
             raise ValidationError(
                 "Elegí la versión sucesora vigente del mismo trámite, tipo y serie."

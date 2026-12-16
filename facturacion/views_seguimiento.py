@@ -13,6 +13,7 @@ from .seguimiento import (
     resolver_tramite,
     respaldo_actual,
     sucesores_respaldo,
+    sucesores_respaldo_cobro,
 )
 from .views import FacturacionView, _mensaje_archivo
 from .workflow import ConflictoConcurrenciaError
@@ -92,7 +93,11 @@ class ActualizarRespaldoView(FacturacionView):
         anterior = respaldo_actual(objeto)
         if anterior is None:
             raise Http404
-        opciones = sucesores_respaldo(self.actor, anterior)
+        opciones = (
+            sucesores_respaldo_cobro(self.actor, anterior, solicitud=solicitud)
+            if clase == "cobro"
+            else sucesores_respaldo(self.actor, anterior, solicitud=solicitud)
+        )
         return dict(
             actor=self.actor,
             solicitud=solicitud,

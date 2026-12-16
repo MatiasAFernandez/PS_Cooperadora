@@ -3,7 +3,7 @@
 from calendar import monthrange
 from dataclasses import dataclass
 
-from django.db.models import CharField, DateTimeField, F, OuterRef, Subquery
+from django.db.models import CharField, DateTimeField, F, OuterRef, Prefetch, Subquery
 from django.db.models.functions import Cast, Coalesce, Greatest
 from django.urls import reverse
 from django.utils import timezone
@@ -24,8 +24,10 @@ from .seguimiento import (
     TERMINALES,
     diagnostico_visible,
     importes_cobro,
+    prefetch_actualizaciones_respaldo,
     puede_actualizar_respaldo,
     respaldo_actual,
+    respaldos_retirados_sin_uso,
     respaldos_solo_rectificados,
 )
 
@@ -89,7 +91,7 @@ def mensaje_espera(actor, solicitud, importes):
     return ""
 
 
-def acciones_inmediatas(actor, solicitud):
+def acciones_inmediatas(actor, solicitud, *, comprobantes=None, cobros=None, eventos=None):
     """Orden de trabajo vigente, limitado a acciones que esta cuenta puede ejecutar."""
     if solicitud.estado in TERMINALES:
         return []
@@ -120,8 +122,8 @@ def acciones_inmediatas(actor, solicitud):
             ]
         return []
     acciones = []
-    comprobantes = list(solicitud.comprobantes.all())
-    cobros = list(solicitud.cobros.all())
+    comprobantes = list(solicitud.comprobantes.all()) if comprobantes is None else comprobantes
+    cobros = list(solicitud.cobros.all()) if cobros is None else cobros
     importes = importes_cobro(comprobantes, cobros)
     factura, neto, cubierto = importes["hay_factura"], importes["neto"], importes["registrado"]
     if operador:
@@ -137,10 +139,13 @@ def acciones_inmediatas(actor, solicitud):
                 )
             )
         if capacidad("documentos.consultar_metadatos") and capacidad("documentos.revisar"):
+            excluidos = respaldos_solo_rectificados(cobros) | respaldos_retirados_sin_uso(
+                solicitud, cobros=cobros, eventos=eventos
+            )
             for documento in (
                 documentos_visibles(actor)
                 .filter(tramite_base=solicitud.tramite_base, sucesor__isnull=True)
-                .exclude(pk__in=respaldos_solo_rectificados(cobros))
+                .exclude(pk__in=excluidos)
                 .prefetch_related("revisiones")
             ):
                 revision = ultima_revision(documento)
@@ -320,7 +325,27 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
     consulta = (
         visibles.exclude(estado__in=TERMINALES)
         .annotate(ultima_atencion=Greatest(*fechas))
-        .prefetch_related("comprobantes", "cobros__verificacion__rectificacion")
+        .prefetch_related(
+            Prefetch(
+                "comprobantes",
+                queryset=ComprobanteExterno.objects.select_related("documento").prefetch_related(
+                    prefetch_actualizaciones_respaldo()
+                ),
+            ),
+            Prefetch(
+                "cobros",
+                queryset=CobroExterno.objects.select_related(
+                    "documento", "verificacion__rectificacion"
+                ).prefetch_related(prefetch_actualizaciones_respaldo()),
+            ),
+            Prefetch(
+                "eventos",
+                queryset=EventoFacturacion.objects.filter(tipo_evento="CORRECCION").only(
+                    "id", "solicitud_id", "tipo_evento", "snapshot_datos"
+                ),
+                to_attr="eventos_correccion",
+            ),
+        )
         .order_by("-ultima_atencion", "-pk")
     )
     tarjetas = []

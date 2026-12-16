@@ -1,5 +1,9 @@
 # SPEC-004 — Presentación y revisión de solicitudes de facturación
 
+## Retirada explícita de comprobante inicial sin uso vigente (`F01`)
+
+Cuando una corrección retira expresamente `documento_comprobante_inicial` (`EventoFacturacion` de tipo `CORRECCION` con `esquema_version: 1` y valor explícito `null` en `despues.documento_comprobante_inicial`) y ese archivo no respalda ningún cobro vigente (no sustituido ni rectificado), el documento se conserva íntegramente como evidencia histórica descargable según permisos, pero deja de generar pendientes en bandeja o detalle, pasa a modo sólo lectura en `/documentos/<id>/revision/` (`POST` rechazado con `409`) y no puede reutilizarse en altas, actualizaciones ni correcciones de cobros.
+
 ## Selectores con búsqueda en el formulario
 
 En la presentación y la corrección, Condición ante el IVA, Producto o servicio,
