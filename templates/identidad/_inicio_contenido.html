@@ -29,6 +29,12 @@
             </a>
             {% endfor %}
         </div>
+        {% if gastos_incompletas_aviso %}
+        <div class="message message-warning inicio-incompletas-aviso" role="status">
+            <span>Tenés <strong class="font-tabular">{{ gastos_incompletas_aviso.cantidad }}</strong> solicitud{{ gastos_incompletas_aviso.cantidad|pluralize:",es" }} de gasto con información pendiente de completar.</span>
+            <a class="btn btn-secondary btn-row" href="{{ gastos_incompletas_aviso.url }}">Ver incompletas</a>
+        </div>
+        {% endif %}
     </section>
     {% endif %}
 

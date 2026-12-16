@@ -754,11 +754,12 @@ def test_solicitante_ve_pestana_atencion_observada_y_deuda_con_cta_adjuntar(
         fecha_pago=date(2026, 11, 20),
         huella_idempotencia="huella-inc8a-deuda-1",
     )
-    # Presentada normal y compra directa ya cerrada NO deben entrar en Requieren atención
+    # Presentada normal (sin pendientes propios) y compra directa ya cerrada NO deben entrar
     crear_gasto_sintetico(
         solicitante=solicitante,
         concepto="Presentada sin acción propia",
         estado=EstadoSolicitud.PRESENTADA,
+        tipo_flujo=TipoFlujoGasto.REINTEGRO,
     )
     cerrada = crear_gasto_sintetico(
         solicitante=solicitante,
@@ -888,6 +889,7 @@ def test_atencion_vacia_para_solicitante_y_lectura(create_actor: Any) -> None:
         solicitante=solicitante,
         concepto="Presentada sin deuda",
         estado=EstadoSolicitud.PRESENTADA,
+        tipo_flujo=TipoFlujoGasto.REINTEGRO,
     )
     client = Client()
     client.force_login(solicitante)

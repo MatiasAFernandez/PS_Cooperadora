@@ -96,6 +96,28 @@
     </section>
     {% endif %}
 
+    {% if informacion_pendiente_solicitante %}
+    <section id="informacion-pendiente" class="sd-decision-banner sd-decision-banner--warning sd-info-pendiente" aria-labelledby="informacion-pendiente-heading">
+        <h2 id="informacion-pendiente-heading" class="sd-h2">Información pendiente de completar</h2>
+        <p class="sd-small">Podés completar estos datos desde esta misma pantalla; los avisos desaparecen automáticamente al cargarlos.</p>
+        <ul class="sd-info-pendiente-list">
+            {% for item in informacion_pendiente_solicitante %}
+            <li class="sd-info-pendiente-item">
+                <div class="sd-info-pendiente-copy">
+                    <strong>{{ item.titulo }}</strong>
+                    <span class="sd-small">{{ item.descripcion }}</span>
+                </div>
+                {% if item.accion_url %}
+                <div class="sd-info-pendiente-accion">
+                    <a class="btn btn-secondary btn-row" href="{{ item.accion_url }}"{% if item.accion_attr == "respaldo" %} data-abrir-respaldo{% elif item.accion_attr == "transferencia" %} data-abrir-transferencia{% endif %}>{{ item.accion_texto }}</a>
+                </div>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+
     <div class="sd-layout">
         <div class="sd-main">
 

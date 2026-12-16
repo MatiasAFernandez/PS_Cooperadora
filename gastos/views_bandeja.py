@@ -27,6 +27,12 @@ from gastos.models import (
     EstadoSolicitud,
     RevisionDatosTransferencia,
 )
+from gastos.pendientes_solicitante import (
+    condicion_solicitud_incompleta,
+    evaluar_informacion_pendiente_solicitante,
+    subquery_tiene_datos_transferencia,
+    subquery_tiene_respaldo_comercial,
+)
 from gastos.proyeccion_documental import condicion_revision_documental_pendiente
 from gastos.queries import visible_expenses
 from gastos.rendicion_mensual import puede_descargar_rendicion_mensual
@@ -154,6 +160,9 @@ class SolicitudGastoListView(View):
                 solicitante_id=actor.subject_id,
                 cierre__isnull=True,
             )
+            cond_incompleta = condicion_solicitud_incompleta(actor)
+            if cond_incompleta is not None:
+                condiciones_pendiente["incompleta"] = cond_incompleta
         if revision_documental is not None:
             condiciones_pendiente["revision_documental"] = revision_documental
 
@@ -184,6 +193,8 @@ class SolicitudGastoListView(View):
             revision_documental_bandeja=(
                 revision_documental if revision_documental is not None else Value(False)
             ),
+            tiene_respaldo_comercial_bandeja=subquery_tiene_respaldo_comercial(),
+            tiene_datos_transferencia_bandeja=subquery_tiene_datos_transferencia(),
         )
         solo_atencion = request.GET.get("atencion") == "1"
         opciones_pendiente = [
@@ -191,6 +202,7 @@ class SolicitudGastoListView(View):
             for clave, etiqueta in (
                 ("decision", "Pendiente de decisión"),
                 ("subsanacion", "Observada para corregir"),
+                ("incompleta", "Información pendiente"),
                 ("pago", "Sin pago registrado"),
                 ("atp", "Constancia ATP pendiente"),
                 ("deuda", "Factura pendiente"),
@@ -295,6 +307,7 @@ class SolicitudGastoListView(View):
             s.accion_bandeja = "Ver detalle"
             s.ancla_bandeja = ""
             s.pendiente_bandeja = ""
+            s.faltantes_solicitante = ()
             s.cerrada_bandeja = getattr(s, "cierre", None) is not None
             s.pagada_bandeja = (
                 s.estado == EstadoSolicitud.ACEPTADA
@@ -302,6 +315,16 @@ class SolicitudGastoListView(View):
             )
             if s.cerrada_bandeja:
                 continue
+            resumen_incompleta = evaluar_informacion_pendiente_solicitante(
+                es_solicitante=(s.solicitante_id == actor.subject_id),
+                tipo_flujo=s.tipo_flujo,
+                estado=s.estado,
+                tiene_pago=getattr(s, "pago_externo", None) is not None,
+                tiene_cierre=s.cerrada_bandeja,
+                tiene_respaldo_comercial=bool(s.tiene_respaldo_comercial_bandeja),
+                tiene_datos_transferencia=bool(s.tiene_datos_transferencia_bandeja),
+            )
+            s.faltantes_solicitante = resumen_incompleta.etiquetas
             s.deuda_documental_bandeja = deuda_por_solicitud.get(s.pk)
             if s.deuda_documental_bandeja:
                 s.pendiente_bandeja = "Factura pendiente"
@@ -336,6 +359,20 @@ class SolicitudGastoListView(View):
             ):
                 s.accion_bandeja = "Revisar respaldos"
                 s.ancla_bandeja = "#respaldo-documental"
+            if resumen_incompleta.incompleta and s.accion_bandeja == "Ver detalle":
+                if (
+                    resumen_incompleta.falta_respaldo
+                    and resumen_incompleta.faltan_datos_transferencia
+                ):
+                    if puede_incorporar or puede_presentar:
+                        s.accion_bandeja = "Completar datos"
+                        s.ancla_bandeja = "#informacion-pendiente"
+                elif resumen_incompleta.falta_respaldo and puede_incorporar:
+                    s.accion_bandeja = "Cargar respaldo"
+                    s.ancla_bandeja = "#cargar-respaldo"
+                elif resumen_incompleta.faltan_datos_transferencia and puede_presentar:
+                    s.accion_bandeja = "Agregar transferencia"
+                    s.ancla_bandeja = "#editar-datos-transferencia"
 
         parametros = request.GET.copy()
         parametros.pop("page", None)
@@ -357,9 +394,15 @@ class SolicitudGastoListView(View):
             pendientes_compatibles_atencion.update({"pago", "atp"})
         if puede_presentar:
             estados_compatibles_atencion.update(
-                {EstadoSolicitud.OBSERVADA, EstadoSolicitud.ACEPTADA, "pagada"}
+                {
+                    EstadoSolicitud.PRESENTADA,
+                    EstadoSolicitud.POSTERGADA,
+                    EstadoSolicitud.OBSERVADA,
+                    EstadoSolicitud.ACEPTADA,
+                    "pagada",
+                }
             )
-            pendientes_compatibles_atencion.update({"subsanacion", "deuda"})
+            pendientes_compatibles_atencion.update({"subsanacion", "incompleta", "deuda"})
         if revision_documental is not None:
             estados_compatibles_atencion.update(
                 set(EstadoSolicitud.values) - {EstadoSolicitud.RECHAZADA}

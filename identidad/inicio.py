@@ -16,6 +16,10 @@ from facturacion.models import (
     SolicitudFacturacion,
 )
 from gastos.models import EstadoSolicitud, SolicitudGasto, TipoFlujoGasto
+from gastos.pendientes_solicitante import (
+    subquery_tiene_datos_transferencia,
+    subquery_tiene_respaldo_comercial,
+)
 from gastos.proyeccion_documental import condicion_revision_documental_pendiente
 from gastos.queries import visible_expenses
 from identidad.models import CuentaLocal
@@ -86,6 +90,7 @@ def _metricas_gastos(actor: Actor, *, global_view: bool) -> dict[str, int]:
             "aceptadas": 0,
             "listos_para_pagar": 0,
             "facturas_pendientes": 0,
+            "incompletas": 0,
         }
 
     qs = (
@@ -135,6 +140,19 @@ def _metricas_gastos(actor: Actor, *, global_view: bool) -> dict[str, int]:
         )
         return {clave: int(valor or 0) for clave, valor in res.items()}
 
+    qs = qs.annotate(
+        _tiene_respaldo_comercial=subquery_tiene_respaldo_comercial(),
+        _tiene_datos_transferencia=subquery_tiene_datos_transferencia(),
+    )
+    cond_incompleta = (
+        Q(
+            tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+            cierre__isnull=True,
+            pago_externo__isnull=True,
+        )
+        & ~Q(estado=EstadoSolicitud.RECHAZADA)
+        & (Q(_tiene_respaldo_comercial=False) | Q(_tiene_datos_transferencia=False))
+    )
     res = qs.aggregate(
         en_curso=Count(
             "id",
@@ -145,6 +163,7 @@ def _metricas_gastos(actor: Actor, *, global_view: bool) -> dict[str, int]:
             filter=Q(estado=EstadoSolicitud.OBSERVADA, cierre__isnull=True),
         ),
         facturas_pendientes=Count("id", filter=cond_deuda),
+        incompletas=Count("id", filter=cond_incompleta),
     )
     return {clave: int(valor or 0) for clave, valor in res.items()}
 
@@ -444,10 +463,12 @@ def _kpis_y_badges(
     else:
         tiene_gastos_propias = "gastos.consultar_propias" in caps
         tiene_facturacion_propias = "facturacion.consultar_propias" in caps
+        incompletas_gastos = 0
+        puede_presentar_gastos = "gastos.presentar" in caps
 
         if tiene_gastos_propias:
             mg = _metricas_gastos(actor, global_view=False)
-            puede_presentar_gastos = "gastos.presentar" in caps
+            incompletas_gastos = mg["incompletas"]
             kpis.append(
                 _construir_kpi(
                     clave="gastos_en_curso",
@@ -509,6 +530,22 @@ def _kpis_y_badges(
                         texto_activo="Por corregir",
                     )
                 )
+
+        if tiene_gastos_propias and puede_presentar_gastos:
+            if len(kpis) < 4:
+                kpis.append(
+                    _construir_kpi(
+                        clave="gastos_incompletas",
+                        etiqueta="Solicitudes por completar",
+                        valor=incompletas_gastos,
+                        url=f"{reverse('gastos:lista')}?atencion=1&pendiente=incompleta",
+                        accionable=True,
+                        tono_activo="warn",
+                        texto_activo="Por completar",
+                    )
+                )
+            elif incompletas_gastos > 0:
+                badges["gastos_incompletas"] = incompletas_gastos
 
     if len(kpis) < 4 and puede_acceder_bandeja_avisos(actor):
         no_leidos = _avisos_sin_leer(actor)
@@ -666,6 +703,7 @@ def tarjetas_inicio(
             cta="Ir a Gastos",
             url=reverse("gastos:lista"),
             icono="receipt",
+            badge=conteos.get("gastos_incompletas") or None,
         )
     elif "gastos.presentar" in caps:
         _agregar(
@@ -816,12 +854,21 @@ def contexto_inicio(
     kpis, badges = _kpis_y_badges(actor, sin_circuitos_operativos=sin_circuitos)
     tarjetas = tarjetas_inicio(actor, badges=badges)
     encabezado = _encabezado_inicio(actor, cuenta=cuenta, sin_circuitos_operativos=sin_circuitos)
+    gastos_incompletas_aviso = (
+        {
+            "cantidad": badges["gastos_incompletas"],
+            "url": f"{reverse('gastos:lista')}?atencion=1&pendiente=incompleta",
+        }
+        if badges.get("gastos_incompletas")
+        else None
+    )
     return {
         "actor": actor,
         "cuenta": cuenta,
         "acceso_local": True,
         "nombre_saludo": nombre_saludo(request, cuenta),
         "kpis_inicio": kpis,
+        "gastos_incompletas_aviso": gastos_incompletas_aviso,
         "tarjetas_inicio": tarjetas,
         "sin_circuitos_operativos": sin_circuitos,
         **encabezado,

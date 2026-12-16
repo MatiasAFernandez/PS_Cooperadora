@@ -14,6 +14,7 @@
                 {% if s.cerrada_bandeja %}<span class="bandeja-chip bandeja-chip-cerrada">Cerrada</span>{% endif %}
             </div>
             {% if s.pendiente_bandeja %}<span class="bandeja-subestado{% if s.deuda_documental_bandeja.en_mora %} bandeja-subestado--err{% endif %}">{{ s.pendiente_bandeja }}</span>{% endif %}
+            {% for faltante in s.faltantes_solicitante %}<span class="bandeja-subestado">{{ faltante }}</span>{% endfor %}
             {% if s.revision_documental_bandeja %}<span class="bandeja-subestado">Revisión documental pendiente</span>{% endif %}
             {% if s.deuda_documental_bandeja %}
                 {% with deuda=s.deuda_documental_bandeja %}
@@ -50,6 +51,9 @@
                 {% if s.pendiente_bandeja %}
                     <p class="bandeja-pendiente{% if s.deuda_documental_bandeja.en_mora %} bandeja-pendiente--err{% endif %}">{{ s.pendiente_bandeja }}</p>
                 {% endif %}
+                {% for faltante in s.faltantes_solicitante %}
+                    <p class="bandeja-pendiente">{{ faltante }}</p>
+                {% endfor %}
                 {% if s.revision_documental_bandeja %}
                     <p class="bandeja-pendiente">Revisión documental pendiente</p>
                 {% endif %}
