@@ -3,6 +3,7 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
+from comunes.models import Circuito
 from identidad.services import has_capability
 
 from .acceso import bloquear_facturacion_abierta, documentos_visibles
@@ -62,10 +63,24 @@ def revisar(*, actor, documento_id, resultado, motivo, revision_esperada):
 
             raise DocumentoNoVisible("Documento inexistente o no visible.")
         actual = ultima_revision(documento)
+        if Documento.objects.filter(reemplaza=documento).exists():
+            raise ConflictoRevision("El documento cambió. Recargá la página.")
         if (
-            Documento.objects.filter(reemplaza=documento).exists()
-            or (actual.pk if actual else 0) != revision_esperada
+            documento.tramite_base.circuito == Circuito.FACTURACION
+            and documento.tipo == Documento.Tipo.COMPROBANTE_COBRO
         ):
+            from facturacion.models import SolicitudFacturacion
+            from facturacion.seguimiento import documento_retirado_sin_uso
+
+            solicitud = SolicitudFacturacion.objects.only(
+                "pk", "tramite_base_id", "documento_comprobante_inicial_id"
+            ).get(tramite_base_id=documento.tramite_base_id)
+            if documento_retirado_sin_uso(solicitud, documento, refrescar=True):
+                raise ConflictoRevision(
+                    "Este respaldo inicial fue retirado y se conserva sólo como "
+                    "evidencia histórica."
+                )
+        if (actual.pk if actual else 0) != revision_esperada:
             raise ConflictoRevision("El documento cambió. Recargá la página.")
         if actual and actual.resultado == resultado and actual.motivo == motivo:
             raise ConflictoRevision("Ese resultado ya está registrado.")

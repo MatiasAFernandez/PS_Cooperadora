@@ -138,7 +138,10 @@ plataforma. La confirmación de recepción por parte del titular es voluntaria.
 1. Si necesitás informar un cobro o un anticipo, completá medio, número de operación, fecha,
    importe en pesos y respaldo. Registrá cada ingreso parcial por separado. Si el solicitante
    declaró una operación en el pedido inicial, registrala como cobro cuando corresponda y
-   reutilizá su respaldo sólo si es el archivo de esa misma operación.
+   reutilizá su respaldo sólo si es el archivo de esa misma operación. Si retiró el comprobante
+   inicial durante una corrección y ese archivo no respalda ningún cobro vigente, queda
+   conservado en el historial para consulta autorizada pero ya no aparece como pendiente de
+   revisión ni puede reutilizarse en cobros.
 2. Aceptá el respaldo vigente mediante revisión documental. Luego abrí **Verificar ingreso**,
    cotejá el ingreso real y elegí el resultado. Si lo rechazás, registrá el motivo.
 3. Si confirmaste un ingreso por error, elegí **Rectificar ingreso** mientras el trámite esté

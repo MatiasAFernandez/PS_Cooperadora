@@ -14,6 +14,7 @@ from comunes.actores import presentar_historial, resolver_actores_visibles
 from comunes.models import Circuito
 from facturacion.choices import ModalidadCobro
 from facturacion.models import CobroExterno
+from facturacion.seguimiento import documento_retirado_sin_uso
 from gastos.models import CierreGasto, EstadoSolicitud, SolicitudGasto
 from gastos.proyeccion_documental import proyectar_archivos_repetidos
 from identidad.services import has_capability, resolve_actor
@@ -139,9 +140,11 @@ def documento_revision(request, documento_id: int):
         vigente = not documento.__class__.objects.filter(reemplaza=documento).exists()
         base = documento.tramite_base
         terminal = False
+        retirado_sin_uso = False
         if base.circuito == Circuito.FACTURACION:
             solicitud = base.solicitud_facturacion
             terminal = solicitud.estado in {"CERRADA", "ANULADA"}
+            retirado_sin_uso = documento_retirado_sin_uso(solicitud, documento)
             numero_solicitud = (
                 base.numero_publico
                 if has_capability(actor, "facturacion.consultar_todas")
@@ -159,7 +162,12 @@ def documento_revision(request, documento_id: int):
             )
         if bandeja:
             solicitud_url = f"{solicitud_url}?{urlencode({'bandeja': bandeja})}"
-        puede_revisar = has_capability(actor, "documentos.revisar") and vigente and not terminal
+        puede_revisar = (
+            has_capability(actor, "documentos.revisar")
+            and vigente
+            and not terminal
+            and not retirado_sin_uso
+        )
         form = RevisionDocumentoForm(initial={"revision_esperada": actual.pk if actual else 0})
         status = 200
         if request.method == "POST":
@@ -222,6 +230,7 @@ def documento_revision(request, documento_id: int):
             "numero_solicitud": numero_solicitud, "solicitud_url": solicitud_url,
             "bandeja": bandeja,
             "terminal": terminal,
+            "retirado_sin_uso": retirado_sin_uso,
             "cobros_revision": cobros_revision,
             "puede_revisar": puede_revisar, "form": form,
             "puede_descargar": has_capability(actor, "documentos.recuperar_contenido"),

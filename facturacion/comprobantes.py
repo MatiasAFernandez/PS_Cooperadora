@@ -42,7 +42,13 @@ def autorizar_registro(actor, numero):
 
 
 def resumen_comprobantes(solicitud):
-    registros = list(solicitud.comprobantes.select_related("documento"))
+    from .seguimiento import prefetch_actualizaciones_respaldo
+
+    registros = list(
+        solicitud.comprobantes.select_related("documento").prefetch_related(
+            prefetch_actualizaciones_respaldo()
+        )
+    )
     registros.sort(key=lambda comprobante: comprobante.tipo != "FACTURA")
     neto = sum(
         ((-c.importe if c.tipo == "NOTA_CREDITO" else c.importe) for c in registros),

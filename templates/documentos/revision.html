@@ -40,13 +40,15 @@
                 </div>
                 <div>
                     <dt>Versión</dt>
-                    <dd class="font-tabular">{{ documento.version }} · {% if vigente %}Vigente{% else %}Reemplazada{% endif %}</dd>
+                    <dd class="font-tabular">{{ documento.version }} · {% if not vigente %}Reemplazada{% elif retirado_sin_uso %}Retirado (evidencia histórica){% else %}Vigente{% endif %}</dd>
                 </div>
                 <div>
                     <dt>Resultado documental</dt>
                     <dd>
                         {% if actual %}
                             <span class="status-pill {% if actual.resultado == 'ACEPTADO' %}status-success{% elif actual.resultado == 'RECHAZADO' %}status-error{% else %}status-warning{% endif %}">{{ actual.get_resultado_display }}</span>
+                        {% elif retirado_sin_uso %}
+                            <span class="status-pill status-neutral">Sin revisión (retirado)</span>
                         {% else %}
                             <span class="status-pill status-warning">Pendiente</span>
                         {% endif %}
@@ -84,7 +86,7 @@
                 </dl>
                 {% endfor %}
             </section>
-            {% elif documento.tipo == "COMPROBANTE_COBRO" and documento.tramite_base.circuito == "FACTURACION" %}
+            {% elif documento.tipo == "COMPROBANTE_COBRO" and documento.tramite_base.circuito == "FACTURACION" and not retirado_sin_uso %}
             <p class="doc-rev-muted">Este documento todavía no está vinculado a un cobro.</p>
             {% endif %}
 
@@ -92,13 +94,17 @@
             <div class="message message-warning doc-rev-notice" role="status">
                 Versión reemplazada. El historial queda disponible y la nueva versión requiere su propia revisión.
             </div>
+            {% elif retirado_sin_uso %}
+            <div class="message message-info doc-rev-notice" role="status">
+                Este respaldo inicial fue retirado por el solicitante y no está vinculado a un cobro vigente. Se conserva únicamente como evidencia histórica.
+            </div>
             {% elif terminal %}
             <div class="message message-info doc-rev-notice" role="status">
                 El trámite tiene una resolución definitiva. La revisión queda disponible para consulta.
             </div>
             {% endif %}
 
-            {% if documento.tipo == "COMPROBANTE_COBRO" %}
+            {% if documento.tipo == "COMPROBANTE_COBRO" and not retirado_sin_uso %}
             <div class="message message-info doc-rev-notice" role="status">
                 Aceptar este comprobante no confirma el cobro. Registrá la verificación del ingreso desde «Verificar ingreso» en el detalle de la solicitud.
             </div>
