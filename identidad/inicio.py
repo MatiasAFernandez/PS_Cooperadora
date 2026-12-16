@@ -287,6 +287,8 @@ def _kpis_y_badges(
     tiene_gastos_global = "gastos.consultar_todas" in caps
     tiene_facturacion_global = "facturacion.consultar_todas" in caps
     tiene_admin_cuentas = "identidad.administrar_cuentas" in caps
+    mostrar_incompletas_gastos = False
+    incompletas_gastos = 0
 
     if tiene_gastos_global or tiene_facturacion_global:
         if tiene_gastos_global:
@@ -463,12 +465,12 @@ def _kpis_y_badges(
     else:
         tiene_gastos_propias = "gastos.consultar_propias" in caps
         tiene_facturacion_propias = "facturacion.consultar_propias" in caps
-        incompletas_gastos = 0
         puede_presentar_gastos = "gastos.presentar" in caps
 
         if tiene_gastos_propias:
             mg = _metricas_gastos(actor, global_view=False)
             incompletas_gastos = mg["incompletas"]
+            mostrar_incompletas_gastos = puede_presentar_gastos
             kpis.append(
                 _construir_kpi(
                     clave="gastos_en_curso",
@@ -531,8 +533,20 @@ def _kpis_y_badges(
                     )
                 )
 
-        if tiene_gastos_propias and puede_presentar_gastos:
-            if len(kpis) < 4:
+    avisos_evaluados = False
+    no_leidos_avisos = 0
+
+    if mostrar_incompletas_gastos:
+        if len(kpis) < 4:
+            priorizar_avisos = False
+            if len(kpis) == 3 and puede_acceder_bandeja_avisos(actor):
+                no_leidos_avisos = _avisos_sin_leer(actor)
+                avisos_evaluados = True
+                priorizar_avisos = no_leidos_avisos > 0
+            if priorizar_avisos:
+                if incompletas_gastos > 0:
+                    badges["gastos_incompletas"] = incompletas_gastos
+            else:
                 kpis.append(
                     _construir_kpi(
                         clave="gastos_incompletas",
@@ -544,11 +558,11 @@ def _kpis_y_badges(
                         texto_activo="Por completar",
                     )
                 )
-            elif incompletas_gastos > 0:
-                badges["gastos_incompletas"] = incompletas_gastos
+        elif incompletas_gastos > 0:
+            badges["gastos_incompletas"] = incompletas_gastos
 
     if len(kpis) < 4 and puede_acceder_bandeja_avisos(actor):
-        no_leidos = _avisos_sin_leer(actor)
+        no_leidos = no_leidos_avisos if avisos_evaluados else _avisos_sin_leer(actor)
         badges["avisos"] = no_leidos
         kpis.append(
             _construir_kpi(
