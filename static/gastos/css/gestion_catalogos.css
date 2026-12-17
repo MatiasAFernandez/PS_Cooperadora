@@ -448,7 +448,9 @@
   border: 1px solid var(--ink-muted);
   border-radius: var(--radius-full);
   background: var(--bg-subtle);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background-color var(--catalog-switch-transition, var(--transition-fast)),
+    border-color var(--catalog-switch-transition, var(--transition-fast));
 }
 
 .catalog-switch[aria-checked="true"] .catalog-switch-track {
@@ -468,7 +470,9 @@
   height: 12px;
   border-radius: 50%;
   background: var(--ink-muted);
-  transition: transform var(--transition-fast), background-color var(--transition-fast);
+  transition:
+    transform var(--catalog-switch-transition, var(--transition-fast)),
+    background-color var(--catalog-switch-transition, var(--transition-fast));
 }
 
 .catalog-switch[aria-checked="true"] .catalog-switch-thumb {

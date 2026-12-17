@@ -169,9 +169,8 @@
           <header class="gestion-section-head">
             <div>
               <h2 id="hub-mora-facturacion-titulo">Bloqueo por mora — Facturación</h2>
-              <p class="gestion-section-sub">Si activás el bloqueo, las cuentas que alcancen el límite de solicitudes abiertas con factura y sin cobro registrado deberán regularizar cobros para volver a presentar.</p>
+              <p class="gestion-section-sub">Al alcanzar esta cantidad de solicitudes abiertas con factura emitida y sin cobros registrados, la cuenta debe regularizar cobros para volver a presentar.</p>
             </div>
-            <span class="badge badge-neutral">{% if bloqueo_mora_facturacion_activo %}Activado{% else %}Desactivado{% endif %}</span>
           </header>
 
           <form method="post" action="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros#bloqueo-mora-facturacion" class="gestion-form gestion-param-form" novalidate>
@@ -180,12 +179,15 @@
             {% if mora_facturacion_form.non_field_errors %}
               <div class="catalog-field-error" role="alert">{{ mora_facturacion_form.non_field_errors }}</div>
             {% endif %}
-            <div class="form-group gestion-form-group">
-              <label class="gestion-check-label" for="{{ mora_facturacion_form.bloqueo_activo.id_for_label }}">
-                {{ mora_facturacion_form.bloqueo_activo }}
-                {{ mora_facturacion_form.bloqueo_activo.label }}
-              </label>
-            </div>
+            <label class="catalog-switch gestion-mora-switch" for="{{ mora_facturacion_form.bloqueo_activo.id_for_label }}">
+              {{ mora_facturacion_form.bloqueo_activo }}
+              <span class="gestion-sr-only">{{ mora_facturacion_form.bloqueo_activo.label }}</span>
+              <span class="catalog-switch-track" aria-hidden="true"><span class="catalog-switch-thumb"></span></span>
+              <span class="catalog-switch-label gestion-mora-switch-status" aria-hidden="true">
+                <span class="gestion-mora-switch-off">Desactivado</span>
+                <span class="gestion-mora-switch-on">Activado</span>
+              </span>
+            </label>
             <div class="form-group gestion-form-group gestion-param-field">
               <label for="{{ mora_facturacion_form.limite_solicitudes.id_for_label }}">{{ mora_facturacion_form.limite_solicitudes.label }}</label>
               {{ mora_facturacion_form.limite_solicitudes }}

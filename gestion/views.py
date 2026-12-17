@@ -155,7 +155,6 @@ def contexto_hub_configuracion(
 
         contexto.update(
             limite_mora_gastos_actual=limite_gastos,
-            bloqueo_mora_facturacion_activo=mora_facturacion.bloqueo_activo,
             mora_gastos_form=mora_gastos_form,
             mora_facturacion_form=mora_facturacion_form,
             historial_mora_gastos=hist_gastos,

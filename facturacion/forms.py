@@ -18,9 +18,10 @@ class ConfiguracionMoraFacturacionForm(forms.ModelForm):
         model = ConfiguracionMoraFacturacion
         fields = ("bloqueo_activo", "limite_solicitudes")
         labels = {
-            "bloqueo_activo": "Activar bloqueo automático",
+            "bloqueo_activo": "Bloqueo automático",
             "limite_solicitudes": "Límite de solicitudes con factura y sin cobro",
         }
+        widgets = {"bloqueo_activo": forms.CheckboxInput(attrs={"role": "switch"})}
 
 
 class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
