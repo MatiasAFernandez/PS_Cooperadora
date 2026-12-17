@@ -112,9 +112,7 @@ def estado_circuito(titular_id, circuito, cambios, *, limite_mora_gasto=None):
     )
 
 
-def evaluar_estados_cuentas(
-    cuentas, *, limite_mora_gasto=None, limite_mora_facturacion=None,
-):
+def evaluar_estados_cuentas(cuentas, *, limite_mora_gasto=None):
     """Evalúa los estados de presentación de un lote de cuentas en O(1) consultas sin escribir."""
     cuentas_lista = list(cuentas)
     if not cuentas_lista:
@@ -150,7 +148,6 @@ def evaluar_estados_cuentas(
         motivos_bloqueo_por_mora_en_lote(
             permisos_facturacion,
             para_administracion=True,
-            limite=limite_mora_facturacion,
         )
         if permisos_facturacion
         else {}

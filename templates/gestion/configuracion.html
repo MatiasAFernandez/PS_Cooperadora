@@ -169,9 +169,9 @@
           <header class="gestion-section-head">
             <div>
               <h2 id="hub-mora-facturacion-titulo">Bloqueo por mora — Facturación</h2>
-              <p class="gestion-section-sub">Al alcanzar esta cantidad de solicitudes abiertas con factura emitida y sin cobros registrados, la cuenta debe regularizar cobros para volver a presentar.</p>
+              <p class="gestion-section-sub">Si activás el bloqueo, las cuentas que alcancen el límite de solicitudes abiertas con factura y sin cobro registrado deberán regularizar cobros para volver a presentar.</p>
             </div>
-            <span class="badge badge-neutral font-tabular">Vigente: {{ limite_mora_facturacion_actual }} solicitud{{ limite_mora_facturacion_actual|pluralize:"es" }}</span>
+            <span class="badge badge-neutral">{% if bloqueo_mora_facturacion_activo %}Activado{% else %}Desactivado{% endif %}</span>
           </header>
 
           <form method="post" action="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros#bloqueo-mora-facturacion" class="gestion-form gestion-param-form" novalidate>
@@ -180,16 +180,22 @@
             {% if mora_facturacion_form.non_field_errors %}
               <div class="catalog-field-error" role="alert">{{ mora_facturacion_form.non_field_errors }}</div>
             {% endif %}
+            <div class="form-group gestion-form-group">
+              <label class="gestion-check-label" for="{{ mora_facturacion_form.bloqueo_activo.id_for_label }}">
+                {{ mora_facturacion_form.bloqueo_activo }}
+                {{ mora_facturacion_form.bloqueo_activo.label }}
+              </label>
+            </div>
             <div class="form-group gestion-form-group gestion-param-field">
               <label for="{{ mora_facturacion_form.limite_solicitudes.id_for_label }}">{{ mora_facturacion_form.limite_solicitudes.label }}</label>
               {{ mora_facturacion_form.limite_solicitudes }}
-              <p class="gestion-help">Acepta enteros positivos (desde 1). Una habilitación temporal permite presentar hasta agotar el cupo.</p>
+              <p class="gestion-help">Ingresá un número entero desde 1. El límite se guarda y se aplica cuando el bloqueo está activado.</p>
               {% if mora_facturacion_form.limite_solicitudes.errors %}
                 <div id="{{ mora_facturacion_form.limite_solicitudes.id_for_label }}_error" class="catalog-field-error" role="alert">{{ mora_facturacion_form.limite_solicitudes.errors }}</div>
               {% endif %}
             </div>
             <div class="gestion-actions">
-              <button class="btn btn-primary" type="submit">Guardar límite de Facturación</button>
+              <button class="btn btn-primary" type="submit">Guardar bloqueo de Facturación</button>
             </div>
           </form>
 
@@ -202,7 +208,15 @@
               <ul class="gestion-param-historial-lista">
                 {% for cambio in historial_mora_facturacion %}
                   <li class="gestion-param-historial-item">
-                    <strong class="font-tabular">De {{ cambio.anterior }} a {{ cambio.nuevo }} solicitud{{ cambio.nuevo|pluralize:"es" }}</strong>
+                    <strong class="font-tabular">
+                      {% if cambio.bloqueo_anterior != cambio.bloqueo_nuevo %}
+                        Bloqueo {% if cambio.bloqueo_nuevo %}activado{% else %}desactivado{% endif %}
+                      {% endif %}
+                      {% if cambio.anterior != cambio.nuevo %}
+                        {% if cambio.bloqueo_anterior != cambio.bloqueo_nuevo %} · {% endif %}
+                        Límite de {{ cambio.anterior }} a {{ cambio.nuevo }} solicitud{{ cambio.nuevo|pluralize:"es" }}
+                      {% endif %}
+                    </strong>
                     <span class="gestion-param-historial-meta">
                       <time class="font-tabular" datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
                       <span aria-hidden="true">·</span>

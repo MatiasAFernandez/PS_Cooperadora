@@ -616,7 +616,10 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
 
     r_mora_f = client.post(
         url_hub,
-        {"action": "actualizar_mora_facturacion", "limite_solicitudes": "1"},
+        {
+            "action": "actualizar_mora_facturacion", "bloqueo_activo": "on",
+            "limite_solicitudes": "1",
+        },
     )
     assert r_mora_f.status_code == 302
     assert r_mora_f.url == f"{url_next_params}#bloqueo-mora-facturacion"
@@ -629,7 +632,7 @@ def test_fn01_sec03_sec06_actor_solo_gestion_configurar_opera_hub_sin_proveedore
     assert "no-store" in resp_params.headers.get("Cache-Control", "").lower()
     html_params = resp_params.content.decode("utf-8")
     assert "De 2 a 0 trámites" in html_params
-    assert "De 3 a 1 solicitud<" in html_params
+    assert "Límite de 3 a 1 solicitud" in html_params
     assert "1 solicitudes" not in html_params
     assert list(CambioLimiteMoraGastos.objects.values_list("anterior", "nuevo")) == [(2, 0)]
     assert list(CambioLimiteMoraFacturacion.objects.values_list("anterior", "nuevo")) == [(3, 1)]

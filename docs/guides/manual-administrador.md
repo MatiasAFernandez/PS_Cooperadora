@@ -84,11 +84,12 @@ habilitar un cupo temporal de una solicitud por defecto y ajustar la cantidad. C
 si corresponde, guardá los permisos y verificá el historial. Si Gastos está habilitado por una
 excepción ante la mora, el detalle muestra su vencimiento.
 
-**Ajustar los límites de bloqueo por circuito.** Con permiso de configuración, abrí
-**Configuración → Parámetros y bloqueos**, elegí **Gastos** (máximo de compras directas con
-rendición vencida permitidas antes del bloqueo; admite `0` para bloquear desde el primer
-vencimiento) o **Facturación** (límite de solicitudes sin cobro) y guardá el nuevo valor. Cada
-cambio queda registrado en el historial correspondiente.
+**Ajustar el bloqueo automático por circuito.** Con permiso de configuración, abrí
+**Configuración → Parámetros y bloqueos**. En **Gastos**, definí el máximo de compras
+directas con rendición vencida permitido antes del bloqueo. Usá `0` para bloquear desde
+el primer vencimiento. En **Facturación**, el bloqueo arranca desactivado. Podés marcar
+**Activar bloqueo automático** y ajustar el límite de solicitudes sin cobro. Guardá los
+cambios y consultá su historial en la misma sección.
 
 **Desactivar o reactivar.** Abrí la acción en la ficha, verificá la cuenta e indicá el motivo.
 Al reactivarse, la persona debe volver a ingresar. La reactivación conserva el estado de

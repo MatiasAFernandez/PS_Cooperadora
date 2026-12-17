@@ -13,11 +13,14 @@ from .models import ConfiguracionMoraFacturacion
 from .validation import validar_cuit
 
 
-class LimiteMoraFacturacionForm(forms.ModelForm):
+class ConfiguracionMoraFacturacionForm(forms.ModelForm):
     class Meta:
         model = ConfiguracionMoraFacturacion
-        fields = ("limite_solicitudes",)
-        labels = {"limite_solicitudes": "Límite de solicitudes con factura y sin cobro"}
+        fields = ("bloqueo_activo", "limite_solicitudes")
+        labels = {
+            "bloqueo_activo": "Activar bloqueo automático",
+            "limite_solicitudes": "Límite de solicitudes con factura y sin cobro",
+        }
 
 
 class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):

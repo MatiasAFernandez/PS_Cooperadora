@@ -167,7 +167,23 @@ def _solicitudes_facturacion(escenario, datos, cantidad):
     ]
 
 
+@pytest.mark.parametrize("guardar_configuracion", [False, True])
+def test_mora_desactivada_por_defecto_permite_presentar(escenario, datos, guardar_configuracion):
+    if guardar_configuracion:
+        ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=2)
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["a"])
+    for numero, solicitud in enumerate(_solicitudes_facturacion(escenario, datos, 3), 1):
+        factura(escenario, solicitud, numero=numero)
+
+    nueva_url = reverse("facturacion:presentar")
+    assert cliente.get(nueva_url).status_code == 200
+    token = emitir_token(escenario.actores["a"])
+    assert cliente.post(nueva_url, dict(datos, token_presentacion=token)).status_code == 302
+
+
 def test_mora_bloquea_el_alta_y_permite_registrar_un_cobro(escenario, datos):
+    ConfiguracionMoraFacturacion.objects.create(pk=1, bloqueo_activo=True)
     cliente, otra = Client(), Client()
     cliente.force_login(escenario.usuarios["a"])
     otra.force_login(escenario.usuarios["b"])
@@ -205,48 +221,59 @@ def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenari
     config_url = reverse("gestion:configuracion", args=["GASTO"])
     parametros_url = f"{config_url}?seccion=parametros"
     nueva_url = reverse("facturacion:presentar")
-    assert admin.post(
-        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
-    ).status_code == 403
+    activar = {
+        "action": "actualizar_mora_facturacion",
+        "bloqueo_activo": "on",
+        "limite_solicitudes": "2",
+    }
+    assert admin.post(config_url, activar).status_code == 403
     operador.groups.add(Group.objects.get_or_create(name="gestion_configuracion")[0])
     redireccion = admin.get(reverse("gestion:permisos"))
     assert redireccion.status_code == 302 and redireccion.url == parametros_url
     pagina = admin.get(config_url, {"seccion": "parametros"})
     assert pagina.status_code == 200
+    assert pagina.context["mora_facturacion_form"]["bloqueo_activo"].value() is False
     assert pagina.context["mora_facturacion_form"]["limite_solicitudes"].value() == 3
     assert pagina.context["mora_gastos_form"]["max_tramites_vencidos"].value() == 2
     assert "Bloqueo por mora — Gastos" in pagina.content.decode()
     csrf = Client(enforce_csrf_checks=True)
     csrf.force_login(operador)
-    assert csrf.post(
-        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
-    ).status_code == 403
+    assert csrf.post(config_url, activar).status_code == 403
     invalida = admin.post(
-        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "0"},
+        config_url, dict(activar, limite_solicitudes="0"),
     )
     assert invalida.status_code == 400 and invalida.context["seccion"] == "parametros"
     assert admin.post(
-        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2.5"},
+        config_url, dict(activar, limite_solicitudes="2.5"),
     ).status_code == 400
     assert not ConfiguracionMoraFacturacion.objects.exists()
 
     primera, segunda = _solicitudes_facturacion(escenario, datos, 2)
     respaldo = factura(escenario, primera, numero=1).documento
     factura(escenario, segunda, numero=2)
-    assert admin.post(
-        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
-    ).url == f"{parametros_url}#bloqueo-mora-facturacion"
+    assert admin.post(config_url, activar).url == f"{parametros_url}#bloqueo-mora-facturacion"
+    assert titular.get(nueva_url).status_code == 403
+    assert admin.get(parametros_url).context["mora_facturacion_form"]["bloqueo_activo"].value()
+    assert admin.post(config_url, dict(activar, limite_solicitudes="4")).status_code == 302
+    assert titular.get(nueva_url).status_code == 200
+    assert admin.post(config_url, activar).status_code == 302
     assert titular.get(nueva_url).status_code == 403
     assert admin.post(
-        config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "4"},
-    ).status_code == 302
-    assert titular.get(nueva_url).status_code == 200
-    assert admin.post(
         config_url, {"action": "actualizar_mora_facturacion", "limite_solicitudes": "2"},
     ).status_code == 302
-    assert ConfiguracionMoraFacturacion.objects.get().limite_solicitudes == 2
-    assert list(CambioLimiteMoraFacturacion.objects.values_list("anterior", "nuevo")) == [
-        (4, 2), (2, 4), (3, 2),
+    assert titular.get(nueva_url).status_code == 200
+    token = emitir_token(escenario.actores["a"])
+    assert titular.post(nueva_url, dict(datos, token_presentacion=token)).status_code == 302
+    assert admin.post(config_url, activar).status_code == 302
+    assert admin.post(config_url, activar).status_code == 302
+    assert titular.get(nueva_url).status_code == 403
+    configuracion = ConfiguracionMoraFacturacion.objects.get()
+    assert configuracion.bloqueo_activo and configuracion.limite_solicitudes == 2
+    assert list(CambioLimiteMoraFacturacion.objects.values_list(
+        "bloqueo_anterior", "bloqueo_nuevo", "anterior", "nuevo",
+    )) == [
+        (False, True, 2, 2), (True, False, 2, 2), (True, True, 4, 2),
+        (True, True, 2, 4), (False, True, 3, 2),
     ]
     assert "Bloqueo por mora — Facturación" not in admin.get(
         reverse("gestion:configuracion", args=["FACTURACION"]),
@@ -372,7 +399,7 @@ def test_cupo_concurrente_gasta_solo_una_alta_por_circuito(escenario, cuentas, d
         actor=actor, datos=datos, token_presentacion=emitir_token(actor),
     )
     assert _guardar(admin, gestion, "AMBOS", 0).status_code == 302
-    ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=1)
+    ConfiguracionMoraFacturacion.objects.create(pk=1, bloqueo_activo=True, limite_solicitudes=1)
     factura(escenario, anterior, numero=1)
     for numero in range(3):
         _crear_compra_directa_pagada(
@@ -533,6 +560,7 @@ def test_perdon_historico_de_gastos_preserva_pendientes(cuentas):
 
 
 def test_cupo_por_mora_facturacion_deja_de_bloquear_si_se_regulariza(escenario, cuentas, datos):
+    ConfiguracionMoraFacturacion.objects.create(pk=1, bloqueo_activo=True)
     titular, admin = cuentas["titular"], _cliente(cuentas["admin"])
     actor = actor_para_usuario(titular.user)
     client = _cliente(titular)
@@ -589,7 +617,7 @@ def test_perdon_historico_facturacion_excluye_solicitudes_anteriores(escenario, 
     actor = actor_para_usuario(titular.user)
     nueva = reverse("facturacion:presentar")
     client = _cliente(titular)
-    ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=2)
+    ConfiguracionMoraFacturacion.objects.create(pk=1, bloqueo_activo=True, limite_solicitudes=2)
 
     def presentar_con_factura(numero):
         solicitud = presentar_solicitud_facturacion(

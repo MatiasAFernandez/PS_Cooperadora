@@ -24,26 +24,38 @@ from .models import (
 )
 
 
-def limite_mora_facturacion() -> int:
+def configuracion_mora_facturacion() -> ConfiguracionMoraFacturacion:
     return (
-        ConfiguracionMoraFacturacion.objects.filter(pk=1)
+        ConfiguracionMoraFacturacion.objects.filter(pk=1).first()
+        or ConfiguracionMoraFacturacion(pk=1)
+    )
+
+
+def limite_mora_facturacion() -> int | None:
+    return (
+        ConfiguracionMoraFacturacion.objects.filter(pk=1, bloqueo_activo=True)
         .values_list("limite_solicitudes", flat=True)
         .first()
-        or ConfiguracionMoraFacturacion.LIMITE_PREDETERMINADO
     )
 
 
 @transaction.atomic
-def cambiar_limite_mora_facturacion(actor, limite):
+def cambiar_configuracion_mora_facturacion(actor, *, bloqueo_activo, limite_solicitudes):
     if not has_capability(actor, "gestion.configurar"):
         raise PermissionDenied
     configuracion, _ = ConfiguracionMoraFacturacion.objects.select_for_update().get_or_create(pk=1)
     anterior = configuracion.limite_solicitudes
-    if anterior != limite:
-        configuracion.limite_solicitudes = limite
-        configuracion.save(update_fields=["limite_solicitudes"])
+    bloqueo_anterior = configuracion.bloqueo_activo
+    if (bloqueo_anterior, anterior) != (bloqueo_activo, limite_solicitudes):
+        configuracion.bloqueo_activo = bloqueo_activo
+        configuracion.limite_solicitudes = limite_solicitudes
+        configuracion.save(update_fields=["bloqueo_activo", "limite_solicitudes"])
         CambioLimiteMoraFacturacion.objects.create(
-            autor_id=actor.subject_id, anterior=anterior, nuevo=limite,
+            autor_id=actor.subject_id,
+            anterior=anterior,
+            nuevo=limite_solicitudes,
+            bloqueo_anterior=bloqueo_anterior,
+            bloqueo_nuevo=bloqueo_activo,
         )
 
 
@@ -62,12 +74,13 @@ def _formatear_motivo_mora(limite: int, *, para_administracion: bool = False) ->
 def motivo_bloqueo_por_mora(
     titular_id: int, permiso: PermisoPresentacion | None = None, *,
     para_administracion: bool = False,
-    limite: int | None = None,
 ) -> str | None:
     permiso = permiso or PermisoPresentacion()
     if permiso.cupo_restante:
         return None
-    limite_vigente = limite if limite is not None else limite_mora_facturacion()
+    limite_vigente = limite_mora_facturacion()
+    if limite_vigente is None:
+        return None
     facturas = ComprobanteExterno.objects.filter(
         solicitud_id=OuterRef("pk"), tipo=ComprobanteExterno.Tipo.FACTURA,
     )
@@ -89,12 +102,13 @@ def motivos_bloqueo_por_mora_en_lote(
     permisos_por_titular: Mapping[int, PermisoPresentacion],
     *,
     para_administracion: bool = False,
-    limite: int | None = None,
 ) -> dict[int, str | None]:
     """Evalúa mora de Facturación para múltiples titulares en O(1) consultas sin escrituras."""
     if not permisos_por_titular:
         return {}
-    limite_vigente = limite if limite is not None else limite_mora_facturacion()
+    limite_vigente = limite_mora_facturacion()
+    if limite_vigente is None:
+        return dict.fromkeys(permisos_por_titular)
     sin_perdon: list[str] = []
     con_perdon: list[tuple[str, object]] = []
     for titular_id, permiso in permisos_por_titular.items():

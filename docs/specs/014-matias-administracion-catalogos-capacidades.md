@@ -72,13 +72,12 @@ no se atribuye a Cooperadora ni sustituye la revisión de interfaces de Franco.
 - `ADM-R05`: ambos servicios de presentación comprueban el estado en la misma
   transacción en la que crean el trámite. El bloqueo permite iniciar sesión,
   consultar y subsanar trámites existentes según los permisos de la cuenta.
-- `ADM-R06`: quien tiene `gestion.configurar` puede cambiar los límites de
-  bloqueo automático desde **Configuración → Parámetros y bloqueos** y desde el
-  panel **Configuraciones de bloqueo** de **Permisos** con secciones separadas
-  por circuito:
-  - En **Facturación**, configura el límite de solicitudes con factura y sin
-    cobro (valor inicial `3`, acepta enteros positivos; el cálculo de mora se
-    define en [SPEC-007](007-matias-seguimiento-cierre.md#bloqueo-de-nuevas-solicitudes-por-facturas-sin-cobro)).
+- `ADM-R06`: quien tiene `gestion.configurar` puede cambiar los parámetros de
+  bloqueo automático desde **Configuración → Parámetros y bloqueos**. Se muestran
+  por circuito.
+  - En **Facturación**, activa o desactiva el bloqueo automático y configura el
+    límite de solicitudes con factura y sin cobro. [SPEC-007](007-matias-seguimiento-cierre.md#bloqueo-de-nuevas-solicitudes-por-facturas-sin-cobro)
+    define cuándo se aplica.
   - En **Gastos**, configura el máximo de compras directas con rendición de
     factura vencida permitidas antes del bloqueo (valor inicial `2`, acepta
     enteros `>= 0`, donde `0` bloquea desde el primer vencimiento; el cálculo
