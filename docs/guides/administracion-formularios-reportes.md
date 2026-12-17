@@ -72,14 +72,15 @@ detalla cómo preparar la primera cuenta administradora.
 
 El bloqueo automático está desactivado por defecto. Con el permiso
 `gestion.configurar`, abrí **Configuración → Parámetros y bloqueos** y buscá
-**Bloqueo por mora — Facturación**. Marcá **Activar bloqueo automático**, elegí
+**Bloqueo por mora — Facturación**. Poné el interruptor en **Activado**, elegí
 un límite desde 1 y presioná **Guardar bloqueo de Facturación**. El límite
 inicial es 3.
 
 Mientras el bloqueo esté activo, una cuenta que alcance el límite debe registrar
 cobros en los trámites existentes hasta quedar por debajo del umbral para volver
-a presentar. Para apagar el bloqueo, desmarcá la casilla y guardá. El límite queda
-guardado y el **Historial de cambios** registra quién modificó el estado o el límite.
+a presentar. Para apagar el bloqueo, poné el interruptor en **Desactivado** y
+guardá. El límite queda guardado y el **Historial de cambios** registra quién
+modificó el estado o el límite.
 
 ## Reportes
 

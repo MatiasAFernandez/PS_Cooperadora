@@ -87,8 +87,8 @@ excepción ante la mora, el detalle muestra su vencimiento.
 **Ajustar el bloqueo automático por circuito.** Con permiso de configuración, abrí
 **Configuración → Parámetros y bloqueos**. En **Gastos**, definí el máximo de compras
 directas con rendición vencida permitido antes del bloqueo. Usá `0` para bloquear desde
-el primer vencimiento. En **Facturación**, el bloqueo arranca desactivado. Podés marcar
-**Activar bloqueo automático** y ajustar el límite de solicitudes sin cobro. Guardá los
+el primer vencimiento. En **Facturación**, el bloqueo arranca desactivado. Podés mover
+el interruptor a **Activado** y ajustar el límite de solicitudes sin cobro. Guardá los
 cambios y consultá su historial en la misma sección.
 
 **Desactivar o reactivar.** Abrí la acción en la ficha, verificá la cuenta e indicá el motivo.

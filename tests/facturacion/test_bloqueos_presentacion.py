@@ -232,7 +232,9 @@ def test_administrador_configura_el_umbral_y_una_anulada_deja_de_contar(escenari
     assert redireccion.status_code == 302 and redireccion.url == parametros_url
     pagina = admin.get(config_url, {"seccion": "parametros"})
     assert pagina.status_code == 200
-    assert pagina.context["mora_facturacion_form"]["bloqueo_activo"].value() is False
+    interruptor = pagina.context["mora_facturacion_form"]["bloqueo_activo"]
+    assert interruptor.value() is False
+    assert 'role="switch"' in str(interruptor)
     assert pagina.context["mora_facturacion_form"]["limite_solicitudes"].value() == 3
     assert pagina.context["mora_gastos_form"]["max_tramites_vencidos"].value() == 2
     assert "Bloqueo por mora — Gastos" in pagina.content.decode()
