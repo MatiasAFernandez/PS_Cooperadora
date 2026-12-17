@@ -8,9 +8,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
 
-from facturacion.forms import LimiteMoraFacturacionForm
+from facturacion.forms import ConfiguracionMoraFacturacionForm
 from facturacion.models import CambioLimiteMoraFacturacion
-from facturacion.mora import cambiar_limite_mora_facturacion, limite_mora_facturacion
+from facturacion.mora import (
+    cambiar_configuracion_mora_facturacion,
+    configuracion_mora_facturacion,
+)
 from facturacion.views import FacturacionView
 from gastos.forms import LimiteMoraGastosForm
 from gastos.models import CambioLimiteMoraGastos
@@ -133,15 +136,13 @@ def contexto_hub_configuracion(
         contexto.update(extra)
 
         limite_gastos = limite_mora_gastos()
-        limite_facturacion = limite_mora_facturacion()
+        mora_facturacion = configuracion_mora_facturacion()
         if mora_gastos_form is None:
             mora_gastos_form = LimiteMoraGastosForm(
                 initial={"max_tramites_vencidos": limite_gastos}
             )
         if mora_facturacion_form is None:
-            mora_facturacion_form = LimiteMoraFacturacionForm(
-                initial={"limite_solicitudes": limite_facturacion}
-            )
+            mora_facturacion_form = ConfiguracionMoraFacturacionForm(instance=mora_facturacion)
         _marcar_errores_form(mora_gastos_form)
         _marcar_errores_form(mora_facturacion_form)
 
@@ -154,7 +155,7 @@ def contexto_hub_configuracion(
 
         contexto.update(
             limite_mora_gastos_actual=limite_gastos,
-            limite_mora_facturacion_actual=limite_facturacion,
+            bloqueo_mora_facturacion_activo=mora_facturacion.bloqueo_activo,
             mora_gastos_form=mora_gastos_form,
             mora_facturacion_form=mora_facturacion_form,
             historial_mora_gastos=hist_gastos,
@@ -251,7 +252,7 @@ class ConfiguracionView(FacturacionView):
             return redirect(f"{destino_parametros}#bloqueo-mora-gastos")
 
         if action == "actualizar_mora_facturacion":
-            form = LimiteMoraFacturacionForm(request.POST)
+            form = ConfiguracionMoraFacturacionForm(request.POST)
             if not form.is_valid():
                 contexto = contexto_hub_configuracion(
                     request,
@@ -263,9 +264,9 @@ class ConfiguracionView(FacturacionView):
                 response = render(request, "gestion/configuracion.html", contexto, status=400)
                 add_never_cache_headers(response)
                 return response
-            cambiar_limite_mora_facturacion(self.actor, form.cleaned_data["limite_solicitudes"])
+            cambiar_configuracion_mora_facturacion(self.actor, **form.cleaned_data)
             messages.success(
-                request, "Guardaste el límite de solicitudes sin cobro de Facturación."
+                request, "Guardaste la configuración del bloqueo por mora de Facturación."
             )
             return redirect(f"{destino_parametros}#bloqueo-mora-facturacion")
 

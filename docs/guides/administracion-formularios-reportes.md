@@ -70,13 +70,16 @@ detalla cómo preparar la primera cuenta administradora.
 
 ### Bloqueo por facturas sin cobro
 
-En **Gestión → Permisos**, desplegá **Configuraciones de bloqueo** y abrí
-**Facturación**. Ingresá un entero mayor que cero
-en **Límite de solicitudes con factura y sin cobro** y elegí **Guardar límite**.
-El valor inicial es 3. Al alcanzarlo, registrá cobros en los trámites existentes
-hasta quedar por debajo del límite para volver a presentar. El ajuste requiere
-`gestion.configurar`. **Historial del límite** muestra quién cambió el valor y
-cuál era el límite anterior.
+El bloqueo automático está desactivado por defecto. Con el permiso
+`gestion.configurar`, abrí **Configuración → Parámetros y bloqueos** y buscá
+**Bloqueo por mora — Facturación**. Marcá **Activar bloqueo automático**, elegí
+un límite desde 1 y presioná **Guardar bloqueo de Facturación**. El límite
+inicial es 3.
+
+Mientras el bloqueo esté activo, una cuenta que alcance el límite debe registrar
+cobros en los trámites existentes hasta quedar por debajo del umbral para volver
+a presentar. Para apagar el bloqueo, desmarcá la casilla y guardá. El límite queda
+guardado y el **Historial de cambios** registra quién modificó el estado o el límite.
 
 ## Reportes
 

@@ -2,17 +2,23 @@
 
 ## Bloqueo de nuevas solicitudes por facturas sin cobro
 
-Se comprueban las solicitudes abiertas de la misma cuenta por su identificador
-de titular. Cuenta cada solicitud presentada u observada con factura vigente y
-sin cobro vigente registrado. Basta con registrar un cobro en una de ellas para
+El bloqueo automático de Facturación está desactivado por defecto, también al
+actualizar una instalación existente. Desde **Configuración → Parámetros y
+bloqueos → Facturación**, quien tiene `gestion.configurar` puede activarlo,
+desactivarlo y ajustar el límite. El límite guardado se conserva al desactivar
+el bloqueo.
+
+Con el bloqueo activo, se comprueban las solicitudes abiertas de la misma cuenta
+por su identificador de titular. Cuenta cada solicitud presentada u observada con
+factura vigente y sin cobro vigente registrado. Basta con registrar un cobro en una de ellas para
 que esa solicitud deje de contar, con independencia de su verificación. Las
 solicitudes cerradas o anuladas quedan fuera del cálculo.
 
 Al alcanzar el límite, el sistema impide crear nuevas solicitudes de facturación
-y muestra cómo regularizar. El límite inicial es tres y la administración puede
-cambiarlo desde Gestión → Permisos → Configuraciones de bloqueo → Facturación. Se comprueba al abrir el
-formulario y al presentar, sin un plazo de espera adicional. Los trámites previos
-admiten consulta, corrección y registro de cobros según los permisos vigentes.
+y muestra cómo regularizar. El límite inicial es tres. Se comprueba al abrir el
+formulario y al presentar, sin un plazo de espera adicional. Los trámites
+previos admiten consulta, corrección y registro de cobros según los permisos
+vigentes.
 El bloqueo se levanta al quedar por debajo del límite, siempre que la cuenta
 pueda presentar también según los bloqueos administrativos de [SPEC-014](014-matias-administracion-catalogos-capacidades.md).
 Esa especificación define el cupo temporal y el tratamiento de los permisos

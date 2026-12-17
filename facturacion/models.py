@@ -29,6 +29,7 @@ class EstadoSolicitudFacturacion(models.TextChoices):
 class ConfiguracionMoraFacturacion(models.Model):
     LIMITE_PREDETERMINADO = 3
 
+    bloqueo_activo = models.BooleanField(default=False)
     limite_solicitudes = models.PositiveIntegerField(
         default=LIMITE_PREDETERMINADO, validators=[MinValueValidator(1)],
     )
@@ -47,6 +48,8 @@ class CambioLimiteMoraFacturacion(models.Model):
     autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     anterior = models.PositiveIntegerField()
     nuevo = models.PositiveIntegerField()
+    bloqueo_anterior = models.BooleanField(default=True)
+    bloqueo_nuevo = models.BooleanField(default=True)
     fecha = models.DateTimeField(auto_now_add=True)
 
     class Meta:

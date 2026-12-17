@@ -157,7 +157,7 @@ def test_db03_cero_escrituras_en_get_con_mora_gastos_y_facturacion(settings: Any
         "admin_2cb_db03", "Admin DB03", grupos=("local_administracion",)
     )
     titular = _crear_cuenta_local("titular_2cb_db03", "Titular Con Mora")
-    ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=1)
+    ConfiguracionMoraFacturacion.objects.create(pk=1, bloqueo_activo=True, limite_solicitudes=1)
     for i in range(3):
         _crear_compra_vencida(titular.user, i)
     _crear_factura_sin_cobro(titular.user, 101)
@@ -209,7 +209,7 @@ def test_evaluar_estados_cuentas_coincide_bit_a_bit_con_estados_cuenta(settings:
         "sol_solo_fac", "Solicitante Solo Fac", grupos=("facturacion_solicitante",)
     )
 
-    ConfiguracionMoraFacturacion.objects.create(pk=1, limite_solicitudes=1)
+    ConfiguracionMoraFacturacion.objects.create(pk=1, bloqueo_activo=True, limite_solicitudes=1)
 
     CambioBloqueoPresentacion.objects.create(
         titular=manual.user,
