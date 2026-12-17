@@ -16,7 +16,15 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 
-from .models import CobroExterno, ComprobanteExterno
+from .models import CobroExterno, ComprobanteExterno, SolicitudFacturacion
+
+
+def solicitudes_presentadas_entre(inicio, fin):
+    """Trámites operativos según fecha local de presentación, con fin exclusivo."""
+    return SolicitudFacturacion.objects.operativas().filter(
+        fecha_presentacion__date__gte=inicio,
+        fecha_presentacion__date__lt=fin,
+    )
 
 
 def filtrar_solicitudes(consulta, form, *, por_circuito=False):

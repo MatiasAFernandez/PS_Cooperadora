@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Documentación de facturación — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Reportes — Cooperadora UTN FRRe{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/reporte_cuatrimestral.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="rep-wrap">
+  {% url 'gestion:reporte_facturacion' as url_reporte %}
+  {% include "comunes/_page_back.html" with url=url_reporte texto="Volver al reporte de facturación" only %}
+
+  <header class="top">
+    <div>
+      <h1 class="rep-title">Documentación de facturación</h1>
+      <p class="lead">Descargá los respaldos vigentes de las solicitudes del período en un ZIP, con una carpeta por solicitud y un índice CSV.</p>
+    </div>
+  </header>
+
+  {% if error_descarga %}
+    <p class="message message-error rep-alert" role="alert">{{ error_descarga }}</p>
+  {% endif %}
+  {% if form.non_field_errors %}
+    <div class="message message-error rep-alert" role="alert">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <form class="card control-bar" method="post" action="{% url 'gestion:descarga_documental_facturacion' %}" aria-label="Período de descarga documental">
+    {% csrf_token %}
+    <div class="control-main">
+      <div class="control-group">
+        {% for campo in form %}
+          <div class="fld">
+            <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+            {{ campo }}
+            {% if campo.errors %}
+              <div class="message message-error" id="{{ campo.auto_id }}_error" role="alert">{{ campo.errors|join:", " }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary" type="submit">Descargar ZIP</button>
+    </div>
+    <p class="control-meta">Se usa la fecha de presentación de cada solicitud. Ambas fechas están incluidas.</p>
+  </form>
+</div>
+{% endblock %}
