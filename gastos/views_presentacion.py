@@ -3,6 +3,7 @@
 import re
 from typing import Any
 
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import (
     HttpRequest,
@@ -31,6 +32,7 @@ from gastos.models import (
     ProveedorFrecuente,
     TipoFlujoGasto,
 )
+from gastos.pendientes_solicitante import mensaje_confirmacion_presentacion
 from gastos.proveedores_frecuentes import datos_transferencia_desde_proveedor
 from gastos.services import (
     DeudaDocumentalBloqueoError,
@@ -449,6 +451,12 @@ class SolicitudGastoCreateView(View):
                 status=503,
             )
 
+        nivel_msg, texto_msg = mensaje_confirmacion_presentacion(
+            tipo_flujo=solicitud.tipo_flujo,
+            tiene_respaldo=archivo is not None,
+            tiene_datos_transferencia=datos_transferencia_final is not None,
+        )
+        getattr(messages, nivel_msg)(request, texto_msg)
         return redirect(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
 
 

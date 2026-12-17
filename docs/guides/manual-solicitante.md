@@ -49,7 +49,9 @@ hizo o hará el pago.
    CUIT/CUIL, CBU o alias real y correo para el comprobante. También podés cargar o corregir los
    datos de transferencia (con proveedor frecuente o carga manual) y el respaldo comercial desde
    las secciones desplegables del detalle del trámite, mientras el estado lo permita.
-4. Elegí **Enviar solicitud**. Guardá el número de trámite para consultarlo después.
+4. Elegí **Enviar solicitud**. Si presentaste una **Compra directa** sin respaldo comercial o sin
+   datos de transferencia, el mensaje de confirmación te recordará qué información queda pendiente
+   de completar. Guardá el número de trámite para consultarlo después.
 
 ![Formulario de gasto con los campos principales y las secciones de respaldo y transferencia.](manuales-img/solicitante.png)
 
@@ -101,6 +103,7 @@ datos.
 | **Solicitud observada** | Abrí **Corregir solicitud** para actualizar lo indicado. En Gastos podés editar el concepto, el importe estimado y el centro de costo (si la solicitud ya tenía centro, no puede quedar vacío; si era previa sin centro y existen centros activos, elegí uno activo). En **Reintegro**, para reenviar debés contar con una factura vigente aceptada o pendiente de revisión. Confirmá con **Guardar y reenviar**. Para datos bancarios, usá **Datos de transferencia** en el detalle. |
 | **Gasto observado que sólo requiere corregir el respaldo** | Cargá o reemplazá el archivo desde **Respaldo comercial**. La solicitud sigue **Observada** hasta que elijas **Reenviar a revisión** en esa sección. Al confirmar, vuelve a **Presentada** aunque el archivo siga pendiente de revisión documental. |
 | **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y usá **Reemplazar** cuando esté disponible. La versión anterior queda en el historial. Si no aparece la acción, pedí ayuda a Cooperadora. |
+| **Falta respaldo comercial / Faltan datos de transferencia** | En una compra directa abierta antes del pago, podés filtrar por **Información pendiente** en tu bandeja o entrar desde **Inicio** (**Solicitudes por completar** / **Ver incompletas**). Abrí el trámite y usá los accesos de **Información pendiente de completar**; los avisos desaparecen automáticamente al cargar los datos. |
 | **Falta la factura definitiva de un gasto pagado** | En una compra directa, abrí el gasto y usá **Adjuntar factura** o la sección **Respaldo comercial**. Tomá como referencia el vencimiento que muestra el trámite. |
 | **Bloqueo por rendición vencida** | Regularizá las facturas que indica el aviso. Si hay una urgencia, contactá a Cooperadora. La excepción temporal, cuando está disponible en el entorno, conserva tus rendiciones pendientes. |
 | **Cupo temporal en Gastos** | Si Administración te habilitó un cupo, el formulario muestra cuántas solicitudes te quedan. Si la mora sigue pendiente al agotarlo, vuelve el bloqueo. |

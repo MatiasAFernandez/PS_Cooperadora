@@ -106,9 +106,42 @@
         enfocarYDesplazar(summary);
     }
 
+    function abrirPanelTransferencia(raiz, actualizarUrlHash) {
+        var panel = raiz.querySelector('details#editar-datos-transferencia, #editar-datos-transferencia');
+        if (!panel) {
+            return;
+        }
+        abrirDetailsAncestros(panel);
+        if (panel.tagName && panel.tagName.toLowerCase() === 'details') {
+            panel.open = true;
+        } else if (panel.open !== undefined) {
+            panel.open = true;
+        }
+
+        if (actualizarUrlHash && window.location.hash !== '#editar-datos-transferencia') {
+            if (window.history && window.history.pushState) {
+                window.history.pushState(null, '', '#editar-datos-transferencia');
+            } else {
+                window.location.hash = '#editar-datos-transferencia';
+            }
+        }
+
+        var summary = (panel.querySelector && panel.querySelector('summary')) || panel;
+        enfocarYDesplazar(summary);
+    }
+
     function iniciarInteraccionRespaldo(raiz) {
         raiz.addEventListener('click', function (evento) {
-            var link = evento.target.closest ? evento.target.closest('[data-abrir-respaldo]') : null;
+            var linkTransf = evento.target.closest ? evento.target.closest('[data-abrir-transferencia], a[href="#editar-datos-transferencia"]') : null;
+            if (linkTransf && raiz.contains(linkTransf)) {
+                if (esModificado(evento, linkTransf)) {
+                    return;
+                }
+                evento.preventDefault();
+                abrirPanelTransferencia(raiz, true);
+                return;
+            }
+            var link = evento.target.closest ? evento.target.closest('[data-abrir-respaldo], a[href="#cargar-respaldo"]') : null;
             if (!link || !raiz.contains(link)) {
                 return;
             }
@@ -126,6 +159,8 @@
         window.addEventListener('hashchange', function () {
             if (window.location.hash === '#cargar-respaldo') {
                 abrirPanelRespaldo(raiz, false);
+            } else if (window.location.hash === '#editar-datos-transferencia') {
+                abrirPanelTransferencia(raiz, false);
             } else if (window.location.hash === '#respaldo-documental') {
                 enfocarSeccionRespaldo(raiz);
             }
@@ -241,6 +276,12 @@
             enfocarRespaldoAlCargar(function () {
                 if (window.location.hash === '#cargar-respaldo') {
                     abrirPanelRespaldo(raiz, false);
+                }
+            });
+        } else if (window.location.hash === '#editar-datos-transferencia') {
+            enfocarRespaldoAlCargar(function () {
+                if (window.location.hash === '#editar-datos-transferencia') {
+                    abrirPanelTransferencia(raiz, false);
                 }
             });
         } else if (window.location.hash === '#respaldo-documental') {

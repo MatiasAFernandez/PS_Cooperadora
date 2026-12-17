@@ -3,6 +3,7 @@
 from decimal import Decimal
 from typing import Any
 
+from django.db.models import Q
 from django.http import (
     HttpRequest,
     HttpResponse,
@@ -45,6 +46,11 @@ from gastos.payments import (
     consultar_cambios_pago,
     consultar_pago_externo,
     derivar_categoria_respaldo,
+)
+from gastos.pendientes_solicitante import (
+    ETIQUETA_FALTA_RESPALDO,
+    ETIQUETA_FALTAN_DATOS_TRANSFERENCIA,
+    evaluar_informacion_pendiente_solicitante,
 )
 from gastos.proyeccion_documental import (
     TIPOS_RESPALDO_COMERCIAL,
@@ -457,6 +463,95 @@ def _solicitud_detail_context(
         detalle_aporte_versiones = None
         detalle_aporte_con_error = False
 
+    if detalle_es_solicitante:
+        if proyeccion_documental is not None:
+            tiene_respaldo_comercial_detalle = any(
+                v.vigente and v.tipo in TIPOS_RESPALDO_COMERCIAL
+                for v in proyeccion_documental.versiones
+            )
+        elif detalle_respaldos_titular is not None:
+            tiene_respaldo_comercial_detalle = bool(detalle_respaldos_titular)
+        else:
+            tiene_respaldo_comercial_detalle = (
+                Documento.objects.filter(
+                    tipo__in=TIPOS_RESPALDO_COMERCIAL,
+                    sucesor__isnull=True,
+                )
+                .filter(
+                    Q(solicitud_gasto_id=solicitud.pk)
+                    | Q(
+                        solicitud_gasto_id__isnull=True,
+                        tramite_base_id=solicitud.tramite_base_id,
+                    )
+                )
+                .exists()
+            )
+    else:
+        tiene_respaldo_comercial_detalle = True
+
+    info_pendiente = evaluar_informacion_pendiente_solicitante(
+        es_solicitante=detalle_es_solicitante,
+        tipo_flujo=solicitud.tipo_flujo,
+        estado=solicitud.estado,
+        tiene_pago=tiene_pago_persistido,
+        tiene_cierre=tiene_cierre,
+        tiene_respaldo_comercial=tiene_respaldo_comercial_detalle,
+        tiene_datos_transferencia=datos_transferencia_actual is not None,
+    )
+    url_base_detalle = _url_detalle_gasto(solicitud.pk, bandeja=bandeja)
+    sep_detalle = "&" if "?" in url_base_detalle else "?"
+    informacion_pendiente_solicitante: list[dict[str, str]] = []
+    if info_pendiente.falta_respaldo:
+        ancla_respaldo = (
+            "#cargar-respaldo"
+            if (puede_incorporar_documentos and detalle_aporte_form is not None)
+            else "#respaldo-documental"
+        )
+        if not any(texto == ETIQUETA_FALTA_RESPALDO for texto, _ in detalle_pendientes):
+            detalle_pendientes.append((ETIQUETA_FALTA_RESPALDO, ancla_respaldo))
+        informacion_pendiente_solicitante.append(
+            {
+                "clave": "respaldo",
+                "titulo": "Respaldo comercial",
+                "descripcion": (
+                    "Todavía no adjuntaste un presupuesto, proforma o factura del proveedor."
+                ),
+                "accion_texto": (
+                    "Cargar respaldo comercial"
+                    if (puede_incorporar_documentos and detalle_aporte_form is not None)
+                    else ""
+                ),
+                "accion_url": (
+                    f"{url_base_detalle}{sep_detalle}abrir=respaldo#cargar-respaldo"
+                    if (puede_incorporar_documentos and detalle_aporte_form is not None)
+                    else ""
+                ),
+                "accion_attr": "respaldo",
+            }
+        )
+    if info_pendiente.faltan_datos_transferencia:
+        ancla_transf = (
+            "#editar-datos-transferencia" if puede_editar_datos else "#datos-transferencia"
+        )
+        detalle_pendientes.append((ETIQUETA_FALTAN_DATOS_TRANSFERENCIA, ancla_transf))
+        informacion_pendiente_solicitante.append(
+            {
+                "clave": "transferencia",
+                "titulo": "Datos de transferencia",
+                "descripcion": (
+                    "Todavía no informaste los datos bancarios o proveedor frecuente para la "
+                    "transferencia."
+                ),
+                "accion_texto": "Agregar datos de transferencia" if puede_editar_datos else "",
+                "accion_url": (
+                    f"{url_base_detalle}{sep_detalle}abrir=transferencia#editar-datos-transferencia"
+                    if puede_editar_datos
+                    else ""
+                ),
+                "accion_attr": "transferencia",
+            }
+        )
+
     if detalle_datos_transferencia_form is None and puede_editar_datos:
         detalle_datos_transferencia_form = DatosTransferenciaForm(
             initial=(
@@ -550,6 +645,7 @@ def _solicitud_detail_context(
         "detalle_pendientes": [
             {"texto": texto, "ancla": ancla} for texto, ancla in detalle_pendientes
         ],
+        "informacion_pendiente_solicitante": informacion_pendiente_solicitante,
         "puede_ver_revision_documental": puede_ver_revision_documental,
         "detalle_puede_revisar": detalle_puede_revisar,
         "actor": actor,
