@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
 
+from facturacion.descarga_documental import puede_descargar_documentacion
 from facturacion.forms import ConfiguracionMoraFacturacionForm
 from facturacion.models import CambioLimiteMoraFacturacion
 from facturacion.mora import (
@@ -404,6 +405,7 @@ class ReporteFacturacionView(FacturacionView):
                 trimestres=range(1, 5),
                 anios=range(max(anio, timezone.localdate().year), 1999, -1),
                 reporte=reporte_facturacion(anio, cuatrimestre, orden, trimestre=trimestre),
+                puede_descargar_documentacion=puede_descargar_documentacion(self.actor),
                 orden=orden,
             ),
         )

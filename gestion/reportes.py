@@ -9,8 +9,9 @@ from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils import timezone
 from django.utils.dates import MONTHS
 
+from facturacion.consultas import solicitudes_presentadas_entre
 from facturacion.importacion_historica import LOTES as LOTES_FACTURACION
-from facturacion.models import ComprobanteExterno, EventoFacturacion, SolicitudFacturacion
+from facturacion.models import ComprobanteExterno, EventoFacturacion
 from facturacion.models_cobros import CobroExterno
 from facturacion.models_historicos import RegistroFacturacionHistorica
 from facturacion.seguimiento import importes_cobro
@@ -113,11 +114,7 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
         solicitud_id=OuterRef("pk"), tipo_evento="OBSERVACION"
     ).order_by("-fecha_hora", "-pk")
     solicitudes = (
-        SolicitudFacturacion.objects.operativas()
-        .filter(
-            fecha_presentacion__date__gte=inicio,
-            fecha_presentacion__date__lt=fin,
-        )
+        solicitudes_presentadas_entre(inicio, fin)
         .annotate(fecha_observacion=Subquery(observacion.values("fecha_hora")[:1]))
         .prefetch_related(
             Prefetch("comprobantes", queryset=ComprobanteExterno.objects.all()),

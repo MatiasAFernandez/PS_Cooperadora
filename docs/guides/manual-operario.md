@@ -184,6 +184,17 @@ En Facturación, las solicitudes de los lotes históricos activos se suman al co
 importes solicitados del período. El facturado neto, el cobrado confirmado y los pendientes
 se calculan con los comprobantes y los trámites registrados en el sistema.
 
+### Descargar documentación de Facturación en ZIP
+
+En **Reportes → Facturación**, aplicá un período y elegí **Documentación (ZIP)**.
+La pantalla toma las fechas del reporte. Podés ajustarlas antes de pulsar
+**Descargar ZIP**. El filtro usa la fecha de presentación de cada solicitud.
+
+El ZIP agrupa los respaldos vigentes por solicitud e incluye un `indice.csv`
+para ubicar cada archivo. La descarga requiere consulta global de Facturación y
+permiso de descarga documental. Si el paquete supera los 1.000 archivos o los
+100 MiB, elegí un período más corto.
+
 ### Descargar la rendición mensual en ZIP
 
 En **Reportes → Gastos → Ejecución del ejercicio**, elegí **Rendición mensual (ZIP)**. Con

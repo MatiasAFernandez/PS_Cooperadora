@@ -1,6 +1,7 @@
 from django.urls import path
 
 from facturacion import importacion_historica as historicos_facturacion
+from facturacion.views_documentacion import DescargaDocumentalFacturacionView
 from gastos.views import ReporteCuatrimestralGastosView
 
 from .views import CampoView, ConfiguracionView, ReporteFacturacionView
@@ -47,5 +48,10 @@ urlpatterns = [
     path("configuracion/<str:circuito>/campos/<str:clave>/", CampoView.as_view(), name="campo"),
     path("reportes/gastos/", ReporteCuatrimestralGastosView.as_view(), name="reporte_gastos"),
     path("reportes/facturacion/", ReporteFacturacionView.as_view(), name="reporte_facturacion"),
+    path(
+        "reportes/facturacion/documentacion/",
+        DescargaDocumentalFacturacionView.as_view(),
+        name="descarga_documental_facturacion",
+    ),
     path("reportes/historicos/", ReporteHistoricoView.as_view(), name="reporte_historico"),
 ]

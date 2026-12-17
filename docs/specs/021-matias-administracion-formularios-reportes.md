@@ -89,6 +89,26 @@ consolidan saldos de ambos circuitos ni se importan históricos o proyecta infla
 (SPEC-017 conserva su alcance separado). Este diccionario es un criterio técnico
 explícito para este pedido; no se atribuye confirmación institucional de cada fórmula.
 
+## Descarga documental de Facturación
+
+El reporte abre una descarga ZIP con el período aplicado. Se pueden acotar las
+fechas de presentación, ambas inclusive y en la zona horaria del reporte. La
+descarga exige consulta global de Facturación y recuperación de contenido
+documental. Se aplica la visibilidad de [SPEC-003](003-matias-documentos.md) a los
+archivos. Se admite un rango de hasta 366 días entre 2000 y 2100.
+
+El paquete agrupa por solicitud los anexos vigentes, el comprobante inicial
+vinculado y los respaldos actuales de facturas, notas y cobros vigentes.
+Incluye un índice CSV con el número y la fecha de presentación de la solicitud,
+el tipo, la versión y la ruta de cada archivo. Se excluyen las solicitudes
+anuladas, los borradores y las filas de la importación histórica. Los comprobantes
+de Xubio se incluyen cuando tienen un archivo adjunto.
+
+Si el período carece de archivos, supera 1.000 documentos o 100 MiB de contenido,
+o alguno de los archivos seleccionados está indisponible, la pantalla informa el
+motivo y permite ajustar el período o reintentar. En esos casos se evita
+entregar un paquete parcial.
+
 ## Presentación y navegación
 
 En Gestión aparecen únicamente Reporte y Configuración. Cada sección contiene
