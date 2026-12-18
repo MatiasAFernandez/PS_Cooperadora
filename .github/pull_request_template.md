@@ -1,22 +1,11 @@
 ## Resultado
 
-<!-- ¿Qué resultado verificable produce este cambio? -->
-
-## Trazabilidad
-
-- Issue:
-- Especificación, si corresponde:
-- Responsable principal:
-- Colaboración o revisión:
+<!-- Qué cambia y qué Issue resuelve, si corresponde. -->
 
 ## Verificación
 
-- [ ] `ruff check .`
-- [ ] `python manage.py check`
-- [ ] `python manage.py makemigrations --check --dry-run`
-- [ ] `pytest`
-- [ ] Revisé que no haya secretos ni datos reales.
+<!-- Qué probaste y con qué resultado. Adjuntá evidencia visual si ayuda. -->
 
-## Evidencia y pendientes
+## Pendientes
 
-<!-- Pruebas, capturas, decisiones abiertas y elementos fuera de alcance. -->
+<!-- Límites o riesgos relevantes. Omití esta sección si no aplica. -->
