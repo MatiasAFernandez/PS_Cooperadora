@@ -112,15 +112,16 @@ Al diseñar, implementar o revisar vistas, **rechazar** los siguientes patrones:
 
 ## Encargo corto y verificación
 
-Cada encargo visual debe indicar: vista y rol, archivos permitidos, estados a comprobar (con datos, vacío, filtrado, error, permisos y sin JS) y verificación en escritorio (`1280×800`) y móvil (`390×844`, indicando si fue simulación o teléfono real).
+Identificá la vista, el rol y el recorrido afectado. Comprobalo en escritorio (`1280×800`) y móvil (`390×844`), con teclado y sin JS. Elegí los estados pertinentes (con datos, vacío, filtrado, error o permisos). Indicá si usaste simulación o teléfono real y qué quedó sin verificar.
 
-- **Checklist de verificación cruzada (si el cambio toca `tokens.css`, `base.css`, `navegacion.*`, `visor_documentos.*` o `adjuntar_archivos.js`):**
+- **Verificación cruzada de componentes compartidos.** Elegí de esta lista los recorridos que consumen el componente modificado. Si cambia una regla global de estilos o navegación, incluí ambos circuitos.
   1. `/facturacion/` y `/facturacion/<id>/`: tooltips `(i)` operativos por teclado (`Tab`) y sin JS, y todos los botones `.btn` sin recorte ni overflow horizontal en `390×844`.
   2. `/documentos/<id>/revision/`: cierre de visor y layout legibles tras cambios compartidos.
   3. `/gastos/<id>/pagar/` y formularios de Facturación (`/facturacion/nueva/`, `/facturacion/<id>/corregir/`, comprobantes externos, cobros, corrección de cobro y actualización de respaldo): componente compartido `selector_comprobante` sin doble dropzone, con vista previa local y respaldo `<input type="file">` nativo sin JS; `/gastos/presentar/` sin doble caja de carga (`adjuntar_archivos.js` se conserva para adjuntos dinámicos configurables en `gestion/campos_adicionales.html`).
   4. `/gastos/<id>/#pago-externo`: visor compartido con `×` accesible (`34×34 px` escritorio / `44×44 px` móvil), sin texto «Cerrar» y cierre con `Escape`.
   5. Navegación lateral: contador `.app-nav-badge` en `Avisos` visible expandido y oculto al replegar al riel de `64 px`, más etiquetas `title` en todos los enlaces.
   6. Vistas con hojas locales (`/gastos/administracion/catalogos/`, `/gestion/reportes/gastos/`, `/gestion/reportes/facturacion/`, `/gestion/configuracion/<circuito>/`): tokens cálidos intactos sin redeclaraciones de `:root` ni `!important` globales, y `@media print` A4 operativo en reportes.
-  7. Registrar evidencia antes/después para revisión compartida antes de integrar a `main`.
+
+Resumí las comprobaciones en la PR. Adjuntá capturas con datos sintéticos cuando ayuden a evaluar el cambio.
 
 > **Decisiones de convergencia integradas (`D-2`–`D-5`):** las convenciones `D-2` (voseo argentino, sentence case, formato ARS `{{ valor|ars }}`, retorno único `.page-back` y marca `(Opcional)`), `D-3` (bandeja `/facturacion/` con pestañas `Todas | Requieren atención (N)`, 25 filas completas, tarjetas `< 960 px`, distinción solicitante/correo y verbo «Verificar ingreso»), `D-4` (`<details>` para re-revisión documental cuando existe resultado vigente y pestaña `Requieren atención` para Solicitantes en `/gastos/`) y `D-5` (guarda y confirmación explícita en «Cerrar trámite» sin exigir motivo, placeholder `"Seleccioná…"` en `/facturacion/nueva/`, nombres visibles internos vs `Titular`/`Cooperadora` para solicitantes en historial común y copy sin promesas de notificación inexistente) quedaron implementadas y revisadas con Matías en la convergencia `Inc 5–9B` sin alterar permisos ni contratos de dominio.

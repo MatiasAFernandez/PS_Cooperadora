@@ -184,10 +184,8 @@ cubre la instalación y operación con [`compose.prod.yaml`](compose.prod.yaml) 
 | **Resguardo** | El backend predeterminado guarda documentos en `DOCUMENT_STORAGE_ROOT`. También se puede configurar un almacenamiento privado compatible con S3 mediante `DOCUMENT_STORAGE_BACKEND=s3`. Conservá y restaurá juntos la base y los documentos. [Configuración y resguardo](docs/guides/despliegue-produccion-utn.md#resguardo-actualización-y-rollback) |
 | **Xubio** | La carga de referencias y respaldos es manual. La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne los datos a validar para una integración futura. |
 
-Franco mantiene Gastos y pagos. Matías mantiene Facturación y cobros, e identidad
-y documentos según las especificaciones. La división y el seguimiento se
-documentan en [CONTRIBUTING.md](CONTRIBUTING.md) y el
-[flujo de coordinación](docs/WORKFLOW.md).
+Para trabajar en cualquier módulo, consultá la [guía de contribución](CONTRIBUTING.md)
+y los criterios de [seguimiento y documentación](docs/WORKFLOW.md).
 
 ## Verificación técnica
 

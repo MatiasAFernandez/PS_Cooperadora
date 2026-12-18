@@ -1,16 +1,9 @@
-# Instrucciones compartidas para agentes
+# Instrucciones para agentes
 
-- Leer `CONTRIBUTING.md`, `docs/WORKFLOW.md` y `docs/QUALITY.md`; después, la Issue activa y sus especificaciones/contratos. Inspeccionar Git antes de editar y preservar trabajo existente.
-- Aplicar `docs/QUALITY.md` al cambio concreto: elegir la solución más sencilla que cubra los escenarios acordados y justificar mecanismos adicionales por su beneficio y costo. La entrega identifica versión, verificaciones y límites.
-- Mantener Django modular, PostgreSQL y plantillas Django. Franco mantiene gastos/pagos; Matías, facturación/cobros e identidad/documentos según las specs. Acordar interfaces antes de consolidar sus dependencias.
-- H1–H4 siguen siendo hipótesis de demo mientras no haya validación registrada. No implementar SSO, ejecución de pagos, facturación externa o reglas institucionales por anticipación.
-- Un implementador escribe código por checkout; el revisor inspecciona y verifica sin reimplementar ni escribir simultáneamente. No duplicar implementaciones del mismo componente.
-- Trabajar en rama de tarea. Commits, publicación, push y merge siguen la autorización vigente; no descartar cambios ajenos.
-- Revisar diff y pruebas por comportamiento/riesgo. Separar defectos materiales de mejoras opcionales; comprobar la coherencia del recorrido con los componentes visuales existentes, sin convertir la revisión en un rediseño o auditoría global.
-- Mantener una fuente por finalidad según `docs/WORKFLOW.md`; actualizar la documentación afectada y el estado confirmado sin duplicar el seguimiento diario en specs y contratos. Redactar actividades, decisiones y resultados de forma neutral, conservando las contribuciones de cada responsable.
-- Usar datos sintéticos. No mostrar ni versionar secretos, `.env`, bases, credenciales o respuestas reales de formularios.
-- `.local/` es coordinación privada y no se versiona. No convertir rutas personales, herramientas particulares o preferencias de aprendizaje en dependencias del producto o reglas comunes.
-- Separación estricta de repositorios: Los paquetes de auditoría técnica externa (Argon), prompts de revisión y borradores personales pertenecen exclusivamente a facultad/Práctica Profesional Supervisada/temp/. Está terminantemente prohibido crear, commitear o pushear archivos de auditoría o coordinación privada en PS_Cooperadora.
-- No se requieren skills nuevas para aplicar estos criterios. Los encargos a herramientas que no lean automáticamente este archivo deben exigir su lectura y la de `docs/QUALITY.md` antes de comenzar.
-- Cada integrante elige herramientas, modelos y organización. Estas instrucciones no exigen orquestación, múltiples agentes ni el flujo particular de otro integrante.
-- **Frontend y UX/UI:** Leer [la guía visual vigente](docs/visual-guide/README.md) antes de diseñar, implementar o revisar una vista. Aplicar sus tokens, ergonomía diferenciada (escritorio compacto `32–36 px` / `44 px` móvil y táctil), mejora progresiva sin JS y lista de anti-patrones prohibidos. Reutilizar componentes del sistema visual actualizado sin copiar estética heredada de pantallas aún no migradas; verificar coherencia de nombres, acciones, teclado y pruebas en escritorio (`1280 px`) y móvil (`390 px`).
+- Antes de editar, revisá el estado de Git, la rama y el cambio pedido. Preservá el trabajo existente. Un solo implementador por checkout. Durante la revisión, inspeccioná y verificá sin reimplementar.
+- Leé [Calidad](docs/QUALITY.md) y la Issue o el pedido. Consultá las specs y contratos del comportamiento afectado. Para interfaz, usá la [guía visual](docs/visual-guide/README.md) antes de diseñar, implementar o revisar. Para ramas y entregas, consultá [Contribuciones](CONTRIBUTING.md) y el [flujo](docs/WORKFLOW.md). Reutilizá lecturas vigentes.
+- Mantené Django modular, PostgreSQL y plantillas Django. Podés trabajar en cualquier módulo dentro del alcance pedido. Al cambiar una interfaz compartida, revisá sus consumidores.
+- H1–H4 siguen siendo hipótesis hasta que se registre su validación. No anticipes SSO, ejecución de pagos, facturación externa ni reglas institucionales sin requisitos confirmados.
+- Usá datos sintéticos. No expongas ni versiones secretos, `.env`, credenciales, bases ni respuestas reales. Mantené fuera del repositorio los borradores privados, encargos y auditorías externas. No versiones `.local/`.
+- Si delegás, indicá alcance, archivos pertinentes y estas instrucciones, incluida la lectura de Calidad. No se requieren herramientas ni agentes adicionales.
+- Entregá el diff con su versión, verificaciones y límites. Respetá la autorización vigente para commits, publicación, push y merge.
