@@ -7,7 +7,9 @@ Las pruebas usan únicamente actores y valores sintéticos.
 """
 
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -32,13 +34,19 @@ from gastos.datos_transferencia import (
 from gastos.models import (
     EstadoSolicitud,
     PagoExterno,
+    ProveedorFrecuente,
     RevisionDatosTransferencia,
     SolicitudGasto,
 )
 from gastos.payments import registrar_pago_externo
 from gastos.services import crear_solicitud_gasto
+from gastos.views_detalle import _borrador_datos_transferencia_conflicto
 from identidad.services import Actor
-from tests.soporte_gastos import asegurar_centro_costo_activo, crear_gasto_sintetico
+from tests.soporte_gastos import (
+    asegurar_centro_costo_activo,
+    crear_gasto_sintetico,
+    enlace_renderizado,
+)
 from tests.soporte_pagos import pdf_comprobante
 
 User = get_user_model()
@@ -931,3 +939,149 @@ def test_post_correccion_rechazada_retorna_409_sin_escribir(
     assert response.status_code == 409
     assert "rechazada" in response.content.decode()
     assert RevisionDatosTransferencia.objects.count() == 0
+
+
+def test_borrador_datos_transferencia_conflicto_sin_bd() -> None:
+    """Conserva borrador manual y oculta bancarios de proveedor frecuente ante 409."""
+    form_manual = SimpleNamespace(
+        is_bound=True,
+        origen_proveedor_frecuente=False,
+        data=DATOS_NUEVOS,
+        add_prefix=lambda nombre: nombre,
+    )
+    borrador_manual = _borrador_datos_transferencia_conflicto(form_manual)
+    assert borrador_manual == {
+        "origen_proveedor_frecuente": False,
+        "proveedor_etiqueta": "",
+        "titular_nombre": DATOS_NUEVOS["titular_nombre"],
+        "identificacion": DATOS_NUEVOS["identificacion"],
+        "cbu_alias": DATOS_NUEVOS["cbu_alias"],
+        "correo_comprobante": DATOS_NUEVOS["correo_comprobante"],
+    }
+
+    proveedor = SimpleNamespace(
+        nombre="Proveedor Catálogo Conflicto SA",
+        identificacion="30-71888999-3",
+        cbu_alias="cbu.protegido.catalogo",
+        correo_comprobante="secreto@catalogo.test",
+        __str__=lambda self: f"{self.nombre} · CUIT {self.identificacion}",
+    )
+    form_catalogo = SimpleNamespace(
+        is_bound=True,
+        origen_proveedor_frecuente=True,
+        cleaned_data={"proveedor_frecuente": proveedor},
+        data={"proveedor_frecuente": "7"},
+        add_prefix=lambda nombre: nombre,
+    )
+    borrador_catalogo = _borrador_datos_transferencia_conflicto(form_catalogo)
+    assert borrador_catalogo is not None
+    assert borrador_catalogo["origen_proveedor_frecuente"] is True
+    assert borrador_catalogo["titular_nombre"] == proveedor.nombre
+    assert borrador_catalogo["identificacion"] == proveedor.identificacion
+    assert borrador_catalogo["cbu_alias"] == ""
+    assert borrador_catalogo["correo_comprobante"] == ""
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("motivo_bloqueo", ["rechazada", "pagada"])
+def test_post_correccion_409_conserva_borrador_manual_copiable_sin_permitir_guardar(
+    motivo_bloqueo: str,
+    create_actor: Any,
+    actor_factory: Any,
+    auth_client: Any,
+    fake_document_provider: Any,
+) -> None:
+    user, actor = create_actor(
+        f"titular_409_manual_{motivo_bloqueo}",
+        ["gastos.presentar", "gastos.consultar_propias"],
+    )
+    gasto = _crear_gasto(
+        user,
+        estado=(
+            EstadoSolicitud.RECHAZADA
+            if motivo_bloqueo == "rechazada"
+            else EstadoSolicitud.ACEPTADA
+        ),
+    )
+    if motivo_bloqueo == "pagada":
+        _, payment_actor = actor_factory(
+            ("gastos.registrar_pago", "gastos.consultar_todas")
+        )
+        _registrar_datos(actor, gasto, DATOS_COMPLETOS)
+        _registrar_pago(payment_actor, gasto, fake_document_provider)
+
+    origen = urlencode({"estado": "observada", "atencion": "1"})
+    url_transfer = reverse("gastos:datos-transferencia", kwargs={"pk": gasto.pk})
+    response = auth_client(user, actor).post(
+        url_transfer,
+        {**DATOS_NUEVOS, "bandeja": origen},
+    )
+
+    assert response.status_code == 409
+    html = response.content.decode("utf-8")
+    assert "Borrador ingresado (sólo lectura)" in html
+    for campo in CAMPOS_BANCARIOS_TRANSFERENCIA:
+        assert DATOS_NUEVOS[campo] in html
+    assert f'data-copy="{DATOS_NUEVOS["identificacion"]}"' in html
+    assert f'data-copy="{DATOS_NUEVOS["cbu_alias"]}"' in html
+    assert f'data-copy="{DATOS_NUEVOS["correo_comprobante"]}"' in html
+    assert f'action="{url_transfer}"' not in html
+    assert enlace_renderizado(response, "Volver al listado") == (
+        f"{reverse('gastos:lista')}?{origen}"
+    )
+    esperadas = 1 if motivo_bloqueo == "pagada" else 0
+    assert RevisionDatosTransferencia.objects.filter(solicitud_id=gasto.pk).count() == esperadas
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("motivo_bloqueo", ["rechazada", "pagada"])
+def test_post_correccion_409_proveedor_frecuente_no_expone_bancarios_protegidos(
+    motivo_bloqueo: str,
+    create_actor: Any,
+    actor_factory: Any,
+    auth_client: Any,
+    fake_document_provider: Any,
+) -> None:
+    user, actor = create_actor(
+        f"titular_409_prov_{motivo_bloqueo}",
+        ["gastos.presentar", "gastos.consultar_propias"],
+    )
+    proveedor = ProveedorFrecuente.objects.create(
+        nombre="Proveedor Frecuente 409 SRL",
+        identificacion="30-71409409-6",
+        cbu_alias="cbu.secreto.409.coop",
+        correo_comprobante="tesoreria.secreto409@proveedor.test",
+        activo=True,
+    )
+    gasto = _crear_gasto(
+        user,
+        estado=(
+            EstadoSolicitud.RECHAZADA
+            if motivo_bloqueo == "rechazada"
+            else EstadoSolicitud.ACEPTADA
+        ),
+    )
+    if motivo_bloqueo == "pagada":
+        _, payment_actor = actor_factory(
+            ("gastos.registrar_pago", "gastos.consultar_todas")
+        )
+        _registrar_datos(actor, gasto, DATOS_COMPLETOS)
+        _registrar_pago(payment_actor, gasto, fake_document_provider)
+
+    url_transfer = reverse("gastos:datos-transferencia", kwargs={"pk": gasto.pk})
+    response = auth_client(user, actor).post(
+        url_transfer,
+        {"proveedor_frecuente": str(proveedor.pk)},
+    )
+
+    assert response.status_code == 409
+    html = response.content.decode("utf-8")
+    assert "Borrador ingresado (sólo lectura)" in html
+    assert proveedor.nombre in html
+    assert proveedor.identificacion in html
+    assert "Resguardado en el catálogo de Cooperadora (proveedor frecuente)" in html
+    assert proveedor.cbu_alias not in html
+    assert proveedor.correo_comprobante not in html
+    assert f'action="{url_transfer}"' not in html
+    esperadas = 1 if motivo_bloqueo == "pagada" else 0
+    assert RevisionDatosTransferencia.objects.filter(solicitud_id=gasto.pk).count() == esperadas

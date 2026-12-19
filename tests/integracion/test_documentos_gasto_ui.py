@@ -112,11 +112,16 @@ def test_respaldo_y_reenvio_explicito_de_una_observada(escenario_comun, reemplaz
     cliente_csrf = Client(enforce_csrf_checks=True)
     cliente_csrf.force_login(e.a)
     detalle = cliente_csrf.get(aporte.url)
-    assertContains(detalle, "Reenviar a revisión")
+    assertContains(detalle, "Reenviar a revisión", count=1)
     assertContains(detalle, "Corregir solicitud")
-    assertContains(detalle, f'action="{url_corregir}#respaldo-documental"')
+    assertContains(detalle, "Cambios registrados tras la observación")
+    assertContains(
+        detalle,
+        "Respaldo comercial reemplazado" if reemplazar else "Respaldo comercial incorporado",
+    )
+    assertContains(detalle, f'action="{url_corregir}#observacion-solicitud"')
     datos_post = {
-        "accion": "reenviar_por_respaldo",
+        "accion": "reenviar_desde_detalle",
         "version": str(version_observada),
         "bandeja": "atencion=1",
         "concepto": "Otro concepto sintético",
@@ -135,7 +140,9 @@ def test_respaldo_y_reenvio_explicito_de_una_observada(escenario_comun, reemplaz
     reenvio = cliente_csrf.post(url_corregir, datos_post)
     assert reenvio.status_code == 302
     assert reenvio.url == f"{url_detalle}?bandeja=atencion%3D1#top"
-    assert cliente_csrf.post(url_corregir, datos_post).status_code == 409
+    duplicado = cliente_csrf.post(url_corregir, datos_post)
+    assertContains(duplicado, "ya no admite subsanación", status_code=409)
+    assertContains(duplicado, 'id="observacion-solicitud"', status_code=409)
     gasto.refresh_from_db()
     assert (gasto.estado, gasto.version) == (EstadoSolicitud.PRESENTADA, version_observada + 1)
     assert (gasto.concepto, gasto.monto_estimado, gasto.centro_costo_id) == datos_originales
@@ -171,7 +178,11 @@ def test_reenvio_por_respaldo_exige_evidencia_del_tramite_y_permiso(escenario_co
     datos_post = {"accion": "reenviar_por_respaldo", "version": str(version_observada)}
     assertNotContains(titular.get(url_detalle), "Reenviar a revisión")
     sin_evidencia = titular.post(url_corregir, datos_post)
-    assertContains(sin_evidencia, "Cargá o reemplazá un respaldo comercial", status_code=409)
+    assertContains(
+        sin_evidencia,
+        "Actualizá los datos de transferencia o cargá o reemplazá un respaldo comercial",
+        status_code=409,
+    )
     assert _cliente(e.b).post(url_corregir, datos_post).status_code == 404
     assert _cliente(e.staff).post(url_corregir, datos_post).status_code == 403
 

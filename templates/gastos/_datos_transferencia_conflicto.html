@@ -1,0 +1,72 @@
+<div class="form-error-summary" role="alert" data-transferencia-error tabindex="-1">
+    <p>No se pudieron guardar los datos:</p>
+    {{ detalle_datos_transferencia_form.non_field_errors }}
+</div>
+{% if borrador_datos_transferencia_conflicto %}
+<div class="record-card sd-record" aria-label="Borrador de datos de transferencia">
+    <p class="sd-small"><strong>Borrador ingresado (sólo lectura)</strong> — podés copiar tus datos antes de salir.</p>
+    <dl class="kv-list sd-kv">
+        {% if borrador_datos_transferencia_conflicto.origen_proveedor_frecuente %}
+        <div>
+            <dt>Proveedor frecuente</dt>
+            <dd class="sd-break">{{ borrador_datos_transferencia_conflicto.proveedor_etiqueta }}</dd>
+        </div>
+        <div>
+            <dt>CBU o alias</dt>
+            <dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd>
+        </div>
+        <div>
+            <dt>Correo para el comprobante</dt>
+            <dd class="sd-muted">Resguardado en el catálogo de Cooperadora (proveedor frecuente)</dd>
+        </div>
+        {% else %}
+        <div>
+            <dt>Titular o beneficiario</dt>
+            <dd class="sd-break">{{ borrador_datos_transferencia_conflicto.titular_nombre|default:"—" }}</dd>
+        </div>
+        <div>
+            <dt>CUIT / CUIL</dt>
+            {% if borrador_datos_transferencia_conflicto.identificacion %}
+            <dd class="sd-copy-row">
+                <span class="font-mono">{{ borrador_datos_transferencia_conflicto.identificacion }}</span>
+                <button type="button" class="btn-copy" data-copy="{{ borrador_datos_transferencia_conflicto.identificacion }}" aria-label="Copiar CUIT / CUIL del borrador">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span class="btn-copy-text">Copiar</span>
+                </button>
+            </dd>
+            {% else %}
+            <dd>—</dd>
+            {% endif %}
+        </div>
+        <div>
+            <dt>CBU o alias</dt>
+            {% if borrador_datos_transferencia_conflicto.cbu_alias %}
+            <dd class="sd-copy-row">
+                <span class="font-mono sd-break">{{ borrador_datos_transferencia_conflicto.cbu_alias }}</span>
+                <button type="button" class="btn-copy" data-copy="{{ borrador_datos_transferencia_conflicto.cbu_alias }}" aria-label="Copiar CBU o alias del borrador">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span class="btn-copy-text">Copiar</span>
+                </button>
+            </dd>
+            {% else %}
+            <dd>—</dd>
+            {% endif %}
+        </div>
+        <div>
+            <dt>Correo para el comprobante</dt>
+            {% if borrador_datos_transferencia_conflicto.correo_comprobante %}
+            <dd class="sd-copy-row">
+                <span class="sd-break">{{ borrador_datos_transferencia_conflicto.correo_comprobante }}</span>
+                <button type="button" class="btn-copy" data-copy="{{ borrador_datos_transferencia_conflicto.correo_comprobante }}" aria-label="Copiar correo para el comprobante del borrador">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span class="btn-copy-text">Copiar</span>
+                </button>
+            </dd>
+            {% else %}
+            <dd>—</dd>
+            {% endif %}
+        </div>
+        {% endif %}
+    </dl>
+</div>
+{% endif %}

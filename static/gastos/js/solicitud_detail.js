@@ -162,13 +162,15 @@
             } else if (window.location.hash === '#editar-datos-transferencia') {
                 abrirPanelTransferencia(raiz, false);
             } else if (window.location.hash === '#respaldo-documental') {
-                enfocarSeccionRespaldo(raiz);
+                enfocarSeccion(raiz, '#respaldo-documental');
+            } else if (window.location.hash === '#observacion-solicitud') {
+                enfocarSeccion(raiz, '#observacion-solicitud');
             }
         });
     }
 
-    function enfocarSeccionRespaldo(raiz) {
-        var seccion = raiz.querySelector('#respaldo-documental');
+    function enfocarSeccion(raiz, selector) {
+        var seccion = raiz.querySelector(selector);
         if (!seccion || typeof seccion.focus !== 'function') {
             return;
         }
@@ -217,7 +219,7 @@
             });
         }
 
-        var marcados = raiz.querySelectorAll('[data-detail-decision-error]');
+        var marcados = raiz.querySelectorAll('[data-reenvio-observada-error], [data-detail-decision-error]');
         var destinoDecision = null;
         for (var i = 0; i < marcados.length; i += 1) {
             abrirDetailsAncestros(marcados[i]);
@@ -285,7 +287,9 @@
                 }
             });
         } else if (window.location.hash === '#respaldo-documental') {
-            enfocarSeccionRespaldo(raiz);
+            enfocarSeccion(raiz, '#respaldo-documental');
+        } else if (window.location.hash === '#observacion-solicitud') {
+            enfocarSeccion(raiz, '#observacion-solicitud');
         }
     }
 

@@ -248,10 +248,15 @@ def evaluar_respaldo_vigente_reintegro(
     )
 
 
-def hay_respaldo_comercial_posterior(
+def respaldos_comerciales_posteriores(
     actor: Actor, solicitud: SolicitudGasto, fecha_observacion: datetime
-) -> bool:
-    """Comprueba la incorporación de una versión comercial vigente tras la observación."""
+) -> tuple[Documento, ...]:
+    """Devuelve respaldos comerciales vigentes posteriores a la observación.
+
+    En ``REINTEGRO`` admite exclusivamente ``FACTURA_PROVEEDOR`` vigente pendiente o
+    aceptada. En ``COMPRA_DIRECTA`` conserva el criterio vigente: presupuesto/proforma,
+    factura o ticket comercial vigente posterior a la observación.
+    """
     qs = documentos_visibles(actor).filter(
         tramite_base_id=solicitud.tramite_base_id,
         fecha_incorporacion__gt=fecha_observacion,
@@ -261,16 +266,24 @@ def hay_respaldo_comercial_posterior(
         ultima_revision = RevisionDocumento.objects.filter(
             documento_id=OuterRef("pk")
         ).order_by("-id")
-        return (
+        qs = (
             qs.filter(tipo=Documento.Tipo.FACTURA_PROVEEDOR)
             .alias(ultimo_resultado=Subquery(ultima_revision.values("resultado")[:1]))
             .filter(
                 Q(ultimo_resultado__isnull=True)
                 | Q(ultimo_resultado=RevisionDocumento.Resultado.ACEPTADO)
             )
-            .exists()
         )
-    return qs.filter(tipo__in=TIPOS_RESPALDO_COMERCIAL).exists()
+    else:
+        qs = qs.filter(tipo__in=TIPOS_RESPALDO_COMERCIAL)
+    return tuple(qs.order_by("fecha_incorporacion", "pk"))
+
+
+def hay_respaldo_comercial_posterior(
+    actor: Actor, solicitud: SolicitudGasto, fecha_observacion: datetime
+) -> bool:
+    """Comprueba la incorporación de una versión comercial vigente tras la observación."""
+    return bool(respaldos_comerciales_posteriores(actor, solicitud, fecha_observacion))
 
 
 def proyectar_archivos_repetidos(
