@@ -116,9 +116,24 @@ def _observar(caso, gasto):
     gasto.refresh_from_db()
 
 
-def _reenviar(caso, gasto, *, por_respaldo=False):
+def _actualizar_transferencia(caso, gasto):
+    return caso.cliente.post(
+        reverse("gastos:datos-transferencia", args=[gasto.pk]),
+        {
+            "titular_nombre": "Proveedor Aviso Sintético SRL",
+            "identificacion": "30-71244009-5",
+            "cbu_alias": "alias.aviso.sintetico",
+            "correo_comprobante": "aviso.prov@sintetico.test",
+            "centro_costo": "Sintético",
+        },
+    )
+
+
+def _reenviar(caso, gasto, *, por_respaldo=False, desde_detalle=False):
     datos = {"version": gasto.version}
-    if por_respaldo:
+    if desde_detalle:
+        datos["accion"] = "reenviar_desde_detalle"
+    elif por_respaldo:
         datos["accion"] = "reenviar_por_respaldo"
     else:
         datos.update(
@@ -193,11 +208,17 @@ def test_alta_con_respaldo_avisa_por_separado_y_tras_confirmar(caso, mailoutbox,
     assert _cliente(caso.ajeno).get(destino).status_code == 404
 
 
-@pytest.mark.parametrize("por_respaldo", [False, True], ids=["edicion", "respaldo"])
-def test_ambos_reenvios_por_http_avisan_una_vez(caso, mailoutbox, por_respaldo):
+@pytest.mark.parametrize("modo", ["edicion", "respaldo", "transferencia", "ambos"])
+def test_ambos_reenvios_por_http_avisan_una_vez(caso, mailoutbox, modo):
     gasto = crear_gasto_sintetico(solicitante=caso.titular)
     _observar(caso, gasto)
-    if por_respaldo:
+    if modo in ("transferencia", "ambos"):
+        assert _actualizar_transferencia(caso, gasto).status_code == 302
+        gasto.refresh_from_db()
+        assert gasto.estado == EstadoSolicitud.OBSERVADA
+        assert not Aviso.objects.filter(tipo=REENVIO).exists()
+        assert not [m for m in mailoutbox if "Solicitud reenviada a revisión" in m.subject]
+    if modo in ("respaldo", "ambos"):
         assert _subir(caso, gasto, tipo=Documento.Tipo.TICKET_NO_FISCAL).status_code == 302
         gasto.refresh_from_db()
         assert gasto.estado == EstadoSolicitud.OBSERVADA
@@ -205,8 +226,14 @@ def test_ambos_reenvios_por_http_avisan_una_vez(caso, mailoutbox, por_respaldo):
         assert Aviso.objects.filter(tipo=RESPALDO, origen_gasto_id=documento.pk).count() == 3
         assert not Aviso.objects.filter(tipo=REENVIO).exists()
 
-    assert _reenviar(caso, gasto, por_respaldo=por_respaldo).status_code == 302
-    assert _reenviar(caso, gasto, por_respaldo=por_respaldo).status_code == 409
+    por_respaldo = modo == "respaldo"
+    desde_detalle = modo in ("transferencia", "ambos")
+    assert _reenviar(
+        caso, gasto, por_respaldo=por_respaldo, desde_detalle=desde_detalle
+    ).status_code == 302
+    assert _reenviar(
+        caso, gasto, por_respaldo=por_respaldo, desde_detalle=desde_detalle
+    ).status_code == 409
     gasto.refresh_from_db()
     assert gasto.estado == EstadoSolicitud.PRESENTADA
     subsanacion = gasto.subsanaciones.get()

@@ -54,13 +54,14 @@ from gastos.pendientes_solicitante import (
 )
 from gastos.proyeccion_documental import (
     TIPOS_RESPALDO_COMERCIAL,
-    hay_respaldo_comercial_posterior,
     proyectar_documentos,
     proyectar_respaldos_titular,
 )
 from gastos.queries import visible_expenses
 from gastos.services import (
+    EvidenciaReenvioObservada,
     can_decide_expense,
+    evaluar_evidencia_reenvio_observada,
     evaluar_requisitos_cierre,
     puede_cerrar_solicitud,
     puede_corregir_solicitud,
@@ -73,6 +74,73 @@ from gastos.views_comunes import (
     _marcar_campos_invalidos,
     _url_detalle_gasto,
 )
+
+
+def _resumen_cambios_observada(
+    evidencia: EvidenciaReenvioObservada,
+) -> tuple[dict[str, Any], ...]:
+    """Resume cambios posteriores a la observación sin exponer datos bancarios adicionales."""
+    cambios: list[dict[str, Any]] = []
+    if evidencia.revision_transferencia is not None:
+        rev = evidencia.revision_transferencia
+        detalle = (
+            f"informados (revisión {rev.numero_revision})"
+            if rev.numero_revision == 1
+            else f"actualizados (revisión {rev.numero_revision})"
+        )
+        cambios.append(
+            {
+                "tipo": "transferencia",
+                "titulo": "Datos de transferencia",
+                "detalle": detalle,
+                "fecha": rev.fecha_hora,
+            }
+        )
+    for doc in evidencia.respaldos_comerciales:
+        cambios.append(
+            {
+                "tipo": "respaldo",
+                "titulo": (
+                    "Respaldo comercial reemplazado"
+                    if doc.reemplaza_id is not None
+                    else "Respaldo comercial incorporado"
+                ),
+                "detalle": f"{doc.get_tipo_display()} — {doc.nombre_original}",
+                "fecha": doc.fecha_incorporacion,
+            }
+        )
+    return tuple(cambios)
+
+
+def _borrador_datos_transferencia_conflicto(
+    form: DatosTransferenciaForm | None,
+) -> dict[str, Any] | None:
+    """Arma un borrador de sólo lectura ante 409 sin exponer bancarios de catálogo."""
+    if form is None or not getattr(form, "is_bound", False):
+        return None
+    if getattr(form, "origen_proveedor_frecuente", False):
+        proveedor = (getattr(form, "cleaned_data", None) or {}).get("proveedor_frecuente")
+        if proveedor is None:
+            return None
+        return {
+            "origen_proveedor_frecuente": True,
+            "proveedor_etiqueta": str(proveedor),
+            "titular_nombre": proveedor.nombre,
+            "identificacion": proveedor.identificacion,
+            "cbu_alias": "",
+            "correo_comprobante": "",
+        }
+    datos = {
+        campo: (form.data.get(form.add_prefix(campo)) or "").strip()
+        for campo in ("titular_nombre", "identificacion", "cbu_alias", "correo_comprobante")
+    }
+    if not any(datos.values()):
+        return None
+    return {
+        "origen_proveedor_frecuente": False,
+        "proveedor_etiqueta": "",
+        **datos,
+    }
 
 
 def _solicitud_detail_context(
@@ -622,12 +690,27 @@ def _solicitud_detail_context(
         titular_actor_id=solicitud.solicitante_id,
     )
     puede_corregir = puede_corregir_solicitud(actor, solicitud)
-    puede_reenviar_por_respaldo = (
-        puede_corregir
-        and ultima_decision is not None
-        and ultima_decision.estado_resultante == EstadoSolicitud.OBSERVADA
-        and not any(s.decision_observacion_id == ultima_decision.pk for s in subsanaciones)
-        and hay_respaldo_comercial_posterior(actor, solicitud, ultima_decision.fecha)
+    observacion_vigente = (
+        ultima_decision
+        if (
+            puede_corregir
+            and ultima_decision is not None
+            and ultima_decision.estado_resultante == EstadoSolicitud.OBSERVADA
+            and not any(s.decision_observacion_id == ultima_decision.pk for s in subsanaciones)
+        )
+        else None
+    )
+    evidencia_reenvio_observada = (
+        evaluar_evidencia_reenvio_observada(actor, solicitud, observacion_vigente)
+        if observacion_vigente is not None
+        else EvidenciaReenvioObservada()
+    )
+    puede_reenviar_observada = evidencia_reenvio_observada.puede_reenviar
+    resumen_cambios_observada = _resumen_cambios_observada(evidencia_reenvio_observada)
+    bloqueo_factura_reintegro_observada = (
+        evidencia_reenvio_observada.estado_factura_reintegro
+        if evidencia_reenvio_observada.bloqueada_por_factura_reintegro
+        else None
     )
 
     return {
@@ -707,6 +790,11 @@ def _solicitud_detail_context(
         "detalle_datos_transferencia_con_error": bool(
             detalle_datos_transferencia_con_error
         ),
+        "borrador_datos_transferencia_conflicto": (
+            _borrador_datos_transferencia_conflicto(detalle_datos_transferencia_form)
+            if detalle_datos_transferencia_con_error and not puede_editar_datos
+            else None
+        ),
         "abrir_transferencia": bool(abrir_transferencia) and puede_editar_datos,
         "mostrar_seguimiento_factura": pago_consulta is not None and puede_ver_revision_documental,
         "factura_vigente": factura_vigente,
@@ -726,7 +814,10 @@ def _solicitud_detail_context(
         ),
         "detalle_versiones_actuales": detalle_versiones_actuales,
         "puede_corregir_solicitud": puede_corregir,
-        "puede_reenviar_por_respaldo": puede_reenviar_por_respaldo,
+        "evidencia_reenvio_observada": evidencia_reenvio_observada,
+        "puede_reenviar_observada": puede_reenviar_observada,
+        "resumen_cambios_observada": resumen_cambios_observada,
+        "bloqueo_factura_reintegro_observada": bloqueo_factura_reintegro_observada,
         "es_titular_observada_sin_permiso": (
             solicitud.estado == EstadoSolicitud.OBSERVADA
             and detalle_es_solicitante

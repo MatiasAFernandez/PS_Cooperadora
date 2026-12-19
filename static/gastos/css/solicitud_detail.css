@@ -22,17 +22,18 @@
   box-shadow: var(--shadow-xs);
 }
 
-.solicitud-detalle :is(#respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
+.solicitud-detalle :is(#observacion-solicitud, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
   scroll-margin-top: 24px;
 }
 
-.solicitud-detalle #respaldo-documental:target {
+.solicitud-detalle #respaldo-documental:target,
+.solicitud-detalle #observacion-solicitud:target {
   outline: 2px solid var(--brand-ring);
   outline-offset: 2px;
 }
 
 @media (max-width: 1279px) {
-  .solicitud-detalle :is(#respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
+  .solicitud-detalle :is(#observacion-solicitud, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
     scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
   }
 }
@@ -199,6 +200,48 @@
   padding-bottom: 0;
   margin-bottom: 0.3rem;
   color: inherit;
+}
+
+.solicitud-detalle .sd-observacion-error {
+  margin: 0.65rem 0 0;
+}
+
+.solicitud-detalle .sd-obs-cambios {
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--color-warning-border);
+}
+
+.solicitud-detalle .sd-obs-cambios-titulo {
+  margin: 0;
+}
+
+.solicitud-detalle .sd-obs-cambios-lista {
+  margin: 0.35rem 0 0.45rem;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.solicitud-detalle .sd-obs-cambios-item {
+  line-height: 1.4;
+}
+
+.solicitud-detalle .sd-obs-requisito {
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--color-warning-border);
+}
+
+.solicitud-detalle .sd-obs-anchor-note {
+  margin: -0.35rem 0 0.75rem;
+  color: var(--ink-primary);
+}
+
+.solicitud-detalle .sd-inline-form {
+  display: inline-flex;
+  margin: 0;
 }
 
 .solicitud-detalle .sd-layout {
@@ -781,6 +824,7 @@ html:not([data-ps-copy-init="1"]) .solicitud-detalle .sd-copy-row > .btn-copy {
     width: 100%;
   }
 
+  .solicitud-detalle .sd-actions .sd-inline-form,
   .solicitud-detalle .sd-actions .btn {
     width: 100%;
   }

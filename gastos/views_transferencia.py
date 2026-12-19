@@ -134,18 +134,26 @@ class SolicitudGastoDatosTransferenciaView(View):
             except DatosTransferenciaPermissionDeniedError as exc:
                 raise PermissionDenied(str(exc)) from exc
             except DatosTransferenciaBloqueadaError as exc:
+                solicitud.refresh_from_db()
                 form.add_error(None, str(exc))
                 status = 409
             except DatosTransferenciaInvalidInputError as exc:
                 form.add_error(None, str(exc))
                 status = 400
             else:
-                messages.success(
-                    request,
-                    f"Datos de transferencia guardados como revisión "
-                    f"{revision.numero_revision}. No modifican el pago ni el "
-                    "estado de la solicitud.",
-                )
+                if revision.solicitud.estado == EstadoSolicitud.OBSERVADA:
+                    mensaje_guardado = (
+                        f"Datos de transferencia guardados como revisión "
+                        f"{revision.numero_revision}. La solicitud sigue Observada "
+                        "hasta que confirmes el reenvío."
+                    )
+                else:
+                    mensaje_guardado = (
+                        f"Datos de transferencia guardados como revisión "
+                        f"{revision.numero_revision}. No modifican el pago ni el "
+                        "estado de la solicitud."
+                    )
+                messages.success(request, mensaje_guardado)
                 return redirect(_url_detalle_gasto(solicitud.pk, bandeja=bandeja))
 
         context = _solicitud_detail_context(

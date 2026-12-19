@@ -8,6 +8,7 @@ operaciones bancarias.
 """
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 from django.core.exceptions import ValidationError
@@ -243,6 +244,20 @@ def puede_editar_datos_transferencia(
     if gasto.estado == EstadoSolicitud.RECHAZADA or pago_registrado:
         return False
     return visible_expenses(actor).filter(pk=gasto.pk).exists()
+
+
+def ultima_revision_datos_transferencia_posterior(
+    solicitud: SolicitudGasto, fecha_referencia: datetime
+) -> RevisionDatosTransferencia | None:
+    """Devuelve la última revisión de transferencia del mismo gasto posterior a la fecha."""
+    return (
+        RevisionDatosTransferencia.objects.filter(
+            solicitud_id=solicitud.pk,
+            fecha_hora__gt=fecha_referencia,
+        )
+        .order_by("-numero_revision", "-pk")
+        .first()
+    )
 
 
 def centro_costo_transferencia_por_defecto(solicitud: SolicitudGasto) -> str:

@@ -65,6 +65,9 @@ class SolicitudGastoCorregirView(View):
     """Permite al titular corregir el subconjunto mínimo de una solicitud observada."""
 
     template_name = "gastos/solicitud_corregir_form.html"
+    ACCIONES_REENVIO_DESDE_DETALLE = frozenset(
+        {"reenviar_desde_detalle", "reenviar_por_respaldo"}
+    )
 
     def _solicitud_titular_autorizada(
         self, actor: Any, pk: int
@@ -170,8 +173,8 @@ class SolicitudGastoCorregirView(View):
             return result
         actor = result
 
-        if request.POST.get("accion") == "reenviar_por_respaldo":
-            return self._reenviar_por_respaldo(request, actor, pk)
+        if request.POST.get("accion") in self.ACCIONES_REENVIO_DESDE_DETALLE:
+            return self._reenviar_desde_detalle(request, actor, pk)
 
         solicitud = self._solicitud_titular_autorizada(actor, pk)
         form = CorregirSolicitudGastoForm(request.POST, solicitud=solicitud)
@@ -223,7 +226,7 @@ class SolicitudGastoCorregirView(View):
         )
         return redirect(_url_detalle_gasto(pk, bandeja=_bandeja_param(request)))
 
-    def _reenviar_por_respaldo(
+    def _reenviar_desde_detalle(
         self, request: HttpRequest, actor: Any, pk: int
     ) -> HttpResponse:
         bandeja = _bandeja_param(request)
@@ -233,7 +236,7 @@ class SolicitudGastoCorregirView(View):
                 actor=actor,
                 solicitud_id=pk,
                 expected_version=request.POST.get("version"),
-                reenviar_por_respaldo=True,
+                reenviar_desde_detalle=True,
             )
         except ExpenseNotFoundError as exc:
             raise Http404("Solicitud inexistente o no visible.") from exc
@@ -252,7 +255,7 @@ class SolicitudGastoCorregirView(View):
 
         solicitud = self._solicitud_titular_autorizada(actor, pk)
         context = _solicitud_detail_context(actor, solicitud, bandeja=bandeja)
-        context["error_reenvio_respaldo"] = error
+        context["error_reenvio_observada"] = error
         return render(request, "gastos/solicitud_detail.html", context, status=status)
 
 
@@ -510,10 +513,17 @@ class SolicitudGastoDocumentosView(View):
                     )
                     status = 503
                 else:
-                    messages.success(
-                        request,
-                        "El documento se incorporó. Su revisión se mantiene separada del aporte.",
+                    mensaje_aporte = (
+                        "El documento se incorporó. Su revisión se mantiene separada del aporte."
                     )
+                    if (
+                        solicitud.estado == EstadoSolicitud.OBSERVADA
+                        and solicitud.solicitante_id == actor.subject_id
+                    ):
+                        mensaje_aporte += (
+                            " La solicitud sigue Observada hasta que confirmes el reenvío."
+                        )
+                    messages.success(request, mensaje_aporte)
                     return redirect(
                         _url_detalle_gasto(
                             solicitud.pk,

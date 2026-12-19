@@ -1,6 +1,7 @@
 """Punto de entrada de los servicios de negocio de gastos."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -37,7 +38,10 @@ from gastos.cierre import (
     evaluar_requisitos_cierre,
     puede_cerrar_solicitud,
 )
-from gastos.datos_transferencia import validar_datos_transferencia
+from gastos.datos_transferencia import (
+    ultima_revision_datos_transferencia_posterior,
+    validar_datos_transferencia,
+)
 from gastos.deuda_documental import (
     DeudaDocumentalBloqueoError,
     DeudaDocumentalTitularDTO,
@@ -76,8 +80,10 @@ from gastos.parametros import (
     obtener_parametro_decimal,
 )
 from gastos.proyeccion_documental import (
+    EstadoRespaldoReintegro,
     evaluar_respaldo_vigente_reintegro,
     hay_respaldo_comercial_posterior,
+    respaldos_comerciales_posteriores,
 )
 from gastos.queries import visible_expenses
 from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, registrar_cupo_agotado
@@ -90,6 +96,7 @@ __all__ = [
     "DeudaDocumentalBloqueoError",
     "DeudaDocumentalTitularDTO",
     "EvaluacionCierreDTO",
+    "EvidenciaReenvioObservada",
     "ExpenseError",
     "ExpenseNotFoundError",
     "ExpensePermissionDeniedError",
@@ -122,8 +129,10 @@ __all__ = [
     "corregir_solicitud_gasto",
     "crear_solicitud_gasto",
     "decide_expense",
+    "evaluar_evidencia_reenvio_observada",
     "evaluar_mora_gastos_en_lote",
     "evaluar_requisitos_cierre",
+    "hay_respaldo_comercial_posterior",
     "limite_mora_gastos",
     "obtener_base_imponible_atp",
     "obtener_deuda_documental_por_titular",
@@ -755,6 +764,80 @@ def obtener_observacion_pendiente(solicitud: SolicitudGasto) -> DecisionGasto | 
     return ultima_decision
 
 
+@dataclass(frozen=True, slots=True)
+class EvidenciaReenvioObservada:
+    """Evidencia posterior a la observación vigente para reenviar sin editar datos básicos."""
+
+    observacion: DecisionGasto | None = None
+    revision_transferencia: RevisionDatosTransferencia | None = None
+    respaldos_comerciales: tuple[Documento, ...] = ()
+    estado_factura_reintegro: EstadoRespaldoReintegro | None = None
+
+    @property
+    def tiene_transferencia(self) -> bool:
+        return self.revision_transferencia is not None
+
+    @property
+    def tiene_respaldo(self) -> bool:
+        return bool(self.respaldos_comerciales)
+
+    @property
+    def tiene_evidencia(self) -> bool:
+        return self.tiene_transferencia or self.tiene_respaldo
+
+    @property
+    def bloqueada_por_factura_reintegro(self) -> bool:
+        return (
+            self.estado_factura_reintegro is not None
+            and not self.estado_factura_reintegro.valido_para_subsanar
+        )
+
+    @property
+    def puede_reenviar(self) -> bool:
+        return (
+            self.observacion is not None
+            and self.tiene_evidencia
+            and not self.bloqueada_por_factura_reintegro
+        )
+
+
+def evaluar_evidencia_reenvio_observada(
+    actor: Any,
+    solicitud: SolicitudGasto,
+    observacion: DecisionGasto | None = None,
+    *,
+    bloquear: bool = False,
+) -> EvidenciaReenvioObservada:
+    """Evalúa evidencia posterior a la observación vigente para reenviar desde el detalle.
+
+    Comparte el criterio entre la vista de detalle y ``corregir_solicitud_gasto`` bajo
+    bloqueo. Admite una revisión de transferencia del mismo gasto posterior a la
+    observación vigente, un respaldo comercial vigente y válido posterior, o ambos.
+    En ``REINTEGRO`` comprueba además que exista una factura del proveedor vigente
+    aceptada o pendiente de revisión.
+    """
+    if observacion is None:
+        observacion = obtener_observacion_pendiente(solicitud)
+    if observacion is None:
+        return EvidenciaReenvioObservada()
+
+    estado_factura = (
+        evaluar_respaldo_vigente_reintegro(solicitud, bloquear=bloquear)
+        if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+        else None
+    )
+    revision_transferencia = ultima_revision_datos_transferencia_posterior(
+        solicitud, observacion.fecha
+    )
+    respaldos = respaldos_comerciales_posteriores(actor, solicitud, observacion.fecha)
+    return EvidenciaReenvioObservada(
+        observacion=observacion,
+        revision_transferencia=revision_transferencia,
+        respaldos_comerciales=respaldos,
+        estado_factura_reintegro=estado_factura,
+    )
+
+
 def _validar_centro_costo_subsanacion(
     centro_costo: Any,
     centro_actual_id: int | None,
@@ -834,9 +917,10 @@ def corregir_solicitud_gasto(
     concepto: Any = None,
     monto_estimado: Any = None,
     centro_costo: Any = None,
+    reenviar_desde_detalle: bool = False,
     reenviar_por_respaldo: bool = False,
 ) -> SolicitudGasto:
-    """Subsanación atómica por el titular, con edición de datos o aporte documental."""
+    """Subsanación atómica por el titular, con edición básica o evidencia desde el detalle."""
     if actor is None:
         raise ExpensePermissionDeniedError("Se requiere un actor autenticado.")
 
@@ -878,7 +962,8 @@ def corregir_solicitud_gasto(
     monto_anterior = solicitud.monto_estimado
     centro_anterior_id = solicitud.centro_costo_id
     campos = ["estado", "version"]
-    if not reenviar_por_respaldo:
+    es_reenvio_desde_detalle = bool(reenviar_desde_detalle or reenviar_por_respaldo)
+    if not es_reenvio_desde_detalle:
         solicitud.concepto, solicitud.monto_estimado, solicitud.centro_costo = (
             _validar_datos_subsanacion(solicitud, concepto, monto_estimado, centro_costo)
         )
@@ -889,22 +974,29 @@ def corregir_solicitud_gasto(
             f"Conflicto de concurrencia: versión esperada {version_int}, "
             f"actual en BD {solicitud.version}."
         )
-    if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO:
+    if es_reenvio_desde_detalle:
+        evidencia = evaluar_evidencia_reenvio_observada(
+            actor, solicitud, ultima_decision, bloquear=True
+        )
+        if evidencia.bloqueada_por_factura_reintegro:
+            raise InvalidSubsanacionInputError(
+                evidencia.estado_factura_reintegro.mensaje_error
+            )
+        if not evidencia.tiene_evidencia:
+            raise InvalidTransitionError(
+                "Actualizá los datos de transferencia o cargá o reemplazá un respaldo "
+                "comercial válido posterior a la observación para reenviar."
+            )
+    elif solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO:
         estado_factura = evaluar_respaldo_vigente_reintegro(solicitud, bloquear=True)
         if not estado_factura.valido_para_subsanar:
             raise InvalidSubsanacionInputError(estado_factura.mensaje_error)
-    if reenviar_por_respaldo and not hay_respaldo_comercial_posterior(
-        actor, solicitud, ultima_decision.fecha
-    ):
-        raise InvalidTransitionError(
-            "Cargá o reemplazá un respaldo comercial posterior a la observación para reenviar."
-        )
 
     solicitud.estado = EstadoSolicitud.PRESENTADA
     solicitud.version += 1
     solicitud.save(update_fields=campos)
 
-    if not reenviar_por_respaldo:
+    if not es_reenvio_desde_detalle:
         tramite_base = solicitud.tramite_base
         centro_nuevo = solicitud.centro_costo
         nuevo_codigo = centro_nuevo.codigo[:50] if centro_nuevo else None
