@@ -223,6 +223,18 @@
     border-bottom: 1px solid var(--border-hairline);
 }
 
+.facturacion .fd-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+
+.facturacion .fd-inline-action-form {
+    display: inline-flex;
+    margin: 0;
+}
+
 .facturacion .fd-h2 {
     margin: 0;
     color: var(--ink-strong);
@@ -862,6 +874,135 @@
     font-size: var(--text-xs);
 }
 
+/* Vinculación de comprobantes desde Xubio (#253) */
+.facturacion .fac-xubio-card {
+    margin: 0 0 16px;
+}
+
+.facturacion .fac-xubio-card .message > p {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.facturacion .fac-xubio-pills {
+    margin-bottom: 0;
+}
+
+.facturacion .fac-xubio-lookup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.facturacion .fac-xubio-lookup-field {
+    flex: 1 1 240px;
+    margin: 0;
+    min-width: 0;
+}
+
+.facturacion .fac-xubio-lookup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 23px;
+}
+
+.facturacion .fac-xubio-busqueda {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-hairline);
+}
+
+.facturacion .fac-xubio-busqueda > summary {
+    padding: 4px 6px;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: var(--ink-strong);
+}
+
+.facturacion .fac-xubio-busqueda-body {
+    padding-top: 10px;
+}
+
+.facturacion .fac-xubio-date-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 10px 12px;
+    margin-bottom: 12px;
+}
+
+.facturacion .fac-xubio-date-form .form-group {
+    margin: 0;
+    min-width: 0;
+}
+
+.facturacion .fac-xubio-list-wrap {
+    margin-top: 8px;
+}
+
+.facturacion .fac-xubio-list-table tbody tr:hover {
+    cursor: default;
+}
+
+.facturacion .fac-xubio-compare-wrap {
+    margin-bottom: 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--bg-surface);
+}
+
+.facturacion .fac-xubio-compare {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+}
+
+.facturacion .fac-xubio-compare th,
+.facturacion .fac-xubio-compare td {
+    padding: 9px 12px;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border-hairline);
+    overflow-wrap: anywhere;
+}
+
+.facturacion .fac-xubio-compare tbody tr:last-child th,
+.facturacion .fac-xubio-compare tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.facturacion .fac-xubio-compare tbody th {
+    width: 28%;
+    background: var(--bg-surface-muted);
+    color: var(--ink-muted);
+    font-weight: var(--font-medium);
+}
+
+.facturacion .fac-xubio-compare td .fac-field-help {
+    display: block;
+    margin-top: 2px;
+}
+
+.facturacion .fac-xubio-compare td .badge {
+    margin-left: 4px;
+    vertical-align: middle;
+}
+
+.facturacion .fac-xubio-bloqueos {
+    margin-top: 12px;
+    margin-bottom: 0;
+}
+
+.facturacion .fac-xubio-confirm-form {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-hairline);
+}
+
 /* Responsive */
 @media (max-width: 720px) {
     .facturacion .fd-header-side {
@@ -874,8 +1015,14 @@
     }
 
     .facturacion .fac-form-fields,
-    .facturacion .fd-envio-grid {
+    .facturacion .fd-envio-grid,
+    .facturacion .fac-xubio-date-form {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .facturacion .fac-xubio-lookup-actions {
+        padding-top: 0;
+        width: 100%;
     }
 }
 
@@ -895,12 +1042,80 @@
 
     .facturacion .fd-action-row .btn,
     .facturacion .fd-record-actions .btn,
+    .facturacion .fd-record-actions .fd-inline-action-form,
+    .facturacion .fd-head-actions .btn,
+    .facturacion .fac-xubio-lookup-actions .btn,
+    .facturacion .fac-xubio-date-submit .btn,
     .facturacion .fac-form-actions .btn {
         flex: 1 1 auto;
     }
 
+    .facturacion .fd-record-actions .fd-inline-action-form .btn {
+        width: 100%;
+    }
+
     .facturacion .fac-form {
         padding: 16px;
+    }
+
+    .facturacion .fac-xubio-compare thead,
+    .facturacion .fac-xubio-list-table thead {
+        display: none;
+    }
+
+    .facturacion .fac-xubio-list-wrap {
+        overflow-x: hidden;
+    }
+
+    .facturacion .fac-xubio-compare,
+    .facturacion .fac-xubio-compare tbody,
+    .facturacion .fac-xubio-compare tr,
+    .facturacion .fac-xubio-compare tbody th,
+    .facturacion .fac-xubio-compare td,
+    .facturacion .fac-xubio-list-table,
+    .facturacion .fac-xubio-list-table tbody,
+    .facturacion .fac-xubio-list-table tr,
+    .facturacion .fac-xubio-list-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .facturacion .fac-xubio-compare tr,
+    .facturacion .fac-xubio-list-table tr {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .facturacion .fac-xubio-compare tbody th {
+        width: 100%;
+        padding: 0 0 6px;
+        border-bottom: 0;
+        background: transparent;
+        color: var(--ink-strong);
+        font-weight: var(--font-semibold);
+        overflow-wrap: break-word;
+    }
+
+    .facturacion .fac-xubio-compare td,
+    .facturacion .fac-xubio-list-table td {
+        padding: 3px 0;
+        border-bottom: 0;
+    }
+
+    .facturacion .fac-xubio-compare td::before,
+    .facturacion .fac-xubio-list-table td::before {
+        content: attr(data-label) ": ";
+        color: var(--ink-muted);
+        font-size: var(--text-xs);
+        font-weight: var(--font-medium);
+    }
+
+    .facturacion .fac-xubio-list-table td[data-label="Acción"] {
+        padding-top: 8px;
+    }
+
+    .facturacion .fac-xubio-list-table td[data-label="Acción"]::before {
+        content: "";
     }
 }
 

@@ -1,0 +1,518 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}Vincular desde Xubio — Solicitud #{{ solicitud.numero_visible }} — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Vincular desde Xubio — Solicitud #{{ solicitud.numero_visible }} — Cooperadora UTN FRRe{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-subpage">
+    {% url 'facturacion:detalle' solicitud.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+
+    <header class="fac-page-head">
+        <div class="ayuda-contextual-titulo">
+            <h1>Vincular comprobante desde Xubio</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-vincular-xubio" etiqueta="cómo funciona la vinculación desde Xubio" texto="Consulta un comprobante ya emitido en Xubio en modo sólo lectura para compararlo con la solicitud antes de confirmarlo. Nunca emite facturas, no acredita cobros ni cierra el trámite automáticamente." only %}
+        </div>
+        <p class="fac-page-subtitle">Solicitud <span class="font-tabular">#{{ solicitud.numero_visible }}</span> · {{ solicitud.nombre_receptor }}</p>
+    </header>
+
+    <section class="card fac-context-card" aria-labelledby="titulo-contexto-solicitud">
+        <div class="fd-card-head">
+            <h2 id="titulo-contexto-solicitud" class="fd-h2">Datos de la solicitud destino</h2>
+            {% include "facturacion/estado.html" with estado=solicitud.estado_seguimiento only %}
+        </div>
+        <dl class="kv-list">
+            <div>
+                <dt>CUIT / CUIL del receptor</dt>
+                <dd class="font-mono">{{ solicitud.cuit_receptor|cuit }}</dd>
+            </div>
+            <div>
+                <dt>Importe solicitado</dt>
+                <dd class="font-tabular">{{ solicitud.importe_factura|ars }}</dd>
+            </div>
+            <div>
+                <dt>Solicitante</dt>
+                <dd class="fd-break">{{ solicitud.nombre_solicitante }} ({{ solicitud.correo_solicitante }})</dd>
+            </div>
+            {% if factura_vigente %}
+            <div>
+                <dt>Factura vigente</dt>
+                <dd>{{ factura_vigente.identificacion }} · <span class="font-tabular">{{ factura_vigente.importe|ars }}</span></dd>
+            </div>
+            {% endif %}
+        </dl>
+    </section>
+
+    {% if errores_generales or errores_campos %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá el resultado antes de continuar</strong>
+        <ul>
+            {% for error in errores_generales %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% if errores_campos.transaccion_id %}
+            <li><a href="#id_transaccion_id">ID de transacción en Xubio: {{ errores_campos.transaccion_id|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.confirmar_diferencia_importe %}
+            <li><a href="#id_confirmar_diferencia_importe">{{ errores_campos.confirmar_diferencia_importe|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.motivo_diferencia %}
+            <li><a href="#id_motivo_diferencia">Motivo de la diferencia de importe: {{ errores_campos.motivo_diferencia|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.confirmar_enlace_manual %}
+            <li><a href="#id_confirmar_enlace_manual">{{ errores_campos.confirmar_enlace_manual|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.aceptar_respaldo %}
+            <li><a href="#id_aceptar_respaldo">{{ errores_campos.aceptar_respaldo|join:" " }}</a></li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if error_pdf_reintentable %}
+    <section class="card fac-xubio-card" aria-labelledby="titulo-recuperar-fallo-pdf">
+        <div class="fd-card-head">
+            <h2 id="titulo-recuperar-fallo-pdf" class="fd-h2">Falló la descarga del PDF desde Xubio</h2>
+        </div>
+        <p class="fd-muted fd-mb-sm">No se guardó ningún registro ni documento vacío. Podés reintentar la descarga o confirmar guardando la vinculación sin archivo para reintentar después desde el detalle.</p>
+        <form method="post" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="transaccion_id" value="{{ transaccion_id_valor }}">
+            <input type="hidden" name="revision" value="{{ revision_solicitud }}">
+            {% if valores_confirmacion.confirmar_diferencia_importe %}
+            <input type="hidden" name="confirmar_diferencia_importe" value="on">
+            {% endif %}
+            {% if valores_confirmacion.motivo_diferencia %}
+            <input type="hidden" name="motivo_diferencia" value="{{ valores_confirmacion.motivo_diferencia }}">
+            {% endif %}
+            {% if valores_confirmacion.confirmar_enlace_manual %}
+            <input type="hidden" name="confirmar_enlace_manual" value="on">
+            {% endif %}
+            <input type="hidden" name="recuperar_pdf" value="on">
+            {% if valores_confirmacion.aceptar_respaldo %}
+            <input type="hidden" name="aceptar_respaldo" value="on">
+            {% endif %}
+            <div class="form-group">
+                <label class="fac-checkbox-card" for="id_guardar_sin_pdf_reintento">
+                    <input type="checkbox" id="id_guardar_sin_pdf_reintento" name="guardar_sin_pdf_si_falla" value="on" checked>
+                    <span class="fac-checkbox-copy">
+                        <span class="fac-checkbox-title">Si vuelve a fallar la descarga del PDF, guardar la vinculación sin archivo (pendiente de reintento)</span>
+                        <span class="fac-field-help">Conserva el vínculo técnico con Xubio sin crear un documento vacío y habilita el botón de reintento en el detalle.</span>
+                    </span>
+                </label>
+            </div>
+            <div class="fac-form-actions">
+                <button type="submit" class="btn btn-primary">Reintentar y confirmar vinculación</button>
+                <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+    {% endif %}
+
+    <section class="card fac-xubio-card" aria-labelledby="titulo-paso-1">
+        <div class="fd-card-head">
+            <h2 id="titulo-paso-1" class="fd-h2">Paso 1 · Consultar comprobante en Xubio</h2>
+        </div>
+
+        <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-lookup">
+            <div class="form-group fac-xubio-lookup-field">
+                <label for="id_transaccion_id">ID de transacción en Xubio</label>
+                <input
+                    type="text"
+                    id="id_transaccion_id"
+                    name="transaccion_id"
+                    value="{{ transaccion_id_valor }}"
+                    inputmode="numeric"
+                    pattern="[0-9]+"
+                    autocomplete="off"
+                    placeholder="Ej.: 9001001"
+                    required
+                    {% if errores_campos.transaccion_id %}aria-invalid="true" aria-describedby="id_transaccion_id_error id_transaccion_id_help"{% else %}aria-describedby="id_transaccion_id_help"{% endif %}
+                >
+                <small id="id_transaccion_id_help">Sólo lectura: muestra los datos de Xubio frente a la solicitud sin guardar cambios.</small>
+                {% if errores_campos.transaccion_id %}
+                <div id="id_transaccion_id_error" class="fac-field-error" role="alert">{{ errores_campos.transaccion_id|join:" " }}</div>
+                {% endif %}
+            </div>
+            <div class="fac-xubio-lookup-actions">
+                <button type="submit" class="btn {% if diagnostico_candidato %}btn-secondary{% else %}btn-primary{% endif %}">Consultar comprobante</button>
+                {% if not diagnostico_candidato %}
+                <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                {% endif %}
+            </div>
+        </form>
+
+        <details class="ui-details fac-xubio-busqueda"{% if busqueda_ejecutada or fecha_desde or fecha_hasta %} open{% endif %}>
+            <summary>
+                <span>Buscar comprobantes por rango de fechas <span class="field-optional">(Opcional)</span></span>
+            </summary>
+            <div class="fac-xubio-busqueda-body">
+                <p class="fac-field-help fd-mb-sm">Consultá un listado acotado de Xubio para elegir un comprobante en un clic. Los totales definitivos se verifican al abrir la vista previa del candidato.</p>
+                <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-date-form">
+                    <input type="hidden" name="buscar" value="1">
+                    <div class="form-group">
+                        <label for="id_fecha_desde">Fecha desde <span class="field-optional">(Opcional)</span></label>
+                        <input type="date" id="id_fecha_desde" name="fecha_desde" value="{{ fecha_desde }}">
+                    </div>
+                    <div class="form-group">
+                        <label for="id_fecha_hasta">Fecha hasta <span class="field-optional">(Opcional)</span></label>
+                        <input type="date" id="id_fecha_hasta" name="fecha_hasta" value="{{ fecha_hasta }}">
+                    </div>
+                    <div class="fac-xubio-date-submit">
+                        <button type="submit" class="btn btn-secondary">Buscar en Xubio</button>
+                    </div>
+                </form>
+
+                {% if listado_xubio is not None %}
+                    {% if listado_xubio %}
+                    <div class="table-container fac-xubio-list-wrap">
+                        <table class="table-dense fac-xubio-list-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">ID</th>
+                                    <th scope="col">Comprobante</th>
+                                    <th scope="col">Fecha</th>
+                                    <th scope="col">Receptor</th>
+                                    <th scope="col">Importe</th>
+                                    <th scope="col">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in listado_xubio %}
+                                <tr>
+                                    <td data-label="ID" class="font-tabular font-mono nowrap">{{ item.transaccion_id }}</td>
+                                    <td data-label="Comprobante">
+                                        <strong>{{ item.tipo_texto }}</strong>
+                                        <span class="font-mono nowrap">{{ item.numero_documento }}</span>
+                                    </td>
+                                    <td data-label="Fecha" class="font-tabular nowrap">{{ item.fecha }}</td>
+                                    <td data-label="Receptor" class="fd-break">{{ item.nombre_cliente }}</td>
+                                    <td data-label="Importe" class="font-tabular nowrap">
+                                        {% if item.importe is not None %}{{ item.importe|ars }}{% else %}—{% endif %}
+                                    </td>
+                                    <td data-label="Acción">
+                                        {% if item.admitido %}
+                                        <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?transaccion_id={{ item.transaccion_id }}">Revisar candidato</a>
+                                        {% else %}
+                                        <span class="badge badge-neutral">No admitido</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="fd-muted">No se encontraron comprobantes en Xubio para el rango indicado.</p>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </details>
+    </section>
+
+    {% if diagnostico_candidato %}
+    {% with cand=diagnostico_candidato.candidato %}
+    <section class="card fac-xubio-card" aria-labelledby="titulo-paso-2">
+        <div class="fd-card-head">
+            <h2 id="titulo-paso-2" class="fd-h2">Paso 2 · Vista previa y confirmación</h2>
+            <div class="fd-record-pills fac-xubio-pills">
+                {% if diagnostico_candidato.estado_local == "NUEVO" %}
+                <span class="badge badge-info">{{ diagnostico_candidato.estado_local_mostrado }}</span>
+                {% elif diagnostico_candidato.estado_local == "COINCIDE_MANUAL_MISMA_SOLICITUD" %}
+                <span class="badge badge-warning">{{ diagnostico_candidato.estado_local_mostrado }}</span>
+                {% elif diagnostico_candidato.estado_local == "YA_VINCULADO_MISMA_SOLICITUD" %}
+                <span class="badge badge-success">{{ diagnostico_candidato.estado_local_mostrado }}</span>
+                {% else %}
+                <span class="badge badge-error">{{ diagnostico_candidato.estado_local_mostrado }}</span>
+                {% endif %}
+
+                {% if cand.tiene_cae %}
+                <span class="badge badge-success">CAE informado</span>
+                {% elif diagnostico_candidato.sin_cae_permitido %}
+                <span class="badge badge-warning">Sin CAE (ensayo)</span>
+                {% else %}
+                <span class="badge badge-error">Sin CAE</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="fac-xubio-compare-wrap">
+            <table class="fac-xubio-compare">
+                <thead>
+                    <tr>
+                        <th scope="col">Dato</th>
+                        <th scope="col">Solicitud #{{ solicitud.numero_visible }}</th>
+                        <th scope="col">Comprobante en Xubio</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">Comprobante</th>
+                        <td data-label="Solicitud">
+                            {% if factura_vigente %}
+                                {{ factura_vigente.identificacion }}
+                            {% else %}
+                                Sin factura registrada
+                            {% endif %}
+                        </td>
+                        <td data-label="Xubio">
+                            <strong>{{ diagnostico_candidato.tipo_mostrado }} {{ cand.numero_documento }}</strong>
+                            <span class="fac-field-help">ID técnico <span class="font-mono font-tabular">{{ cand.transaccion_id }}</span></span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">CUIT / CUIL del receptor</th>
+                        <td data-label="Solicitud" class="font-mono">{{ solicitud.cuit_receptor|cuit }}</td>
+                        <td data-label="Xubio">
+                            {% if cand.cuit_receptor_xubio %}
+                                <span class="font-mono">{{ cand.cuit_receptor_xubio|cuit }}</span>
+                            {% else %}
+                                <span>Sin CUIT / CUIL (Consumidor Final)</span>
+                            {% endif %}
+                            {% if cand.cuit_receptor_xubio == solicitud.cuit_receptor %}
+                                <span class="badge badge-success">Coincide</span>
+                            {% else %}
+                                <span class="badge badge-error">No coincide</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Receptor</th>
+                        <td data-label="Solicitud" class="fd-break">{{ solicitud.nombre_receptor }}</td>
+                        <td data-label="Xubio" class="fd-break">
+                            {{ cand.nombre_receptor_xubio|default:"—" }}
+                            {% if cand.categoria_fiscal_xubio %}<span class="fac-field-help">{{ cand.categoria_fiscal_xubio }}</span>{% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Importe</th>
+                        <td data-label="Solicitud" class="font-tabular">{{ solicitud.importe_factura|ars }}</td>
+                        <td data-label="Xubio" class="font-tabular">
+                            <strong>{{ cand.importe|ars }}</strong>
+                            {% if diagnostico_candidato.tiene_diferencia_importe %}
+                                <span class="badge badge-warning">Diferencia {{ diagnostico_candidato.diferencia_importe|ars }}</span>
+                            {% elif cand.tipo == "FACTURA" %}
+                                <span class="badge badge-success">Coincide</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Moneda</th>
+                        <td data-label="Solicitud">ARS</td>
+                        <td data-label="Xubio">
+                            {{ cand.moneda_codigo }}
+                            {% if cand.moneda_codigo == "ARS" %}
+                                <span class="badge badge-success">Admitida</span>
+                            {% else %}
+                                <span class="badge badge-error">No admitida</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Emisor (CUIT / CUIL)</th>
+                        <td data-label="Solicitud">{% if factura_vigente %}<span class="font-mono">{{ factura_vigente.cuit_emisor|cuit }}</span>{% else %}Emisor institucional{% endif %}</td>
+                        <td data-label="Xubio" class="font-mono">{{ cand.cuit_emisor|cuit }}</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Fecha de emisión</th>
+                        <td data-label="Solicitud">—</td>
+                        <td data-label="Xubio" class="font-tabular">{{ cand.fecha_emision|date:"d/m/Y" }}</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Autorización fiscal (CAE)</th>
+                        <td data-label="Solicitud">Requerida salvo entorno de ensayo</td>
+                        <td data-label="Xubio">
+                            {% if cand.cae %}
+                                <span class="font-mono font-tabular">{{ cand.cae }}</span>
+                                {% if cand.cae_vencimiento %}<span class="fac-field-help font-tabular">Vto. {{ cand.cae_vencimiento|date:"d/m/Y" }}</span>{% endif %}
+                            {% else %}
+                                <span>Sin CAE</span>
+                            {% endif %}
+                            {% if cand.punto_venta_electronico is True %}
+                                <span class="fac-field-help">Punto de venta electrónico en Xubio</span>
+                            {% elif cand.punto_venta_electronico is False %}
+                                <span class="fac-field-help">Punto de venta no electrónico en Xubio</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% if cand.external_id %}
+                    <tr>
+                        <th scope="row">Referencia externa</th>
+                        <td data-label="Solicitud">—</td>
+                        <td data-label="Xubio" class="font-mono fd-break">{{ cand.external_id }}</td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if diagnostico_candidato.bloqueos %}
+        <div class="form-error-summary fac-xubio-bloqueos" role="alert">
+            <strong>No se puede vincular este comprobante</strong>
+            <ul>
+                {% for bloqueo in diagnostico_candidato.bloqueos %}
+                <li>{{ bloqueo.mensaje }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        <div class="fac-form-actions">
+            <a class="btn btn-secondary" href="#id_transaccion_id">Consultar otro comprobante</a>
+        </div>
+        {% elif diagnostico_candidato.ya_vinculado %}
+        <div class="message message-info fd-notice-top" role="status">
+            <p>Este comprobante de Xubio ya está vinculado a esta solicitud.</p>
+        </div>
+        {% elif diagnostico_candidato.puede_confirmar %}
+            {% if diagnostico_candidato.sin_cae_permitido %}
+            <div class="message message-warning fd-notice-top" role="status">
+                <p>Este comprobante no tiene CAE informado. Sólo se admite porque la configuración de este entorno habilita comprobantes sin CAE para ensayos.</p>
+            </div>
+            {% endif %}
+
+            <form method="post" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-confirm-form">
+                {% csrf_token %}
+                <input type="hidden" name="transaccion_id" value="{{ cand.transaccion_id }}">
+                <input type="hidden" name="revision" value="{{ diagnostico_candidato.revision_solicitud }}">
+
+                {% if diagnostico_candidato.requiere_confirmacion_diferencia %}
+                <div class="message message-warning fd-mb-sm" role="status">
+                    <p>El importe en Xubio (<strong class="font-tabular nowrap">{{ cand.importe|ars }}</strong>) difiere del importe solicitado (<strong class="font-tabular nowrap">{{ solicitud.importe_factura|ars }}</strong>) en <strong class="font-tabular nowrap">{{ diagnostico_candidato.diferencia_importe|ars }}</strong>. Para continuar, confirmá la diferencia e indicá el motivo.</p>
+                </div>
+                <div class="form-group">
+                    <label class="fac-checkbox-card" for="id_confirmar_diferencia_importe">
+                        <input
+                            type="checkbox"
+                            id="id_confirmar_diferencia_importe"
+                            name="confirmar_diferencia_importe"
+                            value="on"
+                            {% if valores_confirmacion.confirmar_diferencia_importe %}checked{% endif %}
+                            {% if errores_campos.confirmar_diferencia_importe %}aria-invalid="true" aria-describedby="id_confirmar_diferencia_importe_error"{% endif %}
+                        >
+                        <span class="fac-checkbox-copy">
+                            <span class="fac-checkbox-title">Confirmo vincular el comprobante con esta diferencia de importe</span>
+                            <span class="fac-field-help">El seguimiento financiero y el cierre se evaluarán sobre el importe real del comprobante ({{ cand.importe|ars }}).</span>
+                        </span>
+                    </label>
+                    {% if errores_campos.confirmar_diferencia_importe %}
+                    <div id="id_confirmar_diferencia_importe_error" class="fac-field-error" role="alert">{{ errores_campos.confirmar_diferencia_importe|join:" " }}</div>
+                    {% endif %}
+                </div>
+                <div class="form-group">
+                    <label for="id_motivo_diferencia">Motivo de la diferencia de importe</label>
+                    <textarea
+                        id="id_motivo_diferencia"
+                        name="motivo_diferencia"
+                        rows="3"
+                        maxlength="2000"
+                        required
+                        placeholder="Explicá por qué el comprobante emitido tiene un importe distinto al solicitado."
+                        {% if errores_campos.motivo_diferencia %}aria-invalid="true" aria-describedby="id_motivo_diferencia_error"{% endif %}
+                    >{{ valores_confirmacion.motivo_diferencia }}</textarea>
+                    {% if errores_campos.motivo_diferencia %}
+                    <div id="id_motivo_diferencia_error" class="fac-field-error" role="alert">{{ errores_campos.motivo_diferencia|join:" " }}</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if diagnostico_candidato.requiere_confirmacion_enlace_manual %}
+                <div class="message message-info fd-mb-sm" role="status">
+                    <p>Esta solicitud ya tiene un registro manual con la misma numeración fiscal. Al confirmar, se asociará el vínculo técnico de Xubio sin crear una segunda factura{% if not diagnostico_candidato.comprobante_local_tiene_pdf %} y, si descargás el PDF, se incorporará como primer respaldo trazable{% endif %}.</p>
+                </div>
+                <div class="form-group">
+                    <label class="fac-checkbox-card" for="id_confirmar_enlace_manual">
+                        <input
+                            type="checkbox"
+                            id="id_confirmar_enlace_manual"
+                            name="confirmar_enlace_manual"
+                            value="on"
+                            {% if valores_confirmacion.confirmar_enlace_manual %}checked{% endif %}
+                            {% if errores_campos.confirmar_enlace_manual %}aria-invalid="true" aria-describedby="id_confirmar_enlace_manual_error"{% endif %}
+                        >
+                        <span class="fac-checkbox-copy">
+                            <span class="fac-checkbox-title">Confirmo enlazar este comprobante con el registro manual existente</span>
+                            <span class="fac-field-help">Conserva la identidad fiscal y la trazabilidad sin duplicar la factura.</span>
+                        </span>
+                    </label>
+                    {% if errores_campos.confirmar_enlace_manual %}
+                    <div id="id_confirmar_enlace_manual_error" class="fac-field-error" role="alert">{{ errores_campos.confirmar_enlace_manual|join:" " }}</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if diagnostico_candidato.requiere_confirmacion_enlace_manual and diagnostico_candidato.comprobante_local_tiene_pdf %}
+                <div class="message message-info fd-mb-sm" role="status">
+                    <p>El registro manual ya cuenta con un PDF vinculado; sólo se asociará la identificación técnica de Xubio sin duplicar archivos.</p>
+                </div>
+                {% elif puede_incorporar_documentos %}
+                <div class="form-group">
+                    <label class="fac-checkbox-card" for="id_recuperar_pdf">
+                        <input
+                            type="checkbox"
+                            id="id_recuperar_pdf"
+                            name="recuperar_pdf"
+                            value="on"
+                            {% if valores_confirmacion.recuperar_pdf %}checked{% endif %}
+                        >
+                        <span class="fac-checkbox-copy">
+                            <span class="fac-checkbox-title">Recuperar y guardar el PDF privado desde Xubio</span>
+                            <span class="fac-field-help">Descarga el archivo en servidor y lo guarda en el módulo de documentos privados. Sin marcar, el comprobante se vincula sin PDF.</span>
+                        </span>
+                    </label>
+                </div>
+                <div class="form-group">
+                    <label class="fac-checkbox-card" for="id_guardar_sin_pdf_si_falla">
+                        <input
+                            type="checkbox"
+                            id="id_guardar_sin_pdf_si_falla"
+                            name="guardar_sin_pdf_si_falla"
+                            value="on"
+                            {% if valores_confirmacion.guardar_sin_pdf_si_falla %}checked{% endif %}
+                        >
+                        <span class="fac-checkbox-copy">
+                            <span class="fac-checkbox-title">Si falla la descarga del PDF, guardar igual la vinculación para reintentar después <span class="field-optional">(Opcional)</span></span>
+                            <span class="fac-field-help">Deja el vínculo en estado pendiente de reintento sin crear un documento vacío.</span>
+                        </span>
+                    </label>
+                </div>
+                    {% if puede_aceptar %}
+                    <div class="form-group">
+                        <label class="fac-checkbox-card" for="id_aceptar_respaldo">
+                            <input
+                                type="checkbox"
+                                id="id_aceptar_respaldo"
+                                name="aceptar_respaldo"
+                                value="on"
+                                {% if valores_confirmacion.aceptar_respaldo %}checked{% endif %}
+                                {% if errores_campos.aceptar_respaldo %}aria-invalid="true" aria-describedby="id_aceptar_respaldo_error"{% endif %}
+                            >
+                            <span class="fac-checkbox-copy">
+                                <span class="fac-checkbox-title">Revisé el comprobante y doy conformidad al PDF descargado <span class="field-optional">(Opcional)</span></span>
+                                <span class="fac-field-help">Guarda la conformidad documental a tu nombre (el PDF queda aceptado). Sin marcar, el PDF queda pendiente de revisión.</span>
+                            </span>
+                        </label>
+                        {% if errores_campos.aceptar_respaldo %}
+                        <div id="id_aceptar_respaldo_error" class="fac-field-error" role="alert">{{ errores_campos.aceptar_respaldo|join:" " }}</div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                {% else %}
+                <div class="message message-info fd-mb-sm" role="status">
+                    <p>Tu cuenta puede vincular el comprobante sin incorporar archivos. El PDF podrá recuperarse después desde el detalle por una cuenta autorizada.</p>
+                </div>
+                {% endif %}
+
+                <p class="fac-field-help">Vincular el comprobante desde Xubio no acredita cobros, no envía correos ni cierra la solicitud automáticamente.</p>
+
+                <div class="fac-form-actions">
+                    <button type="submit" class="btn btn-primary">Confirmar vinculación</button>
+                    <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                </div>
+            </form>
+        {% endif %}
+    </section>
+    {% endwith %}
+    {% endif %}
+</div>
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endblock %}

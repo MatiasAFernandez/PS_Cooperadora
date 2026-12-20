@@ -10,6 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 from facturacion.integraciones.xubio import XubioClienteLectura, XubioError
 from facturacion.integraciones.xubio_normalizacion import (
     PuntoVentaXubio,
+    extraer_cuit_raw,
     normalizar_cliente,
     normalizar_comprobante_venta,
     normalizar_punto_venta,
@@ -124,7 +125,7 @@ class Command(BaseCommand):
         cliente_norm = None
         raw_cliente = comprobante_raw.get("cliente")
         if isinstance(raw_cliente, Mapping):
-            cuit_actual = raw_cliente.get("cuit")
+            cuit_actual = extraer_cuit_raw(raw_cliente)
             tiene_cuit = isinstance(cuit_actual, str) and bool(cuit_actual.strip())
             if not tiene_cuit:
                 cli_id = _extraer_id_entero_positivo(

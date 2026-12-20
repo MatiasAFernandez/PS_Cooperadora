@@ -1,0 +1,801 @@
+"""Pruebas unitarias sin BD ni red para vinculación de facturas Xubio (#253)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from django.http import Http404
+from django.template.loader import render_to_string
+from django.test import RequestFactory
+
+from facturacion.integraciones.xubio import (
+    XubioConfig,
+    XubioConfiguracionError,
+    XubioDeshabilitadoError,
+)
+from facturacion.integraciones.xubio_normalizacion import (
+    CandidatoComprobanteXubio,
+    XubioNormalizacionError,
+    normalizar_cliente,
+    normalizar_comprobante_venta,
+)
+from facturacion.views_xubio import ReintentarPdfXubioView, VincularXubioView
+from facturacion.vinculacion_xubio import (
+    ESTADO_LOCAL_COINCIDE_MANUAL,
+    ESTADO_LOCAL_COLISION_OTRA,
+    ESTADO_LOCAL_NUEVO,
+    ESTADO_LOCAL_YA_VINCULADO,
+    ConflictoVinculacionXubioError,
+    EstadoLocalVinculacion,
+    ItemListadoXubio,
+    ReferenciaComprobanteLocal,
+    ReferenciaVinculoLocal,
+    ValidacionVinculacionXubioError,
+    _obtener_candidato_desde_xubio,
+    _validar_config_vinculacion,
+    _validar_diagnostico_para_confirmar,
+    confirmar_vinculacion_xubio,
+    consultar_candidato_xubio,
+    evaluar_candidato_xubio,
+    listar_comprobantes_xubio,
+    reintentar_pdf_xubio,
+)
+from identidad.services import Actor
+
+CUIT_EMISOR = "30700000997"
+CUIT_RECEPTOR = "30700000016"
+CUIT_RECEPTOR_GUIONES = "30-70000001-6"
+CUIT_OTRO = "30712345671"
+CUIT_INVALIDO = "30700000011"
+EMPRESA_ID = "EMP_DEMO_01"
+
+
+def _solicitud_falsa(**overrides: Any) -> SimpleNamespace:
+    base = {
+        "pk": 410,
+        "numero_visible": 410,
+        "estado": "PRESENTADA",
+        "estado_seguimiento": "Presentada",
+        "cuit_receptor": CUIT_RECEPTOR,
+        "nombre_receptor": "Organización Demo S.A.",
+        "nombre_solicitante": "Solicitante Demo",
+        "correo_solicitante": "solicitante@ejemplo.invalid",
+        "importe_factura": Decimal("45000.00"),
+    }
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def _candidato_valido(**overrides: Any) -> CandidatoComprobanteXubio:
+    base: dict[str, Any] = {
+        "transaccion_id": 9001001,
+        "tipo": "FACTURA",
+        "letra": "C",
+        "punto_venta": 4,
+        "numero": 123,
+        "fecha_emision": date(2026, 12, 18),
+        "importe": Decimal("45000.00"),
+        "moneda_codigo": "ARS",
+        "empresa_xubio_id": EMPRESA_ID,
+        "cuit_emisor": CUIT_EMISOR,
+        "external_id": "EXT-DEMO-01",
+        "cliente_id": 500,
+        "cuit_receptor_xubio": CUIT_RECEPTOR,
+        "nombre_receptor_xubio": "Organización Demo S.A.",
+        "categoria_fiscal_xubio": "Responsable Inscripto",
+        "cae": "76500000000123",
+        "cae_vencimiento": date(2026, 12, 28),
+        "punto_venta_electronico": True,
+    }
+    base.update(overrides)
+    return CandidatoComprobanteXubio(**base)
+
+
+def _config_valida(**overrides: Any) -> XubioConfig:
+    base: dict[str, Any] = {
+        "enabled": True,
+        "api_base_url": "https://xubio.com/API/1.1",
+        "allowed_hosts": ("xubio.com", "main.xubio.com"),
+        "client_id": "cid-sintetico",
+        "client_secret": "csec-sintetico",
+        "empresa_id": EMPRESA_ID,
+        "cuit_emisor": CUIT_EMISOR,
+        "timeout_seconds": 20,
+        "permitir_sin_cae": False,
+    }
+    base.update(overrides)
+    return XubioConfig(**base)
+
+
+def _actor_falso(*caps: str) -> Actor:
+    return Actor(
+        subject_id=42,
+        capabilities=frozenset(caps),
+        email_registrado="operador@ejemplo.invalid",
+    )
+
+
+# --- Diagnóstico puro del candidato (sin BD) ---
+
+
+def test_evaluar_candidato_coincidencia_exacta():
+    diag = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=_candidato_valido(),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+    )
+    assert diag.estado_local == ESTADO_LOCAL_NUEVO
+    assert diag.puede_confirmar is True
+    assert diag.bloqueos == ()
+    assert diag.advertencias == ()
+    assert diag.diferencia_importe == Decimal("0.00")
+    assert diag.requiere_confirmacion_diferencia is False
+    assert diag.requiere_confirmacion_enlace_manual is False
+    assert diag.sin_cae_permitido is False
+
+
+@pytest.mark.parametrize(
+    ("cambios_cand", "cambios_sol", "anulado", "permitir_sin_cae", "codigo_esperado"),
+    [
+        ({"tipo": "Recibo (no admitido)"}, {}, False, False, "TIPO_NO_ADMITIDO"),
+        ({"moneda_codigo": "USD"}, {}, False, False, "MONEDA_NO_ADMITIDA"),
+        ({"cuit_emisor": CUIT_OTRO}, {}, False, False, "EMISOR_INCOMPATIBLE"),
+        ({"cuit_receptor_xubio": CUIT_OTRO}, {}, False, False, "DISCREPANCIA_RECEPTOR"),
+        ({"cuit_receptor_xubio": None}, {}, False, False, "DISCREPANCIA_RECEPTOR"),
+        ({"cae": None}, {}, False, False, "CAE_OBLIGATORIO"),
+        ({}, {}, True, False, "COMPROBANTE_ANULADO"),
+        ({}, {"estado": "CERRADA"}, False, False, "SOLICITUD_NO_ABIERTA"),
+        ({}, {"estado": "ANULADA"}, False, False, "SOLICITUD_NO_ABIERTA"),
+    ],
+)
+def test_evaluar_candidato_bloqueos_duros(
+    cambios_cand, cambios_sol, anulado, permitir_sin_cae, codigo_esperado
+):
+    diag = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(**cambios_sol),
+        candidato=_candidato_valido(**cambios_cand),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        permitir_sin_cae=permitir_sin_cae,
+        anulado=anulado,
+    )
+    assert diag.puede_confirmar is False
+    assert codigo_esperado in diag.codigos_bloqueo
+
+    with pytest.raises(ValidacionVinculacionXubioError) as exc_info:
+        _validar_diagnostico_para_confirmar(
+            diag,
+            confirmar_diferencia_importe=True,
+            motivo_diferencia="Motivo cualquiera",
+            confirmar_enlace_manual=True,
+        )
+    assert exc_info.value.codigo == codigo_esperado
+
+
+def test_evaluar_candidato_sin_cae_habilitado_en_entorno_ensayo():
+    diag = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=_candidato_valido(cae=None, cae_vencimiento=None, punto_venta_electronico=False),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        permitir_sin_cae=True,
+    )
+    assert diag.puede_confirmar is True
+    assert diag.sin_cae_permitido is True
+    assert "SIN_CAE_ENSAYO" in diag.codigos_advertencia
+
+
+def test_evaluar_candidato_diferencia_importe_exige_confirmacion_y_motivo():
+    diag = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(importe_factura=Decimal("45000.00")),
+        candidato=_candidato_valido(importe=Decimal("42500.00")),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+    )
+    assert diag.puede_confirmar is True
+    assert diag.diferencia_importe == Decimal("-2500.00")
+    assert diag.requiere_confirmacion_diferencia is True
+    assert "DIFERENCIA_IMPORTE" in diag.codigos_advertencia
+
+    with pytest.raises(ValidacionVinculacionXubioError) as exc_sin_check:
+        _validar_diagnostico_para_confirmar(
+            diag,
+            confirmar_diferencia_importe=False,
+            motivo_diferencia="",
+            confirmar_enlace_manual=False,
+        )
+    assert exc_sin_check.value.codigo == "DIFERENCIA_IMPORTE_SIN_CONFIRMAR"
+    assert "confirmar_diferencia_importe" in exc_sin_check.value.message_dict
+    assert "motivo_diferencia" in exc_sin_check.value.message_dict
+
+    with pytest.raises(ValidacionVinculacionXubioError) as exc_largo:
+        _validar_diagnostico_para_confirmar(
+            diag,
+            confirmar_diferencia_importe=True,
+            motivo_diferencia="x" * 2001,
+            confirmar_enlace_manual=False,
+        )
+    assert exc_largo.value.codigo == "MOTIVO_DIFERENCIA_OBLIGATORIO"
+
+    motivo = _validar_diagnostico_para_confirmar(
+        diag,
+        confirmar_diferencia_importe=True,
+        motivo_diferencia="  Descuento acordado por nota interna.  ",
+        confirmar_enlace_manual=False,
+    )
+    assert motivo == "Descuento acordado por nota interna."
+
+
+def test_evaluar_candidato_enlace_manual_colisiones_y_notas():
+    manual_sin_pdf = ReferenciaComprobanteLocal(
+        pk=77,
+        solicitud_id=410,
+        tipo="FACTURA",
+        cuit_emisor=CUIT_EMISOR,
+        letra="C",
+        punto_venta=4,
+        numero=123,
+        fecha_emision=date(2026, 12, 18),
+        importe=Decimal("45000.00"),
+        procedencia="EXTERNO_XUBIO",
+        tiene_pdf=False,
+        vinculo_tecnico=None,
+    )
+    diag_manual = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=_candidato_valido(),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        estado_local=EstadoLocalVinculacion(
+            factura_vigente_solicitud=manual_sin_pdf,
+            comprobante_misma_identidad=manual_sin_pdf,
+        ),
+    )
+    assert diag_manual.estado_local == ESTADO_LOCAL_COINCIDE_MANUAL
+    assert diag_manual.puede_confirmar is True
+    assert diag_manual.requiere_confirmacion_enlace_manual is True
+    assert diag_manual.comprobante_local_id == 77
+    assert diag_manual.comprobante_local_tiene_pdf is False
+
+    with pytest.raises(ValidacionVinculacionXubioError) as exc_manual:
+        _validar_diagnostico_para_confirmar(
+            diag_manual,
+            confirmar_diferencia_importe=False,
+            motivo_diferencia="",
+            confirmar_enlace_manual=False,
+        )
+    assert exc_manual.value.codigo == "ENLACE_MANUAL_SIN_CONFIRMAR"
+
+    # Misma solicitud, ya vinculado técnicamente
+    vinc_misma = ReferenciaVinculoLocal(
+        pk=10,
+        comprobante_id=77,
+        solicitud_id=410,
+        empresa_xubio_id=EMPRESA_ID,
+        recurso_xubio="comprobanteVentaBean",
+        transaccion_id=9001001,
+        identidad_fiscal=(CUIT_EMISOR, "FACTURA", "C", 4, 123),
+        estado_pdf="DESCARGADO",
+    )
+    diag_ya = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=_candidato_valido(),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        estado_local=EstadoLocalVinculacion(vinculo_misma_clave=vinc_misma),
+    )
+    assert diag_ya.estado_local == ESTADO_LOCAL_YA_VINCULADO
+    assert diag_ya.ya_vinculado is True
+    assert diag_ya.puede_confirmar is False
+
+    # Colisión técnica en otra solicitud -> 409 ConflictoVinculacionXubioError
+    vinc_otra = ReferenciaVinculoLocal(
+        pk=11,
+        comprobante_id=88,
+        solicitud_id=999,
+        empresa_xubio_id=EMPRESA_ID,
+        recurso_xubio="comprobanteVentaBean",
+        transaccion_id=9001001,
+        identidad_fiscal=(CUIT_EMISOR, "FACTURA", "C", 4, 123),
+        estado_pdf="DESCARGADO",
+    )
+    diag_col = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=_candidato_valido(),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        estado_local=EstadoLocalVinculacion(vinculo_misma_clave=vinc_otra),
+    )
+    assert diag_col.estado_local == ESTADO_LOCAL_COLISION_OTRA
+    assert diag_col.puede_confirmar is False
+    with pytest.raises(ConflictoVinculacionXubioError) as exc_col:
+        _validar_diagnostico_para_confirmar(
+            diag_col,
+            confirmar_diferencia_importe=False,
+            motivo_diferencia="",
+            confirmar_enlace_manual=False,
+        )
+    assert exc_col.value.codigo == "COMPROBANTE_YA_VINCULADO"
+
+    # Otra factura distinta en la misma solicitud -> YA_TIENE_FACTURA (409)
+    otra_factura = ReferenciaComprobanteLocal(
+        pk=78,
+        solicitud_id=410,
+        tipo="FACTURA",
+        cuit_emisor=CUIT_EMISOR,
+        letra="C",
+        punto_venta=4,
+        numero=999,
+        fecha_emision=date(2026, 12, 10),
+        importe=Decimal("45000.00"),
+        procedencia="EXTERNO_XUBIO",
+        tiene_pdf=True,
+    )
+    diag_otra_fac = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=_candidato_valido(),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        estado_local=EstadoLocalVinculacion(factura_vigente_solicitud=otra_factura),
+    )
+    assert "YA_TIENE_FACTURA" in diag_otra_fac.codigos_bloqueo
+    with pytest.raises(ConflictoVinculacionXubioError) as exc_fac:
+        _validar_diagnostico_para_confirmar(
+            diag_otra_fac,
+            confirmar_diferencia_importe=False,
+            motivo_diferencia="",
+            confirmar_enlace_manual=False,
+        )
+    assert exc_fac.value.codigo == "YA_TIENE_FACTURA"
+
+    # Nota de crédito sin factura -> bloqueo; con factura compatible -> OK sin warning de importe
+    nc = _candidato_valido(tipo="NOTA_CREDITO", numero=200, importe=Decimal("5000.00"))
+    diag_nc_sin = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=nc,
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+    )
+    assert "FALTA_FACTURA_ORIGEN" in diag_nc_sin.codigos_bloqueo
+
+    diag_nc_ok = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=nc,
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        estado_local=EstadoLocalVinculacion(factura_vigente_solicitud=otra_factura),
+    )
+    assert diag_nc_ok.puede_confirmar is True
+    assert diag_nc_ok.requiere_confirmacion_diferencia is False
+
+
+# --- Normalización "CUIT" mayúsculas + consulta externa con fallback cliente / PV ---
+
+
+def test_fallback_cuit_mayusculas_y_cliente_en_obtener_candidato():
+    class ClienteFalso:
+        def __init__(self) -> None:
+            self.llamadas: list[tuple[str, Any]] = []
+
+        def obtener_comprobante_venta(self, tx_id: int) -> dict[str, Any]:
+            self.llamadas.append(("obtener_comprobante_venta", tx_id))
+            return {
+                "transaccionid": tx_id,
+                "tipo": 1,
+                "numeroDocumento": "C-00004-00000123",
+                "fecha": "2026-12-18",
+                "importetotal": Decimal("45000.00"),
+                "moneda": {"ID": -2, "codigo": "PESOS_ARGENTINOS"},
+                "puntoVenta": {"ID": 14, "nombre": "PV 00004"},
+                "cliente": {"ID": 500, "nombre": "Organización Demo S.A."},
+                "CAE": "76500000000123",
+            }
+
+        def obtener_cliente(self, cli_id: int) -> dict[str, Any]:
+            self.llamadas.append(("obtener_cliente", cli_id))
+            return {
+                "cliente_id": cli_id,
+                "nombre": "Organización Demo S.A.",
+                "CUIT": CUIT_RECEPTOR_GUIONES,
+                "identificacionTributaria": {"codigo": "80", "nombre": "CUIT"},
+            }
+
+        def listar_puntos_venta(self) -> list[dict[str, Any]]:
+            self.llamadas.append(("listar_puntos_venta", None))
+            return [
+                {
+                    "puntoVentaId": 14,
+                    "nombre": "PV 00004",
+                    "puntoVenta": "00004",
+                    "factElectronicaConXB": 1,
+                }
+            ]
+
+    cliente = ClienteFalso()
+    candidato, anulado = _obtener_candidato_desde_xubio(
+        transaccion_id=9001001,
+        cliente=cliente,
+        config=_config_valida(),
+    )
+    assert anulado is False
+    assert candidato.cuit_receptor_xubio == CUIT_RECEPTOR
+    assert candidato.punto_venta_electronico is True
+    assert cliente.llamadas == [
+        ("obtener_comprobante_venta", 9001001),
+        ("obtener_cliente", 500),
+        ("listar_puntos_venta", None),
+    ]
+
+    # También valida CUIL por nombre y mantiene estricto validar_cuit
+    cli_cuil = normalizar_cliente(
+        {
+            "cliente_id": 600,
+            "nombre": "Persona Demo",
+            "CUIT": CUIT_OTRO,
+            "identificacionTributaria": {"codigo": "86", "nombre": "CUIL"},
+        }
+    )
+    assert cli_cuil.cuit == CUIT_OTRO
+
+    with pytest.raises(XubioNormalizacionError):
+        normalizar_comprobante_venta(
+            {
+                "transaccionid": 9001009,
+                "tipo": 1,
+                "numeroDocumento": "C-00004-00000129",
+                "fecha": "2026-12-18",
+                "importetotal": Decimal("100.00"),
+                "moneda": -2,
+                "cliente": {
+                    "ID": 601,
+                    "nombre": "Inválido",
+                    "CUIT": CUIT_INVALIDO,
+                    "identificacionTributaria": {"codigo": "80", "nombre": "CUIT"},
+                },
+            }
+        )
+
+
+def test_obtener_candidato_construye_preview_bloqueado_para_recibo_y_dolares():
+    class ClienteReciboUsd:
+        def obtener_comprobante_venta(self, tx_id: int) -> dict[str, Any]:
+            return {
+                "transaccionid": tx_id,
+                "tipo": 4,
+                "numeroDocumento": "X-00004-00000010",
+                "fecha": "2026-12-18",
+                "importetotal": Decimal("1000.00"),
+                "moneda": {"ID": -3, "codigo": "DOLARES"},
+                "puntoVenta": {"ID": 14, "factElectronicaConXB": 1},
+                "cliente": {"ID": 500, "nombre": "Demo", "CUIT": CUIT_RECEPTOR_GUIONES},
+                "CAE": "76500000000123",
+            }
+
+    candidato, _ = _obtener_candidato_desde_xubio(
+        transaccion_id=9001010,
+        cliente=ClienteReciboUsd(),
+        config=_config_valida(),
+    )
+    diag = evaluar_candidato_xubio(
+        solicitud=_solicitud_falsa(),
+        candidato=candidato,
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+    )
+    assert diag.puede_confirmar is False
+    assert {"TIPO_NO_ADMITIDO", "MONEDA_NO_ADMITIDA"} <= diag.codigos_bloqueo
+
+
+# --- Deshabilitado por defecto, configuración obligatoria y rutas opt-in sin BD ---
+
+
+def test_servicios_y_vistas_cortan_en_seco_con_xubio_deshabilitado(settings, monkeypatch):
+    settings.XUBIO_ENABLED = False
+    actor = _actor_falso(
+        "facturacion.consultar_todas",
+        "facturacion.registrar_factura_externa",
+        "documentos.incorporar",
+    )
+
+    class ClienteNoDebeLlamarse:
+        def __getattr__(self, nombre: str):
+            raise AssertionError(f"No debe invocar Xubio con XUBIO_ENABLED=False ({nombre})")
+
+    cliente_trampa = ClienteNoDebeLlamarse()
+
+    with pytest.raises(XubioDeshabilitadoError):
+        consultar_candidato_xubio(
+            actor=actor, numero_publico=1, transaccion_id=9001001, cliente=cliente_trampa
+        )
+    with pytest.raises(XubioDeshabilitadoError):
+        listar_comprobantes_xubio(actor=actor, numero_publico=1, cliente=cliente_trampa)
+    with pytest.raises(XubioDeshabilitadoError):
+        confirmar_vinculacion_xubio(
+            actor=actor,
+            numero_publico=1,
+            transaccion_id=9001001,
+            revision_esperada="rev-1",
+            cliente=cliente_trampa,
+        )
+    with pytest.raises(XubioDeshabilitadoError):
+        reintentar_pdf_xubio(
+            actor=actor,
+            numero_publico=1,
+            comprobante_id=10,
+            revision_esperada="rev-1",
+            cliente=cliente_trampa,
+        )
+
+    # Las vistas devuelven 404 sin tocar BD ni Xubio cuando XUBIO_ENABLED=False.
+    monkeypatch.setattr("facturacion.views.resolve_actor", lambda req: actor)
+    rf = RequestFactory()
+    with pytest.raises(Http404):
+        VincularXubioView.as_view()(rf.get("/facturacion/1/comprobantes/xubio/"), numero=1)
+    with pytest.raises(Http404):
+        VincularXubioView.as_view()(rf.post("/facturacion/1/comprobantes/xubio/"), numero=1)
+    with pytest.raises(Http404):
+        ReintentarPdfXubioView.as_view()(
+            rf.post("/facturacion/1/comprobantes/10/xubio/pdf/"), numero=1, comprobante_id=10
+        )
+
+
+def test_validar_config_vinculacion_exige_empresa_y_cuit_emisor():
+    with pytest.raises(XubioConfiguracionError):
+        _validar_config_vinculacion(_config_valida(empresa_id=None))
+    with pytest.raises(XubioConfiguracionError):
+        _validar_config_vinculacion(_config_valida(cuit_emisor=None))
+    with pytest.raises(XubioConfiguracionError):
+        _validar_config_vinculacion(_config_valida(cuit_emisor=CUIT_INVALIDO))
+
+
+# --- Renders sintéticos de plantillas (comprobantes.html y vincular_xubio.html) ---
+
+
+def _comprobante_falso(*, con_pdf: bool, vinculo: Any = None) -> SimpleNamespace:
+    doc = (
+        SimpleNamespace(pk=55, nombre_original="xubio-C-00004-00000123.pdf", version=1)
+        if con_pdf
+        else None
+    )
+    return SimpleNamespace(
+        pk=10,
+        tipo="FACTURA",
+        identificacion="Factura C 00004-00000123",
+        get_tipo_display="Factura",
+        cuit_emisor=CUIT_EMISOR,
+        fecha_emision=date(2026, 12, 18),
+        origen_mostrado="Xubio",
+        factura_origen_id=None,
+        importe=Decimal("45000.00"),
+        estado_revision="PENDIENTE" if con_pdf else None,
+        respaldo_vinculado=doc,
+        vinculo_xubio_vigente=vinculo,
+        ultimo_envio=None,
+        actor_id=42,
+        fecha_registro=datetime(2026, 12, 18, 12, 0, 0),
+        form_envio=SimpleNamespace(
+            destinatario=SimpleNamespace(as_field_group="<input name='destinatario'>"),
+            fecha_envio=SimpleNamespace(as_field_group="<input name='fecha_envio'>"),
+        ),
+    )
+
+
+def test_render_comprobantes_opt_in_deshabilitado_vs_habilitado():
+    vinculo_pendiente = SimpleNamespace(estado_pdf="PENDIENTE_REINTENTO", cae="")
+    comp = _comprobante_falso(con_pdf=False, vinculo=vinculo_pendiente)
+    base_ctx = {
+        "solicitud": _solicitud_falsa(),
+        "comprobantes": [comp],
+        "factura_vigente": comp,
+        "diagnostico": {"terminal": False, "revision": "rev-abc-123"},
+        "puede_registrar_comprobante": True,
+        "puede_incorporar_documentos": True,
+        "puede_descargar": True,
+        "puede_ver_revision": True,
+        "puede_revisar_documentos": True,
+        "puede_actualizar_respaldo": True,
+        "es_titular": False,
+        "actores_visibles": {"42": "Operador Demo"},
+        "request": RequestFactory().get("/facturacion/410/"),
+    }
+
+    # Con XUBIO_ENABLED=False: no muestra enlaces ni botón de reintento Xubio
+    html_off = render_to_string(
+        "facturacion/comprobantes.html",
+        {**base_ctx, "xubio_enabled": False},
+    )
+    assert "Vincular desde Xubio" not in html_off
+    assert "Reintentar descarga de PDF desde Xubio" not in html_off
+
+    # Con XUBIO_ENABLED=True: muestra enlace, badges y formulario POST con revision oculta
+    html_on = render_to_string(
+        "facturacion/comprobantes.html",
+        {**base_ctx, "xubio_enabled": True},
+    )
+    assert "Vincular desde Xubio" in html_on
+    assert "/facturacion/410/comprobantes/xubio/" in html_on
+    assert "Reintentar descarga de PDF desde Xubio" in html_on
+    assert "/facturacion/410/comprobantes/10/xubio/pdf/" in html_on
+    assert 'name="revision" value="rev-abc-123"' in html_on
+    assert "PDF pendiente de reintento" in html_on
+    assert "Sin CAE (ensayo)" in html_on
+
+    # Con PDF ya vinculado o trámite terminal: oculta el botón de reintento
+    comp_con_pdf = _comprobante_falso(
+        con_pdf=True,
+        vinculo=SimpleNamespace(estado_pdf="DESCARGADO", cae="765"),
+    )
+    html_con_pdf = render_to_string(
+        "facturacion/comprobantes.html",
+        {**base_ctx, "comprobantes": [comp_con_pdf], "xubio_enabled": True},
+    )
+    assert "Reintentar descarga de PDF desde Xubio" not in html_con_pdf
+    assert "Sin CAE (ensayo)" not in html_con_pdf
+
+    html_terminal = render_to_string(
+        "facturacion/comprobantes.html",
+        {
+            **base_ctx,
+            "diagnostico": {"terminal": True, "revision": "rev-abc-123"},
+            "xubio_enabled": True,
+        },
+    )
+    assert "Vincular desde Xubio" not in html_terminal
+    assert "Reintentar descarga de PDF desde Xubio" not in html_terminal
+
+
+def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
+    actor = _actor_falso("facturacion.consultar_todas", "facturacion.registrar_factura_externa")
+    solicitud = _solicitud_falsa()
+    valores_base = {
+        "confirmar_diferencia_importe": False,
+        "motivo_diferencia": "",
+        "confirmar_enlace_manual": False,
+        "recuperar_pdf": True,
+        "guardar_sin_pdf_si_falla": False,
+        "aceptar_respaldo": False,
+    }
+    ctx_comun = {
+        "actor": actor,
+        "solicitud": solicitud,
+        "factura_vigente": None,
+        "puede_incorporar_documentos": True,
+        "puede_aceptar": True,
+        "revision_solicitud": "rev-1",
+        "transaccion_id_valor": "9001001",
+        "fecha_desde": "2026-12-01",
+        "fecha_hasta": "2026-12-20",
+        "listado_xubio": [
+            ItemListadoXubio(
+                transaccion_id=9001001,
+                tipo_texto="Factura",
+                numero_documento="C-00004-00000123",
+                fecha="2026-12-18",
+                nombre_cliente="Organización Demo S.A.",
+                importe=Decimal("45000.00"),
+                moneda="PESOS_ARGENTINOS",
+                admitido=True,
+            ),
+            ItemListadoXubio(
+                transaccion_id=9001002,
+                tipo_texto="Recibo (no admitido)",
+                numero_documento="X-00004-00000001",
+                fecha="2026-12-18",
+                nombre_cliente="Demo",
+                importe=Decimal("1000.00"),
+                moneda="PESOS_ARGENTINOS",
+                admitido=False,
+            ),
+        ],
+        "busqueda_ejecutada": True,
+        "errores_generales": [],
+        "errores_campos": {},
+        "error_pdf_reintentable": False,
+        "valores_confirmacion": valores_base,
+    }
+
+    # Paso 1 + Paso 2 con coincidencia válida y sin CAE en ensayo
+    diag_ok = evaluar_candidato_xubio(
+        solicitud=solicitud,
+        candidato=_candidato_valido(cae=None, cae_vencimiento=None, punto_venta_electronico=False),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+        permitir_sin_cae=True,
+    )
+    html_ok = render_to_string(
+        "facturacion/vincular_xubio.html",
+        {**ctx_comun, "diagnostico_candidato": diag_ok},
+    )
+    assert "CUIT / CUIL" in html_ok
+    assert "30-70000001-6" in html_ok
+    assert "$ 45.000,00" in html_ok
+    assert "font-tabular" in html_ok
+    assert "?transaccion_id=9001001" in html_ok
+    assert "Confirmar vinculación" in html_ok
+    assert "Cancelar" in html_ok
+    assert 'id="id_aceptar_respaldo"' in html_ok
+    assert "Sin CAE (ensayo)" in html_ok
+    # Conformidad nunca viene premarcada ni manipulada por JS
+    assert "onclick=" not in html_ok
+    assert "aceptar_respaldo" in html_ok
+    idx_aceptar = html_ok.index('id="id_aceptar_respaldo"')
+    assert "checked" not in html_ok[idx_aceptar : idx_aceptar + 160]
+
+    # Sin permiso puede_aceptar: oculta checkbox de conformidad
+    html_sin_rev = render_to_string(
+        "facturacion/vincular_xubio.html",
+        {**ctx_comun, "puede_aceptar": False, "diagnostico_candidato": diag_ok},
+    )
+    assert 'id="id_aceptar_respaldo"' not in html_sin_rev
+
+    # Bloqueo duro (receptor distinto): muestra bloqueo y NO renderiza Confirmar vinculación
+    diag_bloqueado = evaluar_candidato_xubio(
+        solicitud=solicitud,
+        candidato=_candidato_valido(cuit_receptor_xubio=CUIT_OTRO),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+    )
+    html_bloq = render_to_string(
+        "facturacion/vincular_xubio.html",
+        {**ctx_comun, "diagnostico_candidato": diag_bloqueado},
+    )
+    assert 'role="alert"' in html_bloq
+    assert "No se puede vincular este comprobante" in html_bloq
+    assert "Confirmar vinculación" not in html_bloq
+
+    # Advertencia por diferencia de importe con error de campo y aria-invalid
+    diag_diff = evaluar_candidato_xubio(
+        solicitud=solicitud,
+        candidato=_candidato_valido(importe=Decimal("42500.00")),
+        revision_solicitud="rev-1",
+        cuit_emisor_esperado=CUIT_EMISOR,
+        empresa_xubio_id=EMPRESA_ID,
+    )
+    html_diff = render_to_string(
+        "facturacion/vincular_xubio.html",
+        {
+            **ctx_comun,
+            "diagnostico_candidato": diag_diff,
+            "errores_campos": {
+                "confirmar_diferencia_importe": ["Confirmá explícitamente la diferencia."],
+                "motivo_diferencia": ["Indicá un motivo."],
+            },
+            "valores_confirmacion": {**valores_base, "motivo_diferencia": "Borrador conservado"},
+        },
+    )
+    assert "-$ 2.500,00" in html_diff
+    assert 'id="id_motivo_diferencia"' in html_diff
+    assert 'aria-invalid="true"' in html_diff
+    assert "Borrador conservado" in html_diff
+    assert "data-auto-focus-error" in html_diff
+
+    # Error PDF reintentable muestra recuperación con guardar_sin_pdf_si_falla
+    html_pdf_err = render_to_string(
+        "facturacion/vincular_xubio.html",
+        {
+            **ctx_comun,
+            "diagnostico_candidato": None,
+            "errores_generales": ["No se pudo descargar el PDF."],
+            "error_pdf_reintentable": True,
+        },
+    )
+    assert "Falló la descarga del PDF desde Xubio" in html_pdf_err
+    assert 'name="guardar_sin_pdf_si_falla"' in html_pdf_err

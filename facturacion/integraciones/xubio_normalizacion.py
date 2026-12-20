@@ -349,16 +349,51 @@ def normalizar_punto_venta(payload: Mapping[str, Any]) -> PuntoVentaXubio:
     )
 
 
+def extraer_cuit_raw(payload: Mapping[str, Any]) -> object:
+    """Obtiene el campo `cuit` o `CUIT` priorizando el primer valor no vacío."""
+    for clave in ("cuit", "CUIT"):
+        if clave in payload and payload[clave] is not None:
+            valor = payload[clave]
+            if isinstance(valor, str) and not valor.strip():
+                continue
+            return valor
+    if "cuit" in payload:
+        return payload["cuit"]
+    return payload.get("CUIT")
+
+
+def _analizar_identificacion_tributaria(
+    valor: object,
+    nombre_campo: str,
+) -> tuple[str | None, bool | None]:
+    """Devuelve `(etiqueta, es_cuit_o_cuil)` revisando `codigo` y `nombre`."""
+    if valor is None:
+        return None, None
+    if isinstance(valor, str):
+        texto = _texto_opcional(valor, nombre_campo)
+        if texto is None:
+            return None, None
+        return texto, texto.upper() in _IDENTIFICACIONES_CUIT
+    if isinstance(valor, Mapping):
+        codigo = _texto_opcional(valor.get("codigo"), f"{nombre_campo}.codigo")
+        nombre = _texto_opcional(valor.get("nombre"), f"{nombre_campo}.nombre")
+        if codigo is None and nombre is None:
+            return None, None
+        if codigo and codigo.upper() in _IDENTIFICACIONES_CUIT:
+            return codigo, True
+        if nombre and nombre.upper() in _IDENTIFICACIONES_CUIT:
+            return nombre, True
+        return codigo or nombre, False
+    raise XubioNormalizacionError(f"{nombre_campo} tiene una estructura inválida.")
+
+
 def _normalizar_cuit_cliente(
     cuit_raw: object,
-    identificacion_tributaria: str | None,
+    es_cuit_o_cuil: bool | None,
 ) -> str | None:
     if cuit_raw is None or (isinstance(cuit_raw, str) and not cuit_raw.strip()):
         return None
-    if (
-        identificacion_tributaria is not None
-        and identificacion_tributaria.strip().upper() not in _IDENTIFICACIONES_CUIT
-    ):
+    if es_cuit_o_cuil is False:
         return None
     return normalizar_cuit_xubio(cuit_raw, permitir_vacio=True)
 
@@ -376,12 +411,11 @@ def normalizar_cliente(payload: Mapping[str, Any]) -> ClienteXubio:
     if not nombre_final:
         raise XubioNormalizacionError("El cliente de Xubio debe incluir nombre o razón social.")
 
-    identificacion = _extraer_etiqueta_catalogo(
+    identificacion, es_cuit_o_cuil = _analizar_identificacion_tributaria(
         payload.get("identificacionTributaria"),
         "cliente.identificacionTributaria",
-        preferir="codigo",
     )
-    cuit = _normalizar_cuit_cliente(payload.get("cuit"), identificacion)
+    cuit = _normalizar_cuit_cliente(extraer_cuit_raw(payload), es_cuit_o_cuil)
     categoria_fiscal = _extraer_etiqueta_catalogo(
         payload.get("categoriaFiscal"),
         "cliente.categoriaFiscal",
@@ -525,12 +559,11 @@ def _resolver_receptor(
         nombre = _texto_opcional(
             raw_cliente.get("razonSocial"), "comprobante.cliente.razonSocial"
         )
-    identificacion = _extraer_etiqueta_catalogo(
+    _, es_cuit_o_cuil = _analizar_identificacion_tributaria(
         raw_cliente.get("identificacionTributaria"),
         "comprobante.cliente.identificacionTributaria",
-        preferir="codigo",
     )
-    cuit = _normalizar_cuit_cliente(raw_cliente.get("cuit"), identificacion)
+    cuit = _normalizar_cuit_cliente(extraer_cuit_raw(raw_cliente), es_cuit_o_cuil)
     categoria_fiscal = _extraer_etiqueta_catalogo(
         raw_cliente.get("categoriaFiscal"),
         "comprobante.cliente.categoriaFiscal",

@@ -13,6 +13,7 @@ from .views_cobros import (
 from .views_comprobantes import ModificarComprobanteView, RegistrarComprobanteView
 from .views_envios import ConfirmarRecepcionView, DeclararEnvioView
 from .views_seguimiento import ActualizarRespaldoView, ResolverTramiteView
+from .views_xubio import ReintentarPdfXubioView, VincularXubioView
 
 app_name = "facturacion"
 urlpatterns = [
@@ -38,6 +39,13 @@ urlpatterns = [
     path("<int:numero>/corregir/", views.CorregirSolicitudView.as_view(), name="corregir"),
     path("<int:numero>/comprobantes/nuevo/", RegistrarComprobanteView.as_view(),
          name="registrar_comprobante"),
+    path("<int:numero>/comprobantes/xubio/", VincularXubioView.as_view(),
+         name="vincular_xubio"),
+    path(
+        "<int:numero>/comprobantes/<int:comprobante_id>/xubio/pdf/",
+        ReintentarPdfXubioView.as_view(),
+        name="reintentar_pdf_xubio",
+    ),
     path(
         "<int:numero>/comprobantes/<int:comprobante_id>/modificar/",
         ModificarComprobanteView.as_view(),

@@ -32,7 +32,7 @@ from .cobros import puede_corregir_cobro, resumen_cobros
 from .comprobantes import puede_registrar_comprobante, resumen_comprobantes
 from .consultas import filtrar_solicitudes
 from .forms import FiltroFacturacionForm, SolicitudFacturacionForm
-from .models import ComprobanteExterno
+from .models import ComprobanteExterno, VinculoComprobanteXubio
 from .models import EstadoSolicitudFacturacion as Estado
 from .mora import evaluar_mora_facturacion
 from .permissions import (
@@ -457,6 +457,11 @@ def _contexto_detalle(
         comprobante__solicitud=solicitud
     ).select_related("comprobante", "confirmacion").order_by("pk"))
     for comprobante in comprobantes:
+        try:
+            vinculo = comprobante.vinculo_xubio
+        except VinculoComprobanteXubio.DoesNotExist:
+            vinculo = None
+        comprobante.vinculo_xubio_vigente = vinculo if (vinculo and vinculo.vigente) else None
         comprobante.ultimo_envio = next(
             (e for e in reversed(envios) if e.comprobante_id == comprobante.pk), None
         )
@@ -493,6 +498,11 @@ def _contexto_detalle(
         envio__comprobante__solicitud=solicitud
     ).select_related("envio__comprobante"))
     historial.extend(eventos_cobros)
+    if has_capability(actor, "facturacion.consultar_todas"):
+        vinculos_xubio = VinculoComprobanteXubio.objects.filter(
+            comprobante__solicitud=solicitud
+        ).select_related("comprobante").order_by("pk")
+        historial.extend(v.como_historial() for v in vinculos_xubio)
     if has_capability(actor, "documentos.consultar_metadatos"):
         historial.extend(a.como_historial() for a in actualizaciones)
     pendientes_revision = []
@@ -580,6 +590,8 @@ def _contexto_detalle(
         "es_titular": titular,
         "factura_vigente": next((c for c in comprobantes if c.tipo == "FACTURA"), None),
         "puede_registrar_comprobante": puede_registrar_comprobante(actor),
+        "puede_incorporar_documentos": has_capability(actor, "documentos.incorporar"),
+        "xubio_enabled": bool(settings.XUBIO_ENABLED),
         "versiones": [
             {
                 "tipo": e.tipo_evento,
