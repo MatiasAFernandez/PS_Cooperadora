@@ -201,6 +201,17 @@ GASTOS_RENDICION_RECORDATORIO_DIAS = env_positive_int(
 )
 GASTOS_EXCEPCIONES_DEUDA_ENABLED = env_bool("GASTOS_EXCEPCIONES_DEUDA_ENABLED", default=False)
 
+# Integración de sólo lectura con Xubio API 1.1 (#251); opt-in y deshabilitada por defecto.
+XUBIO_ENABLED = env_bool("XUBIO_ENABLED", default=False)
+XUBIO_API_BASE_URL = env_optional_str("XUBIO_API_BASE_URL") or "https://xubio.com/API/1.1"
+XUBIO_ALLOWED_HOSTS = env_list("XUBIO_ALLOWED_HOSTS", "xubio.com,main.xubio.com")
+XUBIO_CLIENT_ID = env_optional_str("XUBIO_CLIENT_ID")
+XUBIO_CLIENT_SECRET = env_optional_str("XUBIO_CLIENT_SECRET")
+XUBIO_EMPRESA_ID = env_optional_str("XUBIO_EMPRESA_ID")
+XUBIO_CUIT_EMISOR = env_optional_str("XUBIO_CUIT_EMISOR")
+XUBIO_TIMEOUT_SECONDS = env_positive_int("XUBIO_TIMEOUT_SECONDS", 20, max_value=60)
+XUBIO_PERMITIR_SIN_CAE = env_bool("XUBIO_PERMITIR_SIN_CAE", default=False)
+
 LOGIN_URL = "cuentas:login"
 LOGIN_REDIRECT_URL = "cuentas:inicio"
 
