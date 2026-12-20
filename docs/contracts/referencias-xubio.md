@@ -14,8 +14,10 @@ una actualización con anterior nulo. La migración 0024 agrega envío declarado
 Este contrato propone cómo cumplir la necesidad de la demo sin depender de una
 conexión. La migración 0023 adapta las guardas SQL al registro opcional. La
 [guía de preparación](../guides/preparacion-xubio.md) documenta fuentes, campos
-externos, puntos de cambio y continuidad para Sistemas. La API queda fuera del
-alcance del proyecto y de esta entrega.
+externos, puntos de cambio y continuidad para Sistemas. El contrato de diseño para
+vincular facturas existentes por API y recuperar su PDF privado se define por separado en
+[vinculacion-factura-xubio.md](vinculacion-factura-xubio.md) ([#247](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/247));
+la implementación de la API permanece fuera de esta entrega.
 
 ## Responsabilidades y límite
 
