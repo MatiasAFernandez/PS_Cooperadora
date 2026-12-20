@@ -926,6 +926,53 @@ def test_normalizar_punto_venta_y_cliente():
     assert consumidor_final.cuit is None
     assert consumidor_final.identificacion_tributaria == "DNI"
 
+    cli_mayusculas = normalizar_cliente(
+        {
+            "cliente_id": 502,
+            "nombre": "Entidad CUIT Mayúsculas",
+            "CUIT": CUIT_RECEPTOR_CON_GUIONES,
+            "identificacionTributaria": {"codigo": "80", "nombre": "CUIT"},
+        }
+    )
+    assert cli_mayusculas.cuit == CUIT_RECEPTOR_SINTETICO
+    assert cli_mayusculas.identificacion_tributaria == "CUIT"
+
+    cli_cuil_nombre = normalizar_cliente(
+        {
+            "cliente_id": 503,
+            "nombre": "Persona CUIL",
+            "cuit": "",
+            "CUIT": CUIT_OTRO_VALIDO,
+            "identificacionTributaria": {"codigo": "86", "nombre": "CUIL"},
+        }
+    )
+    assert cli_cuil_nombre.cuit == CUIT_OTRO_VALIDO
+    assert cli_cuil_nombre.identificacion_tributaria == "CUIL"
+
+    # No debilita validar_cuit ante dígito verificador inválido con clave CUIT mayúscula.
+    with pytest.raises(XubioNormalizacionError):
+        normalizar_cliente(
+            {
+                "cliente_id": 504,
+                "nombre": "Entidad Inválida",
+                "CUIT": CUIT_DIGITO_INVALIDO,
+                "identificacionTributaria": {"codigo": "80", "nombre": "CUIT"},
+            }
+        )
+
+    # También reconoce CUIT en mayúsculas dentro del cliente embebido del comprobante.
+    cand_mayus = normalizar_comprobante_venta(
+        _payload_comprobante_base(
+            cliente={
+                "ID": 502,
+                "nombre": "Entidad CUIT Mayúsculas",
+                "CUIT": CUIT_RECEPTOR_CON_GUIONES,
+                "identificacionTributaria": {"codigo": "80", "nombre": "CUIT"},
+            }
+        )
+    )
+    assert cand_mayus.cuit_receptor_xubio == CUIT_RECEPTOR_SINTETICO
+
 
 def test_normalizar_comprobante_venta_tipos_moneda_cae_y_rechazos():
     pv = PuntoVentaXubio(
@@ -1137,6 +1184,37 @@ def test_comando_verificar_xubio_reporta_metadatos_sin_secretos(monkeypatch):
 
     assert ("obtener_cliente", 500) in cliente_falso.llamadas
     assert ("descargar_pdf_comprobante", 9001001) in cliente_falso.llamadas
+
+
+def test_comando_verificar_xubio_reconoce_cuit_en_mayusculas_sin_consulta_extra(monkeypatch):
+    class ClienteCuitMayusFalso(ClienteVerificarFalso):
+        def obtener_comprobante_venta(self, transaccion_id: int) -> dict[str, Any]:
+            self.llamadas.append(("obtener_comprobante_venta", transaccion_id))
+            return {
+                "transaccionid": transaccion_id,
+                "tipo": 1,
+                "numeroDocumento": "C-00004-00000123",
+                "fecha": "2026-12-18",
+                "importetotal": Decimal("45000.00"),
+                "moneda": {"ID": -2, "codigo": "PESOS_ARGENTINOS"},
+                "puntoVenta": {"ID": 14, "nombre": "PV Ensayo"},
+                "cliente": {
+                    "ID": 500,
+                    "nombre": "Organización Demo S.A.",
+                    "CUIT": CUIT_RECEPTOR_CON_GUIONES,
+                    "identificacionTributaria": {"codigo": "80", "nombre": "CUIT"},
+                },
+                "CAE": "76500000000123",
+            }
+
+    cliente_falso = ClienteCuitMayusFalso()
+    monkeypatch.setattr(verificar_xubio.Command, "crear_cliente", lambda self: cliente_falso)
+
+    salida = io.StringIO()
+    call_command("verificar_xubio", "--comprobante-id", "9001001", stdout=salida)
+    texto = salida.getvalue()
+    assert f"cuit_receptor={CUIT_RECEPTOR_SINTETICO}" in texto
+    assert not any(metodo == "obtener_cliente" for metodo, _ in cliente_falso.llamadas)
 
 
 def test_comando_verificar_xubio_errores_y_deshabilitado():

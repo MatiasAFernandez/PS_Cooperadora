@@ -2,8 +2,13 @@
 {% block title %}No se pudo completar la acción — Facturación — Cooperadora UTN FRRe{% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
-    {% url 'facturacion:lista' as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+    {% if solicitud %}
+        {% url 'facturacion:detalle' solicitud.pk as url_volver %}
+        {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% else %}
+        {% url 'facturacion:lista' as url_volver %}
+        {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+    {% endif %}
     <header class="fac-page-head">
         <h1>No se pudo completar la acción</h1>
     </header>

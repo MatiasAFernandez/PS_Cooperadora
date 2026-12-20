@@ -16,7 +16,7 @@ from identidad.services import has_capability
 
 from .consentimiento import consentimiento_explicito
 from .forms_comprobantes import DATOS_COMPROBANTE, ComprobanteExternoForm, ModificarComprobanteForm
-from .models import ComprobanteExterno, SolicitudFacturacion
+from .models import ComprobanteExterno, SolicitudFacturacion, VinculoComprobanteXubio
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles
 from .workflow import ConflictoConcurrenciaError
 
@@ -46,7 +46,7 @@ def resumen_comprobantes(solicitud):
     from .seguimiento import prefetch_actualizaciones_respaldo
 
     registros = list(
-        solicitud.comprobantes.select_related("documento").prefetch_related(
+        solicitud.comprobantes.select_related("documento", "vinculo_xubio").prefetch_related(
             prefetch_actualizaciones_respaldo()
         )
     )
@@ -236,6 +236,19 @@ def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=No
             ).exists():
                 raise ValidationError("Ese comprobante externo ya está registrado.")
 
+            vinculo_previo = (
+                VinculoComprobanteXubio.objects.select_for_update()
+                .filter(comprobante_id=previo.pk, vigente=True)
+                .first()
+            )
+            if vinculo_previo is not None and limpio["procedencia"] != "EXTERNO_XUBIO":
+                raise ValidationError(
+                    {
+                        "procedencia": (
+                            "Un comprobante vinculado con Xubio debe conservar origen Xubio."
+                        )
+                    }
+                )
             fuente = limpio.get("nuevo") or anterior
             archivo = limpio["archivo_pdf"]
             if archivo is not None and not has_capability(actor, "documentos.incorporar"):
@@ -260,6 +273,10 @@ def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=No
                     reemplaza_id=ultima_version.pk if ultima_version else None,
                     _escrituras=escrituras,
                 )
+            if vinculo_previo is not None:
+                VinculoComprobanteXubio.objects.filter(
+                    pk=vinculo_previo.pk, vigente=True
+                ).update(vigente=False)
             ComprobanteExterno.objects.filter(pk=previo.pk).update(sustituido=True)
             comprobante = ComprobanteExterno.objects.create(
                 solicitud=solicitud,
@@ -271,11 +288,33 @@ def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=No
                 motivo_correccion=limpio["motivo"],
                 **campos,
             )
+            if vinculo_previo is not None:
+                estado_pdf_sucesor = (
+                    VinculoComprobanteXubio.EstadoPdf.OMITIDO
+                    if documento is not None
+                    and vinculo_previo.estado_pdf
+                    == VinculoComprobanteXubio.EstadoPdf.PENDIENTE_REINTENTO
+                    else vinculo_previo.estado_pdf
+                )
+                VinculoComprobanteXubio.objects.create(
+                    comprobante=comprobante,
+                    empresa_xubio_id=vinculo_previo.empresa_xubio_id,
+                    recurso_xubio=vinculo_previo.recurso_xubio,
+                    transaccion_id=vinculo_previo.transaccion_id,
+                    external_id=vinculo_previo.external_id,
+                    cae=vinculo_previo.cae,
+                    cae_vencimiento=vinculo_previo.cae_vencimiento,
+                    estado_pdf=estado_pdf_sucesor,
+                    motivo_diferencia=vinculo_previo.motivo_diferencia,
+                    vigente=True,
+                    actor_id=actor.subject_id,
+                )
             _avisar_factura(comprobante)
             return comprobante
     except IntegrityError as exc:
         if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) in {
             "uq_comprobante_identidad_externa", "uq_una_factura_por_solicitud",
+            "uq_xubio_vinculo_tecnico_vigente",
             "facturacion_comprobanteexterno_reemplaza_id_key",
         }:
             raise ConflictoConcurrenciaError("El comprobante cambió. Recargá el detalle.") from exc

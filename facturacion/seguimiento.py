@@ -25,6 +25,7 @@ from .models import (
     ComprobanteExterno,
     EventoFacturacion,
     SolicitudFacturacion,
+    VinculoComprobanteXubio,
 )
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles
 from .workflow import ConflictoConcurrenciaError, _evento, _serializar
@@ -379,6 +380,12 @@ def diagnostico(solicitud):
             "pk", flat=True
         )
     )
+    vinculos_xubio = list(
+        VinculoComprobanteXubio.objects.filter(
+            comprobante__solicitud=solicitud,
+            vigente=True,
+        ).values_list("pk", "estado_pdf")
+    )
     datos = [
         solicitud.pk,
         solicitud.estado,
@@ -388,6 +395,7 @@ def diagnostico(solicitud):
         sorted(docs),
         sorted(revisiones),
         sorted(actualizaciones),
+        sorted(vinculos_xubio),
     ]
     revision = hashlib.sha256(json.dumps(datos).encode()).hexdigest()
     estado = solicitud.estado

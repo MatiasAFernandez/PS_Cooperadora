@@ -3,7 +3,12 @@
     <div class="fd-card-head">
         <h2 id="titulo-comprobantes" class="fd-h2">Comprobantes externos</h2>
         {% if puede_registrar_comprobante and not diagnostico.terminal %}
-        <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar factura o nota externa</a>
+        <div class="fd-head-actions">
+            {% if xubio_enabled %}
+            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
+            {% endif %}
+            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar factura o nota externa</a>
+        </div>
         {% endif %}
     </div>
 
@@ -27,7 +32,14 @@
                 <span class="fd-pill-group"><span class="fd-pill-label">Revisión documental:</span> {% include "facturacion/estado.html" with estado=c.estado_revision only %}</span>
                 {% endif %}
                 {% if not c.respaldo_vinculado %}
-                <span class="badge badge-info">Xubio · Sin PDF adjunto (opcional)</span>
+                    {% if c.vinculo_xubio_vigente and c.vinculo_xubio_vigente.estado_pdf == "PENDIENTE_REINTENTO" %}
+                    <span class="badge badge-warning">PDF pendiente de reintento</span>
+                    {% else %}
+                    <span class="badge badge-info">Xubio · Sin PDF adjunto (opcional)</span>
+                    {% endif %}
+                {% endif %}
+                {% if c.vinculo_xubio_vigente and not c.vinculo_xubio_vigente.cae %}
+                <span class="badge badge-warning">Sin CAE (ensayo)</span>
                 {% endif %}
                 {% if c.ultimo_envio %}
                 <span class="badge badge-neutral">Envío informado: {{ c.ultimo_envio.fecha_envio|date:"d/m/Y" }}</span>
@@ -87,6 +99,13 @@
                 {% if puede_descargar and c.respaldo_vinculado %}
                     {% url 'documentos:archivo' c.respaldo_vinculado.pk as url_archivo %}
                     {% include "comunes/visor_documento_acciones.html" with url=url_archivo formatos="pdf" titulo=c.get_tipo_display nombre=c.respaldo_vinculado.nombre_original descargar_label="Descargar PDF vinculado" only %}
+                {% endif %}
+                {% if xubio_enabled and not diagnostico.terminal and puede_registrar_comprobante and puede_incorporar_documentos and c.vinculo_xubio_vigente and not c.respaldo_vinculado %}
+                <form method="post" action="{% url 'facturacion:reintentar_pdf_xubio' solicitud.pk c.pk %}" class="fd-inline-action-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="revision" value="{{ diagnostico.revision }}">
+                    <button type="submit" class="btn btn-secondary btn-row">Reintentar descarga de PDF desde Xubio</button>
+                </form>
                 {% endif %}
                 {% if puede_ver_revision and c.respaldo_vinculado %}
                 <a class="btn {% if puede_revisar_documentos and c.estado_revision == 'PENDIENTE' %}btn-primary{% else %}btn-secondary{% endif %} btn-row" href="{% url 'documentos:revision' c.respaldo_vinculado.pk %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">{% if puede_revisar_documentos and c.estado_revision == "PENDIENTE" %}Revisar documento{% else %}Ver revisión{% endif %}</a>
