@@ -113,15 +113,19 @@
                     <dd class="font-tabular">{{ previsualizacion.total_ars|ars }}</dd>
                 </div>
                 <div>
-                    <dt>Total exportado (neto + IVA)</dt>
+                    <dt>{% if previsualizacion.iva_discriminado_xls %}Total exportado (neto + IVA){% else %}Total exportado en .xls{% endif %}</dt>
                     <dd class="font-tabular">{{ previsualizacion.total_comprobantes_ars|ars }}</dd>
                 </div>
             </dl>
 
+            {% if previsualizacion.resumen_iva_xls %}
+            <p class="fac-lote-iva-note">{{ previsualizacion.resumen_iva_xls }}</p>
+            {% endif %}
+
             {% if previsualizacion.advertencias_globales %}
             <div class="message message-warning fd-mb-sm" role="status">
                 <div>
-                    <strong>Canonización de clientes en este lote</strong>
+                    <strong>Advertencias generales de este lote</strong>
                     <ul class="fac-lote-msg-list">
                         {% for aviso in previsualizacion.advertencias_globales %}
                         <li>{{ aviso }}</li>
@@ -186,8 +190,18 @@
                             <td data-label="Importes" class="fac-lote-td-right font-tabular">
                                 {% if item.total_comprobante is not None %}
                                 <strong class="nowrap">{{ item.total_comprobante|ars }}</strong>
-                                <span class="fac-lote-sub nowrap">Neto {{ item.importe_neto|ars }}</span>
-                                <span class="fac-lote-sub nowrap">IVA {{ item.iva|ars }}</span>
+                                    {% if previsualizacion.iva_discriminado_xls %}
+                                    <span class="fac-lote-sub nowrap">Neto .xls {{ item.importe_neto|ars }}</span>
+                                    <span class="fac-lote-sub nowrap">IVA .xls {{ item.iva|ars }}</span>
+                                    {% elif previsualizacion.iva_incluido_xls %}
+                                    <span class="fac-lote-sub nowrap">Precio final .xls · IVA {{ item.iva|ars }}</span>
+                                        {% if item.neto_estimado is not None %}
+                                        <span class="fac-lote-sub">Est. Xubio: Neto {{ item.neto_estimado|ars }} + IVA {{ item.iva_estimado|ars }}</span>
+                                        {% endif %}
+                                    {% else %}
+                                    <span class="fac-lote-sub nowrap">Importe .xls {{ item.importe_neto|ars }}</span>
+                                    <span class="fac-lote-sub nowrap">IVA {{ item.iva|ars }}</span>
+                                    {% endif %}
                                 {% else %}
                                 <strong class="nowrap">{{ item.importe_exportado|ars }}</strong>
                                 {% endif %}
@@ -274,11 +288,20 @@
                     <input type="date" id="id_filtro_fecha_hasta" name="fecha_hasta" value="{{ filtros.fecha_hasta }}"{% if errores_campos.fecha_hasta %} aria-invalid="true"{% endif %}>
                 </div>
                 <div class="form-group">
-                    <label for="id_filtro_cc">Centro de costo <span class="field-optional">(Opcional)</span></label>
-                    <select id="id_filtro_cc" name="centro_costo">
-                        <option value="">Todos los centros</option>
-                        {% for val, etq in opciones_centro_costo %}
-                        <option value="{{ val }}"{% if filtros.centro_costo == val %} selected{% endif %}>{{ etq }}</option>
+                    <label for="id_filtro_iva">Condición IVA <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_iva" name="condicion_iva">
+                        <option value="">Todas las condiciones IVA</option>
+                        {% for val, etq in opciones_condicion_iva %}
+                        <option value="{{ val }}"{% if filtros.condicion_iva == val %} selected{% endif %}>{{ etq }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_mod">Modalidad de cobro <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_mod" name="modalidad_cobro">
+                        <option value="">Todas las modalidades</option>
+                        {% for val, etq in opciones_modalidad %}
+                        <option value="{{ val }}"{% if filtros.modalidad_cobro == val %} selected{% endif %}>{{ etq }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -292,11 +315,11 @@
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="id_filtro_mod">Modalidad de cobro <span class="field-optional">(Opcional)</span></label>
-                    <select id="id_filtro_mod" name="modalidad_cobro">
-                        <option value="">Todas las modalidades</option>
-                        {% for val, etq in opciones_modalidad %}
-                        <option value="{{ val }}"{% if filtros.modalidad_cobro == val %} selected{% endif %}>{{ etq }}</option>
+                    <label for="id_filtro_cc">Centro de costo <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_cc" name="centro_costo">
+                        <option value="">Todos los centros</option>
+                        {% for val, etq in opciones_centro_costo %}
+                        <option value="{{ val }}"{% if filtros.centro_costo == val %} selected{% endif %}>{{ etq }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -405,7 +428,7 @@
                     </div>
                 </div>
 
-                <div class="fac-lote-params-grid">
+                <div class="fac-lote-params-daily">
                     <div class="form-group">
                         <label for="id_etiqueta">Etiqueta del lote <span class="field-optional">(Opcional)</span></label>
                         <input
@@ -419,24 +442,6 @@
                         >
                         {% if errores_campos.etiqueta %}
                         <div id="id_etiqueta_error" class="fac-field-error" role="alert">{{ errores_campos.etiqueta|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_producto_default">Producto / servicio Xubio por defecto <span class="field-optional">(Opcional)</span></label>
-                        <input
-                            type="text"
-                            id="id_producto_default"
-                            name="producto_default"
-                            maxlength="120"
-                            value="{{ parametros.producto_default|default_if_none:'' }}"
-                            placeholder="Ej.: Servicios Cooperadora"
-                            aria-describedby="id_producto_default_help{% if errores_campos.producto_default %} id_producto_default_error{% endif %}"
-                            {% if errores_campos.producto_default %}aria-invalid="true"{% endif %}
-                        >
-                        <small id="id_producto_default_help">Respaldo cuando el producto local no está en XUBIO_MAPEO_PRODUCTOS_JSON.</small>
-                        {% if errores_campos.producto_default %}
-                        <div id="id_producto_default_error" class="fac-field-error" role="alert">{{ errores_campos.producto_default|join:" " }}</div>
                         {% endif %}
                     </div>
 
@@ -470,124 +475,159 @@
                         <div id="id_fecha_vencimiento_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_vencimiento|join:" " }}</div>
                         {% endif %}
                     </div>
-
-                    <div class="form-group">
-                        <label for="id_letra">Letra</label>
-                        <input
-                            type="text"
-                            id="id_letra"
-                            name="letra"
-                            maxlength="1"
-                            value="{{ parametros.letra }}"
-                            required
-                            {% if errores_campos.letra %}aria-invalid="true" aria-describedby="id_letra_error"{% endif %}
-                        >
-                        {% if errores_campos.letra %}
-                        <div id="id_letra_error" class="fac-field-error" role="alert">{{ errores_campos.letra|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_punto_venta">Punto de venta</label>
-                        <input
-                            type="text"
-                            id="id_punto_venta"
-                            name="punto_venta"
-                            inputmode="numeric"
-                            maxlength="5"
-                            value="{{ parametros.punto_venta }}"
-                            required
-                            {% if errores_campos.punto_venta %}aria-invalid="true" aria-describedby="id_punto_venta_error"{% endif %}
-                        >
-                        {% if errores_campos.punto_venta %}
-                        <div id="id_punto_venta_error" class="fac-field-error" role="alert">{{ errores_campos.punto_venta|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_numero_inicial">Número inicial correlativo <span class="field-optional">(Opcional)</span></label>
-                        <input
-                            type="text"
-                            id="id_numero_inicial"
-                            name="numero_inicial"
-                            inputmode="numeric"
-                            maxlength="8"
-                            value="{{ parametros.numero_inicial|default_if_none:'' }}"
-                            placeholder="Vacío = automático (00000000)"
-                            aria-describedby="id_numero_inicial_help{% if errores_campos.numero_inicial %} id_numero_inicial_error{% endif %}"
-                            {% if errores_campos.numero_inicial %}aria-invalid="true"{% endif %}
-                        >
-                        <small id="id_numero_inicial_help">Sólo para puntos de venta manuales o editables.</small>
-                        {% if errores_campos.numero_inicial %}
-                        <div id="id_numero_inicial_error" class="fac-field-error" role="alert">{{ errores_campos.numero_inicial|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_modo_iva">Modo de cálculo de IVA</label>
-                        <select
-                            id="id_modo_iva"
-                            name="modo_iva"
-                            {% if errores_campos.modo_iva %}aria-invalid="true" aria-describedby="id_modo_iva_error"{% endif %}
-                        >
-                            {% for val, etq in opciones_modo_iva %}
-                            <option value="{{ val }}"{% if parametros.modo_iva == val %} selected{% endif %}>{{ etq }}</option>
-                            {% endfor %}
-                        </select>
-                        {% if errores_campos.modo_iva %}
-                        <div id="id_modo_iva_error" class="fac-field-error" role="alert">{{ errores_campos.modo_iva|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_alicuota_iva">Alícuota IVA (%)</label>
-                        <input
-                            type="text"
-                            id="id_alicuota_iva"
-                            name="alicuota_iva"
-                            inputmode="decimal"
-                            value="{{ parametros.alicuota_iva }}"
-                            aria-describedby="id_alicuota_iva_help{% if errores_campos.alicuota_iva %} id_alicuota_iva_error{% endif %}"
-                            {% if errores_campos.alicuota_iva %}aria-invalid="true"{% endif %}
-                        >
-                        <small id="id_alicuota_iva_help">Aplica sólo en modos gravados; en Exento / Sin IVA se exporta $ 0,00.</small>
-                        {% if errores_campos.alicuota_iva %}
-                        <div id="id_alicuota_iva_error" class="fac-field-error" role="alert">{{ errores_campos.alicuota_iva|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_cuenta_contable_clientes">Cuenta contable de clientes</label>
-                        <input
-                            type="text"
-                            id="id_cuenta_contable_clientes"
-                            name="cuenta_contable_clientes"
-                            maxlength="120"
-                            value="{{ parametros.cuenta_contable_clientes }}"
-                            required
-                            {% if errores_campos.cuenta_contable_clientes %}aria-invalid="true" aria-describedby="id_cuenta_contable_clientes_error"{% endif %}
-                        >
-                        {% if errores_campos.cuenta_contable_clientes %}
-                        <div id="id_cuenta_contable_clientes_error" class="fac-field-error" role="alert">{{ errores_campos.cuenta_contable_clientes|join:" " }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="form-group fac-lote-field-full">
-                        <label class="fac-checkbox-card" for="id_incluir_centro_costo">
-                            <input
-                                type="checkbox"
-                                id="id_incluir_centro_costo"
-                                name="incluir_centro_costo"
-                                value="on"
-                                {% if parametros.incluir_centro_costo %}checked{% endif %}
-                            >
-                            <span class="fac-checkbox-copy">
-                                <span class="fac-checkbox-title">Incluir centro de costo mapeado en facturas_xubio.xls <span class="field-optional">(Opcional)</span></span>
-                                <span class="fac-field-help">Exporta la columna CENTRODECOSTO únicamente para centros definidos en XUBIO_MAPEO_CENTROS_COSTO_JSON.</span>
-                            </span>
-                        </label>
-                    </div>
                 </div>
+
+                <p class="fac-lote-fiscal-strip">
+                    <span class="fac-lote-fiscal-label">Configuración fiscal vigente:</span>
+                    <span class="font-tabular">{% if resumen_parametros_lote %}{{ resumen_parametros_lote }}{% else %}Factura {{ parametros.letra }} · PV {{ parametros.punto_venta }} · Cuenta {{ parametros.cuenta_contable_clientes }}{% endif %}</span>
+                </p>
+
+                <details class="ui-details fac-lote-fiscal-details"{% if abrir_ajustes_fiscales or errores_campos.letra or errores_campos.punto_venta or errores_campos.numero_inicial or errores_campos.producto_default or errores_campos.modo_iva or errores_campos.alicuota_iva or errores_campos.cuenta_contable_clientes or errores_campos.incluir_centro_costo %} open{% endif %}>
+                    <summary>
+                        <span>Ajustar parámetros fiscales para este lote (excepciones)</span>
+                    </summary>
+                    <div class="fac-lote-fiscal-body">
+                        {% if sin_producto_configurado %}
+                        <p class="fac-field-help fd-mb-sm">Este entorno todavía no tiene un producto por defecto ni mapeo de productos configurado; indicá el producto/servicio de Xubio para poder exportar el lote.</p>
+                        {% endif %}
+                        <div class="fac-lote-params-grid">
+                            <div class="form-group">
+                                <label for="id_letra">Letra</label>
+                                <input
+                                    type="text"
+                                    id="id_letra"
+                                    name="letra"
+                                    maxlength="1"
+                                    value="{{ parametros.letra }}"
+                                    required
+                                    {% if errores_campos.letra %}aria-invalid="true" aria-describedby="id_letra_error"{% endif %}
+                                >
+                                {% if errores_campos.letra %}
+                                <div id="id_letra_error" class="fac-field-error" role="alert">{{ errores_campos.letra|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="id_punto_venta">Punto de venta</label>
+                                <input
+                                    type="text"
+                                    id="id_punto_venta"
+                                    name="punto_venta"
+                                    inputmode="numeric"
+                                    maxlength="5"
+                                    value="{{ parametros.punto_venta }}"
+                                    required
+                                    {% if errores_campos.punto_venta %}aria-invalid="true" aria-describedby="id_punto_venta_error"{% endif %}
+                                >
+                                {% if errores_campos.punto_venta %}
+                                <div id="id_punto_venta_error" class="fac-field-error" role="alert">{{ errores_campos.punto_venta|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="id_numero_inicial">Número inicial correlativo <span class="field-optional">(Opcional)</span></label>
+                                <input
+                                    type="text"
+                                    id="id_numero_inicial"
+                                    name="numero_inicial"
+                                    inputmode="numeric"
+                                    maxlength="8"
+                                    value="{{ parametros.numero_inicial|default_if_none:'' }}"
+                                    placeholder="Vacío = automático (00000000)"
+                                    aria-describedby="id_numero_inicial_help{% if errores_campos.numero_inicial %} id_numero_inicial_error{% endif %}"
+                                    {% if errores_campos.numero_inicial %}aria-invalid="true"{% endif %}
+                                >
+                                <small id="id_numero_inicial_help">Sólo para puntos de venta manuales o editables.</small>
+                                {% if errores_campos.numero_inicial %}
+                                <div id="id_numero_inicial_error" class="fac-field-error" role="alert">{{ errores_campos.numero_inicial|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="id_producto_default">Producto / servicio Xubio por defecto <span class="field-optional">(Opcional)</span></label>
+                                <input
+                                    type="text"
+                                    id="id_producto_default"
+                                    name="producto_default"
+                                    maxlength="120"
+                                    value="{{ parametros.producto_default|default_if_none:'' }}"
+                                    placeholder="Ej.: Servicios Cooperadora"
+                                    aria-describedby="id_producto_default_help{% if errores_campos.producto_default %} id_producto_default_error{% endif %}"
+                                    {% if errores_campos.producto_default %}aria-invalid="true"{% endif %}
+                                >
+                                <small id="id_producto_default_help">Respaldo cuando el producto local no está en XUBIO_MAPEO_PRODUCTOS_JSON.</small>
+                                {% if errores_campos.producto_default %}
+                                <div id="id_producto_default_error" class="fac-field-error" role="alert">{{ errores_campos.producto_default|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="id_modo_iva">Modo de cálculo de IVA</label>
+                                <select
+                                    id="id_modo_iva"
+                                    name="modo_iva"
+                                    {% if errores_campos.modo_iva %}aria-invalid="true" aria-describedby="id_modo_iva_error"{% endif %}
+                                >
+                                    {% for val, etq in opciones_modo_iva %}
+                                    <option value="{{ val }}"{% if parametros.modo_iva == val %} selected{% endif %}>{{ etq }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if errores_campos.modo_iva %}
+                                <div id="id_modo_iva_error" class="fac-field-error" role="alert">{{ errores_campos.modo_iva|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="id_alicuota_iva">Alícuota IVA (%)</label>
+                                <input
+                                    type="text"
+                                    id="id_alicuota_iva"
+                                    name="alicuota_iva"
+                                    inputmode="decimal"
+                                    value="{{ parametros.alicuota_iva }}"
+                                    aria-describedby="id_alicuota_iva_help{% if errores_campos.alicuota_iva %} id_alicuota_iva_error{% endif %}"
+                                    {% if errores_campos.alicuota_iva %}aria-invalid="true"{% endif %}
+                                >
+                                <small id="id_alicuota_iva_help">Factura A discrimina IVA en .xls; Factura B exporta precio final (IVA $ 0,00) y Xubio desglosa según el producto.</small>
+                                {% if errores_campos.alicuota_iva %}
+                                <div id="id_alicuota_iva_error" class="fac-field-error" role="alert">{{ errores_campos.alicuota_iva|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group">
+                                <label for="id_cuenta_contable_clientes">Cuenta contable de clientes</label>
+                                <input
+                                    type="text"
+                                    id="id_cuenta_contable_clientes"
+                                    name="cuenta_contable_clientes"
+                                    maxlength="120"
+                                    value="{{ parametros.cuenta_contable_clientes }}"
+                                    required
+                                    {% if errores_campos.cuenta_contable_clientes %}aria-invalid="true" aria-describedby="id_cuenta_contable_clientes_error"{% endif %}
+                                >
+                                {% if errores_campos.cuenta_contable_clientes %}
+                                <div id="id_cuenta_contable_clientes_error" class="fac-field-error" role="alert">{{ errores_campos.cuenta_contable_clientes|join:" " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="form-group fac-lote-field-full">
+                                <label class="fac-checkbox-card" for="id_incluir_centro_costo">
+                                    <input
+                                        type="checkbox"
+                                        id="id_incluir_centro_costo"
+                                        name="incluir_centro_costo"
+                                        value="on"
+                                        {% if parametros.incluir_centro_costo %}checked{% endif %}
+                                    >
+                                    <span class="fac-checkbox-copy">
+                                        <span class="fac-checkbox-title">Incluir centro de costo mapeado en facturas_xubio.xls <span class="field-optional">(Opcional)</span></span>
+                                        <span class="fac-field-help">Exporta la columna CENTRODECOSTO únicamente para centros definidos en XUBIO_MAPEO_CENTROS_COSTO_JSON.</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </details>
 
                 <div class="fac-form-actions">
                     <button type="submit" class="btn btn-primary"{% if not solicitudes_cola %} disabled{% endif %}>Previsualizar lote</button>

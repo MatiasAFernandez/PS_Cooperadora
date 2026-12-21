@@ -6,7 +6,8 @@ confirmación humana explícita; persistencia local atómica bajo locks de Factu
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import unicodedata
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -51,6 +52,7 @@ from .integraciones.xubio_normalizacion import (
     extraer_cuit_raw,
     normalizar_cliente,
     normalizar_comprobante_venta,
+    normalizar_cuit_xubio,
     normalizar_importe_decimal,
     normalizar_punto_venta,
 )
@@ -91,6 +93,16 @@ _CONSTRAINTS_CONFLICTO = frozenset(
     }
 )
 LIMITE_LISTADO_XUBIO = 50
+
+COINCIDENCIA_EXACTA = "EXACTA"
+COINCIDENCIA_PROBABLE = "PROBABLE"
+COINCIDENCIA_OTRA = "OTRA"
+
+_PRIORIDAD_COINCIDENCIA: dict[str, int] = {
+    COINCIDENCIA_EXACTA: 0,
+    COINCIDENCIA_PROBABLE: 1,
+    COINCIDENCIA_OTRA: 2,
+}
 
 
 class ConflictoVinculacionXubioError(ConflictoConcurrenciaError):
@@ -249,6 +261,10 @@ class ItemListadoXubio:
     importe: Decimal | None
     moneda: str
     admitido: bool
+    cuit_cliente: str | None = None
+    descripcion: str = ""
+    coincidencia: str = COINCIDENCIA_OTRA
+    motivo_coincidencia: str = ""
 
 
 def _exigir_xubio_habilitado() -> None:
@@ -858,31 +874,64 @@ def evaluar_candidato_xubio(
     )
 
 
-def listar_comprobantes_xubio(
+def _normalizar_texto_busqueda(texto: str) -> str:
+    descompuesto = unicodedata.normalize("NFKD", texto or "")
+    sin_tildes = "".join(ch for ch in descompuesto if not unicodedata.combining(ch))
+    return " ".join(sin_tildes.casefold().split())
+
+
+def _extraer_descripcion_listado(crudo: Mapping[str, Any]) -> str:
+    partes: list[str] = []
+    vistas: set[str] = set()
+    for clave in ("descripcion", "observaciones", "observacion"):
+        valor = crudo.get(clave)
+        if isinstance(valor, str):
+            limpio = " ".join(valor.split())
+            if limpio and limpio.casefold() not in vistas:
+                vistas.add(limpio.casefold())
+                partes.append(limpio)
+    return " · ".join(partes)
+
+
+def _orden_fecha_listado(fecha_texto: str) -> int:
+    texto = (fecha_texto or "").strip()[:10]
+    if len(texto) == 10:
+        try:
+            return date.fromisoformat(texto).toordinal()
+        except ValueError:
+            return 0
+    return 0
+
+
+def clasificar_y_filtrar_listado_xubio(
+    crudos: Iterable[Mapping[str, Any]],
     *,
-    actor: Any,
-    numero_publico: int,
-    fecha_desde: date | str | None = None,
-    fecha_hasta: date | str | None = None,
+    solicitud: Any,
+    q: str | None = None,
     limite: int = LIMITE_LISTADO_XUBIO,
-    cliente: Any | None = None,
 ) -> list[ItemListadoXubio]:
-    """Listado acotado de sólo lectura por rango de fechas para elegir un `transaccion_id`."""
-    _exigir_xubio_habilitado()
-    autorizar_registro(actor, numero_publico)
-    cliente_activo, _ = _resolver_cliente_y_config(cliente, exigir_emisor=True)
+    """Filtra por texto `q` y ordena comprobantes de Xubio (`EXACTA` -> `PROBABLE` -> recientes)."""
     if limite < 1:
         raise ValidacionVinculacionXubioError("El límite de listado debe ser positivo.")
-    try:
-        crudos = cliente_activo.listar_comprobantes_venta(
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-        )
-    except ValueError as exc:
-        raise ValidacionVinculacionXubioError(str(exc), codigo="FILTRO_FECHAS_INVALIDO") from exc
 
-    items: list[ItemListadoXubio] = []
-    for crudo in crudos[:limite]:
+    q_norm = _normalizar_texto_busqueda(q or "")
+    sol_pk = getattr(solicitud, "pk", None)
+    marca_objetivo = f"[COOP-SOL-{sol_pk}]" if sol_pk is not None else ""
+    clave_idem = getattr(solicitud, "clave_idempotencia", None)
+    clave_idem_norm = str(clave_idem).strip().casefold() if clave_idem else ""
+    cuit_sol = "".join(
+        ch for ch in str(getattr(solicitud, "cuit_receptor", "") or "") if ch.isdigit()
+    )
+    nombre_sol_norm = _normalizar_texto_busqueda(
+        str(getattr(solicitud, "nombre_receptor", "") or "")
+    )
+    importe_sol_raw = getattr(solicitud, "importe_factura", None)
+    importe_sol: Decimal | None = None
+    if isinstance(importe_sol_raw, Decimal):
+        importe_sol = importe_sol_raw.quantize(Decimal("0.01"))
+
+    items_con_clave: list[tuple[tuple[int, int, int], ItemListadoXubio]] = []
+    for crudo in crudos:
         tx_id = _extraer_id_entero_positivo(
             crudo, ("transaccionid", "transaccionId", "transaccion_id")
         )
@@ -904,10 +953,22 @@ def listar_comprobantes_xubio(
         fecha_texto = str(crudo.get("fecha") or "").strip() or "—"
         raw_cliente = crudo.get("cliente")
         nombre_cliente = ""
+        cuit_cliente: str | None = None
         if isinstance(raw_cliente, Mapping):
             nombre_cliente = str(
                 raw_cliente.get("nombre") or raw_cliente.get("razonSocial") or ""
             ).strip()
+            cuit_raw = extraer_cuit_raw(raw_cliente)
+            if isinstance(cuit_raw, str) and cuit_raw.strip():
+                try:
+                    cuit_cliente = normalizar_cuit_xubio(cuit_raw, permitir_vacio=True)
+                except XubioNormalizacionError:
+                    digitos_raw = "".join(ch for ch in cuit_raw if ch.isdigit())
+                    cuit_cliente = digitos_raw if len(digitos_raw) == 11 else None
+
+        descripcion = _extraer_descripcion_listado(crudo)
+        external_id = str(crudo.get("externalId") or crudo.get("external_id") or "").strip()
+
         importe_raw = (
             crudo["importetotal"] if "importetotal" in crudo else crudo.get("importeTotal")
         )
@@ -918,19 +979,111 @@ def listar_comprobantes_xubio(
             except XubioNormalizacionError:
                 importe = None
         moneda = _etiqueta_moneda_cruda(crudo.get("moneda"))
-        items.append(
-            ItemListadoXubio(
-                transaccion_id=tx_id,
-                tipo_texto=tipo_texto,
-                numero_documento=numero_doc,
-                fecha=fecha_texto,
-                nombre_cliente=nombre_cliente or "—",
-                importe=importe,
-                moneda=moneda,
-                admitido=admitido,
+
+        if q_norm:
+            partes_busqueda = [numero_doc, nombre_cliente, descripcion, external_id, str(tx_id)]
+            if cuit_cliente:
+                partes_busqueda.append(cuit_cliente)
+                partes_busqueda.append(cuit(cuit_cliente))
+            pajar = _normalizar_texto_busqueda(" ".join(partes_busqueda))
+            if q_norm not in pajar:
+                continue
+
+        coincidencia = COINCIDENCIA_OTRA
+        motivo_coincidencia = ""
+        if admitido:
+            tiene_marca = bool(
+                marca_objetivo
+                and descripcion
+                and marca_objetivo.casefold() in descripcion.casefold()
             )
+            coincide_external_id = bool(
+                clave_idem_norm and external_id and external_id.casefold() == clave_idem_norm
+            )
+            if tiene_marca or coincide_external_id:
+                coincidencia = COINCIDENCIA_EXACTA
+                motivo_coincidencia = (
+                    f"Marca {marca_objetivo}"
+                    if tiene_marca
+                    else "Referencia externa de la solicitud"
+                )
+            else:
+                motivos: list[str] = []
+                cuit_distinto = bool(cuit_sol and cuit_cliente and cuit_cliente != cuit_sol)
+                if cuit_sol and cuit_cliente and cuit_cliente == cuit_sol:
+                    motivos.append("CUIT")
+                if importe is not None and importe_sol is not None and importe == importe_sol:
+                    motivos.append("importe")
+                nombre_cli_norm = _normalizar_texto_busqueda(nombre_cliente)
+                if (
+                    not cuit_distinto
+                    and nombre_sol_norm
+                    and nombre_cli_norm
+                    and (
+                        nombre_cli_norm == nombre_sol_norm
+                        or nombre_cli_norm.startswith(f"{nombre_sol_norm} (")
+                    )
+                ):
+                    motivos.append("receptor")
+                if motivos:
+                    coincidencia = COINCIDENCIA_PROBABLE
+                    motivo_coincidencia = f"Coincide {', '.join(motivos)}"
+
+        item = ItemListadoXubio(
+            transaccion_id=tx_id,
+            tipo_texto=tipo_texto,
+            numero_documento=numero_doc,
+            fecha=fecha_texto,
+            nombre_cliente=nombre_cliente or "—",
+            importe=importe,
+            moneda=moneda,
+            admitido=admitido,
+            cuit_cliente=cuit_cliente,
+            descripcion=descripcion,
+            coincidencia=coincidencia,
+            motivo_coincidencia=motivo_coincidencia,
         )
-    return items
+        clave_orden = (
+            _PRIORIDAD_COINCIDENCIA[coincidencia],
+            -_orden_fecha_listado(fecha_texto),
+            -tx_id,
+        )
+        items_con_clave.append((clave_orden, item))
+
+    items_con_clave.sort(key=lambda par: par[0])
+    return [item for _, item in items_con_clave[:limite]]
+
+
+def listar_comprobantes_xubio(
+    *,
+    actor: Any,
+    numero_publico: int,
+    q: str | None = None,
+    fecha_desde: date | str | None = None,
+    fecha_hasta: date | str | None = None,
+    limite: int = LIMITE_LISTADO_XUBIO,
+    cliente: Any | None = None,
+) -> list[ItemListadoXubio]:
+    """Listado acotado de sólo lectura con filtro `q` y orden por coincidencia con la solicitud."""
+    _exigir_xubio_habilitado()
+    solicitud = autorizar_registro(actor, numero_publico)
+    cliente_activo, _ = _resolver_cliente_y_config(cliente, exigir_emisor=True)
+    if limite < 1:
+        raise ValidacionVinculacionXubioError("El límite de listado debe ser positivo.")
+    try:
+        crudos = cliente_activo.listar_comprobantes_venta(
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+        )
+    except ValueError as exc:
+        raise ValidacionVinculacionXubioError(str(exc), codigo="FILTRO_FECHAS_INVALIDO") from exc
+
+    return clasificar_y_filtrar_listado_xubio(
+        crudos,
+        solicitud=solicitud,
+        q=q,
+        limite=limite,
+    )
 
 
 def consultar_candidato_xubio(

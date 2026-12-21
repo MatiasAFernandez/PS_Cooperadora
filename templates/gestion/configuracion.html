@@ -231,6 +231,73 @@
             </details>
           {% endif %}
         </section>
+
+        <section class="card gestion-card" id="integracion-xubio" aria-labelledby="hub-xubio-titulo">
+          <header class="gestion-section-head">
+            <div>
+              <h2 id="hub-xubio-titulo">Integración con Xubio (parámetros institucionales por entorno)</h2>
+              <p class="gestion-section-sub">Vista de sólo lectura de la configuración vigente para exportación de lotes y consulta de comprobantes. Estos valores y las credenciales se administran exclusivamente por variables de entorno del servidor.</p>
+            </div>
+            {% if resumen_xubio.api_habilitada %}
+              <span class="badge badge-success">API habilitada</span>
+            {% else %}
+              <span class="badge badge-neutral">API deshabilitada</span>
+            {% endif %}
+          </header>
+
+          <dl class="kv-list gestion-xubio-kv">
+            <div>
+              <dt>API de consulta Xubio</dt>
+              <dd>{% if resumen_xubio.api_habilitada %}Habilitada (sólo lectura){% else %}Deshabilitada (sólo exportación Excel / CSV){% endif %}</dd>
+            </div>
+            <div>
+              <dt>Comprobantes sin CAE</dt>
+              <dd>{% if resumen_xubio.permitir_sin_cae %}Permitidos (entorno de ensayo){% else %}No permitidos (CAE obligatorio){% endif %}</dd>
+            </div>
+            <div>
+              <dt>Empresa Xubio configurada</dt>
+              <dd>{% if resumen_xubio.empresa_id_configurada %}Configurada{% else %}Sin configurar{% endif %}</dd>
+            </div>
+            <div>
+              <dt>CUIT / CUIL emisor</dt>
+              <dd class="font-mono">{{ resumen_xubio.cuit_emisor }}</dd>
+            </div>
+            <div>
+              <dt>Letra y punto de venta</dt>
+              <dd class="font-mono font-tabular">Factura {{ resumen_xubio.letra_default }} · PV {{ resumen_xubio.punto_venta_default }}</dd>
+            </div>
+            <div>
+              <dt>Modo de IVA y alícuota</dt>
+              <dd>{{ resumen_xubio.modo_iva_default }} (<span class="font-tabular">{{ resumen_xubio.alicuota_iva_default }} %</span>)</dd>
+            </div>
+            <div>
+              <dt>Cuenta contable de clientes</dt>
+              <dd>{{ resumen_xubio.cuenta_contable_clientes }}</dd>
+            </div>
+            <div>
+              <dt>Producto / servicio por defecto</dt>
+              <dd>{{ resumen_xubio.producto_default|default:"Sin configurar" }}</dd>
+            </div>
+            <div>
+              <dt>Mapeo de productos</dt>
+              <dd class="font-tabular">{{ resumen_xubio.cantidad_mapeo_productos }} entrada{{ resumen_xubio.cantidad_mapeo_productos|pluralize }}</dd>
+            </div>
+            <div>
+              <dt>Mapeo de centros de costo</dt>
+              <dd class="font-tabular">{{ resumen_xubio.cantidad_mapeo_centros_costo }} entrada{{ resumen_xubio.cantidad_mapeo_centros_costo|pluralize }}</dd>
+            </div>
+            <div>
+              <dt>Mapeo de condición IVA</dt>
+              <dd class="font-tabular">{{ resumen_xubio.cantidad_mapeo_condicion_iva }} entrada{{ resumen_xubio.cantidad_mapeo_condicion_iva|pluralize }}</dd>
+            </div>
+          </dl>
+
+          {% if puede_acceder_lotes_xubio %}
+          <div class="gestion-actions gestion-xubio-actions">
+            <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lotes' %}">Ir a Xubio y lotes</a>
+          </div>
+          {% endif %}
+        </section>
       </div>
 
     {% elif seccion == 'formularios' %}

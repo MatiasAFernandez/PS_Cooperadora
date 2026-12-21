@@ -3,6 +3,7 @@
 from calendar import monthrange
 from dataclasses import dataclass
 
+from django.conf import settings
 from django.db.models import CharField, DateTimeField, F, OuterRef, Prefetch, Subquery
 from django.db.models.functions import Cast, Coalesce, Greatest
 from django.urls import reverse
@@ -131,13 +132,24 @@ def acciones_inmediatas(actor, solicitud, *, comprobantes=None, cobros=None, eve
             not factura
             and capacidad("facturacion.registrar_factura_externa")
         ):
-            acciones.append(
-                Accion(
-                    "Registrar factura externa",
-                    reverse("facturacion:registrar_comprobante", args=[solicitud.pk]),
-                    "Revisá los datos en Ver detalle y registrá el comprobante emitido.",
+            if getattr(settings, "XUBIO_ENABLED", False):
+                acciones.append(
+                    Accion(
+                        "Vincular factura desde Xubio",
+                        reverse("facturacion:vincular_xubio", args=[solicitud.pk]),
+                        "Buscá el comprobante emitido en Xubio para vincularlo y recuperar "
+                        "su PDF automáticamente.",
+                        etiqueta_fila="Vincular desde Xubio",
+                    )
                 )
-            )
+            else:
+                acciones.append(
+                    Accion(
+                        "Registrar factura externa",
+                        reverse("facturacion:registrar_comprobante", args=[solicitud.pk]),
+                        "Revisá los datos en Ver detalle y registrá el comprobante emitido.",
+                    )
+                )
         if capacidad("documentos.consultar_metadatos") and capacidad("documentos.revisar"):
             excluidos = respaldos_solo_rectificados(cobros) | respaldos_retirados_sin_uso(
                 solicitud, cobros=cobros, eventos=eventos

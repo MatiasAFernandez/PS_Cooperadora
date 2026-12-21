@@ -5,7 +5,7 @@
         {% if puede_registrar_comprobante and not diagnostico.terminal %}
         <div class="fd-head-actions">
             {% if xubio_enabled %}
-            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
+            <a class="btn btn-primary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
             {% endif %}
             <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar factura o nota externa</a>
         </div>

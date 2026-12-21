@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
 
+from facturacion.comprobantes import puede_registrar_comprobante
 from facturacion.descarga_documental import puede_descargar_documentacion
 from facturacion.forms import ConfiguracionMoraFacturacionForm
 from facturacion.models import CambioLimiteMoraFacturacion
@@ -16,6 +17,7 @@ from facturacion.mora import (
     configuracion_mora_facturacion,
 )
 from facturacion.views import FacturacionView
+from facturacion.xubio_mapeos import resumen_configuracion_xubio
 from gastos.forms import LimiteMoraGastosForm
 from gastos.models import CambioLimiteMoraGastos
 from gastos.services import cambiar_limite_mora_gastos, limite_mora_gastos
@@ -168,6 +170,8 @@ def contexto_hub_configuracion(
                 request, hist_facturacion, "mora_facturacion_page", seccion="parametros"
             ),
             abrir_historial_mora_facturacion=bool(request.GET.get("mora_facturacion_page")),
+            resumen_xubio=resumen_configuracion_xubio(),
+            puede_acceder_lotes_xubio=puede_registrar_comprobante(actor),
         )
     elif seccion == "formularios":
         revision, campos = esquema_editor(circuito)

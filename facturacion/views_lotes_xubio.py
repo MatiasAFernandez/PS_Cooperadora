@@ -16,14 +16,16 @@ from django.urls import reverse
 
 from comunes.actores import resolver_actores_visibles
 
-from .choices import CentroCosto, ModalidadCobro, ProductoServicio
+from .choices import CentroCosto, CondicionIVA, ModalidadCobro, ProductoServicio
 from .consentimiento import consentimiento_explicito
 from .lotes_xubio import (
+    CAMPOS_FISCALES_LOTE,
     cancelar_lote_xubio,
     crear_lote_excel,
     exigir_permiso_lotes_xubio,
     parametros_default_lote_excel,
     previsualizar_lote_excel,
+    resumen_configuracion_xubio,
     solicitudes_aptas_exportacion,
 )
 from .models import (
@@ -35,7 +37,11 @@ from .models import (
 from .views import FacturacionView
 from .workflow import ConflictoConcurrenciaError
 from .xubio_excel import generar_zip_lote_excel
-from .xubio_mapeos import MODOS_IVA_CHOICES, MODOS_IVA_ETIQUETAS
+from .xubio_mapeos import (
+    MODOS_IVA_CHOICES,
+    MODOS_IVA_ETIQUETAS,
+    resumen_parametros_fiscales_linea,
+)
 
 _CERO = Decimal("0.00")
 _DECIMAL_TOTAL = DecimalField(max_digits=14, decimal_places=2)
@@ -69,6 +75,7 @@ def _leer_filtros_cola(data) -> dict[str, Any]:
         "centro_costo": (data.get("centro_costo") or "").strip(),
         "producto_servicio": (data.get("producto_servicio") or "").strip(),
         "modalidad_cobro": (data.get("modalidad_cobro") or "").strip(),
+        "condicion_iva": (data.get("condicion_iva") or "").strip(),
         "solo_cobro_confirmado": consentimiento_explicito(data.get("solo_cobro_confirmado")),
     }
 
@@ -214,8 +221,18 @@ class CentroLotesXubioView(FacturacionView):
                 "centro_costo",
                 "producto_servicio",
                 "modalidad_cobro",
+                "condicion_iva",
                 "solo_cobro_confirmado",
             )
+        )
+        params_activos = parametros if parametros is not None else parametros_default_lote_excel()
+        resumen_xubio = resumen_configuracion_xubio()
+        sin_producto_configurado = (
+            not str(params_activos.get("producto_default") or "").strip()
+            and resumen_xubio["cantidad_mapeo_productos"] == 0
+        )
+        abrir_ajustes_fiscales = sin_producto_configurado or any(
+            campo in errores_cmp for campo in CAMPOS_FISCALES_LOTE
         )
         base_url = reverse("facturacion:xubio_lotes")
         return {
@@ -234,8 +251,12 @@ class CentroLotesXubioView(FacturacionView):
             "opciones_centro_costo": _CENTROS_COSTO_OPCIONES,
             "opciones_producto": ProductoServicio.choices,
             "opciones_modalidad": ModalidadCobro.choices,
+            "opciones_condicion_iva": CondicionIVA.choices,
             "opciones_modo_iva": MODOS_IVA_CHOICES,
-            "parametros": parametros if parametros is not None else parametros_default_lote_excel(),
+            "parametros": params_activos,
+            "resumen_parametros_lote": resumen_parametros_fiscales_linea(params_activos),
+            "sin_producto_configurado": sin_producto_configurado,
+            "abrir_ajustes_fiscales": abrir_ajustes_fiscales,
             "seleccionadas_ids": seleccionadas_ids or set(),
             "previsualizacion": previsualizacion,
             "errores_generales": errores_gen,

@@ -90,10 +90,12 @@ class VincularXubioView(FacturacionView):
             "puede_aceptar": puede_aceptar_al_registrar(self.actor),
             "revision_solicitud": diagnostico(solicitud)["revision"],
             "transaccion_id_valor": "",
+            "q": "",
             "fecha_desde": "",
             "fecha_hasta": "",
             "listado_xubio": None,
             "busqueda_ejecutada": False,
+            "abrir_busqueda_tecnica": False,
             "diagnostico_candidato": None,
             "errores_generales": [],
             "errores_campos": {},
@@ -101,6 +103,18 @@ class VincularXubioView(FacturacionView):
             "valores_confirmacion": valores,
         }
         contexto.update(extra)
+        if "abrir_busqueda_tecnica" not in extra:
+            contexto["abrir_busqueda_tecnica"] = bool(
+                contexto["transaccion_id_valor"]
+                and (
+                    contexto["errores_campos"].get("transaccion_id")
+                    or (
+                        contexto["errores_generales"]
+                        and contexto["diagnostico_candidato"] is None
+                        and not contexto["error_pdf_reintentable"]
+                    )
+                )
+            )
         return contexto
 
     def get(self, request, numero):
@@ -108,6 +122,7 @@ class VincularXubioView(FacturacionView):
             raise Http404
         solicitud = autorizar_registro(self.actor, numero)
         transaccion_id = (request.GET.get("transaccion_id") or "").strip()
+        q = (request.GET.get("q") or "").strip()
         fecha_desde = (request.GET.get("fecha_desde") or "").strip()
         fecha_hasta = (request.GET.get("fecha_hasta") or "").strip()
         buscar = request.GET.get("buscar") == "1"
@@ -115,6 +130,7 @@ class VincularXubioView(FacturacionView):
         contexto = self._contexto_base(
             solicitud,
             transaccion_id_valor=transaccion_id,
+            q=q,
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
         )
@@ -132,16 +148,19 @@ class VincularXubioView(FacturacionView):
                 generales, por_campo = _extraer_errores_validacion(exc)
                 contexto["errores_generales"] = generales
                 contexto["errores_campos"] = por_campo
+                contexto["abrir_busqueda_tecnica"] = True
                 status = 400
             except XubioError as exc:
                 contexto["errores_generales"] = [exc.mensaje]
+                contexto["abrir_busqueda_tecnica"] = True
                 status = _status_para_error_xubio(exc)
-        elif fecha_desde or fecha_hasta or buscar:
+        elif q or fecha_desde or fecha_hasta or buscar:
             contexto["busqueda_ejecutada"] = True
             try:
                 contexto["listado_xubio"] = listar_comprobantes_xubio(
                     actor=self.actor,
                     numero_publico=numero,
+                    q=q or None,
                     fecha_desde=fecha_desde or None,
                     fecha_hasta=fecha_hasta or None,
                     cliente=self.obtener_cliente(),

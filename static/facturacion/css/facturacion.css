@@ -874,7 +874,31 @@
     font-size: var(--text-xs);
 }
 
-/* Vinculación de comprobantes desde Xubio (#253) */
+/* Vinculación de comprobantes desde Xubio (#253 / #263) */
+.facturacion .fac-xubio-atajo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    margin: 0 0 14px;
+}
+
+.facturacion .fac-xubio-atajo-copy {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.facturacion .fac-xubio-atajo-copy strong {
+    display: block;
+    margin-bottom: 2px;
+}
+
+.facturacion .fac-xubio-atajo-copy p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
 .facturacion .fac-xubio-card {
     margin: 0 0 16px;
 }
@@ -887,6 +911,41 @@
 
 .facturacion .fac-xubio-pills {
     margin-bottom: 0;
+}
+
+.facturacion .fac-xubio-search-form {
+    margin: 0;
+}
+
+.facturacion .fac-xubio-search-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    align-items: end;
+}
+
+.facturacion .fac-xubio-search-grid .form-group {
+    margin: 0;
+    min-width: 0;
+}
+
+.facturacion .fac-xubio-search-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-top: 12px;
+}
+
+.facturacion .fac-xubio-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+}
+
+.facturacion .fac-xubio-empty {
+    margin-top: 12px;
 }
 
 .facturacion .fac-xubio-lookup {
@@ -927,21 +986,8 @@
     padding-top: 10px;
 }
 
-.facturacion .fac-xubio-date-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-    align-items: end;
-    gap: 10px 12px;
-    margin-bottom: 12px;
-}
-
-.facturacion .fac-xubio-date-form .form-group {
-    margin: 0;
-    min-width: 0;
-}
-
 .facturacion .fac-xubio-list-wrap {
-    margin-top: 8px;
+    margin-top: 12px;
 }
 
 .facturacion .fac-xubio-list-table tbody tr:hover {
@@ -1044,14 +1090,23 @@
 
 .facturacion .fac-lote-filtros-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px 12px;
     align-items: end;
+}
+
+.facturacion .fac-lote-filtro-q {
+    grid-column: span 2;
 }
 
 .facturacion .fac-lote-filtros-grid .form-group {
     margin: 0;
     min-width: 0;
+}
+
+.facturacion .fac-lote-filtros-grid select {
+    padding-right: 36px;
+    text-overflow: ellipsis;
 }
 
 .facturacion .fac-lote-filtros-bar {
@@ -1270,6 +1325,65 @@ html:not(.js) .facturacion .fac-lote-js-only {
     color: var(--st-warning-fg);
 }
 
+.facturacion .fac-lote-iva-note {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-muted);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-primary);
+    font-size: var(--text-xs);
+    line-height: 1.45;
+}
+
+.facturacion .fac-lote-params-daily {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    align-items: start;
+}
+
+.facturacion .fac-lote-params-daily > .form-group {
+    margin: 0;
+    min-width: 0;
+}
+
+.facturacion .fac-lote-fiscal-strip {
+    margin: 14px 0 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-muted);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-primary);
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.facturacion .fac-lote-fiscal-label {
+    color: var(--ink-muted);
+    font-weight: var(--font-medium);
+    margin-right: 4px;
+}
+
+.facturacion .fac-lote-fiscal-details {
+    margin: 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-hairline);
+}
+
+.facturacion .fac-lote-fiscal-details > summary {
+    padding: 6px 8px;
+    margin: 0 -8px;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: var(--ink-strong);
+}
+
+.facturacion .fac-lote-fiscal-body {
+    padding-top: 12px;
+}
+
 .facturacion .fac-lote-params-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1463,12 +1577,17 @@ html:not(.js) .facturacion .fac-lote-js-only {
 
     .facturacion .fac-form-fields,
     .facturacion .fd-envio-grid,
-    .facturacion .fac-xubio-date-form,
+    .facturacion .fac-xubio-search-grid,
     .facturacion .fac-lote-filtros-grid,
+    .facturacion .fac-lote-params-daily,
     .facturacion .fac-lote-params-grid,
     .facturacion .fac-conc-api-grid,
     .facturacion .fac-conc-csv-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .facturacion .fac-lote-filtro-q {
+        grid-column: auto;
     }
 
     .facturacion .fac-lote-header-actions {
@@ -1576,8 +1695,9 @@ html:not(.js) .facturacion .fac-lote-js-only {
     .facturacion .fac-lote-row-actions .fd-inline-action-form,
     .facturacion .fac-lote-header-actions .btn,
     .facturacion .fd-head-actions .btn,
+    .facturacion .fac-xubio-atajo .btn,
+    .facturacion .fac-xubio-search-actions .btn,
     .facturacion .fac-xubio-lookup-actions .btn,
-    .facturacion .fac-xubio-date-submit .btn,
     .facturacion .fac-form-actions .btn {
         flex: 1 1 auto;
     }

@@ -308,6 +308,22 @@
   font-size: var(--text-xs);
 }
 
+.gestion-xubio-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+
+.gestion-xubio-kv > div {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.gestion-xubio-actions {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+}
+
 /* -------------------------------------------------------------------------
  * Sección: Formularios (adicionales protagonistas + base colapsable)
  * ------------------------------------------------------------------------- */
@@ -966,6 +982,10 @@
   .gestion-editor-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
+  }
+
+  .gestion-xubio-kv {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .gestion-preview-card {

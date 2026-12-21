@@ -23,6 +23,7 @@ from openpyxl.xml.functions import tostring as openpyxl_xml_tostring
 from .xubio_mapeos import (
     MODO_IVA_EXENTO_SIN_IVA,
     MODOS_IVA_ETIQUETAS,
+    calcular_importes_excel_xubio,
     calcular_importes_iva,
 )
 
@@ -294,7 +295,9 @@ def generar_facturas_xls(
         obs_base = f"[{marca}] {etiqueta_limpia}".strip() if marca else etiqueta_limpia
         observaciones = sanitizar_celda_texto(obs_base)
 
-        precio, importe, iva = calcular_importes_iva(importe_exportado, modo_iva, alicuota_iva)
+        precio, importe, iva = calcular_importes_excel_xubio(
+            importe_exportado, modo_iva, alicuota_iva, letra=letra
+        )
 
         # Fila 1 (Cabecera): A..J llenas, K..R vacías
         ws.write(fila, 0, numero_control)
@@ -358,17 +361,49 @@ def generar_instrucciones_importacion(
         (Decimal(str(_obtener_attr(it, "importe_exportado", "0.00"))) for it in items),
         Decimal("0.00"),
     )
-    total_neto = Decimal("0.00")
-    total_iva = Decimal("0.00")
+    total_importe_xls = Decimal("0.00")
+    total_iva_xls = Decimal("0.00")
+    total_neto_estimado = Decimal("0.00")
+    total_iva_estimado = Decimal("0.00")
+    es_factura_a_gravada = letra == "A" and modo_iva != MODO_IVA_EXENTO_SIN_IVA
+    es_factura_b_gravada = letra == "B" and modo_iva != MODO_IVA_EXENTO_SIN_IVA
+
     for it in items:
-        _, imp, iva = calcular_importes_iva(
-            _obtener_attr(it, "importe_exportado", "0.00"),
+        imp_item = _obtener_attr(it, "importe_exportado", "0.00")
+        _, imp, iva = calcular_importes_excel_xubio(
+            imp_item,
             modo_iva,
             alicuota,
+            letra=letra,
         )
-        total_neto += imp
-        total_iva += iva
-    total_facturado = total_neto + total_iva
+        total_importe_xls += imp
+        total_iva_xls += iva
+        if es_factura_b_gravada:
+            _, neto_est, iva_est = calcular_importes_iva(
+                imp_item,
+                modo_iva,
+                alicuota,
+                letra="A",
+            )
+            total_neto_estimado += neto_est
+            total_iva_estimado += iva_est
+
+    total_facturado = total_importe_xls + total_iva_xls
+    if es_factura_a_gravada:
+        tratamiento_iva_xls = (
+            "Factura A — IVA discriminado en facturas_xubio.xls "
+            "(IMPORTE neto + columna IVA = Total)"
+        )
+    elif es_factura_b_gravada:
+        tratamiento_iva_xls = (
+            "Factura B — precio final con IVA incluido en PRECIO/IMPORTE y columna IVA $ 0,00 "
+            "(Xubio desglosa el IVA internamente según la alícuota del producto)"
+        )
+    else:
+        tratamiento_iva_xls = (
+            f"Factura {letra} — exento / sin discriminar IVA en facturas_xubio.xls "
+            "(PRECIO = IMPORTE = total, columna IVA $ 0,00)"
+        )
 
     lineas = [
         f"INSTRUCCIONES DE IMPORTACIÓN EN XUBIO — {codigo}",
@@ -388,11 +423,40 @@ def generar_instrucciones_importacion(
             f"- Fecha comprobante / Vencimiento: {fecha_comp} / {fecha_vto}",
             f"- Modo IVA: {modo_iva_texto}",
             f"- Alícuota IVA configurada: {alicuota} %",
+            f"- Tratamiento IVA en .xls: {tratamiento_iva_xls}",
             f"- Cuenta contable de clientes: {cuenta}",
             f"- Total importe solicitudes: {_formatear_ars_texto(total_solicitado)}",
-            f"- Total neto exportado: {_formatear_ars_texto(total_neto)}",
-            f"- Total IVA exportado: {_formatear_ars_texto(total_iva)}",
-            f"- Total general (neto + IVA): {_formatear_ars_texto(total_facturado)}",
+        ]
+    )
+    if es_factura_a_gravada:
+        lineas.extend(
+            [
+                f"- Total neto exportado (.xls): {_formatear_ars_texto(total_importe_xls)}",
+                f"- Total IVA discriminado exportado (.xls): {_formatear_ars_texto(total_iva_xls)}",
+                f"- Total general (neto + IVA): {_formatear_ars_texto(total_facturado)}",
+            ]
+        )
+    elif es_factura_b_gravada:
+        lineas.extend(
+            [
+                "- Total exportado en .xls (precio final con IVA incluido): "
+                f"{_formatear_ars_texto(total_importe_xls)}",
+                f"- Total columna IVA en .xls: {_formatear_ars_texto(total_iva_xls)}",
+                f"- Desglose informativo estimado ({alicuota} % en Xubio): "
+                f"Neto {_formatear_ars_texto(total_neto_estimado)} + "
+                f"IVA incluido {_formatear_ars_texto(total_iva_estimado)}",
+            ]
+        )
+    else:
+        lineas.extend(
+            [
+                f"- Total importe exportado (.xls): {_formatear_ars_texto(total_importe_xls)}",
+                f"- Total IVA exportado (.xls): {_formatear_ars_texto(total_iva_xls)}",
+                f"- Total general (sin discriminar IVA): {_formatear_ars_texto(total_facturado)}",
+            ]
+        )
+    lineas.extend(
+        [
             "",
             "PASOS DE IMPORTACIÓN (ORDEN OBLIGATORIO 1 -> 2 -> 3)",
             "1. Importar clientes primero: en Xubio ir a Ventas > Clientes > Importar y subir",

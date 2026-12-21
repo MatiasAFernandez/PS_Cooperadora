@@ -195,3 +195,39 @@ def test_css_gestion_y_catalogos_limpios_sin_legacy_ni_important():
 
     css_base = (Path(settings.BASE_DIR) / "static" / "css" / "base.css").read_text(encoding="utf-8")
     assert ".ui-details--btn" not in css_base
+
+
+def test_configuracion_parametros_tarjeta_xubio_sin_secretos(administrador, settings):
+    settings.XUBIO_ENABLED = True
+    settings.XUBIO_PERMITIR_SIN_CAE = False
+    settings.XUBIO_CLIENT_ID = "cid-sintetico-no-mostrar"
+    settings.XUBIO_CLIENT_SECRET = "csec-sintetico-no-mostrar"
+    settings.XUBIO_EMPRESA_ID = "EMP-PRIV-263"
+    settings.XUBIO_CUIT_EMISOR = "30700000997"
+    settings.XUBIO_EXPORT_LETRA_DEFAULT = "B"
+    settings.XUBIO_EXPORT_PUNTO_VENTA_DEFAULT = "00005"
+    settings.XUBIO_EXPORT_MODO_IVA_DEFAULT = "GRAVADO_PRECIO_FINAL"
+    settings.XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT = "21"
+    settings.XUBIO_EXPORT_CUENTA_CONTABLE_CLIENTES = "Deudores por Venta"
+    settings.XUBIO_EXPORT_PRODUCTO_DEFAULT = "Servicios Cooperadora"
+    settings.XUBIO_MAPEO_PRODUCTOS_JSON = {"ANALISIS": "Ensayos Lab"}
+    settings.XUBIO_MAPEO_CENTROS_COSTO_JSON = {"GISTAQ": "CC GISTAQ"}
+    settings.XUBIO_MAPEO_CONDICION_IVA_JSON = {}
+
+    cliente = Client()
+    cliente.force_login(administrador.user)
+    url = reverse("gestion:configuracion", args=["GASTO"])
+    resp = cliente.get(url, {"seccion": "parametros"})
+    assert resp.status_code == 200
+    html = resp.content.decode()
+
+    assert "Integración con Xubio (parámetros institucionales por entorno)" in html
+    assert "API habilitada" in html
+    assert "30-70000099-7" in html
+    assert "Factura B · PV 00005" in html
+    assert "Deudores por Venta" in html
+    assert "Servicios Cooperadora" in html
+    assert "variables de entorno" in html
+    assert "cid-sintetico-no-mostrar" not in html
+    assert "csec-sintetico-no-mostrar" not in html
+    assert "EMP-PRIV-263" not in html
