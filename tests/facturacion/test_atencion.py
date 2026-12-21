@@ -197,3 +197,14 @@ def test_rectificacion_deja_el_cobro_en_historial_sin_pendientes(escenario, dato
     assert f'href="{modificar}"' in html
     assert "Rectificado" in html and "Rechazado" in html
     assert "Sin pendientes para el cierre normal" in html
+
+    # Regresión: solicitud lista para cierre prefetcheada en solicitudes_atencion y /facturacion/
+    # no debe colisionar en prefetch_related("actualizaciones_respaldo") dentro de diagnostico().
+    tarjetas = solicitudes_atencion(op, filtrar_solicitudes_visibles(op))
+    assert any(
+        t["solicitud"].pk == solicitud.pk and t["accion"].texto == "Ir a resolución"
+        for t in tarjetas
+    )
+    lista_resp = cliente.get(reverse("facturacion:lista"))
+    assert lista_resp.status_code == 200
+    assert "Ir a resolución" in lista_resp.content.decode()

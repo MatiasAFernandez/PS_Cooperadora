@@ -46,9 +46,9 @@ def resumen_comprobantes(solicitud):
     from .seguimiento import prefetch_actualizaciones_respaldo
 
     registros = list(
-        solicitud.comprobantes.select_related("documento", "vinculo_xubio").prefetch_related(
-            prefetch_actualizaciones_respaldo()
-        )
+        ComprobanteExterno.objects.filter(solicitud_id=solicitud.pk)
+        .select_related("documento", "vinculo_xubio")
+        .prefetch_related(prefetch_actualizaciones_respaldo())
     )
     registros.sort(key=lambda comprobante: comprobante.tipo != "FACTURA")
     neto = sum(

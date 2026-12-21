@@ -250,9 +250,9 @@ def resumen_cobros(solicitud):
     from .seguimiento import prefetch_actualizaciones_respaldo
 
     cobros = list(
-        solicitud.cobros.select_related(
-            "verificacion__rectificacion", "documento"
-        ).prefetch_related(prefetch_actualizaciones_respaldo())
+        CobroExterno.objects.filter(solicitud_id=solicitud.pk)
+        .select_related("verificacion__rectificacion", "documento")
+        .prefetch_related(prefetch_actualizaciones_respaldo())
     )
     resultados = ("PENDIENTE", "CONFIRMADO", "RECHAZADO")
     totales = dict.fromkeys(resultados, Decimal("0.00"))

@@ -300,14 +300,14 @@ def respaldos_solo_rectificados(cobros):
 
 def diagnostico(solicitud):
     comprobantes = list(
-        solicitud.comprobantes.select_related("documento").prefetch_related(
-            prefetch_actualizaciones_respaldo()
-        )
+        ComprobanteExterno.objects.filter(solicitud_id=solicitud.pk)
+        .select_related("documento")
+        .prefetch_related(prefetch_actualizaciones_respaldo())
     )
     cobros = list(
-        solicitud.cobros.select_related(
-            "documento", "verificacion__rectificacion"
-        ).prefetch_related(prefetch_actualizaciones_respaldo())
+        CobroExterno.objects.filter(solicitud_id=solicitud.pk)
+        .select_related("documento", "verificacion__rectificacion")
+        .prefetch_related(prefetch_actualizaciones_respaldo())
     )
     importes = importes_cobro(comprobantes, cobros)
     neto, confirmado, factura = importes["neto"], importes["confirmado"], importes["hay_factura"]

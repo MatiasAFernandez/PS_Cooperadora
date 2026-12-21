@@ -531,7 +531,7 @@ def _cargar_estado_local(
     empresa_xubio_id: str,
 ) -> EstadoLocalVinculacion:
     factura = (
-        solicitud.comprobantes.filter(tipo="FACTURA")
+        ComprobanteExterno.objects.filter(solicitud_id=solicitud.pk, tipo="FACTURA")
         .select_related("documento", "vinculo_xubio")
         .prefetch_related(prefetch_actualizaciones_respaldo())
         .first()
@@ -1438,7 +1438,7 @@ def reintentar_pdf_xubio(
     revision_esperada = revision_esperada.strip()
 
     comprobante = (
-        solicitud_previa.comprobantes.filter(pk=comprobante_id)
+        ComprobanteExterno.objects.filter(solicitud_id=solicitud_previa.pk, pk=comprobante_id)
         .select_related("documento", "vinculo_xubio")
         .prefetch_related(prefetch_actualizaciones_respaldo())
         .first()
