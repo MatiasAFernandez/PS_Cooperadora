@@ -1,0 +1,676 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}Xubio y lotes — Facturación — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Xubio y lotes — Facturación — Cooperadora UTN FRRe{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-lote-page">
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="fac-page-head">
+        <div class="ayuda-contextual-titulo">
+            <h1>Xubio y lotes</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Permite seleccionar solicitudes presentadas sin factura vigente ni lote pendiente, previsualizar el mapeo y generar un paquete ZIP compatible con la importación masiva de Xubio (Clientes .xlsx y Comprobantes de Venta .xls). Funciona incluso con la API deshabilitada, nunca emite facturas por API ni acredita cobros." only %}
+        </div>
+        <p class="fac-page-subtitle">Exportación masiva en paquete ZIP con control anti-duplicado persistido en base de datos.</p>
+    </header>
+
+    <nav class="ui-tabs-underline" aria-label="Secciones de Xubio y lotes">
+        <a href="{{ url_tab_preparar }}"{% if tab_activa == "preparar" %} aria-current="page"{% endif %}>
+            Preparar lote
+            <span class="fac-lote-tab-count font-tabular">{{ total_cola }}</span>
+        </a>
+        <a href="{{ url_tab_lotes }}"{% if tab_activa == "lotes" %} aria-current="page"{% endif %}>
+            Lotes exportados
+            <span class="fac-lote-tab-count font-tabular">{{ total_lotes }}</span>
+        </a>
+    </nav>
+
+    {% if errores_generales or errores_campos %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de continuar</strong>
+        <ul>
+            {% for error in errores_generales %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% if errores_campos.fecha_desde %}
+            <li><a href="#id_filtro_fecha_desde">Fecha desde: {{ errores_campos.fecha_desde|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_hasta %}
+            <li><a href="#id_filtro_fecha_hasta">Fecha hasta: {{ errores_campos.fecha_hasta|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.etiqueta %}
+            <li><a href="#id_etiqueta">Etiqueta del lote: {{ errores_campos.etiqueta|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_comprobante %}
+            <li><a href="#id_fecha_comprobante">Fecha del comprobante: {{ errores_campos.fecha_comprobante|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_vencimiento %}
+            <li><a href="#id_fecha_vencimiento">Vencimiento del cobro: {{ errores_campos.fecha_vencimiento|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.letra %}
+            <li><a href="#id_letra">Letra: {{ errores_campos.letra|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.punto_venta %}
+            <li><a href="#id_punto_venta">Punto de venta: {{ errores_campos.punto_venta|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.numero_inicial %}
+            <li><a href="#id_numero_inicial">Número inicial: {{ errores_campos.numero_inicial|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.producto_default %}
+            <li><a href="#id_producto_default">Producto / servicio Xubio: {{ errores_campos.producto_default|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.modo_iva %}
+            <li><a href="#id_modo_iva">Modo de cálculo de IVA: {{ errores_campos.modo_iva|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.alicuota_iva %}
+            <li><a href="#id_alicuota_iva">Alícuota IVA: {{ errores_campos.alicuota_iva|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.cuenta_contable_clientes %}
+            <li><a href="#id_cuenta_contable_clientes">Cuenta contable de clientes: {{ errores_campos.cuenta_contable_clientes|join:" " }}</a></li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if tab_activa == "preparar" %}
+        {% if previsualizacion %}
+        <section id="vista-previa-lote" class="card fac-lote-card" aria-labelledby="titulo-paso-2">
+            <div class="fd-card-head">
+                <div>
+                    <h2 id="titulo-paso-2" class="fd-h2">Paso 2 · Vista previa y confirmación</h2>
+                    <p class="fd-sub">Verificá el mapeo de clientes, condición IVA, producto y totales antes de generar el lote.</p>
+                </div>
+                <div class="fd-record-pills fac-xubio-pills">
+                    <span class="badge badge-success font-tabular">{{ previsualizacion.listas|length }} lista{{ previsualizacion.listas|length|pluralize:",s" }}</span>
+                    <span class="badge badge-warning font-tabular">{{ previsualizacion.con_advertencias|length }} con advertencia</span>
+                    <span class="badge badge-error font-tabular">{{ previsualizacion.bloqueadas|length }} bloqueada{{ previsualizacion.bloqueadas|length|pluralize:",s" }}</span>
+                </div>
+            </div>
+
+            <dl class="fac-lote-kpi-strip">
+                <div>
+                    <dt>Comprobantes</dt>
+                    <dd class="font-tabular">{{ previsualizacion.cantidad_exportables }} / {{ previsualizacion.total_seleccionadas }}</dd>
+                </div>
+                <div>
+                    <dt>Clientes únicos (CUIT)</dt>
+                    <dd class="font-tabular">{{ previsualizacion.clientes_unicos }}</dd>
+                </div>
+                <div>
+                    <dt>Total solicitudes</dt>
+                    <dd class="font-tabular">{{ previsualizacion.total_ars|ars }}</dd>
+                </div>
+                <div>
+                    <dt>Total exportado (neto + IVA)</dt>
+                    <dd class="font-tabular">{{ previsualizacion.total_comprobantes_ars|ars }}</dd>
+                </div>
+            </dl>
+
+            {% if previsualizacion.advertencias_globales %}
+            <div class="message message-warning fd-mb-sm" role="status">
+                <div>
+                    <strong>Canonización de clientes en este lote</strong>
+                    <ul class="fac-lote-msg-list">
+                        {% for aviso in previsualizacion.advertencias_globales %}
+                        <li>{{ aviso }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="table-container fac-lote-table-wrap">
+                <table class="table-dense fac-lote-table" aria-label="Vista previa de solicitudes del lote">
+                    <thead>
+                        <tr>
+                            <th scope="col">Control y marca</th>
+                            <th scope="col">Cliente canónico y CUIT / CUIL</th>
+                            <th scope="col">IVA Xubio</th>
+                            <th scope="col">Producto y C. costo</th>
+                            <th scope="col" class="th-right">Importes</th>
+                            <th scope="col">Diagnóstico</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in previsualizacion.items %}
+                        <tr>
+                            <td data-label="Control y marca">
+                                {% if item.numero_control %}
+                                <strong class="font-tabular nowrap">#{{ item.numero_control }}</strong>
+                                {% else %}
+                                <span class="fd-muted">—</span>
+                                {% endif %}
+                                <span class="fac-lote-sub font-mono nowrap">{{ item.marca_conciliacion }}</span>
+                                <a class="fac-lote-link-sm" href="{% url 'facturacion:detalle' item.solicitud_id %}">Solicitud #{{ item.numero_visible }}</a>
+                            </td>
+                            <td data-label="Cliente canónico y CUIT / CUIL">
+                                <strong class="fd-break">{{ item.nombre_cliente_canonico }}</strong>
+                                {% if item.nombre_receptor_original != item.nombre_cliente_canonico %}
+                                <span class="fac-lote-sub fd-break">Original: {{ item.nombre_receptor_original }}</span>
+                                {% endif %}
+                                <span class="fac-lote-sub font-mono nowrap">{{ item.cuit_receptor|cuit }}</span>
+                                <span class="fac-lote-sub fd-break">{{ item.email_cliente }}</span>
+                            </td>
+                            <td data-label="IVA Xubio">
+                                {% if item.condicion_iva_xubio %}
+                                <strong>{{ item.condicion_iva_xubio }}</strong>
+                                {% else %}
+                                <span class="fd-muted">Sin mapeo</span>
+                                {% endif %}
+                                <span class="fac-lote-sub fd-break">Local: {{ item.condicion_iva_local_texto }}</span>
+                            </td>
+                            <td data-label="Producto y C. costo">
+                                {% if item.producto_xubio %}
+                                <strong class="fd-break">{{ item.producto_xubio }}</strong>
+                                {% else %}
+                                <span class="fd-muted">Sin definir</span>
+                                {% endif %}
+                                {% if item.centro_costo_xubio %}
+                                <span class="fac-lote-sub fd-break">C. costo: {{ item.centro_costo_xubio }}</span>
+                                {% else %}
+                                <span class="fac-lote-sub">C. costo: sin asignar</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Importes" class="fac-lote-td-right font-tabular">
+                                {% if item.total_comprobante is not None %}
+                                <strong class="nowrap">{{ item.total_comprobante|ars }}</strong>
+                                <span class="fac-lote-sub nowrap">Neto {{ item.importe_neto|ars }}</span>
+                                <span class="fac-lote-sub nowrap">IVA {{ item.iva|ars }}</span>
+                                {% else %}
+                                <strong class="nowrap">{{ item.importe_exportado|ars }}</strong>
+                                {% endif %}
+                            </td>
+                            <td data-label="Diagnóstico">
+                                {% if item.clasificacion == "LISTA" %}
+                                <span class="badge badge-success">Lista</span>
+                                {% elif item.clasificacion == "ADVERTENCIA" %}
+                                <span class="badge badge-warning">Con advertencia</span>
+                                {% else %}
+                                <span class="badge badge-error">Bloqueada</span>
+                                {% endif %}
+                                {% if item.pago_inicial_sin_confirmar %}
+                                <span class="badge badge-warning">Pago declarado sin confirmar</span>
+                                {% endif %}
+                                {% if item.bloqueos %}
+                                <ul class="fac-lote-diag-list fac-lote-diag-list--error">
+                                    {% for msg in item.bloqueos %}
+                                    <li>{{ msg }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
+                                {% if item.advertencias %}
+                                <ul class="fac-lote-diag-list fac-lote-diag-list--warn">
+                                    {% for msg in item.advertencias %}
+                                    <li>{{ msg }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if previsualizacion.puede_confirmar %}
+            <form method="post" action="{{ url_tab_preparar }}" class="fac-xubio-confirm-form">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="confirmar">
+                {% for item in previsualizacion.items %}
+                <input type="hidden" name="solicitud_ids" value="{{ item.solicitud_id }}">
+                {% endfor %}
+                <input type="hidden" name="etiqueta" value="{{ previsualizacion.parametros.etiqueta }}">
+                <input type="hidden" name="fecha_comprobante" value="{{ previsualizacion.parametros.fecha_comprobante|date:'Y-m-d' }}">
+                <input type="hidden" name="fecha_vencimiento" value="{{ previsualizacion.parametros.fecha_vencimiento|date:'Y-m-d' }}">
+                <input type="hidden" name="letra" value="{{ previsualizacion.parametros.letra }}">
+                <input type="hidden" name="punto_venta" value="{{ previsualizacion.parametros.punto_venta_str }}">
+                <input type="hidden" name="numero_inicial" value="{% if previsualizacion.parametros.numero_inicial %}{{ previsualizacion.parametros.numero_inicial }}{% endif %}">
+                <input type="hidden" name="producto_default" value="{{ previsualizacion.parametros.producto_default }}">
+                <input type="hidden" name="modo_iva" value="{{ previsualizacion.parametros.modo_iva }}">
+                <input type="hidden" name="alicuota_iva" value="{{ previsualizacion.parametros.alicuota_iva|stringformat:'s' }}">
+                <input type="hidden" name="cuenta_contable_clientes" value="{{ previsualizacion.parametros.cuenta_contable_clientes }}">
+                {% if previsualizacion.parametros.incluir_centro_costo %}
+                <input type="hidden" name="incluir_centro_costo" value="on">
+                {% endif %}
+                <p class="fac-field-help">Al confirmar, las solicitudes quedan reservadas en el lote con bloqueo anti-duplicado en PostgreSQL y pasás al detalle para descargar el paquete ZIP. Esta operación no emite comprobantes por API ni acredita cobros.</p>
+                <div class="fac-form-actions">
+                    <button type="submit" class="btn btn-primary">Crear lote y descargar ZIP</button>
+                    <a class="btn btn-secondary" href="{{ url_tab_preparar }}">Cancelar</a>
+                </div>
+            </form>
+            {% else %}
+            <div class="form-error-summary fac-xubio-bloqueos" role="alert">
+                <strong>No se puede crear el lote con solicitudes bloqueadas</strong>
+                <p>Corregí los parámetros del lote abajo o desmarcá las solicitudes con bloqueo y volvé a previsualizar.</p>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <form method="get" action="{{ url_tab_preparar }}" class="fac-lote-filtros" aria-label="Filtrar solicitudes aptas para exportar">
+            <div class="fac-lote-filtros-grid">
+                <div class="form-group fac-lote-filtro-q">
+                    <label for="id_filtro_q">Buscar <span class="field-optional">(Opcional)</span></label>
+                    <input type="search" id="id_filtro_q" name="q" value="{{ filtros.q }}" placeholder="Buscar por #, receptor, solicitante o CUIT">
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_fecha_desde">Desde <span class="field-optional">(Opcional)</span></label>
+                    <input type="date" id="id_filtro_fecha_desde" name="fecha_desde" value="{{ filtros.fecha_desde }}"{% if errores_campos.fecha_desde %} aria-invalid="true"{% endif %}>
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_fecha_hasta">Hasta <span class="field-optional">(Opcional)</span></label>
+                    <input type="date" id="id_filtro_fecha_hasta" name="fecha_hasta" value="{{ filtros.fecha_hasta }}"{% if errores_campos.fecha_hasta %} aria-invalid="true"{% endif %}>
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_cc">Centro de costo <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_cc" name="centro_costo">
+                        <option value="">Todos los centros</option>
+                        {% for val, etq in opciones_centro_costo %}
+                        <option value="{{ val }}"{% if filtros.centro_costo == val %} selected{% endif %}>{{ etq }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_prod">Producto / servicio <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_prod" name="producto_servicio">
+                        <option value="">Todos los productos</option>
+                        {% for val, etq in opciones_producto %}
+                        <option value="{{ val }}"{% if filtros.producto_servicio == val %} selected{% endif %}>{{ etq }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_mod">Modalidad de cobro <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_mod" name="modalidad_cobro">
+                        <option value="">Todas las modalidades</option>
+                        {% for val, etq in opciones_modalidad %}
+                        <option value="{{ val }}"{% if filtros.modalidad_cobro == val %} selected{% endif %}>{{ etq }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="fac-lote-filtros-bar">
+                <label class="fac-lote-check-inline" for="id_filtro_cobro">
+                    <input type="checkbox" id="id_filtro_cobro" name="solo_cobro_confirmado" value="on"{% if filtros.solo_cobro_confirmado %} checked{% endif %}>
+                    <span>Sólo solicitudes con cobro confirmado</span>
+                </label>
+                <div class="fac-lote-filtros-acciones">
+                    <button type="submit" class="btn btn-secondary">Filtrar</button>
+                    {% if tiene_filtros_activos %}
+                    <a class="btn btn-ghost" href="{{ limpiar_filtros_url }}">Quitar filtros</a>
+                    {% endif %}
+                </div>
+            </div>
+        </form>
+
+        <form method="post" action="{{ url_tab_preparar }}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" data-lote-preparar-form>
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="previsualizar">
+
+            <div class="fac-lote-cola-head">
+                <p class="fac-lote-conteo font-tabular">Mostrando {{ solicitudes_cola|length }} solicitud{{ solicitudes_cola|length|pluralize:",es" }} apta{{ solicitudes_cola|length|pluralize:",s" }} para exportar{% if tiene_filtros_activos %} (filtrado){% endif %}</p>
+                <span class="fac-lote-js-only fac-lote-sel-count font-tabular" data-lote-contador-seleccion aria-live="polite"></span>
+            </div>
+
+            {% if solicitudes_cola %}
+            <div class="table-container fac-lote-table-wrap">
+                <table class="table-dense fac-lote-table fac-lote-cola-table" aria-label="Solicitudes aptas para incluir en un lote Xubio">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="fac-lote-th-check">
+                                <input type="checkbox" class="fac-lote-js-only" data-lote-seleccionar-todos aria-label="Seleccionar todas las solicitudes visibles">
+                                <span class="fac-lote-sr-only">Seleccionar</span>
+                            </th>
+                            <th scope="col">Solicitud y receptor</th>
+                            <th scope="col">Condición IVA y envío</th>
+                            <th scope="col">Producto y C. costo</th>
+                            <th scope="col">Cobro</th>
+                            <th scope="col" class="th-right">Importe</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sol in solicitudes_cola %}
+                        <tr>
+                            <td data-label="Seleccionar" class="fac-lote-td-check">
+                                <input
+                                    type="checkbox"
+                                    id="id_sol_{{ sol.pk }}"
+                                    name="solicitud_ids"
+                                    value="{{ sol.pk }}"
+                                    data-lote-item-check
+                                    {% if sol.pk in seleccionadas_ids %}checked{% endif %}
+                                    aria-label="Seleccionar solicitud #{{ sol.numero_visible }} de {{ sol.nombre_receptor }}"
+                                >
+                            </td>
+                            <td data-label="Solicitud y receptor">
+                                <label class="fac-lote-row-title" for="id_sol_{{ sol.pk }}">
+                                    <span class="font-tabular nowrap">#{{ sol.numero_visible }}</span> · <span class="fd-break">{{ sol.nombre_receptor }}</span>
+                                </label>
+                                <span class="fac-lote-sub">
+                                    <span class="font-mono nowrap">CUIT {{ sol.cuit_receptor|cuit }}</span> ·
+                                    <span class="font-tabular nowrap">{{ sol.fecha_presentacion|date:"d/m/Y" }}</span> ·
+                                    <a class="fac-lote-link-sm" href="{% url 'facturacion:detalle' sol.pk %}">Ver detalle</a>
+                                </span>
+                                <span class="fac-lote-sub fd-break">{{ sol.detalle_factura|truncatechars:84 }}</span>
+                            </td>
+                            <td data-label="Condición IVA y envío">
+                                <span>{{ sol.get_condicion_iva_display }}</span>
+                                <span class="fac-lote-sub fd-break">{{ sol.email_envio_factura }}</span>
+                            </td>
+                            <td data-label="Producto y C. costo">
+                                <span>{{ sol.get_producto_servicio_display }}</span>
+                                <span class="fac-lote-sub">{{ sol.centro_costo }} · {{ sol.get_modalidad_cobro_display }}</span>
+                            </td>
+                            <td data-label="Cobro">
+                                {% if sol.tiene_cobro_confirmado %}
+                                <span class="badge badge-success">Cobro confirmado</span>
+                                {% elif sol.pago_inicial_sin_confirmar %}
+                                <span class="badge badge-warning">Pago declarado sin confirmar</span>
+                                {% else %}
+                                <span class="badge badge-neutral">Sin cobro confirmado</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Importe" class="fac-lote-td-right font-tabular">
+                                <strong class="nowrap">{{ sol.importe_factura|ars }}</strong>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="fac-lote-vacio">
+                <p>No hay solicitudes presentadas disponibles para exportar con estos criterios.</p>
+                <p class="fac-field-help">Sólo aparecen solicitudes en estado Presentada que todavía no tengan factura vigente ni pertenezcan a otro lote pendiente.</p>
+            </div>
+            {% endif %}
+
+            <section class="card fac-lote-card" aria-labelledby="titulo-parametros-lote">
+                <div class="fd-card-head">
+                    <div class="ayuda-contextual-titulo">
+                        <h2 id="titulo-parametros-lote" class="fd-h2">Paso 1 · Parámetros de exportación Excel</h2>
+                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-params-lote-xubio" etiqueta="los parámetros del paquete Excel para Xubio" texto="Estos valores quedan congelados en el lote para que cada re-descarga del ZIP sea idempotente. Si dejás el número inicial vacío, el archivo exporta 00000000 para numeración automática en Xubio." only %}
+                    </div>
+                </div>
+
+                <div class="fac-lote-params-grid">
+                    <div class="form-group">
+                        <label for="id_etiqueta">Etiqueta del lote <span class="field-optional">(Opcional)</span></label>
+                        <input
+                            type="text"
+                            id="id_etiqueta"
+                            name="etiqueta"
+                            maxlength="120"
+                            value="{{ parametros.etiqueta|default_if_none:'' }}"
+                            placeholder="Ej.: Cursos diciembre"
+                            {% if errores_campos.etiqueta %}aria-invalid="true" aria-describedby="id_etiqueta_error"{% endif %}
+                        >
+                        {% if errores_campos.etiqueta %}
+                        <div id="id_etiqueta_error" class="fac-field-error" role="alert">{{ errores_campos.etiqueta|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_producto_default">Producto / servicio Xubio por defecto <span class="field-optional">(Opcional)</span></label>
+                        <input
+                            type="text"
+                            id="id_producto_default"
+                            name="producto_default"
+                            maxlength="120"
+                            value="{{ parametros.producto_default|default_if_none:'' }}"
+                            placeholder="Ej.: Servicios Cooperadora"
+                            aria-describedby="id_producto_default_help{% if errores_campos.producto_default %} id_producto_default_error{% endif %}"
+                            {% if errores_campos.producto_default %}aria-invalid="true"{% endif %}
+                        >
+                        <small id="id_producto_default_help">Respaldo cuando el producto local no está en XUBIO_MAPEO_PRODUCTOS_JSON.</small>
+                        {% if errores_campos.producto_default %}
+                        <div id="id_producto_default_error" class="fac-field-error" role="alert">{{ errores_campos.producto_default|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_fecha_comprobante">Fecha del comprobante</label>
+                        <input
+                            type="date"
+                            id="id_fecha_comprobante"
+                            name="fecha_comprobante"
+                            value="{{ parametros.fecha_comprobante }}"
+                            required
+                            {% if errores_campos.fecha_comprobante %}aria-invalid="true" aria-describedby="id_fecha_comprobante_error"{% endif %}
+                        >
+                        {% if errores_campos.fecha_comprobante %}
+                        <div id="id_fecha_comprobante_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_comprobante|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_fecha_vencimiento">Vencimiento del cobro <span class="field-optional">(Opcional)</span></label>
+                        <input
+                            type="date"
+                            id="id_fecha_vencimiento"
+                            name="fecha_vencimiento"
+                            value="{{ parametros.fecha_vencimiento|default_if_none:'' }}"
+                            aria-describedby="id_fecha_vencimiento_help{% if errores_campos.fecha_vencimiento %} id_fecha_vencimiento_error{% endif %}"
+                            {% if errores_campos.fecha_vencimiento %}aria-invalid="true"{% endif %}
+                        >
+                        <small id="id_fecha_vencimiento_help">Si queda vacía, coincide con la fecha del comprobante.</small>
+                        {% if errores_campos.fecha_vencimiento %}
+                        <div id="id_fecha_vencimiento_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_vencimiento|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_letra">Letra</label>
+                        <input
+                            type="text"
+                            id="id_letra"
+                            name="letra"
+                            maxlength="1"
+                            value="{{ parametros.letra }}"
+                            required
+                            {% if errores_campos.letra %}aria-invalid="true" aria-describedby="id_letra_error"{% endif %}
+                        >
+                        {% if errores_campos.letra %}
+                        <div id="id_letra_error" class="fac-field-error" role="alert">{{ errores_campos.letra|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_punto_venta">Punto de venta</label>
+                        <input
+                            type="text"
+                            id="id_punto_venta"
+                            name="punto_venta"
+                            inputmode="numeric"
+                            maxlength="5"
+                            value="{{ parametros.punto_venta }}"
+                            required
+                            {% if errores_campos.punto_venta %}aria-invalid="true" aria-describedby="id_punto_venta_error"{% endif %}
+                        >
+                        {% if errores_campos.punto_venta %}
+                        <div id="id_punto_venta_error" class="fac-field-error" role="alert">{{ errores_campos.punto_venta|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_numero_inicial">Número inicial correlativo <span class="field-optional">(Opcional)</span></label>
+                        <input
+                            type="text"
+                            id="id_numero_inicial"
+                            name="numero_inicial"
+                            inputmode="numeric"
+                            maxlength="8"
+                            value="{{ parametros.numero_inicial|default_if_none:'' }}"
+                            placeholder="Vacío = automático (00000000)"
+                            aria-describedby="id_numero_inicial_help{% if errores_campos.numero_inicial %} id_numero_inicial_error{% endif %}"
+                            {% if errores_campos.numero_inicial %}aria-invalid="true"{% endif %}
+                        >
+                        <small id="id_numero_inicial_help">Sólo para puntos de venta manuales o editables.</small>
+                        {% if errores_campos.numero_inicial %}
+                        <div id="id_numero_inicial_error" class="fac-field-error" role="alert">{{ errores_campos.numero_inicial|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_modo_iva">Modo de cálculo de IVA</label>
+                        <select
+                            id="id_modo_iva"
+                            name="modo_iva"
+                            {% if errores_campos.modo_iva %}aria-invalid="true" aria-describedby="id_modo_iva_error"{% endif %}
+                        >
+                            {% for val, etq in opciones_modo_iva %}
+                            <option value="{{ val }}"{% if parametros.modo_iva == val %} selected{% endif %}>{{ etq }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if errores_campos.modo_iva %}
+                        <div id="id_modo_iva_error" class="fac-field-error" role="alert">{{ errores_campos.modo_iva|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_alicuota_iva">Alícuota IVA (%)</label>
+                        <input
+                            type="text"
+                            id="id_alicuota_iva"
+                            name="alicuota_iva"
+                            inputmode="decimal"
+                            value="{{ parametros.alicuota_iva }}"
+                            aria-describedby="id_alicuota_iva_help{% if errores_campos.alicuota_iva %} id_alicuota_iva_error{% endif %}"
+                            {% if errores_campos.alicuota_iva %}aria-invalid="true"{% endif %}
+                        >
+                        <small id="id_alicuota_iva_help">Aplica sólo en modos gravados; en Exento / Sin IVA se exporta $ 0,00.</small>
+                        {% if errores_campos.alicuota_iva %}
+                        <div id="id_alicuota_iva_error" class="fac-field-error" role="alert">{{ errores_campos.alicuota_iva|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_cuenta_contable_clientes">Cuenta contable de clientes</label>
+                        <input
+                            type="text"
+                            id="id_cuenta_contable_clientes"
+                            name="cuenta_contable_clientes"
+                            maxlength="120"
+                            value="{{ parametros.cuenta_contable_clientes }}"
+                            required
+                            {% if errores_campos.cuenta_contable_clientes %}aria-invalid="true" aria-describedby="id_cuenta_contable_clientes_error"{% endif %}
+                        >
+                        {% if errores_campos.cuenta_contable_clientes %}
+                        <div id="id_cuenta_contable_clientes_error" class="fac-field-error" role="alert">{{ errores_campos.cuenta_contable_clientes|join:" " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="form-group fac-lote-field-full">
+                        <label class="fac-checkbox-card" for="id_incluir_centro_costo">
+                            <input
+                                type="checkbox"
+                                id="id_incluir_centro_costo"
+                                name="incluir_centro_costo"
+                                value="on"
+                                {% if parametros.incluir_centro_costo %}checked{% endif %}
+                            >
+                            <span class="fac-checkbox-copy">
+                                <span class="fac-checkbox-title">Incluir centro de costo mapeado en facturas_xubio.xls <span class="field-optional">(Opcional)</span></span>
+                                <span class="fac-field-help">Exporta la columna CENTRODECOSTO únicamente para centros definidos en XUBIO_MAPEO_CENTROS_COSTO_JSON.</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="fac-form-actions">
+                    <button type="submit" class="btn btn-primary"{% if not solicitudes_cola %} disabled{% endif %}>Previsualizar lote</button>
+                    <a class="btn btn-secondary" href="{% url 'facturacion:lista' %}">Cancelar</a>
+                </div>
+            </section>
+        </form>
+    {% else %}
+        {% if pagina_lotes %}
+        <p class="fac-lote-conteo font-tabular">Mostrando {{ pagina_lotes.paginator.count }} lote{{ pagina_lotes.paginator.count|pluralize:",s" }} exportado{{ pagina_lotes.paginator.count|pluralize:",s" }}</p>
+        <div class="table-container fac-lote-table-wrap">
+            <table class="table-dense fac-lote-table fac-lote-hist-table" aria-label="Historial de lotes Xubio exportados">
+                <thead>
+                    <tr>
+                        <th scope="col">Lote y etiqueta</th>
+                        <th scope="col">Fecha y responsable</th>
+                        <th scope="col">Comprobantes</th>
+                        <th scope="col" class="th-right">Importe activo</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col" class="th-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lote in pagina_lotes %}
+                    <tr>
+                        <td data-label="Lote y etiqueta">
+                            <a class="fac-lote-row-link font-mono font-tabular" href="{% url 'facturacion:xubio_lote_detalle' lote.pk %}">{{ lote.codigo_visible }}</a>
+                            {% if lote.etiqueta %}
+                            <span class="fac-lote-sub fd-break">{{ lote.etiqueta }}</span>
+                            {% endif %}
+                            <span class="fac-lote-sub">{{ lote.get_modo_display }}</span>
+                        </td>
+                        <td data-label="Fecha y responsable">
+                            <span class="font-tabular nowrap">{{ lote.fecha_creacion|date:"d/m/Y H:i" }}</span>
+                            <span class="fac-lote-sub fd-break">{{ lote.actor_id|actor_visible:actores_visibles }}</span>
+                        </td>
+                        <td data-label="Comprobantes" class="font-tabular">
+                            <strong>{{ lote.total_items }}</strong>
+                            <span class="fac-lote-sub">{{ lote.items_pendientes }} pend. · {{ lote.items_conciliados }} conc. · {{ lote.items_cancelados }} canc.</span>
+                        </td>
+                        <td data-label="Importe activo" class="fac-lote-td-right font-tabular">
+                            <strong class="nowrap">{{ lote.importe_activo|ars }}</strong>
+                        </td>
+                        <td data-label="Estado">
+                            {% if lote.estado == "CONCILIADO" %}
+                            <span class="badge badge-success">{{ lote.get_estado_display }}</span>
+                            {% elif lote.estado == "CONCILIADO_PARCIAL" %}
+                            <span class="badge badge-info">{{ lote.get_estado_display }}</span>
+                            {% elif lote.estado == "CANCELADO" %}
+                            <span class="badge badge-neutral">{{ lote.get_estado_display }}</span>
+                            {% else %}
+                            <span class="badge badge-warning">{{ lote.get_estado_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Acciones" class="fac-lote-td-actions">
+                            <div class="fac-lote-row-actions">
+                                <a class="btn btn-secondary btn-row" href="{% url 'facturacion:xubio_lote_detalle' lote.pk %}">Ver detalle</a>
+                                {% if lote.estado != "CANCELADO" and lote.total_items > lote.items_cancelados %}
+                                <a class="btn btn-ghost btn-row" href="{% url 'facturacion:xubio_lote_descargar' lote.pk %}">Descargar ZIP</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if is_paginated %}
+        <nav class="fac-lote-paginacion" aria-label="Paginación de lotes exportados">
+            <span class="font-tabular">Página {{ pagina_lotes.number }} de {{ pagina_lotes.paginator.num_pages }}</span>
+            <div class="fac-lote-row-actions">
+                {% if pagina_lotes.has_previous %}
+                <a class="btn btn-secondary btn-row" href="{{ url_tab_lotes }}&amp;page={{ pagina_lotes.previous_page_number }}">Anterior</a>
+                {% endif %}
+                {% if pagina_lotes.has_next %}
+                <a class="btn btn-secondary btn-row" href="{{ url_tab_lotes }}&amp;page={{ pagina_lotes.next_page_number }}">Siguiente</a>
+                {% endif %}
+            </div>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="fac-lote-vacio">
+            <p>Todavía no se crearon lotes de exportación para Xubio.</p>
+            <div class="fac-lote-vacio-actions">
+                <a class="btn btn-primary" href="{{ url_tab_preparar }}">Preparar primer lote</a>
+            </div>
+        </div>
+        {% endif %}
+    {% endif %}
+</div>
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+<script src="{% static 'facturacion/js/xubio_lotes.js' %}" defer></script>
+{% endblock %}

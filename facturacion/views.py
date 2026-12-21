@@ -333,6 +333,7 @@ class ListaSolicitudesView(FacturacionView):
                 "resumenes": resumenes,
                 "es_operador": por_circuito,
                 "puede_presentar": puede_presentar,
+                "puede_registrar_comprobante": puede_registrar_comprobante(self.actor),
                 "ofrece_atencion": ofrece_atencion,
                 "solo_atencion": solo_atencion,
                 "total_atencion": total_atencion,

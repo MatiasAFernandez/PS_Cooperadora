@@ -15,6 +15,13 @@ from .choices import CondicionIVA, ModalidadCobro, ProductoServicio
 from .models_cierre import ActualizacionRespaldo  # noqa: F401
 from .models_cobros import CobroExterno, RectificacionCobro, VerificacionCobro  # noqa: F401
 from .models_historicos import RegistroFacturacionHistorica as RegistroFacturacionHistorica
+from .models_lotes_xubio import (  # noqa: F401
+    EstadoItemLoteXubio,
+    EstadoLoteXubio,
+    ItemLoteExportacionXubio,
+    LoteExportacionXubio,
+    ModoLoteXubio,
+)
 from .models_xubio import VinculoComprobanteXubio  # noqa: F401
 from .validation import validar_cuit
 
