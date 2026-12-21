@@ -55,14 +55,21 @@
                 <span class="fd-amount-label">Importe activo</span>
                 <strong class="fd-amount-value font-tabular">{{ total_activos_ars|ars }}</strong>
             </div>
-            {% if puede_descargar %}
-            <a class="btn btn-primary" href="{% url 'facturacion:xubio_lote_descargar' lote.pk %}">
-                <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Descargar paquete ZIP
-            </a>
-            {% else %}
-            <span class="badge badge-neutral">Lote cancelado (sin descarga)</span>
-            {% endif %}
+            <div class="fac-lote-header-actions">
+                {% if tiene_pendientes %}
+                <a class="btn btn-secondary" href="{% url 'facturacion:xubio_conciliar' %}?lote_id={{ lote.pk }}">
+                    Conciliar este lote
+                </a>
+                {% endif %}
+                {% if puede_descargar %}
+                <a class="btn btn-primary" href="{% url 'facturacion:xubio_lote_descargar' lote.pk %}">
+                    <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Descargar paquete ZIP
+                </a>
+                {% else %}
+                <span class="badge badge-neutral">Lote cancelado (sin descarga)</span>
+                {% endif %}
+            </div>
         </div>
     </header>
 
@@ -162,6 +169,9 @@
                         <td data-label="Estado">
                             {% if item.estado == "CONCILIADO" %}
                             <span class="badge badge-success">{{ item.get_estado_display }}</span>
+                            {% if item.comprobante %}
+                            <span class="fac-lote-sub font-mono fd-break">{{ item.comprobante.identificacion }}</span>
+                            {% endif %}
                             {% elif item.estado == "ERROR_EMISION" %}
                             <span class="badge badge-error">{{ item.get_estado_display }}</span>
                             {% elif item.estado == "CANCELADO" %}

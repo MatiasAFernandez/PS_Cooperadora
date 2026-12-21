@@ -29,6 +29,7 @@ from .lotes_xubio import (
 from .models import (
     EstadoItemLoteXubio,
     EstadoLoteXubio,
+    ItemLoteExportacionXubio,
     LoteExportacionXubio,
 )
 from .views import FacturacionView
@@ -201,6 +202,9 @@ class CentroLotesXubioView(FacturacionView):
             cola = []
 
         total_lotes = LoteExportacionXubio.objects.count()
+        total_pendientes_conciliacion = ItemLoteExportacionXubio.objects.filter(
+            estado=EstadoItemLoteXubio.PENDIENTE
+        ).count()
         tiene_filtros_activos = any(
             bool(filtros_activos[k])
             for k in (
@@ -219,8 +223,10 @@ class CentroLotesXubioView(FacturacionView):
             "tab_activa": "preparar",
             "url_tab_preparar": base_url,
             "url_tab_lotes": f"{base_url}?tab=lotes",
+            "url_tab_conciliar": reverse("facturacion:xubio_conciliar"),
             "total_cola": len(cola),
             "total_lotes": total_lotes,
+            "total_pendientes_conciliacion": total_pendientes_conciliacion,
             "solicitudes_cola": cola,
             "filtros": filtros_activos,
             "tiene_filtros_activos": tiene_filtros_activos,
@@ -263,6 +269,9 @@ class CentroLotesXubioView(FacturacionView):
         ids_actores = {str(lote.actor_id) for lote in pagina}
         actores_visibles = resolver_actores_visibles(ids_actores, puede_ver_internos=True)
         total_cola = solicitudes_aptas_exportacion(self.actor).count()
+        total_pendientes_conciliacion = ItemLoteExportacionXubio.objects.filter(
+            estado=EstadoItemLoteXubio.PENDIENTE
+        ).count()
         base_url = reverse("facturacion:xubio_lotes")
 
         return {
@@ -270,8 +279,10 @@ class CentroLotesXubioView(FacturacionView):
             "tab_activa": "lotes",
             "url_tab_preparar": base_url,
             "url_tab_lotes": f"{base_url}?tab=lotes",
+            "url_tab_conciliar": reverse("facturacion:xubio_conciliar"),
             "total_cola": total_cola,
             "total_lotes": pagina.paginator.count,
+            "total_pendientes_conciliacion": total_pendientes_conciliacion,
             "pagina_lotes": pagina,
             "is_paginated": pagina.has_other_pages(),
             "actores_visibles": actores_visibles,

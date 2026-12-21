@@ -1,0 +1,705 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}Conciliar facturas — Xubio y lotes — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Conciliar facturas — Xubio y lotes — Cooperadora UTN FRRe{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-lote-page">
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="fac-page-head">
+        <div class="ayuda-contextual-titulo">
+            <h1>Xubio y lotes</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-conciliar-xubio" etiqueta="cómo funciona la conciliación masiva de facturas" texto="Empareja comprobantes ya emitidos en Xubio con sus solicitudes locales usando la marca [COOP-SOL-<id>]. Por API descarga PDFs privados en tandas de hasta 20 comprobantes; por Factura.csv registra referencias sin PDF (SPEC-018) incluso sin conexión API. Nunca emite comprobantes, no envía correos ni acredita cobros." only %}
+        </div>
+        <p class="fac-page-subtitle">Conciliación masiva de vuelta por API (con PDF privado) o por archivo Factura.csv (sin PDF).</p>
+    </header>
+
+    {% url 'facturacion:xubio_conciliar' as url_conciliar_default %}
+    <nav class="ui-tabs-underline" aria-label="Secciones de Xubio y lotes">
+        <a href="{{ url_tab_preparar }}"{% if tab_activa == "preparar" %} aria-current="page"{% endif %}>
+            Preparar lote
+            <span class="fac-lote-tab-count font-tabular">{{ total_cola }}</span>
+        </a>
+        <a href="{{ url_tab_lotes }}"{% if tab_activa == "lotes" %} aria-current="page"{% endif %}>
+            Lotes exportados
+            <span class="fac-lote-tab-count font-tabular">{{ total_lotes }}</span>
+        </a>
+        <a href="{{ url_tab_conciliar|default:url_conciliar_default }}"{% if tab_activa == "conciliar" %} aria-current="page"{% endif %}>
+            Conciliar facturas
+            {% if total_pendientes_conciliacion is not None %}
+            <span class="fac-lote-tab-count font-tabular">{{ total_pendientes_conciliacion }}</span>
+            {% endif %}
+        </a>
+    </nav>
+
+    {% if errores_generales or errores_campos %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de continuar</strong>
+        <ul>
+            {% for error in errores_generales %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% if errores_campos.lote_id %}
+            <li><a href="{% if xubio_enabled %}#id_api_lote_id{% else %}#id_csv_lote_id{% endif %}">Lote: {{ errores_campos.lote_id|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_desde %}
+            <li><a href="#id_api_fecha_desde">Fecha desde: {{ errores_campos.fecha_desde|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_hasta %}
+            <li><a href="#id_api_fecha_hasta">Fecha hasta: {{ errores_campos.fecha_hasta|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.archivo_csv %}
+            <li><a href="#id_archivo_csv">Archivo Factura.csv: {{ errores_campos.archivo_csv|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.cuit_emisor %}
+            <li><a href="#id_cuit_emisor">CUIT / CUIL emisor: {{ errores_campos.cuit_emisor|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.aceptar_respaldo %}
+            <li><a href="#id_conc_aceptar_respaldo">{{ errores_campos.aceptar_respaldo|join:" " }}</a></li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if lote_seleccionado %}
+    <div class="message message-info fd-mb-sm fac-conc-lote-banner" role="status">
+        <div class="fac-conc-lote-banner-copy">
+            <strong>Acotado al lote <span class="font-mono font-tabular">{{ lote_seleccionado.codigo_visible }}</span></strong>
+            {% if lote_seleccionado.etiqueta %} · {{ lote_seleccionado.etiqueta }}{% endif %}
+            <span class="font-tabular">({{ lote_seleccionado.items_pendientes }} pendiente{{ lote_seleccionado.items_pendientes|pluralize:",s" }})</span>.
+        </div>
+        <div class="fac-lote-row-actions">
+            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:xubio_lote_detalle' lote_seleccionado.pk %}">Ver lote</a>
+            <a class="btn btn-ghost btn-row" href="{{ url_tab_conciliar|default:url_conciliar_default }}">Quitar filtro</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if resultado_ejecucion %}
+    <section id="resultado-conciliacion" class="card fac-lote-card" aria-labelledby="titulo-resultado-conciliacion">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-resultado-conciliacion" class="fd-h2">Resultado de la conciliación</h2>
+                <p class="fd-sub">
+                    {% if resultado_ejecucion.modo == "API" %}
+                    Ejecutada mediante API de Xubio con aislamiento individual de fallos.
+                    {% else %}
+                    Ejecutada mediante archivo Factura.csv (referencias sin PDF según SPEC-018).
+                    {% endif %}
+                </p>
+            </div>
+            <div class="fd-record-pills fac-xubio-pills">
+                <span class="badge badge-success font-tabular">{{ resultado_ejecucion.vinculados }} vinculada{{ resultado_ejecucion.vinculados|pluralize:",s" }}</span>
+                {% if resultado_ejecucion.ya_vinculados %}
+                <span class="badge badge-neutral font-tabular">{{ resultado_ejecucion.ya_vinculados }} ya vinculada{{ resultado_ejecucion.ya_vinculados|pluralize:",s" }}</span>
+                {% endif %}
+                {% if resultado_ejecucion.pdfs_pendientes_reintento %}
+                <span class="badge badge-warning font-tabular">{{ resultado_ejecucion.pdfs_pendientes_reintento }} PDF pendiente{{ resultado_ejecucion.pdfs_pendientes_reintento|pluralize:",s" }}</span>
+                {% endif %}
+                {% if resultado_ejecucion.errores %}
+                <span class="badge badge-error font-tabular">{{ resultado_ejecucion.errores }} con error</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <dl class="fac-lote-kpi-strip">
+            <div>
+                <dt>Procesados</dt>
+                <dd class="font-tabular">{{ resultado_ejecucion.total_procesados }}</dd>
+            </div>
+            <div>
+                <dt>Vinculados</dt>
+                <dd class="font-tabular">{{ resultado_ejecucion.vinculados }}</dd>
+            </div>
+            {% if resultado_ejecucion.modo == "API" %}
+            <div>
+                <dt>PDFs descargados / pendientes</dt>
+                <dd class="font-tabular">{{ resultado_ejecucion.pdfs_descargados }} / {{ resultado_ejecucion.pdfs_pendientes_reintento }}</dd>
+            </div>
+            {% else %}
+            <div>
+                <dt>Referencias sin PDF</dt>
+                <dd class="font-tabular">{{ resultado_ejecucion.pdfs_omitidos }}</dd>
+            </div>
+            {% endif %}
+            <div>
+                <dt>Errores aislados</dt>
+                <dd class="font-tabular">{{ resultado_ejecucion.errores }}</dd>
+            </div>
+        </dl>
+
+        {% if resultado_ejecucion.lotes_actualizados %}
+        <div class="message message-info fd-mb-sm" role="status">
+            <div>
+                <strong>Lotes actualizados automáticamente</strong>
+                <ul class="fac-lote-msg-list">
+                    {% for lt in resultado_ejecucion.lotes_actualizados %}
+                    <li>
+                        <a class="fac-lote-row-link font-mono font-tabular" href="{% url 'facturacion:xubio_lote_detalle' lt.lote_id %}">{{ lt.codigo_visible }}</a>
+                        · Nuevo estado: <strong>{{ lt.estado_display }}</strong>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="table-container fac-lote-table-wrap">
+            <table class="table-dense fac-lote-table" aria-label="Detalle del resultado por comprobante">
+                <thead>
+                    <tr>
+                        <th scope="col">Solicitud</th>
+                        <th scope="col">Comprobante</th>
+                        <th scope="col" class="th-right">Importe</th>
+                        <th scope="col">Resultado</th>
+                        <th scope="col">PDF / Estado</th>
+                        <th scope="col" class="th-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in resultado_ejecucion.resultados %}
+                    <tr>
+                        <td data-label="Solicitud">
+                            {% if item.solicitud_id %}
+                            <a class="fac-lote-row-link font-tabular" href="{% url 'facturacion:detalle' item.solicitud_id %}">Solicitud #{{ item.solicitud_id }}</a>
+                            {% else %}
+                            <span class="fd-muted">—</span>
+                            {% endif %}
+                            {% if item.lote_codigo %}
+                            <span class="fac-lote-sub font-mono">{{ item.lote_codigo }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Comprobante">
+                            {% if item.comprobante_identificacion %}
+                            <strong class="fd-break">{{ item.comprobante_identificacion }}</strong>
+                            {% else %}
+                            <span class="fd-muted">Sin registrar</span>
+                            {% endif %}
+                            {% if item.transaccion_id %}
+                            <span class="fac-lote-sub font-mono font-tabular">ID Xubio {{ item.transaccion_id }}</span>
+                            {% elif item.numero_fila %}
+                            <span class="fac-lote-sub font-tabular">Fila CSV #{{ item.numero_fila }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Importe" class="fac-lote-td-right font-tabular">
+                            {% if item.importe is not None %}
+                            <strong class="nowrap">{{ item.importe|ars }}</strong>
+                            {% else %}
+                            <span class="fd-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Resultado">
+                            {% if item.estado == "VINCULADA" %}
+                            <span class="badge badge-success">Vinculada</span>
+                            {% elif item.estado == "YA_VINCULADA" %}
+                            <span class="badge badge-neutral">Ya vinculada</span>
+                            {% else %}
+                            <span class="badge badge-error">Error aislado</span>
+                            {% endif %}
+                            <span class="fac-lote-sub fd-break">{{ item.mensaje }}</span>
+                        </td>
+                        <td data-label="PDF / Estado">
+                            {% if item.estado_pdf == "DESCARGADO" %}
+                            <span class="badge badge-success">PDF descargado</span>
+                            {% elif item.estado_pdf == "PENDIENTE_REINTENTO" %}
+                            <span class="badge badge-warning">PDF pendiente de reintento</span>
+                            {% elif item.estado_pdf == "SIN_PDF" %}
+                            <span class="badge badge-neutral">Sin PDF (SPEC-018)</span>
+                            {% elif item.estado_pdf == "OMITIDO" %}
+                            <span class="badge badge-neutral">Sin PDF (omitido)</span>
+                            {% else %}
+                            <span class="fd-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Acciones" class="fac-lote-td-actions">
+                            <div class="fac-lote-row-actions">
+                                {% if item.requiere_reintento_pdf and puede_incorporar_documentos and xubio_enabled %}
+                                <form method="post" action="{% url 'facturacion:reintentar_pdf_xubio' item.solicitud_id item.comprobante_id %}" class="fd-inline-action-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="revision" value="{{ item.revision_actual }}">
+                                    <button type="submit" class="btn btn-secondary btn-row">Reintentar PDF</button>
+                                </form>
+                                {% endif %}
+                                {% if item.solicitud_id %}
+                                <a class="btn btn-ghost btn-row" href="{% url 'facturacion:detalle' item.solicitud_id %}">Ver solicitud</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="fac-form-actions">
+            <a class="btn btn-secondary" href="{{ url_tab_conciliar|default:url_conciliar_default }}{% if lote_id_valor %}?lote_id={{ lote_id_valor }}{% endif %}">Nueva conciliación</a>
+            <a class="btn btn-ghost" href="{{ url_tab_lotes }}">Ver lotes exportados</a>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if previsualizacion %}
+    <section id="vista-previa-conciliacion" class="card fac-lote-card" aria-labelledby="titulo-vista-previa-conc">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-vista-previa-conc" class="fd-h2">
+                    Vista previa de conciliación
+                    {% if previsualizacion.modo == "API" %}· API de Xubio{% else %}· Archivo CSV ({{ previsualizacion.nombre_archivo_csv }}){% endif %}
+                </h2>
+                <p class="fd-sub">
+                    {% if previsualizacion.modo == "API" %}
+                    Verificá las coincidencias antes de vincular. Las filas con advertencia exigen confirmación explícita.
+                    {% else %}
+                    Emisor <span class="font-mono nowrap">{{ previsualizacion.cuit_emisor|cuit }}</span> · Registra referencias sin PDF (EXTERNO_XUBIO, SPEC-018) tras tu confirmación.
+                    {% endif %}
+                </p>
+            </div>
+            <div class="fd-record-pills fac-xubio-pills">
+                <span class="badge badge-success font-tabular">{{ previsualizacion.listas|length }} lista{{ previsualizacion.listas|length|pluralize:",s" }}</span>
+                <span class="badge badge-warning font-tabular">{{ previsualizacion.con_advertencias|length }} con advertencia</span>
+                <span class="badge badge-neutral font-tabular">{{ previsualizacion.ya_vinculadas|length }} ya vinculada{{ previsualizacion.ya_vinculadas|length|pluralize:",s" }}</span>
+                <span class="badge badge-error font-tabular">{{ previsualizacion.bloqueadas|length }} bloqueada{{ previsualizacion.bloqueadas|length|pluralize:",s" }}</span>
+            </div>
+        </div>
+
+        {% if previsualizacion.modo == "API" %}
+        <div class="message message-info fd-mb-sm" role="status">
+            <p>
+                <strong>Tope por tanda API:</strong> podés conciliar hasta <strong class="font-tabular">{{ max_tanda_api }}</strong> comprobantes por ejecución para evitar demoras de red.
+                {% if previsualizacion.supera_tope_tanda %}
+                Se preseleccionaron los primeros {{ max_tanda_api }} comprobantes listos; luego podés repetir la consulta para conciliar los restantes.
+                {% endif %}
+                {% if previsualizacion.truncado_listado %}
+                La consulta devolvió {{ previsualizacion.total_origen }} comprobantes en Xubio y se analizaron los primeros 50; acotá el rango de fechas para revisar el resto.
+                {% endif %}
+            </p>
+        </div>
+        {% endif %}
+
+        {% if previsualizacion.omitidos_fuera_de_lote %}
+        <div class="message message-info fd-mb-sm" role="status">
+            <p class="font-tabular">Se omitieron {{ previsualizacion.omitidos_fuera_de_lote }} comprobante{{ previsualizacion.omitidos_fuera_de_lote|pluralize:",s" }} que no pertenece{{ previsualizacion.omitidos_fuera_de_lote|pluralize:",n" }} al lote <strong class="font-mono">{{ previsualizacion.lote_codigo }}</strong>.</p>
+        </div>
+        {% endif %}
+
+        {% if previsualizacion.items %}
+        <form
+            method="post"
+            action="{{ url_tab_conciliar|default:url_conciliar_default }}"
+            data-conciliar-preview-form
+            {% if previsualizacion.limite_tanda %}data-max-seleccion="{{ previsualizacion.limite_tanda }}"{% endif %}
+        >
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="{% if previsualizacion.modo == 'API' %}confirmar_api{% else %}confirmar_csv{% endif %}">
+            {% if previsualizacion.lote_id %}
+            <input type="hidden" name="lote_id" value="{{ previsualizacion.lote_id }}">
+            {% endif %}
+            {% if fecha_desde %}
+            <input type="hidden" name="fecha_desde" value="{{ fecha_desde }}">
+            {% endif %}
+            {% if fecha_hasta %}
+            <input type="hidden" name="fecha_hasta" value="{{ fecha_hasta }}">
+            {% endif %}
+            {% if previsualizacion.cuit_emisor %}
+            <input type="hidden" name="cuit_emisor" value="{{ previsualizacion.cuit_emisor }}">
+            {% endif %}
+
+            <div class="fac-lote-cola-head">
+                <p class="fac-lote-conteo font-tabular">
+                    Mostrando {{ previsualizacion.items|length }} comprobante{{ previsualizacion.items|length|pluralize:",s" }} ({{ previsualizacion.cantidad_seleccionables }} seleccionable{{ previsualizacion.cantidad_seleccionables|pluralize:",s" }})
+                </p>
+                <span class="fac-lote-js-only fac-lote-sel-count font-tabular" data-conc-contador-seleccion aria-live="polite"></span>
+            </div>
+
+            <div class="table-container fac-lote-table-wrap">
+                <table class="table-dense fac-lote-table fac-conc-table" aria-label="Vista previa semáforo de conciliación">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="fac-lote-th-check">
+                                <input type="checkbox" class="fac-lote-js-only" data-conc-seleccionar-todos aria-label="Seleccionar comprobantes habilitados">
+                                <span class="fac-lote-sr-only">Seleccionar</span>
+                            </th>
+                            <th scope="col">Comprobante</th>
+                            <th scope="col">Receptor</th>
+                            <th scope="col">Solicitud local</th>
+                            <th scope="col" class="th-right">Importe</th>
+                            <th scope="col">Diagnóstico y confirmaciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in previsualizacion.items %}
+                        <tr>
+                            <td data-label="Seleccionar" class="fac-lote-td-check">
+                                {% if item.seleccionable %}
+                                <input
+                                    type="checkbox"
+                                    id="id_sel_{{ item.clave_seleccion }}"
+                                    name="{% if previsualizacion.modo == 'API' %}seleccion_api{% else %}seleccion_csv{% endif %}"
+                                    value="{{ item.payload_post }}"
+                                    data-conc-item-check
+                                    {% if item.preseleccionado %}checked{% endif %}
+                                    aria-label="Seleccionar {{ item.tipo_mostrado }} {{ item.numero_documento }} para solicitud #{{ item.solicitud_numero_visible }}"
+                                >
+                                {% else %}
+                                <span class="fd-muted" aria-label="No seleccionable">—</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Comprobante">
+                                <strong class="fd-break">{{ item.tipo_mostrado }} <span class="font-mono nowrap">{{ item.numero_documento }}</span></strong>
+                                <span class="fac-lote-sub font-tabular">
+                                    {% if item.fecha_emision %}{{ item.fecha_emision|date:"d/m/Y" }}{% elif item.fecha_raw %}{{ item.fecha_raw }}{% else %}Sin fecha{% endif %}
+                                    · {{ item.moneda }}
+                                </span>
+                                {% if item.transaccion_id %}
+                                <span class="fac-lote-sub font-mono font-tabular">ID {{ item.transaccion_id }}{% if item.marca_texto %} · {{ item.marca_texto }}{% endif %}</span>
+                                {% elif item.numero_fila %}
+                                <span class="fac-lote-sub font-mono font-tabular">Fila #{{ item.numero_fila }}{% if item.marca_texto %} · {{ item.marca_texto }}{% endif %}</span>
+                                {% endif %}
+                                {% if previsualizacion.modo == "API" %}
+                                    {% if item.cae %}
+                                    <span class="fac-lote-sub font-mono">CAE {{ item.cae }}</span>
+                                    {% elif item.sin_cae_permitido %}
+                                    <span class="badge badge-warning">Sin CAE (ensayo)</span>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                            <td data-label="Receptor">
+                                <strong class="fd-break">{{ item.receptor_externo_nombre }}</strong>
+                                {% if item.receptor_externo_cuit %}
+                                <span class="fac-lote-sub font-mono nowrap">Xubio: {{ item.receptor_externo_cuit|cuit }}</span>
+                                {% elif previsualizacion.modo == "API" %}
+                                <span class="fac-lote-sub">Xubio: sin CUIT / CUIL</span>
+                                {% endif %}
+                                {% if item.solicitud_id %}
+                                <span class="fac-lote-sub fd-break">Solicitud: {{ item.solicitud_nombre_receptor }} (<span class="font-mono nowrap">{{ item.solicitud_cuit_receptor|cuit }}</span>)</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Solicitud local">
+                                {% if item.solicitud_id %}
+                                <a class="fac-lote-row-link font-tabular" href="{% url 'facturacion:detalle' item.solicitud_id %}">Solicitud #{{ item.solicitud_numero_visible }}</a>
+                                <span class="fac-lote-sub">{{ item.solicitud_estado_display }}</span>
+                                {% if item.lote_codigo %}
+                                <span class="fac-lote-sub font-mono">{{ item.lote_codigo }} ({{ item.item_lote_estado }})</span>
+                                {% endif %}
+                                {% else %}
+                                <span class="fd-muted">Sin coincidencia</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Importe" class="fac-lote-td-right font-tabular">
+                                {% if item.importe is not None %}
+                                <strong class="nowrap">{{ item.importe|ars }}</strong>
+                                {% elif item.importe_raw %}
+                                <span class="fd-break">{{ item.importe_raw }}</span>
+                                {% else %}
+                                <span class="fd-muted">—</span>
+                                {% endif %}
+                                {% if item.solicitud_importe is not None %}
+                                <span class="fac-lote-sub nowrap">Sol.: {{ item.solicitud_importe|ars }}</span>
+                                {% endif %}
+                                {% if item.tiene_diferencia_importe %}
+                                <span class="badge badge-warning nowrap">Dif. {{ item.diferencia_importe|ars }}</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Diagnóstico y confirmaciones">
+                                {% if item.clasificacion == "LISTA" %}
+                                <span class="badge badge-success">Lista</span>
+                                {% elif item.clasificacion == "ADVERTENCIA" %}
+                                <span class="badge badge-warning">Con advertencia</span>
+                                {% elif item.clasificacion == "YA_VINCULADA" %}
+                                <span class="badge badge-neutral">Ya vinculada</span>
+                                    {% if item.puede_sincronizar_item_lote %}
+                                    <span class="fac-lote-sub">Sincroniza el ítem pendiente del lote a Conciliado sin duplicar comprobante.</span>
+                                    {% else %}
+                                    <span class="fac-lote-sub">Ya vinculada y conciliada.</span>
+                                    {% endif %}
+                                {% elif item.clasificacion == "SIN_COINCIDENCIA" %}
+                                <span class="badge badge-error">Sin coincidencia</span>
+                                {% else %}
+                                <span class="badge badge-error">Bloqueada</span>
+                                {% endif %}
+
+                                {% if item.bloqueos %}
+                                <ul class="fac-lote-diag-list fac-lote-diag-list--error">
+                                    {% for hallazgo in item.bloqueos %}
+                                    <li>{{ hallazgo.mensaje }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
+
+                                {% if item.advertencias %}
+                                <ul class="fac-lote-diag-list fac-lote-diag-list--warn">
+                                    {% for hallazgo in item.advertencias %}
+                                    <li>{{ hallazgo.mensaje }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
+
+                                {% if item.seleccionable and item.requiere_confirmacion_diferencia %}
+                                <div class="fac-conc-confirm-box">
+                                    <label class="fac-lote-check-inline" for="id_conf_dif_{{ item.clave_seleccion }}">
+                                        <input type="checkbox" id="id_conf_dif_{{ item.clave_seleccion }}" name="confirmar_diferencia_{{ item.clave_seleccion }}" value="on">
+                                        <span>Confirmo diferencia de importe</span>
+                                    </label>
+                                    <div class="form-group">
+                                        <label for="id_mot_dif_{{ item.clave_seleccion }}">Motivo de la diferencia</label>
+                                        <input
+                                            type="text"
+                                            id="id_mot_dif_{{ item.clave_seleccion }}"
+                                            name="motivo_diferencia_{{ item.clave_seleccion }}"
+                                            maxlength="2000"
+                                            placeholder="Explicá por qué difiere el importe"
+                                        >
+                                    </div>
+                                </div>
+                                {% endif %}
+
+                                {% if item.seleccionable and item.requiere_confirmacion_enlace_manual %}
+                                <div class="fac-conc-confirm-box">
+                                    <label class="fac-lote-check-inline" for="id_conf_man_{{ item.clave_seleccion }}">
+                                        <input type="checkbox" id="id_conf_man_{{ item.clave_seleccion }}" name="confirmar_enlace_manual_{{ item.clave_seleccion }}" value="on">
+                                        <span>Confirmo enlazar con el registro manual existente</span>
+                                    </label>
+                                </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if previsualizacion.modo == "API" and previsualizacion.cantidad_seleccionables > 0 %}
+            <div class="fac-conc-options">
+                {% if puede_incorporar_documentos %}
+                <label class="fac-checkbox-card" for="id_conc_recuperar_pdf">
+                    <input
+                        type="checkbox"
+                        id="id_conc_recuperar_pdf"
+                        name="recuperar_pdf"
+                        value="on"
+                        {% if opciones_api.recuperar_pdf %}checked{% endif %}
+                    >
+                    <span class="fac-checkbox-copy">
+                        <span class="fac-checkbox-title">Recuperar y guardar los PDFs privados en documentos</span>
+                        <span class="fac-field-help">Descarga cada PDF desde Xubio en servidor sin persistir enlaces temporales.</span>
+                    </span>
+                </label>
+
+                <label class="fac-checkbox-card" for="id_conc_guardar_sin_pdf">
+                    <input
+                        type="checkbox"
+                        id="id_conc_guardar_sin_pdf"
+                        name="guardar_sin_pdf_si_falla"
+                        value="on"
+                        {% if opciones_api.guardar_sin_pdf_si_falla %}checked{% endif %}
+                    >
+                    <span class="fac-checkbox-copy">
+                        <span class="fac-checkbox-title">Si falla un PDF, vincular igual y dejar pendiente de reintento <span class="field-optional">(Opcional)</span></span>
+                        <span class="fac-field-help">Aísla el fallo de descarga sin frenar la tanda y habilita el botón «Reintentar PDF».</span>
+                    </span>
+                </label>
+
+                    {% if puede_aceptar %}
+                    <label class="fac-checkbox-card" for="id_conc_aceptar_respaldo">
+                        <input
+                            type="checkbox"
+                            id="id_conc_aceptar_respaldo"
+                            name="aceptar_respaldo"
+                            value="on"
+                            {% if opciones_api.aceptar_respaldo %}checked{% endif %}
+                            {% if errores_campos.aceptar_respaldo %}aria-invalid="true" aria-describedby="id_conc_aceptar_respaldo_error"{% endif %}
+                        >
+                        <span class="fac-checkbox-copy">
+                            <span class="fac-checkbox-title">Dar conformidad documental conjunta a los PDFs descargados <span class="field-optional">(Opcional)</span></span>
+                            <span class="fac-field-help">Deja los PDFs descargados como Aceptados a tu nombre; sin marcar, quedan Pendientes de revisión.</span>
+                        </span>
+                    </label>
+                    {% if errores_campos.aceptar_respaldo %}
+                    <div id="id_conc_aceptar_respaldo_error" class="fac-field-error" role="alert">{{ errores_campos.aceptar_respaldo|join:" " }}</div>
+                    {% endif %}
+                    {% endif %}
+                {% else %}
+                <div class="message message-info" role="status">
+                    <p>Tu cuenta puede vincular comprobantes sin incorporar archivos. Los PDFs podrán recuperarse después por una cuenta con permiso documental.</p>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <p class="fac-field-help">Conciliar comprobantes actualiza automáticamente los ítems pendientes de sus lotes a Conciliado y recalcula el estado del lote. No acredita cobros ni cierra solicitudes automáticamente.</p>
+
+            <div class="fac-form-actions">
+                {% if previsualizacion.cantidad_seleccionables > 0 %}
+                <button type="submit" class="btn btn-primary">
+                    {% if previsualizacion.modo == "API" %}Confirmar conciliación (API){% else %}Confirmar conciliación (CSV sin PDF){% endif %}
+                </button>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ url_cancelar }}">Cancelar</a>
+            </div>
+        </form>
+        {% else %}
+        <div class="fac-lote-vacio">
+            <p>No se encontraron comprobantes para conciliar con estos criterios.</p>
+            <p class="fac-field-help">Verificá el rango de fechas, el lote seleccionado o las marcas [COOP-SOL-&lt;id&gt;] en Xubio.</p>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if xubio_enabled %}
+    <section class="card fac-lote-card" aria-labelledby="titulo-conciliar-api">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-conciliar-api" class="fd-h2">Conciliar desde API de Xubio (con PDFs privados)</h2>
+                <p class="fd-sub">Consulta comprobantes de venta en modo sólo lectura, empareja por marca [COOP-SOL-&lt;id&gt;] o externalId y permite tandas de hasta {{ max_tanda_api }} comprobantes.</p>
+            </div>
+            <span class="badge badge-info">API habilitada</span>
+        </div>
+
+        <form method="post" action="{{ url_tab_conciliar|default:url_conciliar_default }}">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="previsualizar_api">
+
+            <div class="fac-conc-api-grid">
+                <div class="form-group">
+                    <label for="id_api_lote_id">Lote <span class="field-optional">(Opcional)</span></label>
+                    <select
+                        id="id_api_lote_id"
+                        name="lote_id"
+                        {% if errores_campos.lote_id %}aria-invalid="true" aria-describedby="id_api_lote_id_error"{% endif %}
+                    >
+                        <option value="">Todos los lotes y solicitudes visibles</option>
+                        {% for lt in lotes_disponibles %}
+                        <option value="{{ lt.pk }}"{% if lote_id_valor == lt.pk|stringformat:"s" %} selected{% endif %}>
+                            {{ lt.codigo_visible }}{% if lt.etiqueta %} · {{ lt.etiqueta }}{% endif %} ({{ lt.items_pendientes }} pend.)
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% if errores_campos.lote_id %}
+                    <div id="id_api_lote_id_error" class="fac-field-error" role="alert">{{ errores_campos.lote_id|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="id_api_fecha_desde">Fecha desde <span class="field-optional">(Opcional)</span></label>
+                    <input
+                        type="date"
+                        id="id_api_fecha_desde"
+                        name="fecha_desde"
+                        value="{{ fecha_desde|default_if_none:'' }}"
+                        {% if errores_campos.fecha_desde %}aria-invalid="true" aria-describedby="id_api_fecha_desde_error"{% endif %}
+                    >
+                    {% if errores_campos.fecha_desde %}
+                    <div id="id_api_fecha_desde_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_desde|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="id_api_fecha_hasta">Fecha hasta <span class="field-optional">(Opcional)</span></label>
+                    <input
+                        type="date"
+                        id="id_api_fecha_hasta"
+                        name="fecha_hasta"
+                        value="{{ fecha_hasta|default_if_none:'' }}"
+                        {% if errores_campos.fecha_hasta %}aria-invalid="true" aria-describedby="id_api_fecha_hasta_error"{% endif %}
+                    >
+                    {% if errores_campos.fecha_hasta %}
+                    <div id="id_api_fecha_hasta_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_hasta|join:" " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="fac-form-actions">
+                <button type="submit" class="btn {% if previsualizacion %}btn-secondary{% else %}btn-primary{% endif %}">Previsualizar desde API</button>
+                <a class="btn btn-secondary" href="{{ url_cancelar }}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+    {% else %}
+    <div class="message message-info fd-mb-sm" role="status">
+        <p>La consulta por API de Xubio está deshabilitada en este entorno. Podés conciliar facturas mediante archivo <strong>Factura.csv</strong> (sin PDF, compatible con SPEC-018).</p>
+    </div>
+    {% endif %}
+
+    <section class="card fac-lote-card" aria-labelledby="titulo-conciliar-csv">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-conciliar-csv" class="fd-h2">Conciliar desde archivo CSV (Factura.csv sin PDF)</h2>
+                <p class="fd-sub">Subí el archivo Factura.csv exportado desde Xubio (UTF-8, separador «;», hasta 2 MB y 1000 filas). Empareja por [COOP-SOL-&lt;id&gt;] en DESCRIPCION y registra referencias EXTERNO_XUBIO sin PDF.</p>
+            </div>
+            <span class="badge badge-neutral">Siempre disponible</span>
+        </div>
+
+        <form method="post" action="{{ url_tab_conciliar|default:url_conciliar_default }}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="previsualizar_csv">
+
+            <div class="fac-conc-csv-grid">
+                <div class="form-group fac-lote-field-full">
+                    <label for="id_archivo_csv">Archivo Factura.csv de Xubio</label>
+                    <input
+                        type="file"
+                        id="id_archivo_csv"
+                        name="archivo_csv"
+                        accept=".csv,text/csv"
+                        required
+                        data-max-bytes="2097152"
+                        data-error-peso="El archivo supera el tamaño máximo permitido de 2 MB."
+                        aria-describedby="id_archivo_csv_help{% if errores_campos.archivo_csv %} id_archivo_csv_error{% endif %}"
+                        {% if errores_campos.archivo_csv %}aria-invalid="true"{% endif %}
+                    >
+                    <small id="id_archivo_csv_help">Columnas requeridas: NUMERODOCUMENTO, TIPOFACTURA, FECHA, IMPORTETOTAL, MONEDA, DESCRIPCION y ORGANIZACIONNOMBRE.</small>
+                    {% if errores_campos.archivo_csv %}
+                    <div id="id_archivo_csv_error" class="fac-field-error" role="alert">{{ errores_campos.archivo_csv|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="id_cuit_emisor">CUIT / CUIL emisor</label>
+                    <input
+                        type="text"
+                        id="id_cuit_emisor"
+                        name="cuit_emisor"
+                        value="{{ cuit_emisor|default_if_none:'' }}"
+                        inputmode="numeric"
+                        maxlength="13"
+                        autocomplete="off"
+                        placeholder="Ej.: 30-70000099-7"
+                        required
+                        aria-describedby="id_cuit_emisor_help{% if errores_campos.cuit_emisor %} id_cuit_emisor_error{% endif %}"
+                        {% if errores_campos.cuit_emisor %}aria-invalid="true"{% endif %}
+                    >
+                    <small id="id_cuit_emisor_help">CUIT de la Asociación Cooperadora emisora (11 dígitos, con o sin guiones).</small>
+                    {% if errores_campos.cuit_emisor %}
+                    <div id="id_cuit_emisor_error" class="fac-field-error" role="alert">{{ errores_campos.cuit_emisor|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="id_csv_lote_id">Lote <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_csv_lote_id" name="lote_id">
+                        <option value="">Todos los lotes y solicitudes visibles</option>
+                        {% for lt in lotes_disponibles %}
+                        <option value="{{ lt.pk }}"{% if lote_id_valor == lt.pk|stringformat:"s" %} selected{% endif %}>
+                            {{ lt.codigo_visible }}{% if lt.etiqueta %} · {{ lt.etiqueta }}{% endif %} ({{ lt.items_pendientes }} pend.)
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="fac-form-actions">
+                <button type="submit" class="btn {% if not xubio_enabled and not previsualizacion %}btn-primary{% else %}btn-secondary{% endif %}">Previsualizar Factura.csv</button>
+                <a class="btn btn-secondary" href="{{ url_cancelar }}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+</div>
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+<script src="{% static 'facturacion/js/xubio_conciliar.js' %}" defer></script>
+{% endblock %}

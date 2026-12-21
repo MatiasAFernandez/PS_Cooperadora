@@ -19,6 +19,7 @@
         <p class="fac-page-subtitle">Exportación masiva en paquete ZIP con control anti-duplicado persistido en base de datos.</p>
     </header>
 
+    {% url 'facturacion:xubio_conciliar' as url_conciliar_default %}
     <nav class="ui-tabs-underline" aria-label="Secciones de Xubio y lotes">
         <a href="{{ url_tab_preparar }}"{% if tab_activa == "preparar" %} aria-current="page"{% endif %}>
             Preparar lote
@@ -27,6 +28,12 @@
         <a href="{{ url_tab_lotes }}"{% if tab_activa == "lotes" %} aria-current="page"{% endif %}>
             Lotes exportados
             <span class="fac-lote-tab-count font-tabular">{{ total_lotes }}</span>
+        </a>
+        <a href="{{ url_tab_conciliar|default:url_conciliar_default }}"{% if tab_activa == "conciliar" %} aria-current="page"{% endif %}>
+            Conciliar facturas
+            {% if total_pendientes_conciliacion is not None %}
+            <span class="fac-lote-tab-count font-tabular">{{ total_pendientes_conciliacion }}</span>
+            {% endif %}
         </a>
     </nav>
 
