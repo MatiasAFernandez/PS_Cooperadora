@@ -1107,3 +1107,79 @@ def test_operacion_c_en_nota_tras_sustituir_factura_y_ajuste_pdf_manual(
     assert res_nota_pdf.comprobante.factura_origen_id == fac_sucesora.pk
     assert res_nota_pdf.documento is not None
     assert res_nota_pdf.vinculo.estado_pdf == VinculoComprobanteXubio.EstadoPdf.DESCARGADO
+
+
+def test_vincular_xubio_paso_1_humano_cero_http_en_get_y_busqueda_q(
+    escenario, datos, settings, monkeypatch
+):
+    cfg = _config_xubio(settings)
+    sol = _crear_solicitud(escenario, datos, importe="45000.00")
+
+    payload_exacto = {
+        **_payload_venta(
+            transaccion_id=9002001,
+            numero_doc="B-00001-00000006",
+            fecha="2026-12-15",
+            importe=Decimal("45000.00"),
+        ),
+        "observaciones": f"[COOP-SOL-{sol.pk}] Tanda prueba",
+    }
+    payload_probable = _payload_venta(
+        transaccion_id=9002002,
+        numero_doc="B-00001-00000007",
+        fecha="2026-12-19",
+        importe=Decimal("45000.00"),
+    )
+    payload_otro = _payload_venta(
+        transaccion_id=9002003,
+        numero_doc="B-00001-00000008",
+        fecha="2026-12-20",
+        importe=Decimal("12000.00"),
+        cuit_cliente="30-70000001-6",
+    )
+    payload_otro["cliente"]["nombre"] = "Otra Razón Social"
+
+    cliente_falso = ClienteXubioIntegracionFalso(
+        cfg,
+        listado=[payload_otro, payload_probable, payload_exacto],
+    )
+    monkeypatch.setattr(
+        "facturacion.views_xubio.VincularXubioView.obtener_cliente",
+        lambda self: cliente_falso,
+    )
+
+    cli_op = Client()
+    cli_op.force_login(escenario.usuarios["o"])
+    url_vinc = reverse("facturacion:vincular_xubio", args=[sol.pk])
+
+    # GET sin parámetros: cero llamadas HTTP y bloque técnico colapsado
+    resp_inicial = cli_op.get(url_vinc)
+    assert resp_inicial.status_code == 200
+    assert cliente_falso.llamadas == []
+    html_inicial = resp_inicial.content.decode()
+    assert 'id="id_q"' in html_inicial
+    assert "Buscar comprobantes en Xubio" in html_inicial
+    assert '<details class="ui-details fac-xubio-busqueda">' in html_inicial
+    assert '<details class="ui-details fac-xubio-busqueda" open>' not in html_inicial
+
+    # Búsqueda humana con buscar=1 ordena EXACTA -> PROBABLE -> OTRA
+    resp_todos = cli_op.get(url_vinc, {"buscar": "1"})
+    assert resp_todos.status_code == 200
+    html_todos = resp_todos.content.decode()
+    assert "Coincidencia exacta" in html_todos
+    assert "Coincidencia probable" in html_todos
+    assert "Revisar y vincular" in html_todos
+    assert html_todos.index("B-00001-00000006") < html_todos.index("B-00001-00000007")
+    assert html_todos.index("B-00001-00000007") < html_todos.index("B-00001-00000008")
+
+    # Filtro q por número de comprobante
+    resp_q = cli_op.get(url_vinc, {"buscar": "1", "q": "B-00001-00000006"})
+    assert resp_q.status_code == 200
+    html_q = resp_q.content.decode()
+    assert "B-00001-00000006" in html_q
+    assert "B-00001-00000008" not in html_q
+
+    # Error en transaccion_id abre automáticamente el bloque avanzado
+    resp_err = cli_op.get(url_vinc, {"transaccion_id": "abc"})
+    assert resp_err.status_code == 400
+    assert '<details class="ui-details fac-xubio-busqueda" open>' in resp_err.content.decode()

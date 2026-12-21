@@ -1,5 +1,6 @@
 """Formulario de registro externo, integrado al detalle y al layout de facturación."""
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -39,6 +40,7 @@ class RegistrarComprobanteView(FacturacionView):
                 "solicitud": solicitud,
                 "form": form,
                 "factura": solicitud.comprobantes.filter(tipo="FACTURA").first(),
+                "xubio_enabled": bool(settings.XUBIO_ENABLED),
             },
             status=status,
         )

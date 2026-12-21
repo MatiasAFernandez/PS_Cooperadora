@@ -52,6 +52,16 @@
     </section>
     {% endif %}
 
+    {% if not comprobante and xubio_enabled %}
+    <div class="message message-info fac-xubio-atajo" role="status">
+        <div class="fac-xubio-atajo-copy">
+            <strong>¿Este comprobante ya está en Xubio?</strong>
+            <p>Vinculalo automáticamente sin completar el formulario ni subir el PDF a mano.</p>
+        </div>
+        <a class="btn btn-primary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
+    </div>
+    {% endif %}
+
     <p class="notice">Si el comprobante ya existe en Xubio, no necesitás volver a cargar el PDF: registrá sus datos para vincularlo con esta solicitud. Para Otro origen, el PDF es obligatorio.</p>
     {% if not comprobante %}
     <p class="fac-page-subtitle fd-mb-sm">Informar el envío es opcional. Registra lo realizado en Xubio u otro correo; no envía mensajes ni confirma su entrega.</p>

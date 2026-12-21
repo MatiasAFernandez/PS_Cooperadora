@@ -400,3 +400,103 @@ def test_permisos_y_flujo_http_con_xubio_deshabilitado(escenario, datos, setting
     assert resp_sin_motivo.status_code == 400
     resp_ok_cancel = cli_op.post(url_cancelar, {"motivo": "Error en fecha de comprobante"})
     assert resp_ok_cancel.status_code == 302
+
+
+def test_homonimos_filtro_condicion_iva_y_parametros_en_details_fiscal(escenario, datos, settings):
+    from tests.facturacion.test_lotes_xubio_unit import _leer_xls_biff8
+
+    settings.XUBIO_ENABLED = False
+    settings.XUBIO_EXPORT_PRODUCTO_DEFAULT = "Servicios Cooperadora"
+    settings.XUBIO_MAPEO_PRODUCTOS_JSON = {}
+
+    sol_ri = _presentar(
+        escenario,
+        datos,
+        cuit_receptor=CUIT_A,
+        nombre_receptor="Entidad Común SRL",
+        condicion_iva=CondicionIVA.IVA_RESPONSABLE_INSCRIPTO,
+        importe_factura="100000.00",
+    )
+    sol_cf = _presentar(
+        escenario,
+        datos,
+        cuit_receptor=CUIT_B,
+        nombre_receptor="entidad común srl",
+        condicion_iva=CondicionIVA.CONSUMIDOR_FINAL,
+        importe_factura="50000.00",
+    )
+
+    # Filtro por condición IVA en servicio y HTTP GET
+    assert [
+        s.pk
+        for s in solicitudes_aptas_exportacion(
+            escenario.actores["o"], {"condicion_iva": CondicionIVA.CONSUMIDOR_FINAL}
+        )
+    ] == [sol_cf.pk]
+
+    cli_op = Client()
+    cli_op.force_login(escenario.usuarios["o"])
+    url_centro = reverse("facturacion:xubio_lotes")
+
+    resp_get = cli_op.get(url_centro, {"condicion_iva": CondicionIVA.CONSUMIDOR_FINAL})
+    assert resp_get.status_code == 200
+    html_get = resp_get.content.decode()
+    assert f"#{sol_cf.pk}" in html_get
+    assert f"#{sol_ri.pk}" not in html_get
+    # Con producto_default configurado, el bloque fiscal <details> inicia cerrado
+    assert '<details class="ui-details fac-lote-fiscal-details">' in html_get
+    assert '<details class="ui-details fac-lote-fiscal-details" open>' not in html_get
+
+    # Sin producto_default ni mapeo JSON, el bloque fiscal <details> se abre automáticamente
+    settings.XUBIO_EXPORT_PRODUCTO_DEFAULT = ""
+    resp_sin_prod = cli_op.get(url_centro)
+    assert resp_sin_prod.status_code == 200
+    assert (
+        '<details class="ui-details fac-lote-fiscal-details" open>'
+        in resp_sin_prod.content.decode()
+    )
+
+    # Creación real con homónimos y parámetros fiscales de Factura B (precio final)
+    params_b = _params_base(letra="B", modo_iva="GRAVADO_PRECIO_FINAL")
+    resp_prev = cli_op.post(
+        url_centro,
+        {
+            "accion": "previsualizar",
+            "solicitud_ids": [str(sol_ri.pk), str(sol_cf.pk)],
+            **params_b,
+        },
+    )
+    assert resp_prev.status_code == 200
+    html_prev = resp_prev.content.decode()
+    assert "Homónimos detectados" in html_prev
+    assert "Entidad Común SRL (30-71234567-1)" in html_prev
+    assert "entidad común srl (30-70000001-6)" in html_prev
+    assert "Factura A" in html_prev  # guardrail B + RI
+
+    resp_conf = cli_op.post(
+        url_centro,
+        {
+            "accion": "confirmar",
+            "solicitud_ids": [str(sol_ri.pk), str(sol_cf.pk)],
+            **params_b,
+        },
+    )
+    assert resp_conf.status_code == 302
+    lote = LoteExportacionXubio.objects.order_by("-pk").first()
+    assert lote is not None
+
+    resp_zip = cli_op.get(reverse("facturacion:xubio_lote_descargar", kwargs={"lote_id": lote.pk}))
+    assert resp_zip.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(resp_zip.content), "r") as zf:
+        wb = openpyxl.load_workbook(io.BytesIO(zf.read("clientes_xubio.xlsx")))
+        ws = wb["Clientes"]
+        assert ws.max_row == 3
+        assert ws.cell(row=2, column=1).value == "Entidad Común SRL (30-71234567-1)"
+        assert ws.cell(row=3, column=1).value == "entidad común srl (30-70000001-6)"
+
+        _, celdas, _ = _leer_xls_biff8(zf.read("facturas_xubio.xls"))
+        assert celdas[(1, 1)] == "Entidad Común SRL (30-71234567-1)"
+        assert celdas[(3, 1)] == "entidad común srl (30-70000001-6)"
+        assert celdas[(2, 14)] == 100000.0
+        assert celdas[(2, 16)] == 100000.0
+        assert celdas[(2, 17)] == 0.0

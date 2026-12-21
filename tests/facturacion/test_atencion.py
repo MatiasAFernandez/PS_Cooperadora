@@ -208,3 +208,48 @@ def test_rectificacion_deja_el_cobro_en_historial_sin_pendientes(escenario, dato
     lista_resp = cliente.get(reverse("facturacion:lista"))
     assert lista_resp.status_code == 200
     assert "Ir a resolución" in lista_resp.content.decode()
+
+
+def test_atencion_y_comprobante_form_priorizan_xubio_solo_si_habilitado(
+    escenario, datos, settings
+):
+    solicitud = presentar(escenario, datos)
+    operador_actor = escenario.actores["o"]
+    cliente = Client()
+    cliente.force_login(escenario.usuarios["o"])
+
+    url_lista = reverse("facturacion:lista")
+    url_detalle = reverse("facturacion:detalle", args=[solicitud.pk])
+    url_nuevo = reverse("facturacion:registrar_comprobante", args=[solicitud.pk])
+    url_xubio = reverse("facturacion:vincular_xubio", args=[solicitud.pk])
+
+    # Con XUBIO_ENABLED=False: comportamiento manual intacto y cero enlaces a Xubio
+    settings.XUBIO_ENABLED = False
+    acciones_off = acciones_inmediatas(operador_actor, solicitud)
+    assert acciones_off[0].texto == "Registrar factura externa"
+    assert acciones_off[0].url == url_nuevo
+    html_lista_off = cliente.get(url_lista).content.decode()
+    assert "Registrar factura externa" in html_lista_off
+    assert "Vincular desde Xubio" not in html_lista_off
+    html_nuevo_off = cliente.get(url_nuevo).content.decode()
+    assert "¿Este comprobante ya está en Xubio?" not in html_nuevo_off
+    assert url_xubio not in html_nuevo_off
+
+    # Con XUBIO_ENABLED=True: prioriza Vincular desde Xubio en bandeja, detalle y alta manual
+    settings.XUBIO_ENABLED = True
+    acciones_on = acciones_inmediatas(operador_actor, solicitud)
+    assert acciones_on[0].texto == "Vincular factura desde Xubio"
+    assert acciones_on[0].etiqueta_fila == "Vincular desde Xubio"
+    assert acciones_on[0].url == url_xubio
+
+    html_lista_on = cliente.get(url_lista).content.decode()
+    assert "Vincular desde Xubio" in html_lista_on
+    assert f'href="{url_xubio}"' in html_lista_on
+
+    html_det_on = cliente.get(url_detalle).content.decode()
+    assert f'class="btn btn-primary btn-row" href="{url_xubio}"' in html_det_on
+    assert f'class="btn btn-secondary btn-row" href="{url_nuevo}"' in html_det_on
+
+    html_nuevo_on = cliente.get(url_nuevo).content.decode()
+    assert "¿Este comprobante ya está en Xubio?" in html_nuevo_on
+    assert f'href="{url_xubio}"' in html_nuevo_on

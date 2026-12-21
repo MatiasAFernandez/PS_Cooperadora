@@ -10,6 +10,9 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any
+
+from django.conf import settings
 
 from .choices import CentroCosto, CondicionIVA, ProductoServicio
 
@@ -39,6 +42,12 @@ MODOS_IVA_CHOICES: tuple[tuple[str, str], ...] = (
 )
 
 MODOS_IVA_ETIQUETAS: dict[str, str] = dict(MODOS_IVA_CHOICES)
+
+MODOS_IVA_ETIQUETAS_CORTAS: dict[str, str] = {
+    MODO_IVA_EXENTO_SIN_IVA: "Exento / Sin IVA",
+    MODO_IVA_GRAVADO_PRECIO_FINAL: "Gravado precio final",
+    MODO_IVA_GRAVADO_NETO_MAS_IVA: "Gravado neto + IVA",
+}
 
 CATEGORIAS_IVA_XUBIO: tuple[tuple[str, str], ...] = (
     ("Responsable Inscripto", "RI"),
@@ -294,12 +303,30 @@ def _a_decimal_exacto(valor: object, *, nombre: str) -> Decimal:
     return numero
 
 
-def calcular_importes_iva(
+def _normalizar_letra_comprobante(letra: str) -> str:
+    letra_norm = (letra or "").strip().upper()
+    if len(letra_norm) != 1 or not ("A" <= letra_norm <= "Z"):
+        raise ValueError(f"Letra de comprobante inválida: {letra!r}.")
+    return letra_norm
+
+
+def calcular_importes_excel_xubio(
     total: Decimal | str | int,
     modo_iva: str,
     alicuota: Decimal | str | int = Decimal("21"),
+    *,
+    letra: str,
 ) -> tuple[Decimal, Decimal, Decimal]:
-    """Devuelve `(precio, importe, iva)` exactos en `Decimal` según el modo IVA del lote."""
+    """Devuelve `(precio, importe, iva)` exactos en `Decimal` para `facturas_xubio.xls`.
+
+    Reglas empíricas verificadas en importación `.xls` de Xubio (#263):
+    - Factura `A`: Xubio suma `IMPORTE (neto) + IVA = Total` (IVA discriminado).
+    - Factura `B`: Xubio toma `PRECIO` e `IMPORTE` como precio final con IVA incluido y
+      desglosa el IVA internamente según la alícuota del producto, ignorando la columna `IVA`.
+      Por eso `IVA` siempre se exporta en `0.00` (en `GRAVADO_NETO_MAS_IVA` se adiciona el
+      IVA al precio final para preservar el total esperado).
+    - Factura `C`, `E` y resto de letras no discriminadas: siempre `(total, total, 0.00)`.
+    """
     total_dec = _a_decimal_exacto(total, nombre="total").quantize(
         _DOS_DECIMALES, rounding=ROUND_HALF_UP
     )
@@ -310,6 +337,8 @@ def calcular_importes_iva(
     if modo not in MODOS_IVA_VALIDOS:
         raise ValueError(f"Modo IVA inválido: {modo!r}.")
 
+    letra_norm = _normalizar_letra_comprobante(letra)
+
     if modo == MODO_IVA_EXENTO_SIN_IVA:
         return total_dec, total_dec, Decimal("0.00")
 
@@ -317,12 +346,139 @@ def calcular_importes_iva(
     if alicuota_dec < Decimal("0") or alicuota_dec > _CIEN:
         raise ValueError("La alícuota de IVA debe estar entre 0 y 100.")
 
-    if modo == MODO_IVA_GRAVADO_PRECIO_FINAL:
-        divisor = Decimal("1") + (alicuota_dec / _CIEN)
-        neto = (total_dec / divisor).quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
-        iva_monto = (total_dec - neto).quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
-        return neto, neto, iva_monto
+    if letra_norm == "A":
+        if modo == MODO_IVA_GRAVADO_PRECIO_FINAL:
+            divisor = Decimal("1") + (alicuota_dec / _CIEN)
+            neto = (total_dec / divisor).quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
+            iva_monto = (total_dec - neto).quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
+            return neto, neto, iva_monto
 
-    # MODO_IVA_GRAVADO_NETO_MAS_IVA
-    iva_monto = (total_dec * alicuota_dec / _CIEN).quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
-    return total_dec, total_dec, iva_monto
+        # MODO_IVA_GRAVADO_NETO_MAS_IVA
+        iva_monto = (total_dec * alicuota_dec / _CIEN).quantize(
+            _DOS_DECIMALES, rounding=ROUND_HALF_UP
+        )
+        return total_dec, total_dec, iva_monto
+
+    if letra_norm == "B":
+        if modo == MODO_IVA_GRAVADO_PRECIO_FINAL:
+            return total_dec, total_dec, Decimal("0.00")
+
+        # MODO_IVA_GRAVADO_NETO_MAS_IVA -> exportar precio final (neto + IVA) con columna IVA 0.00
+        iva_adicional = (total_dec * alicuota_dec / _CIEN).quantize(
+            _DOS_DECIMALES, rounding=ROUND_HALF_UP
+        )
+        total_final = (total_dec + iva_adicional).quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        return total_final, total_final, Decimal("0.00")
+
+    # Factura C, E y demás comprobantes que no discriminan IVA en .xls
+    return total_dec, total_dec, Decimal("0.00")
+
+
+def calcular_importes_iva(
+    total: Decimal | str | int,
+    modo_iva: str,
+    alicuota: Decimal | str | int = Decimal("21"),
+    *,
+    letra: str = "A",
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Devuelve `(precio, importe, iva)` exactos en `Decimal` según modo IVA y letra.
+
+    Por defecto usa `letra="A"` para mantener compatibilidad con cálculos de desglose
+    discriminado; para exportación `.xls` usar `letra` explícita o `calcular_importes_excel_xubio`.
+    """
+    return calcular_importes_excel_xubio(total, modo_iva, alicuota, letra=letra)
+
+
+def _formatear_cuit_visible(valor: object) -> str:
+    texto = str(valor or "").strip()
+    if not texto:
+        return "Sin configurar"
+    digitos = "".join(ch for ch in texto if ch.isdigit())
+    if len(digitos) == 11:
+        return f"{digitos[:2]}-{digitos[2:10]}-{digitos[10]}"
+    return texto
+
+
+def _contar_entradas_mapeo(raw: object) -> int:
+    try:
+        return len(parsear_mapeo_json(raw))
+    except ValueError:
+        return 0
+
+
+def resumen_configuracion_xubio(config_source: object | None = None) -> dict[str, Any]:
+    """Devuelve un resumen de sólo lectura de la configuración Xubio sin exponer secretos.
+
+    Nunca incluye `XUBIO_CLIENT_ID`, `XUBIO_CLIENT_SECRET`, tokens, valores de `XUBIO_EMPRESA_ID`
+    ni URLs firmadas.
+    """
+    fuente = settings if config_source is None else config_source
+
+    letra_default = str(getattr(fuente, "XUBIO_EXPORT_LETRA_DEFAULT", "C") or "C").strip().upper()
+    pv_raw = str(getattr(fuente, "XUBIO_EXPORT_PUNTO_VENTA_DEFAULT", "00001") or "00001").strip()
+    punto_venta_default = f"{int(pv_raw):05d}" if pv_raw.isascii() and pv_raw.isdigit() else pv_raw
+
+    modo_codigo = str(
+        getattr(fuente, "XUBIO_EXPORT_MODO_IVA_DEFAULT", MODO_IVA_EXENTO_SIN_IVA)
+        or MODO_IVA_EXENTO_SIN_IVA
+    ).strip()
+    modo_etiqueta = MODOS_IVA_ETIQUETAS.get(modo_codigo, modo_codigo)
+    modo_corto = MODOS_IVA_ETIQUETAS_CORTAS.get(modo_codigo, modo_etiqueta)
+
+    alicuota_default = str(
+        getattr(fuente, "XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT", "21") or "21"
+    ).strip()
+    cuenta_clientes = str(
+        getattr(fuente, "XUBIO_EXPORT_CUENTA_CONTABLE_CLIENTES", "Deudores por Venta")
+        or "Deudores por Venta"
+    ).strip()
+    producto_default = str(
+        getattr(fuente, "XUBIO_EXPORT_PRODUCTO_DEFAULT", "") or ""
+    ).strip()
+    empresa_raw = str(getattr(fuente, "XUBIO_EMPRESA_ID", "") or "").strip()
+
+    return {
+        "api_habilitada": bool(getattr(fuente, "XUBIO_ENABLED", False)),
+        "permitir_sin_cae": bool(getattr(fuente, "XUBIO_PERMITIR_SIN_CAE", False)),
+        "empresa_id_configurada": bool(empresa_raw),
+        "cuit_emisor": _formatear_cuit_visible(getattr(fuente, "XUBIO_CUIT_EMISOR", None)),
+        "letra_default": letra_default,
+        "punto_venta_default": punto_venta_default,
+        "modo_iva_default_codigo": modo_codigo,
+        "modo_iva_default": modo_etiqueta,
+        "modo_iva_default_corto": modo_corto,
+        "alicuota_iva_default": alicuota_default,
+        "cuenta_contable_clientes": cuenta_clientes,
+        "producto_default": producto_default,
+        "cantidad_mapeo_productos": _contar_entradas_mapeo(
+            getattr(fuente, "XUBIO_MAPEO_PRODUCTOS_JSON", {})
+        ),
+        "cantidad_mapeo_centros_costo": _contar_entradas_mapeo(
+            getattr(fuente, "XUBIO_MAPEO_CENTROS_COSTO_JSON", {})
+        ),
+        "cantidad_mapeo_condicion_iva": _contar_entradas_mapeo(
+            getattr(fuente, "XUBIO_MAPEO_CONDICION_IVA_JSON", {})
+        ),
+    }
+
+
+def resumen_parametros_fiscales_linea(parametros: Mapping[str, Any]) -> str:
+    """Construye una línea compacta con los parámetros fiscales vigentes para el Paso 1."""
+    letra = str(parametros.get("letra") or "C").strip().upper()
+    pv_raw = str(parametros.get("punto_venta") or "00001").strip()
+    pv_fmt = f"{int(pv_raw):05d}" if pv_raw.isascii() and pv_raw.isdigit() else pv_raw
+    modo_codigo = str(parametros.get("modo_iva") or MODO_IVA_EXENTO_SIN_IVA).strip()
+    modo_corto = MODOS_IVA_ETIQUETAS_CORTAS.get(
+        modo_codigo, MODOS_IVA_ETIQUETAS.get(modo_codigo, modo_codigo)
+    )
+    alicuota = str(parametros.get("alicuota_iva") or "21").strip()
+    if modo_codigo != MODO_IVA_EXENTO_SIN_IVA and letra in {"A", "B"}:
+        modo_texto = f"{modo_corto} ({alicuota} %)"
+    else:
+        modo_texto = modo_corto
+    cuenta = str(parametros.get("cuenta_contable_clientes") or "Deudores por Venta").strip()
+    partes = [f"Factura {letra}", f"PV {pv_fmt}", modo_texto, f"Cuenta {cuenta}"]
+    producto = str(parametros.get("producto_default") or "").strip()
+    if producto:
+        partes.append(f"Producto {producto}")
+    return " · ".join(partes)

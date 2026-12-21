@@ -34,6 +34,7 @@ from facturacion.xubio_excel import (
     ENCABEZADOS_FACTURAS,
     generar_clientes_xlsx,
     generar_facturas_xls,
+    generar_instrucciones_importacion,
     generar_zip_lote_excel,
     sanitizar_celda_texto,
 )
@@ -41,10 +42,13 @@ from facturacion.xubio_mapeos import (
     MODO_IVA_EXENTO_SIN_IVA,
     MODO_IVA_GRAVADO_NETO_MAS_IVA,
     MODO_IVA_GRAVADO_PRECIO_FINAL,
+    calcular_importes_excel_xubio,
     calcular_importes_iva,
     mapear_condicion_iva,
     resolver_centro_costo_xubio,
     resolver_producto_xubio,
+    resumen_configuracion_xubio,
+    resumen_parametros_fiscales_linea,
 )
 from identidad.services import Actor
 
@@ -436,6 +440,91 @@ def test_calcular_importes_iva_tres_modos_y_precision_decimal():
         calcular_importes_iva(Decimal("100.00"), "OTRO")
 
 
+@pytest.mark.parametrize(
+    ("letra", "modo_iva", "total", "alicuota", "esperado"),
+    [
+        # Factura A: discrimina IVA (IMPORTE neto + columna IVA = Total)
+        (
+            "A",
+            MODO_IVA_EXENTO_SIN_IVA,
+            Decimal("100000.00"),
+            "21",
+            (Decimal("100000.00"), Decimal("100000.00"), Decimal("0.00")),
+        ),
+        (
+            "A",
+            MODO_IVA_GRAVADO_PRECIO_FINAL,
+            Decimal("1210.00"),
+            "21",
+            (Decimal("1000.00"), Decimal("1000.00"), Decimal("210.00")),
+        ),
+        (
+            "A",
+            MODO_IVA_GRAVADO_NETO_MAS_IVA,
+            Decimal("1000.00"),
+            "10,5",
+            (Decimal("1000.00"), Decimal("1000.00"), Decimal("105.00")),
+        ),
+        # Factura B: Xubio recibe precio final con IVA incluido y columna IVA = 0.00
+        (
+            "B",
+            MODO_IVA_EXENTO_SIN_IVA,
+            Decimal("100000.00"),
+            "21",
+            (Decimal("100000.00"), Decimal("100000.00"), Decimal("0.00")),
+        ),
+        (
+            "B",
+            MODO_IVA_GRAVADO_PRECIO_FINAL,
+            Decimal("100000.00"),
+            "21",
+            (Decimal("100000.00"), Decimal("100000.00"), Decimal("0.00")),
+        ),
+        (
+            "B",
+            MODO_IVA_GRAVADO_NETO_MAS_IVA,
+            Decimal("100000.00"),
+            "21",
+            (Decimal("121000.00"), Decimal("121000.00"), Decimal("0.00")),
+        ),
+        # Factura C y E: siempre (total, total, 0.00)
+        (
+            "C",
+            MODO_IVA_EXENTO_SIN_IVA,
+            Decimal("1210.00"),
+            "21",
+            (Decimal("1210.00"), Decimal("1210.00"), Decimal("0.00")),
+        ),
+        (
+            "C",
+            MODO_IVA_GRAVADO_PRECIO_FINAL,
+            Decimal("1210.00"),
+            "21",
+            (Decimal("1210.00"), Decimal("1210.00"), Decimal("0.00")),
+        ),
+        (
+            "C",
+            MODO_IVA_GRAVADO_NETO_MAS_IVA,
+            Decimal("1000.00"),
+            "21",
+            (Decimal("1000.00"), Decimal("1000.00"), Decimal("0.00")),
+        ),
+        (
+            "E",
+            MODO_IVA_GRAVADO_PRECIO_FINAL,
+            Decimal("5000.00"),
+            "21",
+            (Decimal("5000.00"), Decimal("5000.00"), Decimal("0.00")),
+        ),
+    ],
+)
+def test_calcular_importes_excel_xubio_por_letra_en_los_tres_modos(
+    letra, modo_iva, total, alicuota, esperado
+):
+    assert calcular_importes_excel_xubio(total, modo_iva, alicuota, letra=letra) == esperado
+    assert calcular_importes_iva(total, modo_iva, alicuota, letra=letra) == esperado
+
+
 # --- 3. Sanitización anti-Formula Injection ---
 
 
@@ -542,7 +631,7 @@ def test_generar_facturas_xls_dos_filas_por_factura_y_sanitizacion():
         ),
     ]
     params = {
-        "letra": "C",
+        "letra": "A",
         "punto_venta": 4,
         "numero_inicial": None,
         "fecha_comprobante": date(2026, 12, 20),
@@ -567,7 +656,7 @@ def test_generar_facturas_xls_dos_filas_por_factura_y_sanitizacion():
     assert celdas[(1, 0)] == 1
     assert celdas[(1, 1)] == "Organización Demo S.A."
     assert celdas[(1, 2)] == 1
-    assert celdas[(1, 3)] == "C-00004-00000000"
+    assert celdas[(1, 3)] == "A-00004-00000000"
     # Fechas Excel (serial desde 1899-12-30; 2026-12-20 = 46376, 2026-12-30 = 46386)
     assert celdas[(1, 4)] == (date(2026, 12, 20) - date(1899, 12, 30)).days
     assert celdas[(1, 5)] == (date(2026, 12, 30) - date(1899, 12, 30)).days
@@ -604,8 +693,57 @@ def test_generar_facturas_xls_dos_filas_por_factura_y_sanitizacion():
     # Numeración correlativa manual cuando se informa numero_inicial
     raw_corr = generar_facturas_xls(items, parametros={**params, "numero_inicial": 125})
     _, celdas_corr, _ = _leer_xls_biff8(raw_corr)
-    assert celdas_corr[(1, 3)] == "C-00004-00000125"
-    assert celdas_corr[(3, 3)] == "C-00004-00000126"
+    assert celdas_corr[(1, 3)] == "A-00004-00000125"
+    assert celdas_corr[(3, 3)] == "A-00004-00000126"
+
+
+def test_generar_facturas_xls_factura_b_y_c_sin_doble_division_e_instructivo():
+    item_b = _item_sintetico(
+        numero_control=1,
+        marca_conciliacion="COOP-SOL-501",
+        nombre_cliente_canonico="Consumidor Demo",
+        importe_exportado=Decimal("100000.00"),
+    )
+    params_b_final = {
+        "letra": "B",
+        "punto_venta": 1,
+        "numero_inicial": None,
+        "fecha_comprobante": date(2026, 12, 20),
+        "fecha_vencimiento": date(2026, 12, 20),
+        "modo_iva": MODO_IVA_GRAVADO_PRECIO_FINAL,
+        "alicuota_iva": "21",
+        "etiqueta": "Tanda Factura B",
+    }
+    raw_b = generar_facturas_xls([item_b], parametros=params_b_final)
+    _, celdas_b, _ = _leer_xls_biff8(raw_b)
+    assert celdas_b[(1, 3)] == "B-00001-00000000"
+    assert math.isclose(celdas_b[(2, 14)], 100000.00, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(celdas_b[(2, 16)], 100000.00, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(celdas_b[(2, 17)], 0.00, rel_tol=0, abs_tol=1e-9)
+
+    lote_b = SimpleNamespace(codigo_visible="LOTE-XUB-0099", etiqueta="Tanda Factura B")
+    txt_b = generar_instrucciones_importacion(lote_b, [item_b], params_b_final)
+    assert "Factura B — precio final con IVA incluido" in txt_b
+    assert "$ 100.000,00" in txt_b
+    assert "$ 82.644,63" in txt_b
+    assert "$ 17.355,37" in txt_b
+
+    # Factura B en modo GRAVADO_NETO_MAS_IVA: exporta precio final (121000.00) e IVA 0.00
+    raw_b_mas = generar_facturas_xls(
+        [item_b], parametros={**params_b_final, "modo_iva": MODO_IVA_GRAVADO_NETO_MAS_IVA}
+    )
+    _, celdas_b_mas, _ = _leer_xls_biff8(raw_b_mas)
+    assert math.isclose(celdas_b_mas[(2, 14)], 121000.00, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(celdas_b_mas[(2, 16)], 121000.00, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(celdas_b_mas[(2, 17)], 0.00, rel_tol=0, abs_tol=1e-9)
+
+    # Factura C incluso con modo gravado: nunca discrimina IVA
+    raw_c = generar_facturas_xls([item_b], parametros={**params_b_final, "letra": "C"})
+    _, celdas_c, _ = _leer_xls_biff8(raw_c)
+    assert celdas_c[(1, 3)] == "C-00001-00000000"
+    assert math.isclose(celdas_c[(2, 14)], 100000.00, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(celdas_c[(2, 16)], 100000.00, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(celdas_c[(2, 17)], 0.00, rel_tol=0, abs_tol=1e-9)
 
 
 def test_generar_zip_lote_excel_idempotente_y_con_instructivo():
@@ -728,6 +866,244 @@ def test_evaluar_previsualizacion_canoniza_cuit_y_clasifica_verde_amarillo_rojo(
     assert res_ok.listas[0].clasificacion == CLASIFICACION_LISTA
     assert res_ok.puede_confirmar is True
     assert res_ok.total_ars == Decimal("1210.00")
+
+
+def test_homonimos_entre_cuits_distintos_desambiguacion_en_excel_y_advertencias():
+    params = validar_parametros_lote_excel(
+        {
+            "etiqueta": "Lote Homónimos",
+            "fecha_comprobante": "2026-12-20",
+            "fecha_vencimiento": "2026-12-20",
+            "letra": "C",
+            "punto_venta": "00001",
+            "producto_default": "Servicios Cooperadora",
+            "modo_iva": MODO_IVA_EXENTO_SIN_IVA,
+            "alicuota_iva": "21",
+            "cuenta_contable_clientes": "Deudores por Venta",
+        }
+    )
+    sol_1 = _solicitud_sintetica(
+        pk=51, numero_visible=51, cuit_receptor=CUIT_A, nombre_receptor="Centro Técnico Demo"
+    )
+    sol_2 = _solicitud_sintetica(
+        pk=52, numero_visible=52, cuit_receptor=CUIT_B, nombre_receptor="centro técnico demo"
+    )
+    res = _evaluar_solicitudes_para_lote(
+        [sol_1, sol_2],
+        params,
+        mapeo_productos={},
+        mapeo_centros_costo={},
+        mapeo_condicion_iva={},
+    )
+    assert res.puede_confirmar is True
+    assert len(res.con_advertencias) == 2
+    assert any("Homónimos detectados" in av for av in res.advertencias_globales)
+    assert res.items[0].nombre_cliente_canonico == "Centro Técnico Demo (30-71234567-1)"
+    assert res.items[1].nombre_cliente_canonico == "centro técnico demo (30-70000001-6)"
+    assert any("Homónimo" in av for av in res.items[0].advertencias)
+    assert any("Homónimo" in av for av in res.items[1].advertencias)
+
+    # Ambos archivos exportados deben usar exactamente los nombres desambiguados
+    raw_cli = generar_clientes_xlsx(res.items, cuenta_contable=params.cuenta_contable_clientes)
+    wb_cli = openpyxl.load_workbook(io.BytesIO(raw_cli))
+    ws_cli = wb_cli["Clientes"]
+    assert ws_cli.max_row == 3
+    nombres_cli = [ws_cli.cell(row=2, column=1).value, ws_cli.cell(row=3, column=1).value]
+    assert nombres_cli == [
+        "Centro Técnico Demo (30-71234567-1)",
+        "centro técnico demo (30-70000001-6)",
+    ]
+
+    raw_fac = generar_facturas_xls(res.items, parametros=params.como_snapshot_json())
+    _, celdas_fac, _ = _leer_xls_biff8(raw_fac)
+    assert celdas_fac[(1, 1)] == "Centro Técnico Demo (30-71234567-1)"
+    assert celdas_fac[(3, 1)] == "centro técnico demo (30-70000001-6)"
+
+    # Respeta límite estricto de 255 caracteres en nombres extensos
+    nombre_largo = "Entidad " + ("X" * 247)
+    sol_l1 = _solicitud_sintetica(
+        pk=61, numero_visible=61, cuit_receptor=CUIT_A, nombre_receptor=nombre_largo
+    )
+    sol_l2 = _solicitud_sintetica(
+        pk=62, numero_visible=62, cuit_receptor=CUIT_B, nombre_receptor=nombre_largo
+    )
+    res_largo = _evaluar_solicitudes_para_lote(
+        [sol_l1, sol_l2],
+        params,
+        mapeo_productos={},
+        mapeo_centros_costo={},
+        mapeo_condicion_iva={},
+    )
+    assert len(res_largo.items[0].nombre_cliente_canonico) <= 255
+    assert len(res_largo.items[1].nombre_cliente_canonico) <= 255
+    assert res_largo.items[0].nombre_cliente_canonico.endswith("(30-71234567-1)")
+    assert res_largo.items[1].nombre_cliente_canonico.endswith("(30-70000001-6)")
+    assert res_largo.items[0].nombre_cliente_canonico != res_largo.items[1].nombre_cliente_canonico
+
+
+def test_guardrails_fiscales_combinaciones_incompatibles():
+    base_params = {
+        "fecha_comprobante": "2026-12-20",
+        "fecha_vencimiento": "2026-12-20",
+        "punto_venta": "00001",
+        "producto_default": "Servicios Cooperadora",
+        "alicuota_iva": "21",
+        "cuenta_contable_clientes": "Deudores por Venta",
+    }
+
+    # 1) Factura C + modo gravado -> advertencia global y columna IVA 0.00
+    params_c_grav = validar_parametros_lote_excel(
+        {**base_params, "letra": "C", "modo_iva": MODO_IVA_GRAVADO_PRECIO_FINAL}
+    )
+    res_c = _evaluar_solicitudes_para_lote(
+        [_solicitud_sintetica(pk=101, condicion_iva=CondicionIVA.CONSUMIDOR_FINAL)],
+        params_c_grav,
+        mapeo_productos={},
+        mapeo_centros_costo={},
+        mapeo_condicion_iva={},
+    )
+    assert any("Factura C no discrimina IVA" in av for av in res_c.advertencias_globales)
+    assert res_c.items[0].iva == Decimal("0.00")
+    assert res_c.items[0].importe_neto == Decimal("1210.00")
+
+    # 2) CLIENTE_EXTERIOR en lotes A, B o C -> advertencia Factura E
+    for letra in ("A", "B", "C"):
+        params_ext = validar_parametros_lote_excel(
+            {**base_params, "letra": letra, "modo_iva": MODO_IVA_EXENTO_SIN_IVA}
+        )
+        res_ext = _evaluar_solicitudes_para_lote(
+            [_solicitud_sintetica(pk=102, condicion_iva=CondicionIVA.CLIENTE_EXTERIOR)],
+            params_ext,
+            mapeo_productos={},
+            mapeo_centros_costo={},
+            mapeo_condicion_iva={},
+        )
+        assert res_ext.items[0].clasificacion == CLASIFICACION_ADVERTENCIA
+        assert any("Factura E" in av for av in res_ext.items[0].advertencias)
+
+    # 3) Factura B + receptores típicos de Factura A
+    params_b = validar_parametros_lote_excel(
+        {**base_params, "letra": "B", "modo_iva": MODO_IVA_GRAVADO_PRECIO_FINAL}
+    )
+    for cond in (
+        CondicionIVA.IVA_RESPONSABLE_INSCRIPTO,
+        CondicionIVA.IVA_RI_AGENTE_PERCEPCION,
+        CondicionIVA.RESPONSABLE_MONOTRIBUTO,
+        CondicionIVA.MONOTRIBUTO_SOCIAL,
+    ):
+        res_b = _evaluar_solicitudes_para_lote(
+            [
+                _solicitud_sintetica(
+                    pk=103, condicion_iva=cond, importe_factura=Decimal("100000.00")
+                )
+            ],
+            params_b,
+            mapeo_productos={},
+            mapeo_centros_costo={},
+            mapeo_condicion_iva={},
+        )
+        assert res_b.items[0].clasificacion == CLASIFICACION_ADVERTENCIA
+        assert any("Factura A" in av for av in res_b.items[0].advertencias)
+        assert res_b.items[0].precio == Decimal("100000.00")
+        assert res_b.items[0].iva == Decimal("0.00")
+        assert res_b.items[0].neto_estimado == Decimal("82644.63")
+        assert res_b.items[0].iva_estimado == Decimal("17355.37")
+
+    # Factura B + Consumidor Final -> limpia (LISTA) y precio final sin doble división
+    res_b_ok = _evaluar_solicitudes_para_lote(
+        [
+            _solicitud_sintetica(
+                pk=104,
+                condicion_iva=CondicionIVA.CONSUMIDOR_FINAL,
+                importe_factura=Decimal("100000.00"),
+            )
+        ],
+        params_b,
+        mapeo_productos={},
+        mapeo_centros_costo={},
+        mapeo_condicion_iva={},
+    )
+    assert res_b_ok.items[0].clasificacion == CLASIFICACION_LISTA
+    assert res_b_ok.iva_incluido_xls is True
+    assert res_b_ok.items[0].importe_neto == Decimal("100000.00")
+    assert res_b_ok.items[0].iva == Decimal("0.00")
+
+    # 4) Factura A + receptores típicos de Factura B
+    params_a = validar_parametros_lote_excel(
+        {**base_params, "letra": "A", "modo_iva": MODO_IVA_GRAVADO_PRECIO_FINAL}
+    )
+    for cond in (
+        CondicionIVA.CONSUMIDOR_FINAL,
+        CondicionIVA.IVA_SUJETO_EXENTO,
+        CondicionIVA.IVA_LIBERADO_19640,
+        CondicionIVA.IVA_NO_ALCANZADO,
+    ):
+        res_a = _evaluar_solicitudes_para_lote(
+            [_solicitud_sintetica(pk=105, condicion_iva=cond)],
+            params_a,
+            mapeo_productos={},
+            mapeo_centros_costo={},
+            mapeo_condicion_iva={},
+        )
+        assert res_a.items[0].clasificacion == CLASIFICACION_ADVERTENCIA
+        assert any("Factura B" in av for av in res_a.items[0].advertencias)
+        assert res_a.iva_discriminado_xls is True
+
+
+def test_resumen_configuracion_xubio_sin_secretos():
+    fuente = SimpleNamespace(
+        XUBIO_ENABLED=True,
+        XUBIO_PERMITIR_SIN_CAE=True,
+        XUBIO_CLIENT_ID="cid-secreto-no-exponer",
+        XUBIO_CLIENT_SECRET="csec-secreto-no-exponer",
+        XUBIO_EMPRESA_ID="EMP-PRIVADA-999",
+        XUBIO_CUIT_EMISOR="30700000997",
+        XUBIO_EXPORT_LETRA_DEFAULT="B",
+        XUBIO_EXPORT_PUNTO_VENTA_DEFAULT="5",
+        XUBIO_EXPORT_MODO_IVA_DEFAULT=MODO_IVA_GRAVADO_PRECIO_FINAL,
+        XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT="21",
+        XUBIO_EXPORT_CUENTA_CONTABLE_CLIENTES="Deudores por Venta",
+        XUBIO_EXPORT_PRODUCTO_DEFAULT="Servicios Cooperadora",
+        XUBIO_MAPEO_PRODUCTOS_JSON={"ANALISIS": "Ensayos", "CURSOS": "Capacitación"},
+        XUBIO_MAPEO_CENTROS_COSTO_JSON={"GISTAQ": "CC GISTAQ"},
+        XUBIO_MAPEO_CONDICION_IVA_JSON={},
+    )
+    resumen = resumen_configuracion_xubio(fuente)
+    assert resumen["api_habilitada"] is True
+    assert resumen["permitir_sin_cae"] is True
+    assert resumen["empresa_id_configurada"] is True
+    assert resumen["cuit_emisor"] == "30-70000099-7"
+    assert resumen["letra_default"] == "B"
+    assert resumen["punto_venta_default"] == "00005"
+    assert "Gravado precio final" in resumen["modo_iva_default"]
+    assert resumen["alicuota_iva_default"] == "21"
+    assert resumen["cuenta_contable_clientes"] == "Deudores por Venta"
+    assert resumen["producto_default"] == "Servicios Cooperadora"
+    assert resumen["cantidad_mapeo_productos"] == 2
+    assert resumen["cantidad_mapeo_centros_costo"] == 1
+    assert resumen["cantidad_mapeo_condicion_iva"] == 0
+
+    texto_serializado = repr(resumen)
+    assert "cid-secreto-no-exponer" not in texto_serializado
+    assert "csec-secreto-no-exponer" not in texto_serializado
+    assert "EMP-PRIVADA-999" not in texto_serializado
+    assert "client_id" not in resumen
+    assert "client_secret" not in resumen
+
+    vacio = resumen_configuracion_xubio(SimpleNamespace())
+    assert vacio["api_habilitada"] is False
+    assert vacio["empresa_id_configurada"] is False
+    assert vacio["cuit_emisor"] == "Sin configurar"
+
+    linea = resumen_parametros_fiscales_linea(
+        {
+            "letra": "C",
+            "punto_venta": "1",
+            "modo_iva": MODO_IVA_EXENTO_SIN_IVA,
+            "cuenta_contable_clientes": "Deudores por Venta",
+        }
+    )
+    assert linea == "Factura C · PV 00001 · Exento / Sin IVA · Cuenta Deudores por Venta"
 
 
 def test_modelos_lote_prohiben_delete_y_formatean_codigo_visible():
@@ -863,6 +1239,7 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
             "centro_costo": "",
             "producto_servicio": "",
             "modalidad_cobro": "",
+            "condicion_iva": "",
             "solo_cobro_confirmado": False,
         },
         "tiene_filtros_activos": False,
@@ -870,8 +1247,14 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
         "opciones_centro_costo": [("GISTAQ", "GISTAQ")],
         "opciones_producto": [("ANALISIS", "Análisis")],
         "opciones_modalidad": [("CUENTA_CORRIENTE", "Cuenta corriente")],
+        "opciones_condicion_iva": CondicionIVA.choices,
         "opciones_modo_iva": [(MODO_IVA_EXENTO_SIN_IVA, "Exento / Sin IVA")],
         "parametros": params_obj.como_snapshot_json(),
+        "resumen_parametros_lote": (
+            "Factura C · PV 00001 · Exento / Sin IVA · Cuenta Deudores por Venta"
+        ),
+        "sin_producto_configurado": False,
+        "abrir_ajustes_fiscales": False,
         "seleccionadas_ids": {410, 411},
         "previsualizacion": prev,
         "errores_generales": [],
@@ -883,6 +1266,7 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
     assert 'aria-current="page"' in html
     assert "Preparar lote" in html
     assert "Lotes exportados" in html
+    assert 'id="id_filtro_iva"' in html
     assert "Pago declarado sin confirmar" in html
     assert "Paso 2 · Vista previa y confirmación" in html
     assert "COOP-SOL-410" in html
@@ -890,10 +1274,57 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
     assert "$ 3.710,00" in html
     assert "Crear lote y descargar ZIP" in html
     assert "Cancelar" in html
+    assert "Factura C · PV 00001 · Exento / Sin IVA · Cuenta Deudores por Venta" in html
+    assert '<details class="ui-details fac-lote-fiscal-details">' in html
+    assert '<details class="ui-details fac-lote-fiscal-details" open>' not in html
+    assert "Ajustar parámetros fiscales para este lote (excepciones)" in html
     assert "onclick=" not in html
     assert 'value="None"' not in html
 
-    # Con bloqueo duro: NO muestra botón de confirmar
+    # Cuando falta producto_default y no hay mapeo configurado -> <details> se abre automáticamente
+    html_abierto = render_to_string(
+        "facturacion/xubio_lotes.html",
+        {**ctx, "sin_producto_configurado": True, "abrir_ajustes_fiscales": True},
+    )
+    assert '<details class="ui-details fac-lote-fiscal-details" open>' in html_abierto
+
+    # Vista previa Factura B gravada muestra precio final .xls + desglose estimado Xubio
+    params_b = validar_parametros_lote_excel(
+        {
+            "etiqueta": "Lote B",
+            "fecha_comprobante": "2026-12-20",
+            "fecha_vencimiento": "2026-12-20",
+            "letra": "B",
+            "punto_venta": "00001",
+            "producto_default": "Servicios Cooperadora",
+            "modo_iva": MODO_IVA_GRAVADO_PRECIO_FINAL,
+            "alicuota_iva": "21",
+            "cuenta_contable_clientes": "Deudores por Venta",
+        }
+    )
+    prev_b = _evaluar_solicitudes_para_lote(
+        [
+            _solicitud_sintetica(
+                pk=415,
+                numero_visible=415,
+                condicion_iva=CondicionIVA.CONSUMIDOR_FINAL,
+                importe_factura=Decimal("100000.00"),
+            )
+        ],
+        params_b,
+        mapeo_productos={},
+        mapeo_centros_costo={},
+        mapeo_condicion_iva={},
+    )
+    html_b = render_to_string(
+        "facturacion/xubio_lotes.html",
+        {**ctx, "previsualizacion": prev_b},
+    )
+    assert "Precio final .xls · IVA $ 0,00" in html_b
+    assert "$ 82.644,63" in html_b
+    assert "$ 17.355,37" in html_b
+
+    # Con bloqueo duro y error en punto_venta: NO muestra confirmar y abre <details> fiscal
     sol_bloq = _solicitud_sintetica(
         pk=412, numero_visible=412, condicion_iva=CondicionIVA.PROVEEDOR_EXTERIOR
     )
@@ -912,6 +1343,7 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
     )
     assert "Crear lote y descargar ZIP" not in html_bloq
     assert "No se puede crear el lote con solicitudes bloqueadas" in html_bloq
+    assert '<details class="ui-details fac-lote-fiscal-details" open>' in html_bloq
     assert 'role="alert"' in html_bloq
     assert 'aria-invalid="true"' in html_bloq
     assert "data-auto-focus-error" in html_bloq

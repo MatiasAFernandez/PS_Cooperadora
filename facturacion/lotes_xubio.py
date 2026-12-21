@@ -38,15 +38,66 @@ from .workflow import ConflictoConcurrenciaError
 from .xubio_mapeos import (
     MODO_IVA_EXENTO_SIN_IVA,
     MODOS_IVA_VALIDOS,
+    calcular_importes_excel_xubio,
     calcular_importes_iva,
     mapear_condicion_iva,
     resolver_centro_costo_xubio,
     resolver_producto_xubio,
+    resumen_configuracion_xubio,
 )
 
 CLASIFICACION_LISTA = "LISTA"
 CLASIFICACION_ADVERTENCIA = "ADVERTENCIA"
 CLASIFICACION_BLOQUEADA = "BLOQUEADA"
+
+CAMPOS_FISCALES_LOTE: frozenset[str] = frozenset(
+    {
+        "letra",
+        "punto_venta",
+        "numero_inicial",
+        "producto_default",
+        "modo_iva",
+        "alicuota_iva",
+        "cuenta_contable_clientes",
+        "incluir_centro_costo",
+    }
+)
+
+_CONDICIONES_SOLO_FACTURA_A_RI = frozenset(
+    {
+        CondicionIVA.IVA_RESPONSABLE_INSCRIPTO,
+        CondicionIVA.IVA_RI_AGENTE_PERCEPCION,
+        CondicionIVA.RESPONSABLE_MONOTRIBUTO,
+        CondicionIVA.MONOTRIBUTO_SOCIAL,
+    }
+)
+_CONDICIONES_SOLO_FACTURA_B_RI = frozenset(
+    {
+        CondicionIVA.CONSUMIDOR_FINAL,
+        CondicionIVA.IVA_SUJETO_EXENTO,
+        CondicionIVA.IVA_LIBERADO_19640,
+        CondicionIVA.IVA_NO_ALCANZADO,
+    }
+)
+
+__all__ = [
+    "CAMPOS_FISCALES_LOTE",
+    "CLASIFICACION_ADVERTENCIA",
+    "CLASIFICACION_BLOQUEADA",
+    "CLASIFICACION_LISTA",
+    "ItemPrevisualizacionLote",
+    "ParametrosLoteExcel",
+    "ResultadoPrevisualizacionLote",
+    "cancelar_lote_xubio",
+    "crear_lote_excel",
+    "exigir_permiso_lotes_xubio",
+    "parametros_default_lote_excel",
+    "previsualizar_lote_excel",
+    "recalcular_estado_lote",
+    "resumen_configuracion_xubio",
+    "solicitudes_aptas_exportacion",
+    "validar_parametros_lote_excel",
+]
 
 _CONSTRAINTS_CONFLICTO_LOTE = frozenset(
     {
@@ -124,6 +175,8 @@ class ItemPrevisualizacionLote:
     advertencias: tuple[str, ...]
     bloqueos: tuple[str, ...]
     conflicto_elegibilidad: bool = False
+    neto_estimado: Decimal | None = None
+    iva_estimado: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +195,9 @@ class ResultadoPrevisualizacionLote:
     total_comprobantes_ars: Decimal
     advertencias_globales: tuple[str, ...]
     puede_confirmar: bool
+    iva_discriminado_xls: bool = False
+    iva_incluido_xls: bool = False
+    resumen_iva_xls: str = ""
 
 
 def exigir_permiso_lotes_xubio(actor: object) -> None:
@@ -436,6 +492,10 @@ def solicitudes_aptas_exportacion(
     if modalidad:
         consulta = consulta.filter(modalidad_cobro=modalidad)
 
+    condicion_iva = str(filtros.get("condicion_iva") or "").strip()
+    if condicion_iva:
+        consulta = consulta.filter(condicion_iva=condicion_iva)
+
     if consentimiento_explicito(filtros.get("solo_cobro_confirmado")):
         consulta = consulta.filter(tiene_cobro_confirmado=True)
 
@@ -458,6 +518,19 @@ def solicitudes_aptas_exportacion(
 
 def _limpiar_nombre_cliente(nombre: str) -> str:
     return " ".join((nombre or "").split())
+
+
+def _formatear_cuit_sufijo(cuit: str) -> str:
+    if len(cuit) == 11 and cuit.isdigit():
+        return f"{cuit[:2]}-{cuit[2:10]}-{cuit[10]}"
+    return cuit
+
+
+def _desambiguar_nombre_homonimo(nombre: str, cuit: str, *, max_len: int = 255) -> str:
+    sufijo = f" ({_formatear_cuit_sufijo(cuit)})"
+    limite_base = max(0, max_len - len(sufijo))
+    base = nombre[:limite_base].rstrip()
+    return f"{base}{sufijo}"[:max_len]
 
 
 def _evaluar_solicitudes_para_lote(
@@ -499,12 +572,71 @@ def _evaluar_solicitudes_para_lote(
         cuit: emails for cuit, emails in emails_por_cuit.items() if len(emails) > 1
     }
 
+    # Resolución determinística de homónimos entre CUITs distintos (Nombre* es único en Xubio)
+    cuits_por_nombre_norm: dict[str, list[str]] = {}
+    for cuit, nombre in nombre_canonico_por_cuit.items():
+        cuits_por_nombre_norm.setdefault(nombre.casefold(), []).append(cuit)
+
+    cuits_homonimos: dict[str, str] = {}
+    grupos_homonimos: list[tuple[str, list[str]]] = []
+    for _, cuits_colision in sorted(cuits_por_nombre_norm.items()):
+        if len(cuits_colision) < 2:
+            continue
+        cuits_ordenados = sorted(cuits_colision)
+        nombre_ref = nombre_canonico_por_cuit[cuits_ordenados[0]]
+        grupos_homonimos.append((nombre_ref, cuits_ordenados))
+        for cuit in cuits_ordenados:
+            cuits_homonimos[cuit] = nombre_canonico_por_cuit[cuit]
+            nombre_canonico_por_cuit[cuit] = _desambiguar_nombre_homonimo(
+                nombre_canonico_por_cuit[cuit], cuit
+            )
+
     advertencias_globales: list[str] = []
+    if parametros.letra == "C" and parametros.modo_iva != MODO_IVA_EXENTO_SIN_IVA:
+        advertencias_globales.append(
+            "Factura C no discrimina IVA; aunque seleccionaste un modo gravado, "
+            "facturas_xubio.xls se exportará con el importe total y columna IVA $ 0,00."
+        )
     for cuit, nombres in sorted(cuits_con_nombres_distintos.items()):
         canonico = nombre_canonico_por_cuit[cuit]
         advertencias_globales.append(
-            f"El CUIT {cuit[:2]}-{cuit[2:10]}-{cuit[10]} aparece con distintos nombres "
+            f"El CUIT {_formatear_cuit_sufijo(cuit)} aparece con distintos nombres "
             f"({', '.join(nombres)}); se unificará como «{canonico}» en Clientes y Ventas."
+        )
+    for nombre_ref, cuits_ordenados in grupos_homonimos:
+        cuits_fmt = ", ".join(_formatear_cuit_sufijo(c) for c in cuits_ordenados)
+        advertencias_globales.append(
+            f"Homónimos detectados entre CUITs distintos ({cuits_fmt}) con el nombre "
+            f"«{nombre_ref}». Como Xubio exige un Nombre* único globalmente, se desambiguarán "
+            "con su CUIT en clientes_xubio.xlsx y facturas_xubio.xls."
+        )
+
+    iva_discriminado_xls = (
+        parametros.letra == "A" and parametros.modo_iva != MODO_IVA_EXENTO_SIN_IVA
+    )
+    iva_incluido_xls = (
+        parametros.letra == "B" and parametros.modo_iva != MODO_IVA_EXENTO_SIN_IVA
+    )
+    if iva_discriminado_xls:
+        resumen_iva_xls = (
+            f"Factura A: IVA discriminado ({parametros.alicuota_iva} %) en la columna IVA de "
+            "facturas_xubio.xls (IMPORTE neto + IVA = Total)."
+        )
+    elif iva_incluido_xls:
+        resumen_iva_xls = (
+            "Factura B: PRECIO e IMPORTE se exportan como precio final con IVA incluido "
+            "(columna IVA = $ 0,00). Xubio desglosa el IVA internamente según la alícuota "
+            "configurada en el producto."
+        )
+    elif parametros.letra == "B":
+        resumen_iva_xls = (
+            "Factura B (Exento / Sin IVA): se exporta el importe total en PRECIO/IMPORTE "
+            "con columna IVA = $ 0,00."
+        )
+    else:
+        resumen_iva_xls = (
+            f"Factura {parametros.letra}: no discrimina IVA en facturas_xubio.xls "
+            "(PRECIO = IMPORTE = total, columna IVA = $ 0,00)."
         )
 
     items_evaluados: list[ItemPrevisualizacionLote] = []
@@ -562,6 +694,26 @@ def _evaluar_solicitudes_para_lote(
         elif res_iva.advertencia:
             advertencias.append(res_iva.advertencia)
 
+        # Guardrails fiscales por combinación letra + condición IVA del receptor
+        if sol.condicion_iva == CondicionIVA.CLIENTE_EXTERIOR and parametros.letra in {
+            "A",
+            "B",
+            "C",
+        }:
+            advertencias.append(
+                "Cliente del Exterior suele requerir Factura E y punto de venta de exportación."
+            )
+        elif parametros.letra == "B" and sol.condicion_iva in _CONDICIONES_SOLO_FACTURA_A_RI:
+            advertencias.append(
+                "Para emisores Responsables Inscriptos este receptor suele corresponder a "
+                "Factura A; verificá si conviene separar el lote por letra."
+            )
+        elif parametros.letra == "A" and sol.condicion_iva in _CONDICIONES_SOLO_FACTURA_B_RI:
+            advertencias.append(
+                "Para emisores Responsables Inscriptos este receptor suele corresponder a "
+                "Factura B; verificá si conviene separar el lote por letra."
+            )
+
         res_prod = resolver_producto_xubio(
             sol.producto_servicio,
             mapeo_productos=mapeo_productos,
@@ -582,6 +734,11 @@ def _evaluar_solicitudes_para_lote(
                 "Mismo CUIT con nombres distintos en este lote; "
                 f"se unifica como «{nombre_canonico}»."
             )
+        if cuit in cuits_homonimos:
+            advertencias.append(
+                "Homónimo con otro CUIT en este lote; se desambigua como "
+                f"«{nombre_canonico}» en Clientes y Ventas."
+            )
         if cuit in cuits_con_iva_distinto:
             advertencias.append(
                 "Hay más de una condición IVA para este CUIT en el lote; clientes_xubio.xlsx "
@@ -594,15 +751,24 @@ def _evaluar_solicitudes_para_lote(
             )
 
         precio = importe_neto = iva_monto = total_comprobante = None
+        neto_estimado = iva_estimado = None
         if not bloqueos:
             control_actual += 1
             numero_control: int | None = control_actual
-            precio, importe_neto, iva_monto = calcular_importes_iva(
+            precio, importe_neto, iva_monto = calcular_importes_excel_xubio(
                 importe_seguro,
                 parametros.modo_iva,
                 parametros.alicuota_iva,
+                letra=parametros.letra,
             )
             total_comprobante = importe_neto + iva_monto
+            if iva_incluido_xls:
+                _, neto_estimado, iva_estimado = calcular_importes_iva(
+                    importe_seguro,
+                    parametros.modo_iva,
+                    parametros.alicuota_iva,
+                    letra="A",
+                )
         else:
             numero_control = None
 
@@ -645,6 +811,8 @@ def _evaluar_solicitudes_para_lote(
             advertencias=tuple(advertencias),
             bloqueos=tuple(bloqueos),
             conflicto_elegibilidad=conflicto_elegibilidad,
+            neto_estimado=neto_estimado,
+            iva_estimado=iva_estimado,
         )
         items_evaluados.append(item)
         if clasificacion == CLASIFICACION_BLOQUEADA:
@@ -689,6 +857,9 @@ def _evaluar_solicitudes_para_lote(
         total_comprobantes_ars=total_comprobantes_ars,
         advertencias_globales=tuple(advertencias_globales),
         puede_confirmar=len(bloqueadas) == 0 and len(exportables) > 0,
+        iva_discriminado_xls=iva_discriminado_xls,
+        iva_incluido_xls=iva_incluido_xls,
+        resumen_iva_xls=resumen_iva_xls,
     )
 
 

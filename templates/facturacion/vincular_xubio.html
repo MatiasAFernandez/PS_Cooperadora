@@ -112,101 +112,136 @@
 
     <section class="card fac-xubio-card" aria-labelledby="titulo-paso-1">
         <div class="fd-card-head">
-            <h2 id="titulo-paso-1" class="fd-h2">Paso 1 · Consultar comprobante en Xubio</h2>
+            <div>
+                <h2 id="titulo-paso-1" class="fd-h2">Paso 1 · Buscar comprobante en Xubio</h2>
+                <p class="fd-sub">Buscá por número, cliente, CUIT, observaciones o rango de fechas. Dejá los filtros vacíos para listar los últimos comprobantes recientes y elegirlo en un clic.</p>
+            </div>
         </div>
 
-        <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-lookup">
-            <div class="form-group fac-xubio-lookup-field">
-                <label for="id_transaccion_id">ID de transacción en Xubio</label>
-                <input
-                    type="text"
-                    id="id_transaccion_id"
-                    name="transaccion_id"
-                    value="{{ transaccion_id_valor }}"
-                    inputmode="numeric"
-                    pattern="[0-9]+"
-                    autocomplete="off"
-                    placeholder="Ej.: 9001001"
-                    required
-                    {% if errores_campos.transaccion_id %}aria-invalid="true" aria-describedby="id_transaccion_id_error id_transaccion_id_help"{% else %}aria-describedby="id_transaccion_id_help"{% endif %}
-                >
-                <small id="id_transaccion_id_help">Sólo lectura: muestra los datos de Xubio frente a la solicitud sin guardar cambios.</small>
-                {% if errores_campos.transaccion_id %}
-                <div id="id_transaccion_id_error" class="fac-field-error" role="alert">{{ errores_campos.transaccion_id|join:" " }}</div>
-                {% endif %}
+        <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-search-form">
+            <input type="hidden" name="buscar" value="1">
+            <div class="fac-xubio-search-grid">
+                <div class="form-group fac-xubio-search-q">
+                    <label for="id_q">Número, cliente, CUIT u observaciones <span class="field-optional">(Opcional)</span></label>
+                    <input
+                        type="search"
+                        id="id_q"
+                        name="q"
+                        value="{{ q }}"
+                        autocomplete="off"
+                        placeholder="Ej.: B-00001-00000006, razón social, CUIT o [COOP-SOL-{{ solicitud.pk }}]"
+                    >
+                </div>
+                <div class="form-group">
+                    <label for="id_fecha_desde">Fecha desde <span class="field-optional">(Opcional)</span></label>
+                    <input type="date" id="id_fecha_desde" name="fecha_desde" value="{{ fecha_desde }}">
+                </div>
+                <div class="form-group">
+                    <label for="id_fecha_hasta">Fecha hasta <span class="field-optional">(Opcional)</span></label>
+                    <input type="date" id="id_fecha_hasta" name="fecha_hasta" value="{{ fecha_hasta }}">
+                </div>
             </div>
-            <div class="fac-xubio-lookup-actions">
-                <button type="submit" class="btn {% if diagnostico_candidato %}btn-secondary{% else %}btn-primary{% endif %}">Consultar comprobante</button>
+            <div class="fac-xubio-search-actions">
+                <button type="submit" class="btn {% if diagnostico_candidato %}btn-secondary{% else %}btn-primary{% endif %}">Buscar comprobantes en Xubio</button>
+                {% if q or fecha_desde or fecha_hasta %}
+                <a class="btn btn-ghost" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Limpiar filtros</a>
+                {% endif %}
                 {% if not diagnostico_candidato %}
                 <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
                 {% endif %}
             </div>
         </form>
 
-        <details class="ui-details fac-xubio-busqueda"{% if busqueda_ejecutada or fecha_desde or fecha_hasta %} open{% endif %}>
+        {% if listado_xubio is not None %}
+            {% if listado_xubio %}
+            <div class="table-container fac-xubio-list-wrap">
+                <table class="table-dense fac-xubio-list-table" aria-label="Comprobantes encontrados en Xubio">
+                    <thead>
+                        <tr>
+                            <th scope="col">Comprobante</th>
+                            <th scope="col">Fecha</th>
+                            <th scope="col">Receptor</th>
+                            <th scope="col" class="th-right">Importe</th>
+                            <th scope="col" class="th-right">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in listado_xubio %}
+                        <tr>
+                            <td data-label="Comprobante">
+                                <div class="fac-xubio-item-head">
+                                    <strong>{{ item.tipo_texto }}</strong>
+                                    <span class="font-mono nowrap">{{ item.numero_documento }}</span>
+                                    {% if item.coincidencia == "EXACTA" %}
+                                    <span class="badge badge-success">Coincidencia exacta</span>
+                                    {% elif item.coincidencia == "PROBABLE" %}
+                                    <span class="badge badge-info">Coincidencia probable</span>
+                                    {% endif %}
+                                </div>
+                                {% if item.motivo_coincidencia %}
+                                <span class="fac-lote-sub fd-break">{{ item.motivo_coincidencia }}</span>
+                                {% endif %}
+                                <span class="fac-lote-sub font-mono font-tabular">ID {{ item.transaccion_id }}</span>
+                            </td>
+                            <td data-label="Fecha" class="font-tabular nowrap">{{ item.fecha }}</td>
+                            <td data-label="Receptor">
+                                <span class="fd-break">{{ item.nombre_cliente }}</span>
+                                {% if item.cuit_cliente %}
+                                <span class="fac-lote-sub font-mono nowrap">CUIT {{ item.cuit_cliente|cuit }}</span>
+                                {% endif %}
+                                {% if item.descripcion %}
+                                <span class="fac-lote-sub fd-break">{{ item.descripcion|truncatechars:84 }}</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Importe" class="fac-lote-td-right font-tabular nowrap">
+                                {% if item.importe is not None %}{{ item.importe|ars }}{% else %}—{% endif %}
+                            </td>
+                            <td data-label="Acción" class="fac-lote-td-actions">
+                                {% if item.admitido %}
+                                <a class="btn {% if item.coincidencia == 'EXACTA' %}btn-primary{% else %}btn-secondary{% endif %} btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?transaccion_id={{ item.transaccion_id }}">Revisar y vincular</a>
+                                {% else %}
+                                <span class="badge badge-neutral">No admitido</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="fd-muted fac-xubio-empty">No se encontraron comprobantes en Xubio con esos criterios.</p>
+            {% endif %}
+        {% endif %}
+
+        <details class="ui-details fac-xubio-busqueda"{% if abrir_busqueda_tecnica %} open{% endif %}>
             <summary>
-                <span>Buscar comprobantes por rango de fechas <span class="field-optional">(Opcional)</span></span>
+                <span>Búsqueda avanzada por ID técnico de Xubio <span class="field-optional">(Opcional)</span></span>
             </summary>
             <div class="fac-xubio-busqueda-body">
-                <p class="fac-field-help fd-mb-sm">Consultá un listado acotado de Xubio para elegir un comprobante en un clic. Los totales definitivos se verifican al abrir la vista previa del candidato.</p>
-                <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-date-form">
-                    <input type="hidden" name="buscar" value="1">
-                    <div class="form-group">
-                        <label for="id_fecha_desde">Fecha desde <span class="field-optional">(Opcional)</span></label>
-                        <input type="date" id="id_fecha_desde" name="fecha_desde" value="{{ fecha_desde }}">
+                <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-lookup">
+                    <div class="form-group fac-xubio-lookup-field">
+                        <label for="id_transaccion_id">ID de transacción en Xubio</label>
+                        <input
+                            type="text"
+                            id="id_transaccion_id"
+                            name="transaccion_id"
+                            value="{{ transaccion_id_valor }}"
+                            inputmode="numeric"
+                            pattern="[0-9]+"
+                            autocomplete="off"
+                            placeholder="Ej.: 9001001"
+                            required
+                            {% if errores_campos.transaccion_id %}aria-invalid="true" aria-describedby="id_transaccion_id_error id_transaccion_id_help"{% else %}aria-describedby="id_transaccion_id_help"{% endif %}
+                        >
+                        <small id="id_transaccion_id_help">Sólo lectura: muestra los datos de Xubio frente a la solicitud sin guardar cambios.</small>
+                        {% if errores_campos.transaccion_id %}
+                        <div id="id_transaccion_id_error" class="fac-field-error" role="alert">{{ errores_campos.transaccion_id|join:" " }}</div>
+                        {% endif %}
                     </div>
-                    <div class="form-group">
-                        <label for="id_fecha_hasta">Fecha hasta <span class="field-optional">(Opcional)</span></label>
-                        <input type="date" id="id_fecha_hasta" name="fecha_hasta" value="{{ fecha_hasta }}">
-                    </div>
-                    <div class="fac-xubio-date-submit">
-                        <button type="submit" class="btn btn-secondary">Buscar en Xubio</button>
+                    <div class="fac-xubio-lookup-actions">
+                        <button type="submit" class="btn btn-secondary">Consultar comprobante</button>
                     </div>
                 </form>
-
-                {% if listado_xubio is not None %}
-                    {% if listado_xubio %}
-                    <div class="table-container fac-xubio-list-wrap">
-                        <table class="table-dense fac-xubio-list-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">ID</th>
-                                    <th scope="col">Comprobante</th>
-                                    <th scope="col">Fecha</th>
-                                    <th scope="col">Receptor</th>
-                                    <th scope="col">Importe</th>
-                                    <th scope="col">Acción</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for item in listado_xubio %}
-                                <tr>
-                                    <td data-label="ID" class="font-tabular font-mono nowrap">{{ item.transaccion_id }}</td>
-                                    <td data-label="Comprobante">
-                                        <strong>{{ item.tipo_texto }}</strong>
-                                        <span class="font-mono nowrap">{{ item.numero_documento }}</span>
-                                    </td>
-                                    <td data-label="Fecha" class="font-tabular nowrap">{{ item.fecha }}</td>
-                                    <td data-label="Receptor" class="fd-break">{{ item.nombre_cliente }}</td>
-                                    <td data-label="Importe" class="font-tabular nowrap">
-                                        {% if item.importe is not None %}{{ item.importe|ars }}{% else %}—{% endif %}
-                                    </td>
-                                    <td data-label="Acción">
-                                        {% if item.admitido %}
-                                        <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?transaccion_id={{ item.transaccion_id }}">Revisar candidato</a>
-                                        {% else %}
-                                        <span class="badge badge-neutral">No admitido</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <p class="fd-muted">No se encontraron comprobantes en Xubio para el rango indicado.</p>
-                    {% endif %}
-                {% endif %}
             </div>
         </details>
     </section>
@@ -357,7 +392,7 @@
             </ul>
         </div>
         <div class="fac-form-actions">
-            <a class="btn btn-secondary" href="#id_transaccion_id">Consultar otro comprobante</a>
+            <a class="btn btn-secondary" href="#id_q">Consultar otro comprobante</a>
         </div>
         {% elif diagnostico_candidato.ya_vinculado %}
         <div class="message message-info fd-notice-top" role="status">

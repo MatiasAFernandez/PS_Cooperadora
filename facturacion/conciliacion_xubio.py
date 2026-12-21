@@ -1617,7 +1617,7 @@ def _cargar_estado_local_csv(
     from .vinculacion_xubio import _a_ref_comprobante
 
     factura = (
-        solicitud.comprobantes.filter(tipo="FACTURA")
+        ComprobanteExterno.objects.filter(solicitud_id=solicitud.pk, tipo="FACTURA")
         .select_related("documento", "vinculo_xubio")
         .prefetch_related(prefetch_actualizaciones_respaldo())
         .first()
