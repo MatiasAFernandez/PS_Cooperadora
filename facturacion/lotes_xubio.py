@@ -40,6 +40,8 @@ from .xubio_mapeos import (
     MODOS_IVA_VALIDOS,
     calcular_importes_excel_xubio,
     calcular_importes_iva,
+    desambiguar_nombre_homonimo,
+    formatear_cuit_sufijo,
     mapear_condicion_iva,
     resolver_centro_costo_xubio,
     resolver_producto_xubio,
@@ -431,7 +433,7 @@ def _anotar_estado_cola(qs):
     )
     items_pendientes = ItemLoteExportacionXubio.objects.filter(
         solicitud_id=OuterRef("pk"),
-        estado=EstadoItemLoteXubio.PENDIENTE,
+        estado__in=(EstadoItemLoteXubio.PENDIENTE, EstadoItemLoteXubio.ERROR_EMISION),
     )
     cobros_confirmados = CobroExterno.objects.filter(
         solicitud_id=OuterRef("pk"),
@@ -520,17 +522,8 @@ def _limpiar_nombre_cliente(nombre: str) -> str:
     return " ".join((nombre or "").split())
 
 
-def _formatear_cuit_sufijo(cuit: str) -> str:
-    if len(cuit) == 11 and cuit.isdigit():
-        return f"{cuit[:2]}-{cuit[2:10]}-{cuit[10]}"
-    return cuit
-
-
-def _desambiguar_nombre_homonimo(nombre: str, cuit: str, *, max_len: int = 255) -> str:
-    sufijo = f" ({_formatear_cuit_sufijo(cuit)})"
-    limite_base = max(0, max_len - len(sufijo))
-    base = nombre[:limite_base].rstrip()
-    return f"{base}{sufijo}"[:max_len]
+_formatear_cuit_sufijo = formatear_cuit_sufijo
+_desambiguar_nombre_homonimo = desambiguar_nombre_homonimo
 
 
 def _evaluar_solicitudes_para_lote(
@@ -937,7 +930,7 @@ def crear_lote_excel(
             pendientes_ids = set(
                 ItemLoteExportacionXubio.objects.filter(
                     solicitud_id__in=ids,
-                    estado=EstadoItemLoteXubio.PENDIENTE,
+                    estado__in=(EstadoItemLoteXubio.PENDIENTE, EstadoItemLoteXubio.ERROR_EMISION),
                 ).values_list("solicitud_id", flat=True)
             )
             cobros_ids = set(
@@ -1058,24 +1051,28 @@ def cancelar_lote_xubio(
 
         items = list(lote.items.select_for_update().order_by("pk"))
 
+        estados_cancelables = (
+            EstadoItemLoteXubio.PENDIENTE,
+            EstadoItemLoteXubio.ERROR_EMISION,
+        )
         if item_id is not None:
             objetivo = next((it for it in items if it.pk == item_id), None)
             if objetivo is None:
                 raise ObjetoNoVisibleError("El ítem indicado no pertenece a este lote.")
-            if objetivo.estado != EstadoItemLoteXubio.PENDIENTE:
+            if objetivo.estado not in estados_cancelables:
                 raise ConflictoConcurrenciaError(
-                    "Sólo se pueden cancelar ítems que continúen en estado pendiente."
+                    "Sólo se pueden cancelar ítems en estado pendiente o con error de emisión."
                 )
             objetivo.estado = EstadoItemLoteXubio.CANCELADO
             objetivo.motivo_cancelacion = motivo_limpio
             objetivo.save(update_fields=["estado", "motivo_cancelacion"])
         else:
-            pendientes = [it for it in items if it.estado == EstadoItemLoteXubio.PENDIENTE]
-            if not pendientes:
+            cancelables = [it for it in items if it.estado in estados_cancelables]
+            if not cancelables:
                 raise ConflictoConcurrenciaError(
-                    "Este lote no tiene ítems pendientes para cancelar."
+                    "Este lote no tiene ítems pendientes ni con error de emisión para cancelar."
                 )
-            for it in pendientes:
+            for it in cancelables:
                 it.estado = EstadoItemLoteXubio.CANCELADO
                 it.motivo_cancelacion = motivo_limpio
                 it.save(update_fields=["estado", "motivo_cancelacion"])

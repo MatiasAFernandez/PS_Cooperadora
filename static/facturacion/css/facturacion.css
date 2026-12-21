@@ -1480,6 +1480,53 @@ html:not(.js) .facturacion .fac-lote-js-only {
     gap: 8px;
 }
 
+/* Emisión asistida por API en Centro de Lotes (#257) */
+.facturacion .fac-lote-api-box {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.facturacion .fac-lote-api-box-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.facturacion .fac-lote-api-box-head strong {
+    color: var(--ink-strong);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+}
+
+.facturacion .fac-lote-api-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.facturacion .fac-lote-estado-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.facturacion .fac-lote-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
 /* Conciliación masiva de facturas Xubio (#256) */
 .facturacion .fac-conc-lote-banner {
     display: flex;
@@ -1650,14 +1697,21 @@ html:not(.js) .facturacion .fac-lote-js-only {
         display: none;
     }
 
-    .facturacion .fac-lote-row-actions {
+    .facturacion .fac-lote-row-actions,
+    .facturacion .fac-lote-item-actions {
         justify-content: flex-start;
         width: 100%;
     }
 
     .facturacion .fac-lote-row-actions .btn,
+    .facturacion .fac-lote-item-actions .btn,
+    .facturacion .fac-lote-item-actions .fd-inline-action-form,
     .facturacion .fac-lote-filtros-acciones .btn {
         flex: 1 1 auto;
+    }
+
+    .facturacion .fac-lote-item-actions .fd-inline-action-form .btn {
+        width: 100%;
     }
 
     .facturacion .fac-lote-cancel-item {
@@ -1693,6 +1747,7 @@ html:not(.js) .facturacion .fac-lote-js-only {
     .facturacion .fd-record-actions .btn,
     .facturacion .fd-record-actions .fd-inline-action-form,
     .facturacion .fac-lote-row-actions .fd-inline-action-form,
+    .facturacion .fac-lote-header-actions .fd-inline-action-form,
     .facturacion .fac-lote-header-actions .btn,
     .facturacion .fd-head-actions .btn,
     .facturacion .fac-xubio-atajo .btn,
@@ -1703,7 +1758,8 @@ html:not(.js) .facturacion .fac-lote-js-only {
     }
 
     .facturacion .fd-record-actions .fd-inline-action-form .btn,
-    .facturacion .fac-lote-row-actions .fd-inline-action-form .btn {
+    .facturacion .fac-lote-row-actions .fd-inline-action-form .btn,
+    .facturacion .fac-lote-header-actions .fd-inline-action-form .btn {
         width: 100%;
     }
 

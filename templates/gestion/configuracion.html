@@ -248,7 +248,27 @@
           <dl class="kv-list gestion-xubio-kv">
             <div>
               <dt>API de consulta Xubio</dt>
-              <dd>{% if resumen_xubio.api_habilitada %}Habilitada (sólo lectura){% else %}Deshabilitada (sólo exportación Excel / CSV){% endif %}</dd>
+              <dd>{% if resumen_xubio.api_habilitada %}Habilitada{% if not resumen_xubio.emision_api.habilitada %} (sólo lectura){% endif %}{% else %}Deshabilitada (sólo exportación Excel / CSV){% endif %}</dd>
+            </div>
+            <div>
+              <dt>Emisión asistida por API</dt>
+              <dd>{% if resumen_xubio.emision_api.habilitada %}Habilitada (sin CAE){% else %}Deshabilitada{% endif %}</dd>
+            </div>
+            <div>
+              <dt>Modo de emisión API</dt>
+              <dd class="font-mono">{{ resumen_xubio.emision_api.modo_emision }}</dd>
+            </div>
+            <div>
+              <dt>Punto de venta API (ID)</dt>
+              <dd class="font-mono font-tabular">{{ resumen_xubio.emision_api.punto_venta_id|default:"Sin configurar" }}</dd>
+            </div>
+            <div>
+              <dt>Depósito API (ID)</dt>
+              <dd class="font-mono font-tabular">{{ resumen_xubio.emision_api.deposito_id|default:"Sin configurar" }}</dd>
+            </div>
+            <div>
+              <dt>Circuito contable API (ID)</dt>
+              <dd class="font-mono font-tabular">{{ resumen_xubio.emision_api.circuito_contable_id|default:"Sin configurar" }}</dd>
             </div>
             <div>
               <dt>Comprobantes sin CAE</dt>

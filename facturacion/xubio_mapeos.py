@@ -399,6 +399,37 @@ def _formatear_cuit_visible(valor: object) -> str:
     return texto
 
 
+def formatear_cuit_sufijo(cuit: str) -> str:
+    digitos = "".join(ch for ch in str(cuit or "") if ch.isdigit())
+    if len(digitos) == 11:
+        return f"{digitos[:2]}-{digitos[2:10]}-{digitos[10]}"
+    return str(cuit or "").strip()
+
+
+def desambiguar_nombre_homonimo(nombre: str, cuit: str, *, max_len: int = 255) -> str:
+    """Genera el nombre desambiguado determinístico `Nombre (XX-XXXXXXXX-X)` (<= max_len)."""
+    limpio = " ".join((nombre or "").split())
+    sufijo = f" ({formatear_cuit_sufijo(cuit)})"
+    if limpio.endswith(sufijo) and len(limpio) <= max_len:
+        return limpio
+    limite_base = max(0, max_len - len(sufijo))
+    base = limpio[:limite_base].rstrip()
+    return f"{base}{sufijo}"[:max_len]
+
+
+def _entero_positivo_opcional(raw: object) -> int | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 1 else None
+    if isinstance(raw, str):
+        limpio = raw.strip()
+        if limpio.isascii() and limpio.isdigit():
+            valor = int(limpio)
+            return valor if valor >= 1 else None
+    return None
+
+
 def _contar_entradas_mapeo(raw: object) -> int:
     try:
         return len(parsear_mapeo_json(raw))
@@ -436,9 +467,21 @@ def resumen_configuracion_xubio(config_source: object | None = None) -> dict[str
         getattr(fuente, "XUBIO_EXPORT_PRODUCTO_DEFAULT", "") or ""
     ).strip()
     empresa_raw = str(getattr(fuente, "XUBIO_EMPRESA_ID", "") or "").strip()
+    api_habilitada = bool(getattr(fuente, "XUBIO_ENABLED", False))
+    emision_flag = bool(getattr(fuente, "XUBIO_EMISION_ENABLED", False))
+    emision_habilitada = api_habilitada and emision_flag
+    modo_emision = (
+        str(getattr(fuente, "XUBIO_MODO_EMISION", "comprobante_venta") or "comprobante_venta")
+        .strip()
+    )
+    punto_venta_id = _entero_positivo_opcional(getattr(fuente, "XUBIO_PUNTO_VENTA_ID", None))
+    deposito_id = _entero_positivo_opcional(getattr(fuente, "XUBIO_DEPOSITO_ID", None))
+    circuito_contable_id = _entero_positivo_opcional(
+        getattr(fuente, "XUBIO_CIRCUITO_CONTABLE_ID", None)
+    )
 
     return {
-        "api_habilitada": bool(getattr(fuente, "XUBIO_ENABLED", False)),
+        "api_habilitada": api_habilitada,
         "permitir_sin_cae": bool(getattr(fuente, "XUBIO_PERMITIR_SIN_CAE", False)),
         "empresa_id_configurada": bool(empresa_raw),
         "cuit_emisor": _formatear_cuit_visible(getattr(fuente, "XUBIO_CUIT_EMISOR", None)),
@@ -459,6 +502,13 @@ def resumen_configuracion_xubio(config_source: object | None = None) -> dict[str
         "cantidad_mapeo_condicion_iva": _contar_entradas_mapeo(
             getattr(fuente, "XUBIO_MAPEO_CONDICION_IVA_JSON", {})
         ),
+        "emision_api": {
+            "habilitada": emision_habilitada,
+            "modo_emision": modo_emision,
+            "punto_venta_id": punto_venta_id,
+            "deposito_id": deposito_id,
+            "circuito_contable_id": circuito_contable_id,
+        },
     }
 
 
