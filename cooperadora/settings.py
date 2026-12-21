@@ -1,7 +1,9 @@
 """Base settings for the Cooperadora project."""
 
 import importlib.util
+import json
 import os
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -42,6 +44,29 @@ def env_positive_int(name: str, default: int, *, max_value: int | None = None) -
         rango = f"entre 1 y {max_value}" if max_value is not None else "positivo"
         raise ImproperlyConfigured(f"{name} debe ser un entero {rango}.")
     return value
+
+
+def env_json_dict(name: str) -> dict[str, str]:
+    """Parsea un objeto JSON opcional de entorno como diccionario clave -> texto."""
+    raw = env_optional_str(name)
+    if raw is None:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ImproperlyConfigured(f"{name} debe contener un objeto JSON válido.") from exc
+    if not isinstance(parsed, dict):
+        raise ImproperlyConfigured(f"{name} debe ser un objeto JSON (clave -> valor).")
+    resultado: dict[str, str] = {}
+    for clave, valor in parsed.items():
+        if not isinstance(clave, str) or not isinstance(valor, str):
+            raise ImproperlyConfigured(
+                f"{name} debe contener únicamente claves y valores de texto."
+            )
+        clave_limpia = clave.strip()
+        if clave_limpia:
+            resultado[clave_limpia] = valor.strip()
+    return resultado
 
 
 _DEV_SECRET_KEY = "insecure-development-key"  # noqa: S105
@@ -211,6 +236,54 @@ XUBIO_EMPRESA_ID = env_optional_str("XUBIO_EMPRESA_ID")
 XUBIO_CUIT_EMISOR = env_optional_str("XUBIO_CUIT_EMISOR")
 XUBIO_TIMEOUT_SECONDS = env_positive_int("XUBIO_TIMEOUT_SECONDS", 20, max_value=60)
 XUBIO_PERMITIR_SIN_CAE = env_bool("XUBIO_PERMITIR_SIN_CAE", default=False)
+
+# Centro de lotes Xubio y exportación Excel (#255); opt-in sin variables obligatorias.
+XUBIO_EXPORT_CUENTA_CONTABLE_CLIENTES = (
+    env_optional_str("XUBIO_EXPORT_CUENTA_CONTABLE_CLIENTES") or "Deudores por Venta"
+)
+XUBIO_EXPORT_PRODUCTO_DEFAULT = env_optional_str("XUBIO_EXPORT_PRODUCTO_DEFAULT") or ""
+XUBIO_EXPORT_LETRA_DEFAULT = (env_optional_str("XUBIO_EXPORT_LETRA_DEFAULT") or "C").upper()
+if len(XUBIO_EXPORT_LETRA_DEFAULT) != 1 or not ("A" <= XUBIO_EXPORT_LETRA_DEFAULT <= "Z"):
+    raise ImproperlyConfigured("XUBIO_EXPORT_LETRA_DEFAULT debe ser una letra A–Z.")
+_xubio_pv_raw = env_optional_str("XUBIO_EXPORT_PUNTO_VENTA_DEFAULT") or "00001"
+if (
+    not _xubio_pv_raw.isascii()
+    or not _xubio_pv_raw.isdigit()
+    or not (1 <= int(_xubio_pv_raw) <= 99999)
+):
+    raise ImproperlyConfigured(
+        "XUBIO_EXPORT_PUNTO_VENTA_DEFAULT debe ser un número entre 1 y 99999."
+    )
+XUBIO_EXPORT_PUNTO_VENTA_DEFAULT = f"{int(_xubio_pv_raw):05d}"
+_XUBIO_EXPORT_MODOS_IVA = frozenset(
+    {"EXENTO_SIN_IVA", "GRAVADO_PRECIO_FINAL", "GRAVADO_NETO_MAS_IVA"}
+)
+XUBIO_EXPORT_MODO_IVA_DEFAULT = (
+    env_optional_str("XUBIO_EXPORT_MODO_IVA_DEFAULT") or "EXENTO_SIN_IVA"
+)
+if XUBIO_EXPORT_MODO_IVA_DEFAULT not in _XUBIO_EXPORT_MODOS_IVA:
+    raise ImproperlyConfigured(
+        "XUBIO_EXPORT_MODO_IVA_DEFAULT debe ser EXENTO_SIN_IVA, "
+        "GRAVADO_PRECIO_FINAL o GRAVADO_NETO_MAS_IVA."
+    )
+XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT = (
+    env_optional_str("XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT") or "21"
+)
+try:
+    _xubio_alicuota = Decimal(XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT.replace(",", "."))
+except InvalidOperation as exc:
+    raise ImproperlyConfigured(
+        "XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT debe ser un número decimal válido."
+    ) from exc
+if (
+    not _xubio_alicuota.is_finite()
+    or _xubio_alicuota < Decimal("0")
+    or _xubio_alicuota > Decimal("100")
+):
+    raise ImproperlyConfigured("XUBIO_EXPORT_ALICUOTA_IVA_DEFAULT debe estar entre 0 y 100.")
+XUBIO_MAPEO_PRODUCTOS_JSON = env_json_dict("XUBIO_MAPEO_PRODUCTOS_JSON")
+XUBIO_MAPEO_CENTROS_COSTO_JSON = env_json_dict("XUBIO_MAPEO_CENTROS_COSTO_JSON")
+XUBIO_MAPEO_CONDICION_IVA_JSON = env_json_dict("XUBIO_MAPEO_CONDICION_IVA_JSON")
 
 LOGIN_URL = "cuentas:login"
 LOGIN_REDIRECT_URL = "cuentas:inicio"

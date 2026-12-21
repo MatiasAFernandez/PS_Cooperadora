@@ -12,6 +12,12 @@ from .views_cobros import (
 )
 from .views_comprobantes import ModificarComprobanteView, RegistrarComprobanteView
 from .views_envios import ConfirmarRecepcionView, DeclararEnvioView
+from .views_lotes_xubio import (
+    CancelarLoteXubioView,
+    CentroLotesXubioView,
+    DescargarLoteXubioView,
+    DetalleLoteXubioView,
+)
 from .views_seguimiento import ActualizarRespaldoView, ResolverTramiteView
 from .views_xubio import ReintentarPdfXubioView, VincularXubioView
 
@@ -33,6 +39,22 @@ urlpatterns = [
     path("<int:numero>/cobros/<int:cobro_id>/verificar/", VerificarCobroView.as_view(),
          name="verificar_cobro"),
     path("", views.ListaSolicitudesView.as_view(), name="lista"),
+    path("xubio/", CentroLotesXubioView.as_view(), name="xubio_lotes"),
+    path(
+        "xubio/lotes/<int:lote_id>/",
+        DetalleLoteXubioView.as_view(),
+        name="xubio_lote_detalle",
+    ),
+    path(
+        "xubio/lotes/<int:lote_id>/descargar.zip",
+        DescargarLoteXubioView.as_view(),
+        name="xubio_lote_descargar",
+    ),
+    path(
+        "xubio/lotes/<int:lote_id>/cancelar/",
+        CancelarLoteXubioView.as_view(),
+        name="xubio_lote_cancelar",
+    ),
     path("nueva/", views.PresentarSolicitudView.as_view(), name="presentar"),
     path("<int:numero>/", views.DetalleSolicitudView.as_view(), name="detalle"),
     path("<int:numero>/observar/", views.ObservarSolicitudView.as_view(), name="observar"),
