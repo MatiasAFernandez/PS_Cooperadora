@@ -46,6 +46,20 @@ def env_positive_int(name: str, default: int, *, max_value: int | None = None) -
     return value
 
 
+def env_optional_positive_int(name: str) -> int | None:
+    """Entero positivo opcional desde entorno; `None` si falta o queda vacío."""
+    raw = env_optional_str(name)
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} debe ser un entero positivo.") from exc
+    if value < 1:
+        raise ImproperlyConfigured(f"{name} debe ser un entero positivo.")
+    return value
+
+
 def env_json_dict(name: str) -> dict[str, str]:
     """Parsea un objeto JSON opcional de entorno como diccionario clave -> texto."""
     raw = env_optional_str(name)
@@ -284,6 +298,19 @@ if (
 XUBIO_MAPEO_PRODUCTOS_JSON = env_json_dict("XUBIO_MAPEO_PRODUCTOS_JSON")
 XUBIO_MAPEO_CENTROS_COSTO_JSON = env_json_dict("XUBIO_MAPEO_CENTROS_COSTO_JSON")
 XUBIO_MAPEO_CONDICION_IVA_JSON = env_json_dict("XUBIO_MAPEO_CONDICION_IVA_JSON")
+
+# Emisión asistida de facturas por API 1.1 de Xubio (#257); opt-in y apagada por defecto.
+# Sólo tiene efecto efectivo si XUBIO_ENABLED=True y XUBIO_EMISION_ENABLED=True.
+XUBIO_EMISION_ENABLED = env_bool("XUBIO_EMISION_ENABLED", default=False)
+_XUBIO_MODOS_EMISION = frozenset({"comprobante_venta", "facturar"})
+XUBIO_MODO_EMISION = env_optional_str("XUBIO_MODO_EMISION") or "comprobante_venta"
+if XUBIO_MODO_EMISION not in _XUBIO_MODOS_EMISION:
+    raise ImproperlyConfigured(
+        "XUBIO_MODO_EMISION debe ser 'comprobante_venta' o 'facturar'."
+    )
+XUBIO_PUNTO_VENTA_ID = env_optional_positive_int("XUBIO_PUNTO_VENTA_ID")
+XUBIO_DEPOSITO_ID = env_optional_positive_int("XUBIO_DEPOSITO_ID")
+XUBIO_CIRCUITO_CONTABLE_ID = env_optional_positive_int("XUBIO_CIRCUITO_CONTABLE_ID")
 
 LOGIN_URL = "cuentas:login"
 LOGIN_REDIRECT_URL = "cuentas:inicio"

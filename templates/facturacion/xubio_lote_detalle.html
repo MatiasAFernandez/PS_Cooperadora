@@ -14,7 +14,7 @@
 
     {% if errores_generales %}
     <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
-        <strong>No se pudo completar la cancelación</strong>
+        <strong>No se pudo completar la operación</strong>
         <ul>
             {% for error in errores_generales %}
             <li>{{ error }}</li>
@@ -30,6 +30,9 @@
                 <span class="font-mono font-tabular">{{ lote.codigo_visible }}</span>{% if lote.etiqueta %} · {{ lote.etiqueta }}{% endif %}
             </h1>
             <div class="fac-statuses">
+                {% if lote.modo == "API" %}
+                <span class="badge badge-info">Emisión por API (sin CAE)</span>
+                {% endif %}
                 {% if lote.estado == "CONCILIADO" %}
                 <span class="badge badge-success">{{ lote.get_estado_display }}</span>
                 {% elif lote.estado == "CONCILIADO_PARCIAL" %}
@@ -56,18 +59,35 @@
                 <strong class="fd-amount-value font-tabular">{{ total_activos_ars|ars }}</strong>
             </div>
             <div class="fac-lote-header-actions">
-                {% if tiene_pendientes %}
-                <a class="btn btn-secondary" href="{% url 'facturacion:xubio_conciliar' %}?lote_id={{ lote.pk }}">
-                    Conciliar este lote
-                </a>
-                {% endif %}
-                {% if puede_descargar %}
-                <a class="btn btn-primary" href="{% url 'facturacion:xubio_lote_descargar' lote.pk %}">
-                    <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    Descargar paquete ZIP
-                </a>
+                {% if lote.modo == "API" %}
+                    {% if puede_reintentar_emision %}
+                    <form method="post" action="{% url 'facturacion:xubio_lote_reintentar_emision' lote.pk %}" class="fd-inline-action-form">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary">Reintentar emisión ({{ cantidad_errores }})</button>
+                    </form>
+                    {% endif %}
+                    {% if tiene_pendientes %}
+                    <a class="btn btn-secondary" href="{% url 'facturacion:xubio_conciliar' %}?lote_id={{ lote.pk }}">
+                        Conciliar este lote
+                    </a>
+                    {% endif %}
+                    {% if lote.estado == "CANCELADO" %}
+                    <span class="badge badge-neutral">Lote cancelado</span>
+                    {% endif %}
                 {% else %}
-                <span class="badge badge-neutral">Lote cancelado (sin descarga)</span>
+                    {% if tiene_pendientes %}
+                    <a class="btn btn-secondary" href="{% url 'facturacion:xubio_conciliar' %}?lote_id={{ lote.pk }}">
+                        Conciliar este lote
+                    </a>
+                    {% endif %}
+                    {% if puede_descargar %}
+                    <a class="btn btn-primary" href="{% url 'facturacion:xubio_lote_descargar' lote.pk %}">
+                        <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Descargar paquete ZIP
+                    </a>
+                    {% else %}
+                    <span class="badge badge-neutral">Lote cancelado (sin descarga)</span>
+                    {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -82,12 +102,39 @@
     <section class="card fac-lote-card" aria-labelledby="titulo-parametros-guardados">
         <div class="fd-card-head">
             <div class="ayuda-contextual-titulo">
+                {% if lote.modo == "API" %}
+                <h2 id="titulo-parametros-guardados" class="fd-h2">Parámetros de emisión por API</h2>
+                {% include "comunes/_ayuda_contextual.html" with id="ayuda-lote-api" etiqueta="cómo funciona la emisión asistida por API" texto="Cada solicitud se envía a Xubio con su clave idempotente (externalId) y marca [COOP-SOL-<id>], sin invocar /solicitarCAE. Los ítems con error pueden reintentarse sin duplicar o cancelarse para liberar la solicitud." only %}
+                {% else %}
                 <h2 id="titulo-parametros-guardados" class="fd-h2">Parámetros del paquete ZIP</h2>
                 {% include "comunes/_ayuda_contextual.html" with id="ayuda-lote-idempotente" etiqueta="la re-descarga idempotente del paquete ZIP" texto="Cada descarga genera los mismos archivos clientes_xubio.xlsx, facturas_xubio.xls e INSTRUCCIONES_IMPORTACION.txt a partir del snapshot congelado del lote sin crear un lote nuevo. No importes el mismo ZIP dos veces en Xubio." only %}
+                {% endif %}
             </div>
             <a class="btn btn-ghost btn-row" href="{% url 'facturacion:xubio_lotes' %}?tab=lotes">Ver todos los lotes</a>
         </div>
         <dl class="kv-list fac-lote-kv-grid">
+            {% if lote.modo == "API" %}
+            <div>
+                <dt>Modo de emisión API</dt>
+                <dd class="font-mono">{{ parametros_vista.modo_emision_api|default:"comprobante_venta" }}</dd>
+            </div>
+            <div>
+                <dt>Punto de venta API (ID)</dt>
+                <dd class="font-mono font-tabular">{{ parametros_vista.punto_venta_id_api|default:"—" }}</dd>
+            </div>
+            {% if parametros_vista.deposito_id_api %}
+            <div>
+                <dt>Depósito API (ID)</dt>
+                <dd class="font-mono font-tabular">{{ parametros_vista.deposito_id_api }}</dd>
+            </div>
+            {% endif %}
+            {% if parametros_vista.circuito_contable_id_api %}
+            <div>
+                <dt>Circuito contable API (ID)</dt>
+                <dd class="font-mono font-tabular">{{ parametros_vista.circuito_contable_id_api }}</dd>
+            </div>
+            {% endif %}
+            {% endif %}
             <div>
                 <dt>Fecha del comprobante</dt>
                 <dd class="font-tabular">{{ parametros_vista.fecha_comprobante }}</dd>
@@ -100,18 +147,22 @@
                 <dt>Letra y punto de venta</dt>
                 <dd class="font-mono font-tabular">{{ parametros_vista.letra }}-{{ parametros_vista.punto_venta_str }}</dd>
             </div>
+            {% if lote.modo != "API" %}
             <div>
                 <dt>Numeración</dt>
                 <dd class="font-tabular">{{ parametros_vista.numeracion_texto }}</dd>
             </div>
+            {% endif %}
             <div>
                 <dt>Modo IVA y alícuota</dt>
                 <dd>{{ parametros_vista.modo_iva_texto }} (<span class="font-tabular">{{ parametros_vista.alicuota_iva }} %</span>)</dd>
             </div>
+            {% if lote.modo != "API" %}
             <div>
                 <dt>Cuenta contable clientes</dt>
                 <dd>{{ parametros_vista.cuenta_contable_clientes }}</dd>
             </div>
+            {% endif %}
             {% if parametros_vista.producto_default %}
             <div>
                 <dt>Producto por defecto</dt>
@@ -167,24 +218,33 @@
                             <strong class="nowrap">{{ item.importe_exportado|ars }}</strong>
                         </td>
                         <td data-label="Estado">
-                            {% if item.estado == "CONCILIADO" %}
-                            <span class="badge badge-success">{{ item.get_estado_display }}</span>
-                            {% if item.comprobante %}
-                            <span class="fac-lote-sub font-mono fd-break">{{ item.comprobante.identificacion }}</span>
-                            {% endif %}
-                            {% elif item.estado == "ERROR_EMISION" %}
-                            <span class="badge badge-error">{{ item.get_estado_display }}</span>
-                            {% elif item.estado == "CANCELADO" %}
-                            <span class="badge badge-neutral">{{ item.get_estado_display }}</span>
-                            {% else %}
-                            <span class="badge badge-warning">{{ item.get_estado_display }}</span>
-                            {% endif %}
-                            {% if item.motivo_cancelacion %}
-                            <span class="fac-lote-sub fd-break">Motivo: {{ item.motivo_cancelacion }}</span>
-                            {% endif %}
-                            {% if item.detalle_error %}
-                            <span class="fac-lote-sub fd-break">{{ item.detalle_error }}</span>
-                            {% endif %}
+                            <div class="fac-lote-estado-stack">
+                                {% if item.estado == "CONCILIADO" %}
+                                <span class="badge badge-success">{{ item.get_estado_display }}</span>
+                                {% if item.comprobante_vigente %}
+                                <a class="fac-lote-link-sm font-mono fd-break" href="{% url 'facturacion:detalle' item.solicitud_id %}#comprobante-{{ item.comprobante_vigente.pk }}">{{ item.comprobante_vigente.identificacion }}</a>
+                                {% elif item.comprobante %}
+                                <a class="fac-lote-link-sm font-mono fd-break" href="{% url 'facturacion:detalle' item.solicitud_id %}#comprobante-{{ item.comprobante.pk }}">{{ item.comprobante.identificacion }}</a>
+                                {% endif %}
+                                {% if item.estado_pdf_actual == "PENDIENTE_REINTENTO" %}
+                                <span class="badge badge-warning">PDF pendiente de reintento</span>
+                                {% elif item.estado_pdf_actual == "DESCARGADO" %}
+                                <span class="badge badge-success">PDF descargado</span>
+                                {% endif %}
+                                {% elif item.estado == "ERROR_EMISION" %}
+                                <span class="badge badge-error">{{ item.get_estado_display }}</span>
+                                {% elif item.estado == "CANCELADO" %}
+                                <span class="badge badge-neutral">{{ item.get_estado_display }}</span>
+                                {% else %}
+                                <span class="badge badge-warning">{{ item.get_estado_display }}</span>
+                                {% endif %}
+                                {% if item.motivo_cancelacion %}
+                                <span class="fac-lote-sub fd-break">Motivo: {{ item.motivo_cancelacion }}</span>
+                                {% endif %}
+                                {% if item.detalle_error %}
+                                <span class="fac-lote-sub fd-break">{{ item.detalle_error }}</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td data-label="Acción" class="fac-lote-td-actions">
                             {% if item.estado == "PENDIENTE" %}
@@ -214,6 +274,51 @@
                                     </div>
                                 </form>
                             </details>
+                            {% elif item.estado == "ERROR_EMISION" %}
+                            <div class="fac-lote-item-actions">
+                                {% if lote.modo == "API" and emision_api_habilitada %}
+                                <form method="post" action="{% url 'facturacion:xubio_lote_reintentar_emision' lote.pk %}" class="fd-inline-action-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="item_id" value="{{ item.pk }}">
+                                    <button type="submit" class="btn btn-secondary btn-row">Reintentar emisión</button>
+                                </form>
+                                {% endif %}
+                                <details class="ui-details fac-lote-cancel-item"{% if item_error_id == item.pk %} open{% endif %}>
+                                    <summary class="fac-lote-cancel-summary">Cancelar ítem</summary>
+                                    <form method="post" action="{% url 'facturacion:xubio_lote_cancelar' lote.pk %}" class="fac-lote-cancel-inline-form">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="item_id" value="{{ item.pk }}">
+                                        <div class="form-group">
+                                            <label for="id_motivo_item_{{ item.pk }}">Motivo de cancelación</label>
+                                            <input
+                                                type="text"
+                                                id="id_motivo_item_{{ item.pk }}"
+                                                name="motivo"
+                                                maxlength="2000"
+                                                required
+                                                placeholder="Ej.: Se resolverá por exportación Excel"
+                                                value="{% if item_error_id == item.pk %}{{ motivo_item_valor }}{% endif %}"
+                                                {% if item_error_id == item.pk and error_motivo_item %}aria-invalid="true" aria-describedby="id_motivo_item_{{ item.pk }}_error"{% endif %}
+                                            >
+                                            {% if item_error_id == item.pk and error_motivo_item %}
+                                            <div id="id_motivo_item_{{ item.pk }}_error" class="fac-field-error" role="alert">{{ error_motivo_item }}</div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="fac-lote-row-actions">
+                                            <button type="submit" class="btn btn-danger btn-row">Confirmar</button>
+                                        </div>
+                                    </form>
+                                </details>
+                            </div>
+                            {% elif item.estado == "CONCILIADO" and item.puede_reintentar_pdf %}
+                            <div class="fac-lote-row-actions">
+                                <form method="post" action="{% url 'facturacion:reintentar_pdf_xubio' item.solicitud_id item.comprobante_vigente_id %}" class="fd-inline-action-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="revision" value="{{ item.revision_solicitud }}">
+                                    <input type="hidden" name="lote_id" value="{{ lote.pk }}">
+                                    <button type="submit" class="btn btn-secondary btn-row">Reintentar PDF</button>
+                                </form>
+                            </div>
                             {% else %}
                             <span class="fd-muted">—</span>
                             {% endif %}
@@ -225,14 +330,22 @@
         </div>
     </section>
 
-    {% if tiene_pendientes %}
+    {% if tiene_cancelables or tiene_pendientes %}
     <section class="card fac-lote-card" aria-labelledby="titulo-cancelar-lote">
         <details class="ui-details fac-lote-cancel-lote"{% if error_motivo_lote %} open{% endif %}>
             <summary id="titulo-cancelar-lote">
+                {% if lote.modo == "API" %}
+                <span>Cancelar ítems fallidos o pendientes de este lote</span>
+                {% else %}
                 <span>Cancelar ítems pendientes de este lote</span>
+                {% endif %}
             </summary>
             <div class="fac-lote-cancel-body">
+                {% if lote.modo == "API" %}
+                <p class="fac-field-help fd-mb-sm">Marca como cancelados únicamente los ítems con error de emisión o pendientes y devuelve esas solicitudes a la cola de «Preparar lote». Las facturas ya conciliadas no se modifican ni se anulan en Xubio.</p>
+                {% else %}
                 <p class="fac-field-help fd-mb-sm">Marca como cancelados únicamente los ítems que sigan pendientes y devuelve esas solicitudes a la cola de «Preparar lote». Los comprobantes ya conciliados no se modifican y esta acción no anula nada ya importado en Xubio.</p>
+                {% endif %}
                 <form method="post" action="{% url 'facturacion:xubio_lote_cancelar' lote.pk %}">
                     {% csrf_token %}
                     <div class="form-group">
@@ -243,7 +356,7 @@
                             rows="3"
                             maxlength="2000"
                             required
-                            placeholder="Explicá por qué se cancelan los ítems pendientes de este lote."
+                            placeholder="Explicá por qué se cancelan los ítems abiertos de este lote."
                             {% if error_motivo_lote %}aria-invalid="true" aria-describedby="id_motivo_cancelacion_lote_error"{% endif %}
                         >{{ motivo_lote_valor }}</textarea>
                         {% if error_motivo_lote %}
@@ -251,7 +364,7 @@
                         {% endif %}
                     </div>
                     <div class="fac-form-actions">
-                        <button type="submit" class="btn btn-danger">Cancelar ítems pendientes</button>
+                        <button type="submit" class="btn btn-danger">{% if lote.modo == "API" %}Cancelar ítems abiertos{% else %}Cancelar ítems pendientes{% endif %}</button>
                         <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lote_detalle' lote.pk %}">Cancelar</a>
                     </div>
                 </form>

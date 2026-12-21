@@ -18,6 +18,8 @@ from .views_lotes_xubio import (
     CentroLotesXubioView,
     DescargarLoteXubioView,
     DetalleLoteXubioView,
+    EmitirLoteXubioView,
+    ReintentarEmisionLoteXubioView,
 )
 from .views_seguimiento import ActualizarRespaldoView, ResolverTramiteView
 from .views_xubio import ReintentarPdfXubioView, VincularXubioView
@@ -41,6 +43,7 @@ urlpatterns = [
          name="verificar_cobro"),
     path("", views.ListaSolicitudesView.as_view(), name="lista"),
     path("xubio/", CentroLotesXubioView.as_view(), name="xubio_lotes"),
+    path("xubio/emitir/", EmitirLoteXubioView.as_view(), name="xubio_lote_emitir"),
     path("xubio/conciliar/", ConciliarXubioView.as_view(), name="xubio_conciliar"),
     path(
         "xubio/lotes/<int:lote_id>/",
@@ -56,6 +59,11 @@ urlpatterns = [
         "xubio/lotes/<int:lote_id>/cancelar/",
         CancelarLoteXubioView.as_view(),
         name="xubio_lote_cancelar",
+    ),
+    path(
+        "xubio/lotes/<int:lote_id>/reintentar-emision/",
+        ReintentarEmisionLoteXubioView.as_view(),
+        name="xubio_lote_reintentar_emision",
     ),
     path("nueva/", views.PresentarSolicitudView.as_view(), name="presentar"),
     path("<int:numero>/", views.DetalleSolicitudView.as_view(), name="detalle"),

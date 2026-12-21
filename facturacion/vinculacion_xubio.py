@@ -56,7 +56,12 @@ from .integraciones.xubio_normalizacion import (
     normalizar_importe_decimal,
     normalizar_punto_venta,
 )
-from .models import ComprobanteExterno, SolicitudFacturacion, VinculoComprobanteXubio
+from .models import (
+    ComprobanteExterno,
+    ItemLoteExportacionXubio,
+    SolicitudFacturacion,
+    VinculoComprobanteXubio,
+)
 from .permissions import ObjetoNoVisibleError
 from .seguimiento import (
     diagnostico,
@@ -1749,6 +1754,9 @@ def reintentar_pdf_xubio(
                 motivo_diferencia=vinculo_previo.motivo_diferencia,
                 vigente=True,
                 actor_id=actor.subject_id,
+            )
+            ItemLoteExportacionXubio.objects.filter(comprobante_id=previo.pk).update(
+                comprobante=nuevo
             )
             if aceptar:
                 revisar(

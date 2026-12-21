@@ -14,9 +14,17 @@
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
             <h1>Xubio y lotes</h1>
+            {% if emision_api_habilitada %}
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Permite seleccionar solicitudes presentadas sin factura vigente ni lote pendiente, previsualizar el mapeo y generar un paquete ZIP para Xubio o emitir facturas por API sin solicitar CAE (hasta 15 por tanda). Nunca acredita cobros ni cierra solicitudes automáticamente." only %}
+            {% else %}
             {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Permite seleccionar solicitudes presentadas sin factura vigente ni lote pendiente, previsualizar el mapeo y generar un paquete ZIP compatible con la importación masiva de Xubio (Clientes .xlsx y Comprobantes de Venta .xls). Funciona incluso con la API deshabilitada, nunca emite facturas por API ni acredita cobros." only %}
+            {% endif %}
         </div>
+        {% if emision_api_habilitada %}
+        <p class="fac-page-subtitle">Exportación masiva en paquete ZIP o emisión asistida por API (sin CAE) con control anti-duplicado en base de datos.</p>
+        {% else %}
         <p class="fac-page-subtitle">Exportación masiva en paquete ZIP con control anti-duplicado persistido en base de datos.</p>
+        {% endif %}
     </header>
 
     {% url 'facturacion:xubio_conciliar' as url_conciliar_default %}
@@ -264,6 +272,50 @@
                     <a class="btn btn-secondary" href="{{ url_tab_preparar }}">Cancelar</a>
                 </div>
             </form>
+            {% if emision_api_habilitada %}
+            <div class="fac-lote-api-box" aria-labelledby="titulo-emision-api-paso-2">
+                <div class="fac-lote-api-box-head">
+                    <strong id="titulo-emision-api-paso-2">Emisión asistida por API en Xubio (sin CAE)</strong>
+                    <span class="badge badge-info font-tabular">Hasta {{ max_tanda_emision_api }} por tanda · {{ resumen_emision_api.modo_emision }}</span>
+                </div>
+                {% if puede_emitir_api %}
+                <form method="post" action="{% url 'facturacion:xubio_lote_emitir' %}" class="fac-lote-api-form">
+                    {% csrf_token %}
+                    {% for item in previsualizacion.items %}
+                    <input type="hidden" name="solicitud_ids" value="{{ item.solicitud_id }}">
+                    {% endfor %}
+                    <input type="hidden" name="etiqueta" value="{{ previsualizacion.parametros.etiqueta }}">
+                    <input type="hidden" name="fecha_comprobante" value="{{ previsualizacion.parametros.fecha_comprobante|date:'Y-m-d' }}">
+                    <input type="hidden" name="fecha_vencimiento" value="{{ previsualizacion.parametros.fecha_vencimiento|date:'Y-m-d' }}">
+                    <input type="hidden" name="letra" value="{{ previsualizacion.parametros.letra }}">
+                    <input type="hidden" name="punto_venta" value="{{ previsualizacion.parametros.punto_venta_str }}">
+                    <input type="hidden" name="numero_inicial" value="{% if previsualizacion.parametros.numero_inicial %}{{ previsualizacion.parametros.numero_inicial }}{% endif %}">
+                    <input type="hidden" name="producto_default" value="{{ previsualizacion.parametros.producto_default }}">
+                    <input type="hidden" name="modo_iva" value="{{ previsualizacion.parametros.modo_iva }}">
+                    <input type="hidden" name="alicuota_iva" value="{{ previsualizacion.parametros.alicuota_iva|stringformat:'s' }}">
+                    <input type="hidden" name="cuenta_contable_clientes" value="{{ previsualizacion.parametros.cuenta_contable_clientes }}">
+                    {% if previsualizacion.parametros.incluir_centro_costo %}
+                    <input type="hidden" name="incluir_centro_costo" value="on">
+                    {% endif %}
+                    <p class="fac-field-help">Reutiliza o crea clientes por CUIT, emite cada factura en Xubio (PV API <span class="font-mono font-tabular">#{{ resumen_emision_api.punto_venta_id }}</span>) con clave idempotente y descarga el PDF privado. Nunca solicita CAE, no acredita cobros ni cierra solicitudes.</p>
+                    <div class="fac-form-actions">
+                        <button type="submit" class="btn btn-secondary">Emitir por API en Xubio (sin CAE)</button>
+                    </div>
+                </form>
+                {% else %}
+                <div class="message message-warning" role="status">
+                    <div>
+                        <strong>Requisitos pendientes para emitir por API</strong>
+                        <ul class="fac-lote-msg-list">
+                            {% for motivo in emision_api_bloqueos %}
+                            <li>{{ motivo }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
             {% else %}
             <div class="form-error-summary fac-xubio-bloqueos" role="alert">
                 <strong>No se puede crear el lote con solicitudes bloqueadas</strong>
@@ -666,7 +718,7 @@
                         </td>
                         <td data-label="Comprobantes" class="font-tabular">
                             <strong>{{ lote.total_items }}</strong>
-                            <span class="fac-lote-sub">{{ lote.items_pendientes }} pend. · {{ lote.items_conciliados }} conc. · {{ lote.items_cancelados }} canc.</span>
+                            <span class="fac-lote-sub">{{ lote.items_pendientes }} pend. · {{ lote.items_conciliados }} conc. · {{ lote.items_cancelados }} canc.{% if lote.items_errores %} · {{ lote.items_errores }} err.{% endif %}</span>
                         </td>
                         <td data-label="Importe activo" class="fac-lote-td-right font-tabular">
                             <strong class="nowrap">{{ lote.importe_activo|ars }}</strong>
@@ -685,7 +737,7 @@
                         <td data-label="Acciones" class="fac-lote-td-actions">
                             <div class="fac-lote-row-actions">
                                 <a class="btn btn-secondary btn-row" href="{% url 'facturacion:xubio_lote_detalle' lote.pk %}">Ver detalle</a>
-                                {% if lote.estado != "CANCELADO" and lote.total_items > lote.items_cancelados %}
+                                {% if lote.modo != "API" and lote.estado != "CANCELADO" and lote.total_items > lote.items_cancelados %}
                                 <a class="btn btn-ghost btn-row" href="{% url 'facturacion:xubio_lote_descargar' lote.pk %}">Descargar ZIP</a>
                                 {% endif %}
                             </div>

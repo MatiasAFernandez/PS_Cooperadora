@@ -23,6 +23,7 @@ from .integraciones.xubio import (
     XubioPdfError,
     XubioRespuestaInvalidaError,
 )
+from .models import LoteExportacionXubio
 from .seguimiento import diagnostico
 from .views import FacturacionView
 from .vinculacion_xubio import (
@@ -318,4 +319,11 @@ class ReintentarPdfXubioView(FacturacionView):
             messages.info(request, "El PDF del comprobante ya estaba descargado y vinculado.")
         else:
             messages.success(request, "PDF recuperado desde Xubio y vinculado al comprobante.")
+        lote_id_raw = (request.POST.get("lote_id") or "").strip()
+        if (
+            lote_id_raw.isascii()
+            and lote_id_raw.isdigit()
+            and LoteExportacionXubio.objects.filter(pk=int(lote_id_raw)).exists()
+        ):
+            return redirect("facturacion:xubio_lote_detalle", lote_id=int(lote_id_raw))
         return redirect("facturacion:detalle", numero=numero)
