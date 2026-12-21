@@ -16,6 +16,7 @@ from facturacion.integraciones.xubio import (
     XubioConfig,
     XubioConfiguracionError,
     XubioDeshabilitadoError,
+    XubioNoDisponibleError,
 )
 from facturacion.integraciones.xubio_normalizacion import (
     CandidatoComprobanteXubio,
@@ -26,6 +27,7 @@ from facturacion.integraciones.xubio_normalizacion import (
 from facturacion.views_xubio import ReintentarPdfXubioView, VincularXubioView
 from facturacion.vinculacion_xubio import (
     COINCIDENCIA_EXACTA,
+    COINCIDENCIA_MARCA_SOLICITUD,
     COINCIDENCIA_OTRA,
     COINCIDENCIA_PROBABLE,
     ESTADO_LOCAL_COINCIDE_MANUAL,
@@ -46,6 +48,7 @@ from facturacion.vinculacion_xubio import (
     evaluar_candidato_xubio,
     listar_comprobantes_xubio,
     reintentar_pdf_xubio,
+    ventana_prebusqueda_xubio,
 )
 from identidad.services import Actor
 
@@ -581,18 +584,18 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
     monkeypatch.setattr("facturacion.vinculacion_xubio.autorizar_registro", lambda a, n: solicitud)
 
     crudos = [
-        # Reciente pero sin coincidencia (OTRA)
+        # Reciente pero sin coincidencia (OTRA — distinto CUIT incluso con mismo importe)
         {
             "transaccionid": 9001001,
             "tipo": 1,
             "numeroDocumento": "B-00001-00000099",
             "fecha": "2026-12-20",
-            "importetotal": Decimal("12000.00"),
+            "importetotal": Decimal("45000.00"),
             "moneda": -2,
             "cliente": {"ID": 10, "nombre": "Otra Entidad SRL", "CUIT": CUIT_OTRO},
             "descripcion": "Servicio mensual",
         },
-        # Probable por importe exacto
+        # Probable por importe exacto sin CUIT informado
         {
             "transaccionid": 9001002,
             "tipo": 1,
@@ -602,7 +605,7 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
             "moneda": -2,
             "cliente": {"ID": 11, "nombre": "Empresa Tercera SA"},
         },
-        # Probable por CUIT y nombre más reciente
+        # Probable por mismo CUIT (importe distinto)
         {
             "transaccionid": 9001003,
             "tipo": 1,
@@ -616,7 +619,21 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
                 "CUIT": CUIT_RECEPTOR_GUIONES,
             },
         },
-        # Exacta por marca [COOP-SOL-410] en observaciones (fecha más antigua)
+        # Coincidencia exacta por mismo CUIT + mismo importe (sin marca)
+        {
+            "transaccionid": 9001007,
+            "tipo": 1,
+            "numeroDocumento": "B-00001-00000007",
+            "fecha": "2026-12-14",
+            "importetotal": Decimal("45000.00"),
+            "moneda": -2,
+            "cliente": {
+                "ID": 12,
+                "nombre": "Organización Demo S.A.",
+                "CUIT": CUIT_RECEPTOR_GUIONES,
+            },
+        },
+        # Marca de solicitud por [COOP-SOL-410] en observaciones (fecha más antigua)
         {
             "transaccionid": 9001004,
             "tipo": 1,
@@ -627,7 +644,7 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
             "cliente": {"ID": 12, "nombre": "Organización Demo S.A."},
             "observaciones": "[COOP-SOL-410] Lote diciembre",
         },
-        # Exacta por externalId == clave_idempotencia (más reciente que la marca)
+        # Marca de solicitud por externalId == clave_idempotencia (más reciente que la marca)
         {
             "transaccionid": 9001005,
             "tipo": 1,
@@ -659,20 +676,22 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
     cliente = ClienteListadoFalso()
     todos = listar_comprobantes_xubio(actor=actor, numero_publico=410, cliente=cliente)
     assert [it.transaccion_id for it in todos] == [
-        9001005,  # EXACTA (2026-12-16)
-        9001004,  # EXACTA (2026-12-15)
-        9001003,  # PROBABLE (2026-12-19)
-        9001002,  # PROBABLE (2026-12-17)
+        9001005,  # MARCA_SOLICITUD (externalId, 2026-12-16)
+        9001004,  # MARCA_SOLICITUD ([COOP-SOL-410], 2026-12-15)
+        9001007,  # EXACTA (mismo CUIT + mismo importe, 2026-12-14)
+        9001003,  # PROBABLE (mismo CUIT, 2026-12-19)
+        9001002,  # PROBABLE (importe sin CUIT, 2026-12-17)
         9001006,  # OTRA (no admitido, 2026-12-21)
-        9001001,  # OTRA (2026-12-20)
+        9001001,  # OTRA (CUIT distinto, 2026-12-20)
     ]
-    assert todos[0].coincidencia == COINCIDENCIA_EXACTA
-    assert todos[1].coincidencia == COINCIDENCIA_EXACTA
-    assert todos[2].coincidencia == COINCIDENCIA_PROBABLE
+    assert todos[0].coincidencia == COINCIDENCIA_MARCA_SOLICITUD
+    assert todos[1].coincidencia == COINCIDENCIA_MARCA_SOLICITUD
+    assert todos[2].coincidencia == COINCIDENCIA_EXACTA
     assert todos[3].coincidencia == COINCIDENCIA_PROBABLE
-    assert todos[4].coincidencia == COINCIDENCIA_OTRA
-    assert todos[4].admitido is False
+    assert todos[4].coincidencia == COINCIDENCIA_PROBABLE
     assert todos[5].coincidencia == COINCIDENCIA_OTRA
+    assert todos[5].admitido is False
+    assert todos[6].coincidencia == COINCIDENCIA_OTRA
 
     # Filtro q por número de comprobante
     por_num = listar_comprobantes_xubio(
@@ -687,8 +706,8 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
     por_cuit_d = listar_comprobantes_xubio(
         actor=actor, numero_publico=410, q=CUIT_RECEPTOR, cliente=cliente
     )
-    assert [it.transaccion_id for it in por_cuit_g] == [9001003]
-    assert [it.transaccion_id for it in por_cuit_d] == [9001003]
+    assert [it.transaccion_id for it in por_cuit_g] == [9001007, 9001003]
+    assert [it.transaccion_id for it in por_cuit_d] == [9001007, 9001003]
 
     # Filtro q por observaciones / marca
     por_obs = listar_comprobantes_xubio(
@@ -701,6 +720,101 @@ def test_listar_comprobantes_xubio_filtro_q_y_orden_coincidencias(settings, monk
         actor=actor, numero_publico=410, q="otra entidad", cliente=cliente
     )
     assert [it.transaccion_id for it in por_nom] == [9001001]
+
+
+def test_ventana_prebusqueda_y_vista_prebusqueda_automatica_resiliente(settings, monkeypatch):
+    # Ventana acotada: 7 días antes de fecha_presentacion, tope 30 días
+    d1, h1 = ventana_prebusqueda_xubio(
+        _solicitud_falsa(fecha_presentacion=datetime(2026, 12, 15, 10, 0)),
+        hoy=date(2026, 12, 20),
+    )
+    assert (d1, h1) == (date(2026, 12, 8), date(2026, 12, 20))
+
+    d2, h2 = ventana_prebusqueda_xubio(
+        _solicitud_falsa(fecha_presentacion=datetime(2026, 10, 1, 10, 0)),
+        hoy=date(2026, 12, 20),
+    )
+    assert (d2, h2) == (date(2026, 11, 20), date(2026, 12, 20))
+
+    d3, h3 = ventana_prebusqueda_xubio(
+        _solicitud_falsa(fecha_presentacion=None),
+        hoy=date(2026, 12, 20),
+    )
+    assert (d3, h3) == (date(2026, 11, 20), date(2026, 12, 20))
+
+    # Pre-búsqueda automática en VincularXubioView.get, resiliencia ante error y respeto de buscar=0
+    settings.XUBIO_ENABLED = True
+    actor = _actor_falso("facturacion.consultar_todas", "facturacion.registrar_factura_externa")
+    solicitud = _solicitud_falsa(
+        fecha_presentacion=datetime(2026, 12, 15, 10, 0),
+        comprobantes=SimpleNamespace(filter=lambda **kw: SimpleNamespace(first=lambda: None)),
+    )
+    monkeypatch.setattr("facturacion.views.resolve_actor", lambda req: actor)
+    monkeypatch.setattr("facturacion.views_xubio.autorizar_registro", lambda a, n: solicitud)
+    monkeypatch.setattr(
+        "facturacion.views_xubio.diagnostico",
+        lambda sol: {"revision": "rev-auto-1"},
+    )
+    monkeypatch.setattr(VincularXubioView, "obtener_cliente", lambda self: None)
+
+    llamadas_listado: list[dict[str, Any]] = []
+
+    def _listar_ok(**kwargs):
+        llamadas_listado.append(kwargs)
+        return [
+            ItemListadoXubio(
+                transaccion_id=9001004,
+                tipo_texto="Factura",
+                numero_documento="C-00004-00000123",
+                fecha="2026-12-18",
+                nombre_cliente="Organización Demo S.A.",
+                importe=Decimal("45000.00"),
+                moneda="PESOS_ARGENTINOS",
+                admitido=True,
+                cuit_cliente=CUIT_RECEPTOR,
+                coincidencia=COINCIDENCIA_MARCA_SOLICITUD,
+                motivo_coincidencia="Marca [COOP-SOL-410]",
+            )
+        ]
+
+    monkeypatch.setattr("facturacion.views_xubio.listar_comprobantes_xubio", _listar_ok)
+    rf = RequestFactory()
+
+    # 1) GET limpio dispara pre-búsqueda automática acotada y muestra «Marca de solicitud»
+    resp_auto = VincularXubioView.as_view()(
+        rf.get("/facturacion/410/comprobantes/xubio/"), numero=410
+    )
+    assert resp_auto.status_code == 200
+    assert len(llamadas_listado) == 1
+    assert llamadas_listado[0]["fecha_desde"] is not None
+    assert llamadas_listado[0]["fecha_hasta"] is not None
+    html_auto = resp_auto.content.decode()
+    assert "Marca de solicitud" in html_auto
+    assert "C-00004-00000123" in html_auto
+
+    # 2) GET con buscar=0 omite la pre-búsqueda automática (cero llamadas)
+    resp_cero = VincularXubioView.as_view()(
+        rf.get("/facturacion/410/comprobantes/xubio/?buscar=0"), numero=410
+    )
+    assert resp_cero.status_code == 200
+    assert len(llamadas_listado) == 1
+    assert "Buscar comprobantes en Xubio" in resp_cero.content.decode()
+
+    # 3) Error en pre-búsqueda inicial NO devuelve 500: muestra aviso + reintentar + atajo manual
+    def _listar_fallo(**kwargs):
+        raise XubioNoDisponibleError("Xubio tardó demasiado en responder.")
+
+    monkeypatch.setattr("facturacion.views_xubio.listar_comprobantes_xubio", _listar_fallo)
+    resp_err = VincularXubioView.as_view()(
+        rf.get("/facturacion/410/comprobantes/xubio/"), numero=410
+    )
+    assert resp_err.status_code == 200
+    html_err = resp_err.content.decode()
+    assert "No pudimos consultar Xubio en este momento" in html_err
+    assert "Xubio tardó demasiado en responder." in html_err
+    assert "Reintentar búsqueda" in html_err
+    assert "Registrar manualmente" in html_err
+    assert 'id="id_q"' in html_err
 
 
 # --- Renders sintéticos de plantillas (comprobantes.html y vincular_xubio.html) ---
@@ -837,8 +951,21 @@ def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
                 admitido=True,
                 cuit_cliente=CUIT_RECEPTOR,
                 descripcion="[COOP-SOL-410] Lote demo",
-                coincidencia=COINCIDENCIA_EXACTA,
+                coincidencia=COINCIDENCIA_MARCA_SOLICITUD,
                 motivo_coincidencia="Marca [COOP-SOL-410]",
+            ),
+            ItemListadoXubio(
+                transaccion_id=9001004,
+                tipo_texto="Factura",
+                numero_documento="B-00001-00000007",
+                fecha="2026-12-18",
+                nombre_cliente="Organización Demo S.A.",
+                importe=Decimal("45000.00"),
+                moneda="PESOS_ARGENTINOS",
+                admitido=True,
+                cuit_cliente=CUIT_RECEPTOR,
+                coincidencia=COINCIDENCIA_EXACTA,
+                motivo_coincidencia="Coincide CUIT e importe",
             ),
             ItemListadoXubio(
                 transaccion_id=9001003,
@@ -846,11 +973,12 @@ def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
                 numero_documento="B-00001-00000006",
                 fecha="2026-12-18",
                 nombre_cliente="Organización Demo S.A.",
-                importe=Decimal("45000.00"),
+                importe=Decimal("30000.00"),
                 moneda="PESOS_ARGENTINOS",
                 admitido=True,
+                cuit_cliente=CUIT_RECEPTOR,
                 coincidencia=COINCIDENCIA_PROBABLE,
-                motivo_coincidencia="Coincide importe, receptor",
+                motivo_coincidencia="Coincide CUIT",
             ),
             ItemListadoXubio(
                 transaccion_id=9001002,
@@ -864,6 +992,11 @@ def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
             ),
         ],
         "busqueda_ejecutada": True,
+        "prebusqueda_automatica": True,
+        "tiene_coincidencias_solicitud": True,
+        "error_prebusqueda_xubio": "",
+        "url_volver_listado": "/facturacion/410/comprobantes/xubio/",
+        "url_reintentar_busqueda": "/facturacion/410/comprobantes/xubio/",
         "abrir_busqueda_tecnica": False,
         "errores_generales": [],
         "errores_campos": {},
@@ -871,21 +1004,41 @@ def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
         "valores_confirmacion": valores_base,
     }
 
-    # Paso 1 humano sin Paso 2: botón primario humano + coincidencias + ID técnico colapsado
+    # Paso 1 humano sin Paso 2: botón primario humano + coincidencias + ID avanzado colapsado
     html_paso1 = render_to_string(
         "facturacion/vincular_xubio.html",
         {**ctx_comun, "diagnostico_candidato": None, "transaccion_id_valor": ""},
     )
+    assert "Paso 1 de 2" in html_paso1
     assert 'id="id_q"' in html_paso1
     assert "Buscar comprobantes en Xubio" in html_paso1
+    assert "Marca de solicitud" in html_paso1
     assert "Coincidencia exacta" in html_paso1
     assert "Coincidencia probable" in html_paso1
     assert "Revisar y vincular" in html_paso1
-    assert "Búsqueda avanzada por ID técnico de Xubio" in html_paso1
+    assert "?transaccion_id=9001001" in html_paso1
+    assert "Búsqueda avanzada por ID de transacción en Xubio" in html_paso1
     assert '<details class="ui-details fac-xubio-busqueda">' in html_paso1
     assert '<details class="ui-details fac-xubio-busqueda" open>' not in html_paso1
 
-    # Cuando falla transaccion_id -> bloque técnico se abre automáticamente
+    # Estado vacío orientador cuando no hay coincidencias
+    html_vacio = render_to_string(
+        "facturacion/vincular_xubio.html",
+        {
+            **ctx_comun,
+            "diagnostico_candidato": None,
+            "listado_xubio": [],
+            "tiene_coincidencias_solicitud": False,
+        },
+    )
+    assert (
+        "Todavía no encontramos una factura en Xubio para este CUIT en este período." in html_vacio
+    )
+    assert "Ampliar fechas" in html_vacio
+    assert "Ir a Xubio y lotes" in html_vacio
+    assert "Registrar manualmente" in html_vacio
+
+    # Cuando falla transaccion_id -> bloque avanzado se abre automáticamente
     html_err_tx = render_to_string(
         "facturacion/vincular_xubio.html",
         {
@@ -898,7 +1051,7 @@ def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
     )
     assert '<details class="ui-details fac-xubio-busqueda" open>' in html_err_tx
 
-    # Paso 1 + Paso 2 con coincidencia válida y sin CAE en ensayo
+    # Paso 2 exclusivo: oculta buscador de Paso 1 y ofrece volver a elegir otro comprobante
     diag_ok = evaluar_candidato_xubio(
         solicitud=solicitud,
         candidato=_candidato_valido(cae=None, cae_vencimiento=None, punto_venta_electronico=False),
@@ -911,15 +1064,20 @@ def test_render_vincular_xubio_pasos_estados_accesibilidad_y_sin_js():
         "facturacion/vincular_xubio.html",
         {**ctx_comun, "diagnostico_candidato": diag_ok},
     )
+    assert "Paso 2 de 2" in html_ok
+    assert "Elegir otro comprobante" in html_ok
+    assert 'id="id_q"' not in html_ok
     assert "CUIT / CUIL" in html_ok
     assert "30-70000001-6" in html_ok
     assert "$ 45.000,00" in html_ok
     assert "font-tabular" in html_ok
-    assert "?transaccion_id=9001001" in html_ok
     assert "Confirmar vinculación" in html_ok
     assert "Cancelar" in html_ok
     assert 'id="id_aceptar_respaldo"' in html_ok
     assert "Sin CAE (ensayo)" in html_ok
+    assert "externalId" not in html_ok
+    assert "EXTERNO_XUBIO" not in html_ok
+    assert "SPEC-018" not in html_ok
     # Conformidad nunca viene premarcada ni manipulada por JS
     assert "onclick=" not in html_ok
     assert "aceptar_respaldo" in html_ok

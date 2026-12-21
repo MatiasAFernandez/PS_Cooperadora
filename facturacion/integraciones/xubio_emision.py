@@ -56,11 +56,13 @@ from .xubio import (
 from .xubio_normalizacion import (
     MONEDA_XUBIO_ARS_ID,
     MONEDAS_XUBIO_ARS_CODIGOS,
+    TIPOS_COMPROBANTE_XUBIO,
     PuntoVentaXubio,
     XubioNormalizacionError,
     extraer_cuit_raw,
     normalizar_cuit_xubio,
     normalizar_punto_venta,
+    parsear_numero_documento,
 )
 
 MODO_EMISION_COMPROBANTE_VENTA = "comprobante_venta"
@@ -308,8 +310,59 @@ def sanitizar_detalle_error_emision(
 ) -> str:
     """Devuelve un texto breve y sanitizado (sin secretos, tokens ni `urlPdf`) para persistir."""
     texto_raw = getattr(exc, "mensaje", None) or str(exc) or "Error al emitir comprobante en Xubio."
-    limpio = _sanitizar_texto_error(str(texto_raw), secretos=secretos)
+    limpio = _sanitizar_texto_error(str(texto_raw), secretos=secretos, max_len=250)
     return limpio or "Error al emitir comprobante en Xubio."
+
+
+def punto_venta_requiere_numeracion_manual(modo_numeracion: str | None) -> bool:
+    """Devuelve True si `modoNumeracion` de Xubio es explícitamente editable o manual."""
+    if not isinstance(modo_numeracion, str):
+        return False
+    clave = "".join(ch for ch in _normalizar_clave_catalogo(modo_numeracion) if ch.isalnum())
+    if not clave:
+        return False
+    return not clave.startswith("auto")
+
+
+def _es_factura_raw(valor_tipo: object) -> bool:
+    if isinstance(valor_tipo, bool) or valor_tipo is None:
+        return False
+    if isinstance(valor_tipo, int):
+        return TIPOS_COMPROBANTE_XUBIO.get(valor_tipo) == "FACTURA"
+    if isinstance(valor_tipo, str):
+        limpio = valor_tipo.strip()
+        if limpio.isdigit():
+            return TIPOS_COMPROBANTE_XUBIO.get(int(limpio)) == "FACTURA"
+        return limpio.upper() == "FACTURA"
+    return False
+
+
+def calcular_siguiente_numero_comprobante(
+    comprobantes_raw: Iterable[Mapping[str, Any]],
+    *,
+    punto_venta: int,
+    letra: str,
+) -> int:
+    """Calcula `max(numero) + 1` (o `1` si no hay facturas) para el PV y letra indicados."""
+    letra_objetivo = (letra or "").strip().upper()
+    if len(letra_objetivo) != 1 or not ("A" <= letra_objetivo <= "Z"):
+        raise ValueError("La letra de comprobante debe ser una única letra A–Z.")
+    if isinstance(punto_venta, bool) or not isinstance(punto_venta, int) or punto_venta < 1:
+        raise ValueError("El punto de venta debe ser un entero positivo.")
+
+    max_numero = 0
+    for crudo in comprobantes_raw:
+        if not isinstance(crudo, Mapping):
+            continue
+        if not _es_factura_raw(crudo.get("tipo")):
+            continue
+        try:
+            num_doc = parsear_numero_documento(crudo.get("numeroDocumento"))
+        except XubioNormalizacionError:
+            continue
+        if num_doc.punto_venta == punto_venta and num_doc.letra == letra_objetivo:
+            max_numero = max(max_numero, num_doc.numero)
+    return max_numero + 1
 
 
 def construir_payload_cliente_xubio(
@@ -529,6 +582,15 @@ def resolver_catalogos_emision(
         raise XubioConfiguracionError(
             f"El punto de venta configurado (ID {emision_config.punto_venta_id}) "
             "figura inactivo en Xubio."
+        )
+    if (
+        emision_config.modo_emision == MODO_EMISION_FACTURAR
+        and punto_venta_requiere_numeracion_manual(pv_norm_match.modo_numeracion)
+    ):
+        raise XubioConfiguracionError(
+            "El punto de venta configurado tiene numeración editable/manual y el modo "
+            "'facturar' de Xubio sólo admite puntos de venta automáticos. Usá "
+            "XUBIO_MODO_EMISION=comprobante_venta o un punto de venta automático."
         )
 
     categorias_raw = cliente.listar_categorias_fiscales()

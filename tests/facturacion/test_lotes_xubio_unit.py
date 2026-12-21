@@ -1261,34 +1261,57 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
         "errores_campos": {},
         "request": RequestFactory().get("/facturacion/xubio/"),
     }
-    html = render_to_string("facturacion/xubio_lotes.html", ctx)
-    assert "ui-tabs-underline" in html
-    assert 'aria-current="page"' in html
-    assert "Preparar lote" in html
-    assert "Lotes exportados" in html
-    assert 'id="id_filtro_iva"' in html
-    assert "Pago declarado sin confirmar" in html
-    assert "Paso 2 · Vista previa y confirmación" in html
-    assert "COOP-SOL-410" in html
-    assert "30-71234567-1" in html
-    assert "$ 3.710,00" in html
-    assert "Crear lote y descargar ZIP" in html
-    assert "Cancelar" in html
-    assert "Factura C · PV 00001 · Exento / Sin IVA · Cuenta Deudores por Venta" in html
-    assert '<details class="ui-details fac-lote-fiscal-details">' in html
-    assert '<details class="ui-details fac-lote-fiscal-details" open>' not in html
-    assert "Ajustar parámetros fiscales para este lote (excepciones)" in html
-    assert "onclick=" not in html
-    assert 'value="None"' not in html
+    # Paso 1 (sin vista previa): muestra filtros, cola y parámetros con <details> colapsado
+    html_p1 = render_to_string(
+        "facturacion/xubio_lotes.html",
+        {**ctx, "previsualizacion": None},
+    )
+    assert "ui-tabs-underline fac-lote-tabs" in html_p1
+    assert 'aria-current="page"' in html_p1
+    assert "Preparar lote" in html_p1
+    assert "Historial de lotes" in html_p1
+    assert "Lotes exportados" not in html_p1
+    assert "Paso 1 de 2" in html_p1
+    assert "Paso 1 · Seleccionar solicitudes y parámetros" in html_p1
+    assert 'id="id_filtro_iva"' in html_p1
+    assert "Pago declarado sin confirmar" in html_p1
+    assert "Factura C · PV 00001 · Exento / Sin IVA · Cuenta Deudores por Venta" in html_p1
+    assert '<details class="ui-details fac-lote-fiscal-details">' in html_p1
+    assert '<details class="ui-details fac-lote-fiscal-details" open>' not in html_p1
+    assert "Ajustar parámetros fiscales para este lote (excepciones)" in html_p1
+    assert "Paso 2 · Vista previa y confirmación" not in html_p1
+    assert "onclick=" not in html_p1
+    assert 'value="None"' not in html_p1
 
-    # Cuando falta producto_default y no hay mapeo configurado -> <details> se abre automáticamente
+    # Si falta producto_default o hay error de campo -> <details> se abre en Paso 1
     html_abierto = render_to_string(
         "facturacion/xubio_lotes.html",
-        {**ctx, "sin_producto_configurado": True, "abrir_ajustes_fiscales": True},
+        {
+            **ctx,
+            "previsualizacion": None,
+            "sin_producto_configurado": True,
+            "abrir_ajustes_fiscales": True,
+            "errores_campos": {"punto_venta": ["Punto de venta inválido."]},
+        },
     )
     assert '<details class="ui-details fac-lote-fiscal-details" open>' in html_abierto
+    assert 'aria-invalid="true"' in html_abierto
 
-    # Vista previa Factura B gravada muestra precio final .xls + desglose estimado Xubio
+    # Paso 2 (con vista previa): excluyente — oculta filtros, cola y formulario de Paso 1
+    html_p2 = render_to_string("facturacion/xubio_lotes.html", ctx)
+    assert "Paso 2 de 2" in html_p2
+    assert "Volver a editar selección" in html_p2
+    assert "Paso 2 · Vista previa y confirmación" in html_p2
+    assert 'id="id_filtro_iva"' not in html_p2
+    assert "Ajustar parámetros fiscales para este lote (excepciones)" not in html_p2
+    assert "COOP-SOL-410" in html_p2
+    assert "30-71234567-1" in html_p2
+    assert "$ 3.710,00" in html_p2
+    assert "Crear lote y descargar ZIP" in html_p2
+    assert "Cancelar" in html_p2
+    assert "onclick=" not in html_p2
+
+    # Vista previa Factura B gravada muestra precio final + desglose estimado Xubio
     params_b = validar_parametros_lote_excel(
         {
             "etiqueta": "Lote B",
@@ -1320,11 +1343,11 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
         "facturacion/xubio_lotes.html",
         {**ctx, "previsualizacion": prev_b},
     )
-    assert "Precio final .xls · IVA $ 0,00" in html_b
+    assert "Precio final · IVA $ 0,00" in html_b
     assert "$ 82.644,63" in html_b
     assert "$ 17.355,37" in html_b
 
-    # Con bloqueo duro y error en punto_venta: NO muestra confirmar y abre <details> fiscal
+    # Con bloqueo duro en Paso 2: NO muestra confirmar, ofrece volver a editar selección
     sol_bloq = _solicitud_sintetica(
         pk=412, numero_visible=412, condicion_iva=CondicionIVA.PROVEEDOR_EXTERIOR
     )
@@ -1338,15 +1361,66 @@ def test_render_xubio_lotes_pasos_vista_previa_errores_y_tabs():
             **ctx,
             "previsualizacion": prev_bloq,
             "errores_generales": ["Seleccioná al menos una solicitud válida."],
-            "errores_campos": {"punto_venta": ["Punto de venta inválido."]},
         },
     )
     assert "Crear lote y descargar ZIP" not in html_bloq
     assert "No se puede crear el lote con solicitudes bloqueadas" in html_bloq
-    assert '<details class="ui-details fac-lote-fiscal-details" open>' in html_bloq
+    assert "Volver a editar selección" in html_bloq
     assert 'role="alert"' in html_bloq
-    assert 'aria-invalid="true"' in html_bloq
     assert "data-auto-focus-error" in html_bloq
+
+    # Pestaña Historial de lotes: distingue claramente API vs Excel
+    lote_api = SimpleNamespace(
+        pk=8,
+        modo="API",
+        codigo_visible="LOTE-XUB-0008",
+        etiqueta="Tanda API",
+        fecha_creacion=datetime(2026, 12, 21, 10, 0, tzinfo=UTC),
+        actor_id=1,
+        total_items=2,
+        items_pendientes=0,
+        items_conciliados=2,
+        items_cancelados=0,
+        items_errores=0,
+        importe_activo=Decimal("5000.00"),
+        estado="CONCILIADO",
+        get_estado_display=lambda: "Conciliado",
+    )
+    lote_excel = SimpleNamespace(
+        pk=7,
+        modo="EXCEL",
+        codigo_visible="LOTE-XUB-0007",
+        etiqueta="Tanda Excel",
+        fecha_creacion=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+        actor_id=1,
+        total_items=1,
+        items_pendientes=1,
+        items_conciliados=0,
+        items_cancelados=0,
+        items_errores=0,
+        importe_activo=Decimal("1210.00"),
+        estado="PENDIENTE_CONCILIACION",
+        get_estado_display=lambda: "Pendiente de conciliación",
+    )
+    from django.core.paginator import Paginator
+
+    pagina_falsa = Paginator([lote_api, lote_excel], 20).get_page(1)
+    html_hist = render_to_string(
+        "facturacion/xubio_lotes.html",
+        {
+            **ctx,
+            "tab_activa": "lotes",
+            "previsualizacion": None,
+            "pagina_lotes": pagina_falsa,
+            "is_paginated": False,
+            "actores_visibles": {"1": "Operador Demo"},
+        },
+    )
+    assert "Historial de lotes" in html_hist
+    assert '<span class="badge badge-info">API</span>' in html_hist
+    assert '<span class="badge badge-neutral">Excel</span>' in html_hist
+    assert "/facturacion/xubio/lotes/7/descargar.zip" in html_hist
+    assert "/facturacion/xubio/lotes/8/descargar.zip" not in html_hist
 
 
 def test_render_xubio_lote_detalle_activo_y_cancelado():
@@ -1416,6 +1490,12 @@ def test_render_xubio_lote_detalle_activo_y_cancelado():
     assert "$ 1.210,00" in html
     assert "font-tabular" in html
     assert "Cancelar ítems pendientes de este lote" in html
+    # Solicitudes incluidas primero, antes de la tira de parámetros colapsable
+    assert html.index("Solicitudes incluidas") < html.index("Ver parámetros completos del lote")
+    assert '<details class="ui-details fac-lote-params-details">' in html
+    assert '<details class="ui-details fac-lote-params-details" open>' not in html
+    assert "snapshot congelado" not in html
+    assert "comprobante_venta" not in html
     assert "onclick=" not in html
 
     # Con error de motivo en cancelación de lote: preserva valor y marca aria-invalid

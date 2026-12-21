@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
@@ -187,6 +188,7 @@ class ConciliarXubioView(FacturacionView):
         opciones_api: dict[str, bool] | None = None,
         previsualizacion=None,
         resultado_ejecucion=None,
+        abrir_conciliacion_csv: bool = False,
         errores_generales: list[str] | None = None,
         errores_campos: dict[str, list[str]] | None = None,
     ) -> dict[str, Any]:
@@ -242,6 +244,24 @@ class ConciliarXubioView(FacturacionView):
             if lote_seleccionado is not None
             else f"{base_lotes}?tab=lotes"
         )
+        criterios_qs = {
+            k: v
+            for k, v in (
+                ("lote_id", str(lote_seleccionado.pk) if lote_seleccionado else lote_id_valor),
+                ("fecha_desde", fecha_desde),
+                ("fecha_hasta", fecha_hasta),
+            )
+            if v
+        }
+        url_cambiar_criterios = (
+            f"{url_conciliar}?{urlencode(criterios_qs)}" if criterios_qs else url_conciliar
+        )
+        errores_cmp = dict(errores_campos or {})
+        abrir_csv_final = bool(
+            abrir_conciliacion_csv
+            or "archivo_csv" in errores_cmp
+            or "cuit_emisor" in errores_cmp
+        )
 
         return {
             "actor": self.actor,
@@ -250,6 +270,7 @@ class ConciliarXubioView(FacturacionView):
             "url_tab_lotes": f"{base_lotes}?tab=lotes",
             "url_tab_conciliar": url_conciliar,
             "url_cancelar": url_cancelar,
+            "url_cambiar_criterios": url_cambiar_criterios,
             "total_cola": solicitudes_aptas_exportacion(self.actor).count(),
             "total_lotes": LoteExportacionXubio.objects.count(),
             "total_pendientes_conciliacion": ItemLoteExportacionXubio.objects.filter(
@@ -268,8 +289,9 @@ class ConciliarXubioView(FacturacionView):
             "opciones_api": opciones_default,
             "previsualizacion": previsualizacion,
             "resultado_ejecucion": resultado_ejecucion,
+            "abrir_conciliacion_csv": abrir_csv_final,
             "errores_generales": list(errores_generales or []),
-            "errores_campos": dict(errores_campos or {}),
+            "errores_campos": errores_cmp,
         }
 
     def get(self, request):
@@ -439,6 +461,7 @@ class ConciliarXubioView(FacturacionView):
                     fecha_desde=fecha_desde,
                     fecha_hasta=fecha_hasta,
                     cuit_emisor=cuit_emisor,
+                    abrir_conciliacion_csv=True,
                     errores_campos={
                         "archivo_csv": ["Seleccioná el archivo Factura.csv exportado desde Xubio."]
                     },
@@ -460,6 +483,7 @@ class ConciliarXubioView(FacturacionView):
                     fecha_desde=fecha_desde,
                     fecha_hasta=fecha_hasta,
                     cuit_emisor=cuit_emisor,
+                    abrir_conciliacion_csv=True,
                     errores_generales=gen,
                     errores_campos=cmp,
                 )
@@ -492,6 +516,7 @@ class ConciliarXubioView(FacturacionView):
                     fecha_desde=fecha_desde,
                     fecha_hasta=fecha_hasta,
                     cuit_emisor=cuit_emisor,
+                    abrir_conciliacion_csv=True,
                     errores_generales=gen,
                     errores_campos=cmp,
                 )

@@ -1115,7 +1115,7 @@ def test_vincular_xubio_paso_1_humano_cero_http_en_get_y_busqueda_q(
     cfg = _config_xubio(settings)
     sol = _crear_solicitud(escenario, datos, importe="45000.00")
 
-    payload_exacto = {
+    payload_marca = {
         **_payload_venta(
             transaccion_id=9002001,
             numero_doc="B-00001-00000006",
@@ -1124,11 +1124,17 @@ def test_vincular_xubio_paso_1_humano_cero_http_en_get_y_busqueda_q(
         ),
         "observaciones": f"[COOP-SOL-{sol.pk}] Tanda prueba",
     }
-    payload_probable = _payload_venta(
+    payload_exacto = _payload_venta(
         transaccion_id=9002002,
         numero_doc="B-00001-00000007",
-        fecha="2026-12-19",
+        fecha="2026-12-18",
         importe=Decimal("45000.00"),
+    )
+    payload_probable = _payload_venta(
+        transaccion_id=9002004,
+        numero_doc="B-00001-00000009",
+        fecha="2026-12-19",
+        importe=Decimal("30000.00"),
     )
     payload_otro = _payload_venta(
         transaccion_id=9002003,
@@ -1141,7 +1147,7 @@ def test_vincular_xubio_paso_1_humano_cero_http_en_get_y_busqueda_q(
 
     cliente_falso = ClienteXubioIntegracionFalso(
         cfg,
-        listado=[payload_otro, payload_probable, payload_exacto],
+        listado=[payload_otro, payload_probable, payload_exacto, payload_marca],
     )
     monkeypatch.setattr(
         "facturacion.views_xubio.VincularXubioView.obtener_cliente",
@@ -1152,25 +1158,42 @@ def test_vincular_xubio_paso_1_humano_cero_http_en_get_y_busqueda_q(
     cli_op.force_login(escenario.usuarios["o"])
     url_vinc = reverse("facturacion:vincular_xubio", args=[sol.pk])
 
-    # GET sin parámetros: cero llamadas HTTP y bloque técnico colapsado
+    # GET limpio ejecuta pre-búsqueda automática acotada (7 días antes a hoy, máx. 30d)
     resp_inicial = cli_op.get(url_vinc)
     assert resp_inicial.status_code == 200
-    assert cliente_falso.llamadas == []
+    assert len(cliente_falso.llamadas) == 1
+    assert cliente_falso.llamadas[0][0] == "listar_comprobantes_venta"
     html_inicial = resp_inicial.content.decode()
+    assert "Paso 1 de 2" in html_inicial
     assert 'id="id_q"' in html_inicial
     assert "Buscar comprobantes en Xubio" in html_inicial
+    assert "Marca de solicitud" in html_inicial
+    assert "Coincidencia exacta" in html_inicial
+    assert "Coincidencia probable" in html_inicial
+    assert "Revisar y vincular" in html_inicial
+    assert html_inicial.index("B-00001-00000006") < html_inicial.index("B-00001-00000007")
+    assert html_inicial.index("B-00001-00000007") < html_inicial.index("B-00001-00000009")
+    assert html_inicial.index("B-00001-00000009") < html_inicial.index("B-00001-00000008")
     assert '<details class="ui-details fac-xubio-busqueda">' in html_inicial
     assert '<details class="ui-details fac-xubio-busqueda" open>' not in html_inicial
 
-    # Búsqueda humana con buscar=1 ordena EXACTA -> PROBABLE -> OTRA
+    # GET con buscar=0 respeta omisión de pre-búsqueda (cero llamadas HTTP)
+    cliente_falso.llamadas.clear()
+    resp_cero = cli_op.get(url_vinc, {"buscar": "0"})
+    assert resp_cero.status_code == 200
+    assert cliente_falso.llamadas == []
+
+    # Búsqueda humana explícita con buscar=1 ordena MARCA -> EXACTA -> PROBABLE -> OTRA
     resp_todos = cli_op.get(url_vinc, {"buscar": "1"})
     assert resp_todos.status_code == 200
     html_todos = resp_todos.content.decode()
+    assert "Marca de solicitud" in html_todos
     assert "Coincidencia exacta" in html_todos
     assert "Coincidencia probable" in html_todos
     assert "Revisar y vincular" in html_todos
     assert html_todos.index("B-00001-00000006") < html_todos.index("B-00001-00000007")
-    assert html_todos.index("B-00001-00000007") < html_todos.index("B-00001-00000008")
+    assert html_todos.index("B-00001-00000007") < html_todos.index("B-00001-00000009")
+    assert html_todos.index("B-00001-00000009") < html_todos.index("B-00001-00000008")
 
     # Filtro q por número de comprobante
     resp_q = cli_op.get(url_vinc, {"buscar": "1", "q": "B-00001-00000006"})
@@ -1178,6 +1201,28 @@ def test_vincular_xubio_paso_1_humano_cero_http_en_get_y_busqueda_q(
     html_q = resp_q.content.decode()
     assert "B-00001-00000006" in html_q
     assert "B-00001-00000008" not in html_q
+
+    # Error en pre-búsqueda inicial NO devuelve 500: muestra aviso + reintentar + atajo manual
+    cliente_error = ClienteXubioIntegracionFalso(cfg, listado=[])
+
+    def _fallar_listado(fecha_desde=None, fecha_hasta=None):
+        raise XubioNoDisponibleError("Timeout en listado Xubio.")
+
+    cliente_error.listar_comprobantes_venta = _fallar_listado  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        "facturacion.views_xubio.VincularXubioView.obtener_cliente",
+        lambda self: cliente_error,
+    )
+    resp_resiliente = cli_op.get(url_vinc)
+    assert resp_resiliente.status_code == 200
+    html_res = resp_resiliente.content.decode()
+    assert "No pudimos consultar Xubio en este momento" in html_res
+    assert "Reintentar búsqueda" in html_res
+    assert "Registrar manualmente" in html_res
+    monkeypatch.setattr(
+        "facturacion.views_xubio.VincularXubioView.obtener_cliente",
+        lambda self: cliente_falso,
+    )
 
     # Error en transaccion_id abre automáticamente el bloque avanzado
     resp_err = cli_op.get(url_vinc, {"transaccion_id": "abc"})

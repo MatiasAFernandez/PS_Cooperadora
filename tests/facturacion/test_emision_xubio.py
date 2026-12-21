@@ -160,6 +160,8 @@ class ClienteXubioEmisionFalso:
         homonimos_cuits: set[str] | None = None,
         fallar_emision_por_ext_id: dict[str, Exception] | None = None,
         fallar_pdf_por_ext_id: dict[str, Exception] | None = None,
+        modo_numeracion: str | None = None,
+        comprobantes_previos: list[dict[str, Any]] | None = None,
     ) -> None:
         self.emision_config = emision_config
         self.config = emision_config.base
@@ -167,6 +169,8 @@ class ClienteXubioEmisionFalso:
         self._homonimos_cuits: set[str] = set(homonimos_cuits or ())
         self.fallar_emision_por_ext_id: dict[str, Exception] = dict(fallar_emision_por_ext_id or {})
         self.fallar_pdf_por_ext_id: dict[str, Exception] = dict(fallar_pdf_por_ext_id or {})
+        self.modo_numeracion = modo_numeracion
+        self.comprobantes_previos: list[dict[str, Any]] = list(comprobantes_previos or [])
         self._sig_cliente_id = 500
         self._sig_tx_id = 9001000
         self._sig_numero = 300
@@ -191,16 +195,22 @@ class ClienteXubioEmisionFalso:
     def listar_puntos_venta(self) -> list[dict[str, Any]]:
         self._afirmar_fuera_de_sql("listar_puntos_venta")
         self.llamadas.append(("listar_puntos_venta", None))
-        return [
-            {
-                "puntoVentaId": 4821,
-                "nombre": "PV 00004",
-                "codigo": "00004",
-                "puntoVenta": "00004",
-                "factElectronicaConXB": 0,
-                "activo": 1,
-            }
-        ]
+        pv: dict[str, Any] = {
+            "puntoVentaId": 4821,
+            "nombre": "PV 00004",
+            "codigo": "00004",
+            "puntoVenta": "00004",
+            "factElectronicaConXB": 0,
+            "activo": 1,
+        }
+        if self.modo_numeracion is not None:
+            pv["modoNumeracion"] = self.modo_numeracion
+        return [pv]
+
+    def listar_comprobantes_venta(self) -> list[dict[str, Any]]:
+        self._afirmar_fuera_de_sql("listar_comprobantes_venta")
+        self.llamadas.append(("listar_comprobantes_venta", None))
+        return list(self.comprobantes_previos) + list(self._comprobantes_emitidos.values())
 
     def listar_categorias_fiscales(self) -> list[dict[str, Any]]:
         self._afirmar_fuera_de_sql("listar_categorias_fiscales")
@@ -283,10 +293,11 @@ class ClienteXubioEmisionFalso:
         cliente_obj = next(
             c for c in self._clientes_por_cuit.values() if c["cliente_id"] == cliente_id
         )
+        numero_doc = payload.get("numeroDocumento") or f"C-00004-{self._sig_numero:08d}"
         comp = {
             "transaccionid": tx_id,
             "tipo": 1,
-            "numeroDocumento": f"C-00004-{self._sig_numero:08d}",
+            "numeroDocumento": numero_doc,
             "fecha": payload["fecha"],
             "importetotal": f"{total:.4f}",
             "moneda": {"ID": -2, "codigo": "PESOS_ARGENTINOS", "nombre": "Pesos Argentinos"},
@@ -786,3 +797,77 @@ def test_panel_configuracion_muestra_estado_emision_sin_secretos(escenario, sett
     assert SENTINEL_CLIENT_ID not in html
     assert SENTINEL_CLIENT_SECRET not in html
     assert EMPRESA_ID not in html
+
+
+# --- 8. Autonumeración asistida en PV editable, reintento y guardrail facturar (#266) ---
+
+
+def test_autonumeracion_asistida_pv_editable_reintento_y_guardrail_facturar(
+    escenario, datos, settings
+):
+    cfg = _activar_settings_emision(settings, modo_emision=MODO_EMISION_COMPROBANTE_VENTA)
+    sol_1 = _presentar(escenario, datos, cuit_receptor=CUIT_A, importe_factura="12000.00")
+    sol_2 = _presentar(escenario, datos, cuit_receptor=CUIT_B, importe_factura="8500.00")
+
+    falso = ClienteXubioEmisionFalso(
+        cfg,
+        modo_numeracion="editablesugerido",
+        comprobantes_previos=[
+            {"tipo": 1, "numeroDocumento": "C-00004-00000014"},
+            {"tipo": 1, "numeroDocumento": "B-00004-00000099"},
+        ],
+        fallar_emision_por_ext_id={
+            str(sol_2.clave_idempotencia): XubioNoDisponibleError("Timeout temporal"),
+        },
+    )
+
+    res = emitir_lote_api(
+        escenario.actores["o"],
+        [sol_1.pk, sol_2.pk],
+        _params_base(numero_inicial=""),
+        cliente=falso,
+    )
+    assert res.conciliados == 1
+    assert res.errores == 1
+    assert sum(1 for m, _ in falso.llamadas if m == "listar_comprobantes_venta") == 1
+    assert [p.get("numeroDocumento") for _, p in falso.payloads_emision] == [
+        "C-00004-00000015",
+        "C-00004-00000016",
+    ]
+    item_1 = res.lote.items.get(solicitud=sol_1)
+    assert item_1.comprobante is not None
+    assert item_1.comprobante.numero == 15
+
+    # Antes de reintentar sol_2 aparece otra factura externa (#20) en Xubio -> reintento usa #21
+    falso.fallar_emision_por_ext_id.clear()
+    falso.comprobantes_previos.append({"tipo": 1, "numeroDocumento": "C-00004-00000020"})
+    item_2 = res.lote.items.get(solicitud=sol_2)
+    res_retry = reintentar_emision_lote_api(
+        escenario.actores["o"],
+        res.lote.pk,
+        item_id=item_2.pk,
+        cliente=falso,
+    )
+    assert res_retry.conciliados == 1
+    assert res_retry.errores == 0
+    assert falso.payloads_emision[-1][1].get("numeroDocumento") == "C-00004-00000021"
+    item_2.refresh_from_db()
+    assert item_2.comprobante is not None
+    assert item_2.comprobante.numero == 21
+
+    # En modo facturar con PV editablesugerido -> corta antes del POST con mensaje accionable
+    cfg_fact = _activar_settings_emision(settings, modo_emision=MODO_EMISION_FACTURAR)
+    sol_3 = _presentar(escenario, datos, cuit_receptor=CUIT_A, importe_factura="5000.00")
+    falso_fact = ClienteXubioEmisionFalso(cfg_fact, modo_numeracion="editablesugerido")
+    res_fact = emitir_lote_api(
+        escenario.actores["o"],
+        [sol_3.pk],
+        _params_base(numero_inicial=""),
+        cliente=falso_fact,
+    )
+    assert res_fact.conciliados == 0
+    assert res_fact.errores == 1
+    assert falso_fact.payloads_emision == []
+    item_3 = res_fact.lote.items.get(solicitud=sol_3)
+    assert "XUBIO_MODO_EMISION=comprobante_venta" in item_3.detalle_error
+    assert "numeración editable/manual" in item_3.detalle_error

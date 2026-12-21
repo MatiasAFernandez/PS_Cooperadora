@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from documentos.policy import ArchivoInvalido
 from identidad.services import has_capability
@@ -27,11 +30,15 @@ from .models import LoteExportacionXubio
 from .seguimiento import diagnostico
 from .views import FacturacionView
 from .vinculacion_xubio import (
+    COINCIDENCIA_EXACTA,
+    COINCIDENCIA_MARCA_SOLICITUD,
+    COINCIDENCIA_PROBABLE,
     ValidacionVinculacionXubioError,
     confirmar_vinculacion_xubio,
     consultar_candidato_xubio,
     listar_comprobantes_xubio,
     reintentar_pdf_xubio,
+    ventana_prebusqueda_xubio,
 )
 from .workflow import ConflictoConcurrenciaError
 
@@ -83,6 +90,7 @@ class VincularXubioView(FacturacionView):
             "aceptar_respaldo": False,
         }
         valores = {**valores_default, **extra.pop("valores_confirmacion", {})}
+        url_base = reverse("facturacion:vincular_xubio", args=[solicitud.pk])
         contexto = {
             "actor": self.actor,
             "solicitud": solicitud,
@@ -96,6 +104,11 @@ class VincularXubioView(FacturacionView):
             "fecha_hasta": "",
             "listado_xubio": None,
             "busqueda_ejecutada": False,
+            "prebusqueda_automatica": False,
+            "error_prebusqueda_xubio": "",
+            "tiene_coincidencias_solicitud": False,
+            "url_volver_listado": url_base,
+            "url_reintentar_busqueda": url_base,
             "abrir_busqueda_tecnica": False,
             "diagnostico_candidato": None,
             "errores_generales": [],
@@ -104,6 +117,17 @@ class VincularXubioView(FacturacionView):
             "valores_confirmacion": valores,
         }
         contexto.update(extra)
+        listado = contexto.get("listado_xubio")
+        if "tiene_coincidencias_solicitud" not in extra and listado is not None:
+            contexto["tiene_coincidencias_solicitud"] = any(
+                it.coincidencia
+                in {
+                    COINCIDENCIA_MARCA_SOLICITUD,
+                    COINCIDENCIA_EXACTA,
+                    COINCIDENCIA_PROBABLE,
+                }
+                for it in listado
+            )
         if "abrir_busqueda_tecnica" not in extra:
             contexto["abrir_busqueda_tecnica"] = bool(
                 contexto["transaccion_id_valor"]
@@ -126,7 +150,24 @@ class VincularXubioView(FacturacionView):
         q = (request.GET.get("q") or "").strip()
         fecha_desde = (request.GET.get("fecha_desde") or "").strip()
         fecha_hasta = (request.GET.get("fecha_hasta") or "").strip()
-        buscar = request.GET.get("buscar") == "1"
+        buscar_raw = (request.GET.get("buscar") or "").strip()
+        buscar = buscar_raw == "1"
+        omitir_prebusqueda = buscar_raw == "0"
+
+        url_base = reverse("facturacion:vincular_xubio", args=[solicitud.pk])
+        filtros_retorno = {
+            k: v
+            for k, v in (
+                ("q", q),
+                ("fecha_desde", fecha_desde),
+                ("fecha_hasta", fecha_hasta),
+            )
+            if v
+        }
+        if filtros_retorno:
+            url_volver_listado = f"{url_base}?{urlencode({**filtros_retorno, 'buscar': '1'})}"
+        else:
+            url_volver_listado = url_base
 
         contexto = self._contexto_base(
             solicitud,
@@ -134,6 +175,8 @@ class VincularXubioView(FacturacionView):
             q=q,
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
+            url_volver_listado=url_volver_listado,
+            url_reintentar_busqueda=url_volver_listado,
         )
         status = 200
 
@@ -155,10 +198,12 @@ class VincularXubioView(FacturacionView):
                 contexto["errores_generales"] = [exc.mensaje]
                 contexto["abrir_busqueda_tecnica"] = True
                 status = _status_para_error_xubio(exc)
+        elif omitir_prebusqueda:
+            pass
         elif q or fecha_desde or fecha_hasta or buscar:
             contexto["busqueda_ejecutada"] = True
             try:
-                contexto["listado_xubio"] = listar_comprobantes_xubio(
+                listado = listar_comprobantes_xubio(
                     actor=self.actor,
                     numero_publico=numero,
                     q=q or None,
@@ -166,14 +211,56 @@ class VincularXubioView(FacturacionView):
                     fecha_hasta=fecha_hasta or None,
                     cliente=self.obtener_cliente(),
                 )
+                contexto["listado_xubio"] = listado
+                contexto["tiene_coincidencias_solicitud"] = any(
+                    it.coincidencia
+                    in {
+                        COINCIDENCIA_MARCA_SOLICITUD,
+                        COINCIDENCIA_EXACTA,
+                        COINCIDENCIA_PROBABLE,
+                    }
+                    for it in listado
+                )
             except ValidacionVinculacionXubioError as exc:
                 generales, por_campo = _extraer_errores_validacion(exc)
                 contexto["errores_generales"] = generales
                 contexto["errores_campos"] = por_campo
                 status = 400
             except XubioError as exc:
+                contexto["error_prebusqueda_xubio"] = exc.mensaje
                 contexto["errores_generales"] = [exc.mensaje]
                 status = _status_para_error_xubio(exc)
+        else:
+            # Pre-búsqueda automática inicial con ventana acotada (nunca rompe la vista).
+            desde_def, hasta_def = ventana_prebusqueda_xubio(solicitud)
+            contexto["fecha_desde"] = desde_def.isoformat()
+            contexto["fecha_hasta"] = hasta_def.isoformat()
+            contexto["prebusqueda_automatica"] = True
+            contexto["busqueda_ejecutada"] = True
+            contexto["url_reintentar_busqueda"] = url_base
+            try:
+                listado = listar_comprobantes_xubio(
+                    actor=self.actor,
+                    numero_publico=numero,
+                    fecha_desde=desde_def,
+                    fecha_hasta=hasta_def,
+                    cliente=self.obtener_cliente(),
+                )
+                contexto["listado_xubio"] = listado
+                contexto["tiene_coincidencias_solicitud"] = any(
+                    it.coincidencia
+                    in {
+                        COINCIDENCIA_MARCA_SOLICITUD,
+                        COINCIDENCIA_EXACTA,
+                        COINCIDENCIA_PROBABLE,
+                    }
+                    for it in listado
+                )
+            except ValidacionVinculacionXubioError as exc:
+                generales, _ = _extraer_errores_validacion(exc)
+                contexto["error_prebusqueda_xubio"] = " ".join(generales) or str(exc)
+            except XubioError as exc:
+                contexto["error_prebusqueda_xubio"] = exc.mensaje
 
         return render(request, "facturacion/vincular_xubio.html", contexto, status=status)
 

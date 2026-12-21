@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -71,6 +72,22 @@ from .xubio_mapeos import (
 
 _CERO = Decimal("0.00")
 _DECIMAL_TOTAL = DecimalField(max_digits=14, decimal_places=2)
+
+_MODO_EMISION_API_ETIQUETAS: dict[str, str] = {
+    "comprobante_venta": "Comprobante de venta",
+    "facturar": "Facturar (numeración automática)",
+}
+
+
+def _formatear_fecha_snapshot(valor: object) -> str:
+    texto = str(valor or "").strip()
+    if len(texto) == 10:
+        try:
+            return date.fromisoformat(texto).strftime("%d/%m/%Y")
+        except ValueError:
+            return texto
+    return texto or "—"
+
 
 _CENTROS_COSTO_OPCIONES = tuple(
     (valor, etiqueta) for valor, etiqueta in CentroCosto.choices if valor != "OPCION_35"
@@ -283,6 +300,14 @@ def _contexto_detalle_lote(
         ids_actores.add(str(lote.actor_cancelacion_id))
     actores_visibles = resolver_actores_visibles(ids_actores, puede_ver_internos=True)
 
+    modo_emision_api_raw = str(params.get("modo_emision_api") or "")
+    modo_emision_api_texto = _MODO_EMISION_API_ETIQUETAS.get(
+        modo_emision_api_raw,
+        "Comprobante de venta" if es_lote_api else "",
+    )
+    fecha_comp_raw = params.get("fecha_comprobante", "—")
+    fecha_vto_raw = params.get("fecha_vencimiento", "—")
+
     return {
         "actor": actor,
         "lote": lote,
@@ -310,8 +335,10 @@ def _contexto_detalle_lote(
             and bool(items_activos)
         ),
         "parametros_vista": {
-            "fecha_comprobante": params.get("fecha_comprobante", "—"),
-            "fecha_vencimiento": params.get("fecha_vencimiento", "—"),
+            "fecha_comprobante": fecha_comp_raw,
+            "fecha_comprobante_texto": _formatear_fecha_snapshot(fecha_comp_raw),
+            "fecha_vencimiento": fecha_vto_raw,
+            "fecha_vencimiento_texto": _formatear_fecha_snapshot(fecha_vto_raw),
             "letra": params.get("letra", "C"),
             "punto_venta_str": pv_str,
             "numeracion_texto": numeracion_texto,
@@ -322,7 +349,8 @@ def _contexto_detalle_lote(
             ),
             "producto_default": params.get("producto_default", ""),
             "incluir_centro_costo": bool(params.get("incluir_centro_costo", True)),
-            "modo_emision_api": params.get("modo_emision_api", ""),
+            "modo_emision_api": modo_emision_api_raw,
+            "modo_emision_api_texto": modo_emision_api_texto,
             "punto_venta_id_api": params.get("punto_venta_id_api"),
             "deposito_id_api": params.get("deposito_id_api"),
             "circuito_contable_id_api": params.get("circuito_contable_id_api"),
@@ -433,7 +461,7 @@ def _contexto_preparar_lotes(
 
 
 class CentroLotesXubioView(FacturacionView):
-    """Centro de lotes Xubio: pestañas Preparar lote (pasos 1 y 2) y Lotes exportados."""
+    """Centro de lotes Xubio: pestañas Preparar lote (pasos 1 y 2) e Historial de lotes."""
 
     def _contexto_preparar(self, request, **kwargs) -> dict[str, Any]:
         return _contexto_preparar_lotes(self.actor, request, **kwargs)
@@ -508,6 +536,16 @@ class CentroLotesXubioView(FacturacionView):
         seleccionadas_ids = _parsear_ids_seleccionados(raw_ids)
         parametros_post = _leer_parametros_post(request.POST)
         filtros_actuales = _leer_filtros_cola(request.GET)
+
+        if accion == "editar":
+            contexto = self._contexto_preparar(
+                request,
+                filtros=filtros_actuales,
+                parametros=parametros_post,
+                seleccionadas_ids=seleccionadas_ids,
+                previsualizacion=None,
+            )
+            return render(request, "facturacion/xubio_lotes.html", contexto)
 
         if accion == "emitir_api":
             if not emision_api_habilitada():

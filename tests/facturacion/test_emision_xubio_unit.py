@@ -20,6 +20,8 @@ from django.test import RequestFactory
 from facturacion.choices import CondicionIVA
 from facturacion.emision_xubio import (
     MAX_TANDA_EMISION_API,
+    _ejecutar_fase_http_emision,
+    _TrabajoEmisionItem,
     evaluar_requisitos_emision_api,
 )
 from facturacion.integraciones.xubio import (
@@ -40,10 +42,12 @@ from facturacion.integraciones.xubio_emision import (
     XubioEmisionConfig,
     XubioOperacionProhibidaError,
     XubioPostLecturaError,
+    calcular_siguiente_numero_comprobante,
     cargar_config_emision_xubio,
     construir_payload_cliente_xubio,
     construir_payload_comprobante_xubio,
     emision_api_habilitada,
+    punto_venta_requiere_numeracion_manual,
     resolver_catalogos_emision,
     sanitizar_detalle_error_emision,
 )
@@ -883,7 +887,7 @@ def test_render_xubio_lotes_opt_in_emision_api_encendida_y_apagada():
         "request": RequestFactory().get("/facturacion/xubio/"),
     }
 
-    # Apagada: cero acciones, botones ni URLs de emisión API
+    # Apagada: cero acciones, botones ni URLs de emisión API; Paso 2 exclusivo oculta Paso 1
     html_off = render_to_string(
         "facturacion/xubio_lotes.html",
         {
@@ -893,11 +897,14 @@ def test_render_xubio_lotes_opt_in_emision_api_encendida_y_apagada():
             "emision_api_bloqueos": [],
         },
     )
-    assert "Crear lote y descargar ZIP" in html_off
+    assert "Paso 2 de 2" in html_off
+    assert "Volver a editar selección" in html_off
+    assert 'id="id_filtro_iva"' not in html_off
+    assert 'class="btn btn-primary">Crear lote y descargar ZIP</button>' in html_off
     assert "Emitir por API en Xubio (sin CAE)" not in html_off
     assert "/facturacion/xubio/emitir/" not in html_off
 
-    # Encendida y lista: muestra botón diferenciado sin JS
+    # Encendida y lista: API promovido a primario + Excel secundario en una barra limpia sin JS
     html_on = render_to_string(
         "facturacion/xubio_lotes.html",
         {
@@ -914,9 +921,13 @@ def test_render_xubio_lotes_opt_in_emision_api_encendida_y_apagada():
             },
         },
     )
-    assert "Crear lote y descargar ZIP" in html_on
-    assert "Emitir por API en Xubio (sin CAE)" in html_on
-    assert 'action="/facturacion/xubio/emitir/"' in html_on
+    assert (
+        'formaction="/facturacion/xubio/emitir/" class="btn btn-primary">'
+        "Emitir por API en Xubio (sin CAE)</button>" in html_on
+    )
+    assert 'class="btn btn-secondary">Crear lote y descargar Excel (.zip)</button>' in html_on
+    assert "Paso 2 de 2" in html_on
+    assert 'id="id_filtro_iva"' not in html_on
     assert "onclick=" not in html_on
 
     # Encendida pero bloqueada (p. ej. falta XUBIO_PUNTO_VENTA_ID): explica requisito sin botón API
@@ -932,6 +943,301 @@ def test_render_xubio_lotes_opt_in_emision_api_encendida_y_apagada():
     assert "Crear lote y descargar ZIP" in html_bloq
     assert "Emitir por API en Xubio (sin CAE)" not in html_bloq
     assert "Falta configurar XUBIO_PUNTO_VENTA_ID." in html_bloq
+
+
+# --- 7. Autonumeración asistida en comprobante_venta y guardrail en modo facturar (#266) ---
+
+
+def test_autonumeracion_asistida_pv_editable_y_guardrail_facturar():
+    # Clasificación de modo_numeracion
+    assert punto_venta_requiere_numeracion_manual("editablesugerido") is True
+    assert punto_venta_requiere_numeracion_manual("manual") is True
+    assert punto_venta_requiere_numeracion_manual("editable") is True
+    assert punto_venta_requiere_numeracion_manual("automatico") is False
+    assert punto_venta_requiere_numeracion_manual("automática") is False
+    assert punto_venta_requiere_numeracion_manual(None) is False
+
+    # Cálculo puro del siguiente correlativo por PV + letra sólo sobre FACTURA
+    crudos = [
+        {"tipo": 1, "numeroDocumento": "C-00004-00000010"},
+        {"tipo": 1, "numeroDocumento": "C-00004-00000015"},
+        {"tipo": 1, "numeroDocumento": "B-00004-00000099"},  # otra letra
+        {"tipo": 1, "numeroDocumento": "C-00001-00000888"},  # otro PV
+        {"tipo": 2, "numeroDocumento": "C-00004-00000099"},  # nota de crédito
+        {"tipo": 1, "numeroDocumento": "invalido"},
+    ]
+    assert calcular_siguiente_numero_comprobante(crudos, punto_venta=4, letra="C") == 16
+    assert calcular_siguiente_numero_comprobante(crudos, punto_venta=4, letra="A") == 1
+    assert calcular_siguiente_numero_comprobante([], punto_venta=4, letra="C") == 1
+
+    # Guardrail en modo facturar con PV editablesugerido / manual -> XubioConfiguracionError claro
+    for modo_num in ("editablesugerido", "manual"):
+        t_fact = TransporteFalso(
+            [
+                _resp_token(),
+                _resp_json(
+                    [{"ID": -2, "codigo": "PESOS_ARGENTINOS", "nombre": "Pesos Argentinos"}]
+                ),
+                _resp_json(
+                    [
+                        {
+                            "puntoVentaId": 4821,
+                            "nombre": "PV 00004",
+                            "codigo": "00004",
+                            "puntoVenta": "00004",
+                            "modoNumeracion": modo_num,
+                            "factElectronicaConXB": 0,
+                            "activo": 1,
+                        }
+                    ]
+                ),
+            ]
+        )
+        cfg_fact = _config_emision(modo_emision=MODO_EMISION_FACTURAR, punto_venta_id=4821)
+        cli_fact = XubioClienteEmision(config=cfg_fact, transporte=t_fact)
+        with pytest.raises(XubioConfiguracionError) as exc_info:
+            resolver_catalogos_emision(cli_fact, cfg_fact)
+        esperado = (
+            "El punto de venta configurado tiene numeración editable/manual y el modo 'facturar' "
+            "de Xubio sólo admite puntos de venta automáticos. Usá "
+            "XUBIO_MODO_EMISION=comprobante_venta o un punto de venta automático."
+        )
+        assert exc_info.value.mensaje == esperado
+        assert sanitizar_detalle_error_emision(exc_info.value) == esperado
+        # Cero POST realizados
+        assert all(
+            llamada["metodo"] == "GET" or "/TokenEndpoint" in llamada["url"]
+            for llamada in t_fact.llamadas
+        )
+
+    # Modo facturar con PV automático sí pasa
+    t_auto = TransporteFalso(
+        [
+            _resp_token(),
+            _resp_json([{"ID": -2, "codigo": "PESOS_ARGENTINOS", "nombre": "Pesos Argentinos"}]),
+            _resp_json(
+                [
+                    {
+                        "puntoVentaId": 4821,
+                        "nombre": "PV 00004",
+                        "codigo": "00004",
+                        "puntoVenta": "00004",
+                        "modoNumeracion": "automatico",
+                        "factElectronicaConXB": 1,
+                        "activo": 1,
+                    }
+                ]
+            ),
+            _resp_json([{"ID": 1, "codigo": "RI", "nombre": "Responsable Inscripto"}]),
+            _resp_json([{"productoid": 88, "codigo": "SERV", "nombre": "Servicios Cooperadora"}]),
+        ]
+    )
+    cfg_auto = _config_emision(modo_emision=MODO_EMISION_FACTURAR, punto_venta_id=4821)
+    cats_auto = resolver_catalogos_emision(
+        XubioClienteEmision(config=cfg_auto, transporte=t_auto), cfg_auto
+    )
+    assert cats_auto.punto_venta_norm.modo_numeracion == "automatico"
+
+
+def test_fase_http_autonumeracion_tanda_dos_facturas_y_pv_vacio(monkeypatch):
+    class ClienteAutonumFalso:
+        def __init__(self, existentes: list[dict[str, Any]]) -> None:
+            self.config = _config_emision().base
+            self._existentes = existentes
+            self.consultas_listado = 0
+            self.numeros_enviados: list[str | None] = []
+            self._tx = 9100000
+
+        def _secretos_activos(self) -> tuple[str | None, ...]:
+            return (self.config.client_id, self.config.client_secret)
+
+        def listar_monedas(self) -> list[dict[str, Any]]:
+            return [{"ID": -2, "codigo": "PESOS_ARGENTINOS", "nombre": "Pesos Argentinos"}]
+
+        def listar_puntos_venta(self) -> list[dict[str, Any]]:
+            return [
+                {
+                    "puntoVentaId": 4821,
+                    "nombre": "PV 00004",
+                    "codigo": "00004",
+                    "puntoVenta": "00004",
+                    "modoNumeracion": "editablesugerido",
+                    "factElectronicaConXB": 0,
+                    "activo": 1,
+                }
+            ]
+
+        def listar_categorias_fiscales(self) -> list[dict[str, Any]]:
+            return [{"ID": 1, "codigo": "RI", "nombre": "Responsable Inscripto"}]
+
+        def listar_productos_venta(self) -> list[dict[str, Any]]:
+            return [{"productoid": 88, "codigo": "SERV", "nombre": "Servicios Cooperadora"}]
+
+        def listar_centros_costo(self) -> list[dict[str, Any]]:
+            return []
+
+        def listar_comprobantes_venta(self) -> list[dict[str, Any]]:
+            self.consultas_listado += 1
+            return list(self._existentes)
+
+        def asegurar_cliente_por_cuit(
+            self,
+            *,
+            nombre: str,
+            cuit: str,
+            categoria_fiscal: dict[str, Any],
+            email: str,
+        ) -> dict[str, Any]:
+            return {"cliente_id": 501, "nombre": nombre, "CUIT": CUIT_A_GUIONES}
+
+        def emitir_comprobante(
+            self, payload: dict[str, Any], *, modo: str | None = None
+        ) -> dict[str, Any]:
+            self._tx += 1
+            self.numeros_enviados.append(payload.get("numeroDocumento"))
+            return {
+                "transaccionid": self._tx,
+                "tipo": 1,
+                "numeroDocumento": payload.get("numeroDocumento") or "C-00004-00000001",
+                "fecha": payload["fecha"],
+                "importetotal": "1000.00",
+                "moneda": {"ID": -2, "codigo": "PESOS_ARGENTINOS"},
+                "puntoVenta": {"ID": 4821, "nombre": "PV 00004", "factElectronicaConXB": 0},
+                "cliente": {"cliente_id": 501, "nombre": "Demo SA", "CUIT": CUIT_A_GUIONES},
+                "externalId": payload["externalId"],
+                "descripcion": payload["descripcion"],
+            }
+
+    def _persistir_falso(*, candidato, **kwargs):
+        comp = SimpleNamespace(
+            pk=candidato.numero,
+            identificacion=(
+                f"Factura {candidato.letra} {candidato.punto_venta:05d}-{candidato.numero:08d}"
+            ),
+        )
+        return comp, SimpleNamespace(), None
+
+    monkeypatch.setattr(
+        "facturacion.emision_xubio._persistir_comprobante_emitido", _persistir_falso
+    )
+    monkeypatch.setattr(
+        "facturacion.emision_xubio.LoteExportacionXubio.objects.get",
+        lambda **kwargs: SimpleNamespace(pk=kwargs["pk"]),
+    )
+
+    actor = Actor(
+        subject_id=1,
+        capabilities=frozenset(
+            {"facturacion.consultar_todas", "facturacion.registrar_factura_externa"}
+        ),
+    )
+    params_auto = validar_parametros_lote_excel(
+        {
+            "etiqueta": "Autonum",
+            "fecha_comprobante": "2026-12-21",
+            "fecha_vencimiento": "2026-12-21",
+            "letra": "C",
+            "punto_venta": "00004",
+            "numero_inicial": "",
+            "producto_default": "Servicios Cooperadora",
+            "modo_iva": MODO_IVA_EXENTO_SIN_IVA,
+            "alicuota_iva": "21",
+            "cuenta_contable_clientes": "Deudores por Venta",
+            "incluir_centro_costo": "",
+        }
+    )
+    trabajos = [
+        _TrabajoEmisionItem(
+            item_id=1,
+            solicitud_id=410,
+            clave_idempotencia="11111111-1111-1111-1111-111111111111",
+            numero_control=1,
+            marca_conciliacion="COOP-SOL-410",
+            nombre_cliente_canonico="Demo SA",
+            cuit_receptor=CUIT_A,
+            condicion_iva_xubio="Responsable Inscripto",
+            codigo_iva_api="RI",
+            email_cliente="demo@ejemplo.invalid",
+            producto_xubio="Servicios Cooperadora",
+            centro_costo_xubio="",
+            importe_exportado=Decimal("1000.00"),
+            detalle_exportado="Servicio 1",
+        ),
+        _TrabajoEmisionItem(
+            item_id=2,
+            solicitud_id=411,
+            clave_idempotencia="22222222-2222-2222-2222-222222222222",
+            numero_control=2,
+            marca_conciliacion="COOP-SOL-411",
+            nombre_cliente_canonico="Demo SA",
+            cuit_receptor=CUIT_A,
+            condicion_iva_xubio="Responsable Inscripto",
+            codigo_iva_api="RI",
+            email_cliente="demo@ejemplo.invalid",
+            producto_xubio="Servicios Cooperadora",
+            centro_costo_xubio="",
+            importe_exportado=Decimal("1000.00"),
+            detalle_exportado="Servicio 2",
+        ),
+    ]
+    cfg = _config_emision(modo_emision=MODO_EMISION_COMPROBANTE_VENTA, punto_venta_id=4821)
+
+    # Caso 1: PV con facturas previas hasta #14 -> emite #15 y #16 con una sola consulta de listado
+    cli_con_previas = ClienteAutonumFalso(
+        [
+            {"tipo": 1, "numeroDocumento": "C-00004-00000014"},
+            {"tipo": 1, "numeroDocumento": "C-00004-00000009"},
+            {"tipo": 1, "numeroDocumento": "B-00004-00000080"},
+        ]
+    )
+    res_1 = _ejecutar_fase_http_emision(
+        actor=actor,
+        lote_id=99,
+        trabajos=trabajos,
+        params=params_auto,
+        cliente_activo=cli_con_previas,
+        emision_config=cfg,
+        puede_incorporar_pdf=False,
+    )
+    assert cli_con_previas.consultas_listado == 1
+    assert cli_con_previas.numeros_enviados == ["C-00004-00000015", "C-00004-00000016"]
+    assert res_1.conciliados == 2
+    assert res_1.errores == 0
+
+    # Caso 2: PV vacío -> arranca en #1 y #2
+    cli_vacio = ClienteAutonumFalso([])
+    res_2 = _ejecutar_fase_http_emision(
+        actor=actor,
+        lote_id=100,
+        trabajos=trabajos,
+        params=params_auto,
+        cliente_activo=cli_vacio,
+        emision_config=cfg,
+        puede_incorporar_pdf=False,
+    )
+    assert cli_vacio.consultas_listado == 1
+    assert cli_vacio.numeros_enviados == ["C-00004-00000001", "C-00004-00000002"]
+    assert res_2.conciliados == 2
+    assert res_2.errores == 0
+
+    # Caso 3: con numero_inicial manual -> no consulta listado y respeta el número indicado
+    params_manual = validar_parametros_lote_excel(
+        {**params_auto.como_snapshot_json(), "numero_inicial": "50"}
+    )
+    cli_manual = ClienteAutonumFalso([])
+    res_3 = _ejecutar_fase_http_emision(
+        actor=actor,
+        lote_id=101,
+        trabajos=trabajos,
+        params=params_manual,
+        cliente_activo=cli_manual,
+        emision_config=cfg,
+        puede_incorporar_pdf=False,
+    )
+    assert cli_manual.consultas_listado == 0
+    assert cli_manual.numeros_enviados == ["C-00004-00000050", "C-00004-00000051"]
+    assert res_3.conciliados == 2
+    assert res_3.errores == 0
 
 
 def test_render_xubio_lote_detalle_modo_api_sin_zip_con_reintentos():
