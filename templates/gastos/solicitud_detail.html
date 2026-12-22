@@ -382,8 +382,21 @@
 
             <!-- Respaldo comercial: versiones y seguimiento -->
             <section id="respaldo-documental" class="sd-card" tabindex="-1" aria-labelledby="respaldo-documental-heading">
-                <h2 id="respaldo-documental-heading" class="sd-h2">Respaldo comercial</h2>
-                <p class="sd-muted sd-small sd-card-lead">Presupuesto, factura o ticket comercial del gasto. El comprobante bancario y la constancia ATP se registran en Pago externo.</p>
+                <div class="sd-section-head">
+                    <div class="sd-section-head-copy">
+                        <h2 id="respaldo-documental-heading" class="sd-h2">Respaldo comercial</h2>
+                        <p class="sd-muted sd-small sd-card-lead">Presupuesto, factura o ticket comercial del gasto. El comprobante bancario y la constancia ATP se registran en Pago externo.</p>
+                    </div>
+                    {% if puede_descargar_zip_solicitud %}
+                        <form method="post" action="{% url 'gastos:documentos_zip' pk=solicitud.pk %}" class="sd-inline-form sd-section-head-action">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-secondary">
+                                <svg class="sd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                                Descargar documentos (ZIP)
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
                 {% if puede_reenviar_observada and evidencia_reenvio_observada.tiene_respaldo %}
                 <p class="sd-small sd-obs-anchor-note">Respaldo actualizado tras la observación. <a href="#observacion-solicitud">Confirmá el reenvío en el bloque de observación</a>.</p>
                 {% endif %}

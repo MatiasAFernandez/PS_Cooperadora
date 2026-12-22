@@ -1,40 +1,59 @@
 {% extends "base.html" %}
 {% load static l10n formato_ars %}
 
-{% block title %}Rendición mensual de gastos — Cooperadora UTN FRRe{% endblock %}
+{% block title %}Rendición contable de gastos — Cooperadora UTN FRRe{% endblock %}
 {% block titulo_modulo %}Reportes — Cooperadora UTN FRRe{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/reporte_cuatrimestral.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/rendicion_mensual.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="rep-wrap">
-  {% url 'gestion:reporte_gastos' as url_volver %}
-  {% include "comunes/_page_back.html" with url=url_volver texto="Volver a Reportes de gastos" only %}
+<div class="rep-wrap rend-wrap">
+  {% include "comunes/_page_back.html" with url=url_volver texto=texto_volver only %}
 
   <header class="top">
     <div>
-      <h1 class="rep-title">Rendición mensual de gastos</h1>
-      <p class="lead">Descargá el paquete ZIP del mes con comprobantes de pago, constancias ATP, respaldos vigentes y el resumen en <code>indice.csv</code>.</p>
+      <h1 class="rep-title">Rendición contable de gastos</h1>
+      <p class="lead">Controlá la documentación de cada pago y descargá el paquete ZIP con respaldos autorizados, <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code>.</p>
     </div>
   </header>
 
   {% include "comunes/mensajes_flash.html" %}
 
-  <form class="card control-bar" method="get" action="{{ request.path }}" aria-label="Seleccionar período y opciones de rendición">
+  <form class="card control-bar" method="get" action="{{ request.path }}" aria-label="Seleccionar período y opciones de rendición" data-rendicion-form>
     <input type="hidden" name="aplicar_filtros" value="1">
+    {% if desde %}<input type="hidden" name="desde" value="{{ desde }}">{% endif %}
     <div class="control-main">
       <div class="control-group">
         <div class="fld">
-          <label for="{{ form.mes.id_for_label }}">{{ form.mes.label }}</label>
-          {{ form.mes }}
-          {% if form.mes.errors %}<div class="message message-error" role="alert">{{ form.mes.errors|join:", " }}</div>{% endif %}
+          <label for="{{ form.modo_periodo.id_for_label }}">{{ form.modo_periodo.label }}</label>
+          {{ form.modo_periodo }}
         </div>
-        <div class="fld">
-          <label for="{{ form.anio.id_for_label }}">{{ form.anio.label }}</label>
-          {{ form.anio }}
-          {% if form.anio.errors %}<div class="message message-error" role="alert">{{ form.anio.errors|join:", " }}</div>{% endif %}
+        <div class="rend-periodo-grupo" data-periodo-grupo="mes">
+          <div class="fld">
+            <label for="{{ form.mes.id_for_label }}">{{ form.mes.label }}</label>
+            {{ form.mes }}
+            {% if form.mes.errors %}<div class="message message-error" role="alert">{{ form.mes.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.anio.id_for_label }}">{{ form.anio.label }}</label>
+            {{ form.anio }}
+            {% if form.anio.errors %}<div class="message message-error" role="alert">{{ form.anio.errors|join:", " }}</div>{% endif %}
+          </div>
+        </div>
+        <div class="rend-periodo-grupo" data-periodo-grupo="rango">
+          <div class="fld">
+            <label for="{{ form.fecha_desde.id_for_label }}">{{ form.fecha_desde.label }}</label>
+            {{ form.fecha_desde }}
+            {% if form.fecha_desde.errors %}<div class="message message-error" role="alert">{{ form.fecha_desde.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.fecha_hasta.id_for_label }}">{{ form.fecha_hasta.label }}</label>
+            {{ form.fecha_hasta }}
+            {% if form.fecha_hasta.errors %}<div class="message message-error" role="alert">{{ form.fecha_hasta.errors|join:", " }}</div>{% endif %}
+          </div>
         </div>
         <div class="fld">
           <label for="{{ form.alcance.id_for_label }}">{{ form.alcance.label }}</label>
@@ -43,18 +62,43 @@
         </div>
       </div>
       <div class="rep-filter-actions">
-        <button type="submit" class="btn btn-secondary">Consultar mes</button>
+        <button type="submit" class="btn btn-secondary">Consultar período</button>
       </div>
     </div>
 
     <details class="ui-details rep-pkg-options"{% if opciones_abiertas %} open{% endif %}>
-      <summary>Opciones del paquete (organización y documentos)</summary>
-      <div class="rep-pkg-body">
-        <div class="fld">
-          <label for="{{ form.organizacion.id_for_label }}">{{ form.organizacion.label }}</label>
-          {{ form.organizacion }}
-          {% if form.organizacion.errors %}<div class="message message-error" role="alert">{{ form.organizacion.errors|join:", " }}</div>{% endif %}
+      <summary>Filtros contables y opciones del paquete</summary>
+      <div class="rend-pkg-stack">
+        <div class="rend-filtros-grid">
+          <div class="fld">
+            <label for="{{ form.centro_costo.id_for_label }}">{{ form.centro_costo.label }}</label>
+            {{ form.centro_costo }}
+            {% if form.centro_costo.errors %}<div class="message message-error" role="alert">{{ form.centro_costo.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.modalidad.id_for_label }}">{{ form.modalidad.label }}</label>
+            {{ form.modalidad }}
+            {% if form.modalidad.errors %}<div class="message message-error" role="alert">{{ form.modalidad.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.estado_documental.id_for_label }}">{{ form.estado_documental.label }}</label>
+            {{ form.estado_documental }}
+            {% if form.estado_documental.errors %}<div class="message message-error" role="alert">{{ form.estado_documental.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.organizacion.id_for_label }}">{{ form.organizacion.label }}</label>
+            {{ form.organizacion }}
+            {% if form.organizacion.errors %}<div class="message message-error" role="alert">{{ form.organizacion.errors|join:", " }}</div>{% endif %}
+          </div>
         </div>
+
+        <div class="rend-pkg-row">
+          <label class="rep-pkg-check" for="{{ form.solo_atp.id_for_label }}">
+            {{ form.solo_atp }}
+            <span>{{ form.solo_atp.label }}</span>
+          </label>
+        </div>
+
         <fieldset class="rep-pkg-checks">
           <legend class="fld-lbl">{{ form.incluir.label }}</legend>
           <div class="rep-pkg-check-list">
@@ -71,8 +115,8 @@
     </details>
 
     <div class="control-meta">
-      <span>Privacidad bancaria: <code>indice.csv</code> omite CBU, alias y correos de comprobantes.</span>
-      <span>Los documentos se leen respetando los permisos vigentes de Documentos.</span>
+      <span>Privacidad bancaria: <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code> omiten CBU, alias y correos de comprobantes.</span>
+      <span>Tope operativo: hasta 500 pagos y 100 MiB por paquete.</span>
     </div>
   </form>
 
@@ -81,11 +125,11 @@
   {% endif %}
 
   {% if resumen %}
-    <div class="kpi-grid" role="region" aria-label="Resumen del paquete mensual">
+    <div class="kpi-grid" role="region" aria-label="Resumen del paquete contable">
       <article class="card kpi primary">
         <div class="kpi-lbl">
           <span>Pagos del período</span>
-          <span class="status-pill status-info">{{ resumen.mes_nombre }} {{ resumen.anio|unlocalize }}</span>
+          <span class="status-pill status-info">{{ resumen.periodo_etiqueta }}</span>
         </div>
         <div class="kpi-num font-tabular" id="rendicion-cantidad-pagos">{{ resumen.cantidad_pagos }}</div>
         <div class="kpi-sub font-tabular">
@@ -95,7 +139,7 @@
 
       <article class="card kpi">
         <div class="kpi-lbl">
-          <span>Gasto bruto del mes</span>
+          <span>Gasto bruto del período</span>
         </div>
         <div class="kpi-num font-tabular rep-money">{{ resumen.total_bruto|ars }}</div>
         <div class="kpi-eq font-tabular">
@@ -104,13 +148,17 @@
         </div>
       </article>
 
-      <article class="card kpi">
+      <article class="card kpi{% if resumen.cantidad_con_faltantes %} alert-card{% endif %}">
         <div class="kpi-lbl">
-          <span>Documentos a empaquetar</span>
+          <span>Control documental</span>
+          <span class="font-tabular rend-docs-badge">Archivos: <b id="rendicion-cantidad-docs">{{ resumen.cantidad_documentos }}</b></span>
         </div>
-        <div class="kpi-num font-tabular" id="rendicion-cantidad-docs">{{ resumen.cantidad_documentos }}</div>
+        <div class="rend-kpi-pills font-tabular">
+          <span class="status-pill status-success">Completos: <b id="rendicion-cantidad-completos">{{ resumen.cantidad_completos }}</b></span>
+          <span class="status-pill {% if resumen.cantidad_con_faltantes %}status-warning{% else %}status-neutral{% endif %}">Con faltantes: <b id="rendicion-cantidad-faltantes">{{ resumen.cantidad_con_faltantes }}</b></span>
+        </div>
         <div class="kpi-sub">
-          <span>Comprobantes bancarios, constancias ATP y respaldos vigentes + <code>indice.csv</code></span>
+          <span>Verificá factura de proveedor, comprobante bancario y constancia ATP antes de descargar.</span>
         </div>
       </article>
 
@@ -121,17 +169,34 @@
         {% if resumen.cantidad_pagos %}
           <div class="kpi-sub">
             {% if resumen.cantidad_documentos %}
-              <span>Paquete listo para rendición contable.</span>
+              <span>Incluye respaldos seleccionados + <code>indice.csv</code> + <code>resumen_rendicion.xlsx</code>.</span>
             {% else %}
-              <span>Sin archivos adjuntos para el filtro elegido; se incluirá solo <code>indice.csv</code>.</span>
+              <span>Sin archivos adjuntos para el filtro elegido; incluirá <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code>.</span>
             {% endif %}
           </div>
           <form method="post" action="{{ request.path }}">
             {% csrf_token %}
             <input type="hidden" name="aplicar_filtros" value="1">
-            <input type="hidden" name="anio" value="{{ resumen.anio|unlocalize }}">
-            <input type="hidden" name="mes" value="{{ resumen.mes|unlocalize }}">
+            {% if desde %}<input type="hidden" name="desde" value="{{ desde }}">{% endif %}
+            <input type="hidden" name="modo_periodo" value="{{ resumen.modo_periodo }}">
+            {% if resumen.modo_periodo == "rango" %}
+              <input type="hidden" name="fecha_desde" value="{{ resumen.inicio|date:'Y-m-d' }}">
+              <input type="hidden" name="fecha_hasta" value="{{ resumen.fin|date:'Y-m-d' }}">
+            {% else %}
+              <input type="hidden" name="anio" value="{{ resumen.anio|unlocalize }}">
+              <input type="hidden" name="mes" value="{{ resumen.mes|unlocalize }}">
+            {% endif %}
             <input type="hidden" name="alcance" value="{{ resumen.alcance }}">
+            {% if resumen.centro_costo_id %}
+              <input type="hidden" name="centro_costo" value="{{ resumen.centro_costo_id|unlocalize }}">
+            {% endif %}
+            {% if resumen.modalidad %}
+              <input type="hidden" name="modalidad" value="{{ resumen.modalidad }}">
+            {% endif %}
+            {% if resumen.solo_atp %}
+              <input type="hidden" name="solo_atp" value="1">
+            {% endif %}
+            <input type="hidden" name="estado_documental" value="{{ resumen.estado_documental }}">
             <input type="hidden" name="organizacion" value="{{ resumen.organizacion }}">
             {% for cat in resumen.incluir %}
               <input type="hidden" name="incluir" value="{{ cat }}">
@@ -143,7 +208,7 @@
           </form>
         {% else %}
           <div class="kpi-sub">
-            <span>Sin pagos registrados en este mes y alcance.</span>
+            <span>Sin pagos registrados para los filtros seleccionados.</span>
           </div>
         {% endif %}
       </article>
@@ -153,16 +218,16 @@
       <section class="card table-card" aria-labelledby="tblRendicionTitle">
         <div class="table-head">
           <div>
-            <h2 id="tblRendicionTitle">Pagos incluidos en {{ resumen.mes_nombre }} {{ resumen.anio|unlocalize }}</h2>
+            <h2 id="tblRendicionTitle">Pagos incluidos en {{ resumen.periodo_etiqueta }}</h2>
             <p>
               {% if resumen.organizacion == "centro_costo" %}
-                Organizado por centro de costo (<code>Centro/AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> en la raíz.
+                Organizado por centro de costo (<code>Centro/AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code> en la raíz.
               {% elif resumen.organizacion == "solicitante" %}
-                Organizado por solicitante (<code>Solicitante/AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> en la raíz.
+                Organizado por solicitante (<code>Solicitante/AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code> en la raíz.
               {% elif resumen.organizacion == "tipo_documento" %}
-                Agrupado por tipo de documento (<code>comprobantes_bancarios/</code>, <code>constancias_atp/</code>, <code>facturas_y_respaldos/</code>) + <code>indice.csv</code> en la raíz.
+                Agrupado por tipo de documento (<code>comprobantes_bancarios/</code>, <code>constancias_atp/</code>, <code>facturas_proveedor/</code>, <code>otros_respaldos/</code>) + índices en la raíz.
               {% else %}
-                Orden cronológico por fecha de pago (<code>AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> en la raíz.
+                Orden cronológico por fecha de pago (<code>AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code> en la raíz.
               {% endif %}
             </p>
           </div>
@@ -175,6 +240,7 @@
                 <th scope="col">Fecha pago</th>
                 <th scope="col">Centro de costo</th>
                 <th scope="col">Concepto</th>
+                <th scope="col">Documentación</th>
                 <th scope="col" class="cnt">Estado</th>
                 <th scope="col" class="cnt">Archivos</th>
                 <th scope="col" class="num">Bruto pagado</th>
@@ -188,7 +254,35 @@
                   </td>
                   <td data-label="Fecha pago" class="font-tabular">{{ fila.fecha_pago|date:"d/m/Y" }}</td>
                   <td data-label="Centro de costo">{{ fila.centro_costo }}</td>
-                  <td data-label="Concepto">{{ fila.concepto }}</td>
+                  <td data-label="Concepto">
+                    <div class="rend-concepto-cell">
+                      <span>{{ fila.concepto }}</span>
+                      {% if fila.proveedor %}
+                        <span class="rend-concepto-sub">{{ fila.proveedor }}{% if fila.cuit_proveedor %} · {{ fila.cuit_proveedor }}{% endif %}</span>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td data-label="Documentación">
+                    <div class="rend-semaforo">
+                      {% if fila.tiene_comprobante_bancario %}
+                        <span class="status-pill status-success">Banco</span>
+                      {% else %}
+                        <span class="status-pill status-error">Sin banco</span>
+                      {% endif %}
+                      {% if fila.tiene_factura_proveedor %}
+                        <span class="status-pill status-success">Factura</span>
+                      {% else %}
+                        <span class="status-pill status-warning">Sin factura</span>
+                      {% endif %}
+                      {% if fila.estado_atp == "disponible" %}
+                        <span class="status-pill status-success">ATP</span>
+                      {% elif fila.estado_atp == "faltante" %}
+                        <span class="status-pill status-warning">Sin ATP</span>
+                      {% else %}
+                        <span class="status-pill status-neutral">ATP: No aplica</span>
+                      {% endif %}
+                    </div>
+                  </td>
                   <td data-label="Estado" class="cnt">
                     {% if fila.cerrada %}
                       <span class="status-pill status-neutral">Cerrado</span>
@@ -207,12 +301,13 @@
     {% else %}
       <div class="card empty-state" role="status" aria-live="polite">
         <span class="status-pill status-neutral">Sin pagos en el período</span>
-        <h2>No hay pagos para {{ resumen.mes_nombre }} {{ resumen.anio|unlocalize }}</h2>
-        <p>Elegí otro mes o cambiá el alcance a «Todos los pagados del mes» para armar el paquete ZIP.</p>
+        <h2>No hay pagos para {{ resumen.periodo_etiqueta }}</h2>
+        <p>Probá cambiando el período o ajustando los filtros contables para armar el paquete ZIP.</p>
       </div>
     {% endif %}
   {% endif %}
 
-  <p class="foot">Rendición mensual de gastos · Asociación Cooperadora · UTN FRRe</p>
+  <p class="foot">Rendición contable de gastos · Asociación Cooperadora · UTN FRRe</p>
 </div>
+<script type="module" src="{% static 'gastos/js/rendicion_mensual.js' %}"></script>
 {% endblock %}

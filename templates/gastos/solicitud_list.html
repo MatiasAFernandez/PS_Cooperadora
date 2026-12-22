@@ -13,9 +13,14 @@
             <h1 id="bandeja-titulo">{% if puede_presentar and not es_operador and "gastos.consultar_todas" not in actor.capabilities %}Mis solicitudes{% else %}Solicitudes de gasto{% endif %}</h1>
             <p class="bandeja-subtitulo">{% if puede_presentar and not es_operador and "gastos.consultar_todas" not in actor.capabilities %}Seguimiento de tus trámites presentados ante Cooperadora.{% else %}Decisiones, pagos registrados y seguimiento documental.{% endif %}</p>
         </div>
-        {% if puede_presentar and not resumen_deuda.tiene_bloqueo %}
+        {% if puede_descargar_rendicion or puede_presentar and not resumen_deuda.tiene_bloqueo %}
             <div class="bandeja-acciones">
-                <a class="btn btn-primary" href="{% url 'gastos:presentar' %}"><svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg> Nueva solicitud</a>
+                {% if puede_descargar_rendicion %}
+                    <a class="btn btn-secondary" href="{% url 'gastos:rendicion_mensual' %}?desde=bandeja"><svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Rendición contable (ZIP)</a>
+                {% endif %}
+                {% if puede_presentar and not resumen_deuda.tiene_bloqueo %}
+                    <a class="btn btn-primary" href="{% url 'gastos:presentar' %}"><svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg> Nueva solicitud</a>
+                {% endif %}
             </div>
         {% endif %}
     </header>

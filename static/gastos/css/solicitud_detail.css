@@ -22,6 +22,34 @@
   box-shadow: var(--shadow-xs);
 }
 
+.solicitud-detalle .sd-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.solicitud-detalle .sd-section-head-copy {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.solicitud-detalle .sd-section-head-action {
+  flex: none;
+}
+
+.solicitud-detalle .sd-ic {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .solicitud-detalle :is(#observacion-solicitud, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
   scroll-margin-top: 24px;
 }

@@ -445,6 +445,7 @@ class SolicitudGastoListView(View):
                 "resumen_deuda": resumen_deuda,
                 "es_operador": es_operador,
                 "puede_presentar": puede_presentar,
+                "puede_descargar_rendicion": puede_descargar_rendicion_mensual(actor),
                 "solo_atencion": solo_atencion,
                 "ofrece_atencion": ofrece_atencion,
                 "total_atencion": total_atencion,
