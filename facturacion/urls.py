@@ -13,6 +13,10 @@ from .views_cobros import (
 from .views_comprobantes import ModificarComprobanteView, RegistrarComprobanteView
 from .views_conciliacion_xubio import ConciliarXubioView
 from .views_envios import ConfirmarRecepcionView, DeclararEnvioView
+from .views_importacion import (
+    DescargarPlantillaImportacionView,
+    ImportarSolicitudesView,
+)
 from .views_lotes_xubio import (
     CancelarLoteXubioView,
     CentroLotesXubioView,
@@ -66,6 +70,12 @@ urlpatterns = [
         name="xubio_lote_reintentar_emision",
     ),
     path("nueva/", views.PresentarSolicitudView.as_view(), name="presentar"),
+    path("importar/", ImportarSolicitudesView.as_view(), name="importar"),
+    path(
+        "importar/plantilla.<str:formato>",
+        DescargarPlantillaImportacionView.as_view(),
+        name="importar_plantilla",
+    ),
     path("<int:numero>/", views.DetalleSolicitudView.as_view(), name="detalle"),
     path("<int:numero>/observar/", views.ObservarSolicitudView.as_view(), name="observar"),
     path("<int:numero>/corregir/", views.CorregirSolicitudView.as_view(), name="corregir"),

@@ -1,0 +1,389 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}Importar planilla — Solicitudes de facturación — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Importar planilla — Solicitudes de facturación — Cooperadora UTN FRRe{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'facturacion/css/importar.css' %}">
+{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-lote-page fac-imp-page">
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="fac-page-head">
+        <div class="ayuda-contextual-titulo">
+            <h1>Importar solicitudes desde planilla</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-importar-solicitudes" etiqueta="cómo funciona la importación masiva de solicitudes" texto="Permite cargar varias solicitudes en bloque desde Excel (.xlsx) o CSV (.csv) sin comprobante de pago inicial. Primero revisás el estado de cada fila en la vista previa y recién al confirmar se presentan las solicitudes seleccionadas. No emite comprobantes ni envía correos al receptor." only %}
+        </div>
+        <p class="fac-page-subtitle">Cargá varias solicitudes en una sola planilla, revisá cada fila antes de confirmar y presentalas con tu cuenta.</p>
+    </header>
+
+    {% if errores_generales or errores_campos %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de continuar</strong>
+        <ul>
+            {% for error in errores_generales %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% if errores_campos.archivo %}
+            <li><a href="#id_archivo_planilla">Planilla: {{ errores_campos.archivo|join:" " }}</a></li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if resultado %}
+    <div class="fac-step-bar">
+        <span class="fac-step-pill font-tabular">Paso 3 de 3</span>
+    </div>
+
+    <section id="resultado-importacion" class="card fac-lote-card" aria-labelledby="titulo-resultado-importacion">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-resultado-importacion" class="fd-h2">Resultado de la importación</h2>
+                <p class="fd-sub fd-break">Archivo procesado: <strong>{{ resultado.nombre_archivo }}</strong>. Cada solicitud se validó de forma independiente.</p>
+            </div>
+            <div class="fd-record-pills fac-xubio-pills">
+                <span class="badge badge-success font-tabular">{{ resultado.cantidad_creadas }} presentada{{ resultado.cantidad_creadas|pluralize:",s" }}</span>
+                {% if resultado.cantidad_duplicadas %}
+                <span class="badge badge-neutral font-tabular">{{ resultado.cantidad_duplicadas }} ya registrada{{ resultado.cantidad_duplicadas|pluralize:",s" }}</span>
+                {% endif %}
+                {% if resultado.cantidad_errores %}
+                <span class="badge badge-error font-tabular">{{ resultado.cantidad_errores }} con error</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <dl class="fac-lote-kpi-strip fac-imp-kpi-strip">
+            <div>
+                <dt>Seleccionadas</dt>
+                <dd class="font-tabular">{{ resultado.total_seleccionadas }}</dd>
+            </div>
+            <div>
+                <dt>Presentadas</dt>
+                <dd class="font-tabular">{{ resultado.cantidad_creadas }}</dd>
+            </div>
+            <div>
+                <dt>Ya registradas</dt>
+                <dd class="font-tabular">{{ resultado.cantidad_duplicadas }}</dd>
+            </div>
+            <div>
+                <dt>Con error</dt>
+                <dd class="font-tabular">{{ resultado.cantidad_errores }}</dd>
+            </div>
+            <div>
+                <dt>Total presentado</dt>
+                <dd class="font-tabular nowrap">{{ resultado.total_ars_creadas|ars }}</dd>
+            </div>
+        </dl>
+
+        <div class="table-container fac-lote-table-wrap">
+            <table class="table-dense fac-lote-table fac-imp-table" aria-label="Detalle del resultado por fila">
+                <thead>
+                    <tr>
+                        <th scope="col">Fila</th>
+                        <th scope="col">Solicitud</th>
+                        <th scope="col">Receptor y CUIT / CUIL</th>
+                        <th scope="col" class="th-right">Importe</th>
+                        <th scope="col">Resultado</th>
+                        <th scope="col" class="th-right">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in resultado.items %}
+                    <tr>
+                        <td data-label="Fila" class="font-tabular">
+                            <strong>#{{ item.numero_fila }}</strong>
+                        </td>
+                        <td data-label="Solicitud">
+                            {% if item.solicitud_id %}
+                            <a class="fac-lote-row-link font-tabular" href="{% url 'facturacion:detalle' item.solicitud_id %}">Solicitud #{{ item.numero_visible }}</a>
+                            {% else %}
+                            <span class="fd-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Receptor y CUIT / CUIL">
+                            <strong class="fd-break">{{ item.nombre_receptor|default:"—" }}</strong>
+                            {% if item.cuit_receptor %}
+                            <span class="fac-lote-sub font-mono nowrap">CUIT / CUIL {{ item.cuit_receptor|cuit }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Importe" class="fac-lote-td-right font-tabular">
+                            <strong class="nowrap">{{ item.importe_factura|ars }}</strong>
+                        </td>
+                        <td data-label="Resultado">
+                            {% if item.estado == "CREADA" %}
+                            <span class="badge badge-success">Presentada</span>
+                            {% elif item.estado == "DUPLICADA" %}
+                            <span class="badge badge-neutral">Ya registrada</span>
+                            {% else %}
+                            <span class="badge badge-error">No presentada</span>
+                            {% endif %}
+                            <span class="fac-lote-sub fd-break">{{ item.mensaje }}</span>
+                        </td>
+                        <td data-label="Acción" class="fac-lote-td-actions">
+                            <div class="fac-lote-row-actions">
+                                {% if item.solicitud_id %}
+                                <a class="btn btn-ghost btn-row" href="{% url 'facturacion:detalle' item.solicitud_id %}">Ver detalle</a>
+                                {% else %}
+                                <span class="fd-muted">—</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="fac-form-actions">
+            <a class="btn btn-primary" href="{% url 'facturacion:lista' %}">Ver solicitudes</a>
+            <a class="btn btn-secondary" href="{% url 'facturacion:importar' %}">Importar otra planilla</a>
+            {% if puede_registrar_comprobante %}
+            <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lotes' %}">Ir a Xubio y lotes</a>
+            {% endif %}
+        </div>
+    </section>
+
+    {% elif previsualizacion %}
+    <div class="fac-step-bar">
+        <span class="fac-step-pill font-tabular">Paso 2 de 3</span>
+        <a class="btn btn-ghost btn-row" href="{% url 'facturacion:importar' %}">
+            <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            Subir otra planilla
+        </a>
+    </div>
+
+    <section id="vista-previa-importacion" class="card fac-lote-card" aria-labelledby="titulo-vista-previa-imp">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-vista-previa-imp" class="fd-h2 fd-break">Vista previa · {{ previsualizacion.nombre_archivo }}</h2>
+                <p class="fd-sub">Todavía no se guardó ninguna solicitud. Las filas <strong>Listas</strong> vienen marcadas; las filas <strong>Con advertencia</strong> quedan desmarcadas para que decidas si incluirlas.</p>
+            </div>
+            <div class="fd-record-pills fac-xubio-pills">
+                <span class="badge badge-success font-tabular">{{ previsualizacion.cantidad_listas }} lista{{ previsualizacion.cantidad_listas|pluralize:",s" }}</span>
+                {% if previsualizacion.cantidad_advertencias %}
+                <span class="badge badge-warning font-tabular">{{ previsualizacion.cantidad_advertencias }} con advertencia</span>
+                {% endif %}
+                {% if previsualizacion.cantidad_bloqueadas %}
+                <span class="badge badge-error font-tabular">{{ previsualizacion.cantidad_bloqueadas }} bloqueada{{ previsualizacion.cantidad_bloqueadas|pluralize:",s" }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <dl class="fac-lote-kpi-strip fac-imp-kpi-strip">
+            <div>
+                <dt>Filas leídas</dt>
+                <dd class="font-tabular">{{ previsualizacion.total_leidas }}</dd>
+            </div>
+            <div>
+                <dt>Listas</dt>
+                <dd class="font-tabular">{{ previsualizacion.cantidad_listas }}</dd>
+            </div>
+            <div>
+                <dt>Con advertencia</dt>
+                <dd class="font-tabular">{{ previsualizacion.cantidad_advertencias }}</dd>
+            </div>
+            <div>
+                <dt>Bloqueadas</dt>
+                <dd class="font-tabular">{{ previsualizacion.cantidad_bloqueadas }}</dd>
+            </div>
+            <div>
+                <dt>Total ARS válidas</dt>
+                <dd class="font-tabular nowrap">{{ previsualizacion.total_ars_validas|ars }}</dd>
+            </div>
+        </dl>
+
+        <form method="post" action="{% url 'facturacion:importar' %}">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="confirmar">
+            <input type="hidden" name="preview_token" value="{{ previsualizacion.preview_token }}">
+
+            <div class="table-container fac-lote-table-wrap">
+                <table class="table-dense fac-lote-table fac-imp-table" aria-label="Vista previa de solicitudes a importar">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="fac-lote-th-check">Sel.</th>
+                            <th scope="col">Fila</th>
+                            <th scope="col">Receptor y CUIT / CUIL</th>
+                            <th scope="col">Concepto y clasificación</th>
+                            <th scope="col" class="th-right">Importe</th>
+                            <th scope="col">Estado y observaciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fila in previsualizacion.filas %}
+                        <tr>
+                            <td data-label="Seleccionar" class="fac-lote-td-check">
+                                {% if fila.seleccionable %}
+                                <input
+                                    type="checkbox"
+                                    id="id_fila_{{ fila.numero_fila }}"
+                                    name="filas_seleccionadas"
+                                    value="{{ fila.numero_fila }}"
+                                    {% if fila.preseleccionada %}checked{% endif %}
+                                    aria-label="Incluir fila {{ fila.numero_fila }}: {{ fila.nombre_receptor|default:'sin receptor' }}"
+                                >
+                                {% else %}
+                                <span class="fd-muted" aria-label="Fila bloqueada no seleccionable">—</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Fila" class="font-tabular">
+                                <strong>#{{ fila.numero_fila }}</strong>
+                            </td>
+                            <td data-label="Receptor y CUIT / CUIL">
+                                <strong class="fd-break">{{ fila.nombre_receptor|default:"—" }}</strong>
+                                {% if fila.cuit_receptor %}
+                                <span class="fac-lote-sub font-mono nowrap">CUIT / CUIL {{ fila.cuit_receptor|cuit }}</span>
+                                {% endif %}
+                                {% if fila.condicion_iva_etiqueta %}
+                                <span class="fac-lote-sub fd-break">{{ fila.condicion_iva_etiqueta }}</span>
+                                {% endif %}
+                                {% if fila.email_envio_factura %}
+                                <span class="fac-lote-sub fd-break">{{ fila.email_envio_factura }}</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Concepto y clasificación">
+                                <span class="fd-break">{{ fila.detalle_factura|default:"—" }}</span>
+                                {% if fila.producto_servicio_etiqueta or fila.centro_costo_etiqueta %}
+                                <span class="fac-lote-sub fd-break">
+                                    {{ fila.producto_servicio_etiqueta|default:"Sin producto" }}
+                                    {% if fila.centro_costo_etiqueta %} · {{ fila.centro_costo_etiqueta }}{% endif %}
+                                </span>
+                                {% endif %}
+                                {% if fila.modalidad_cobro_etiqueta %}
+                                <span class="fac-lote-sub fd-break">{{ fila.modalidad_cobro_etiqueta }}</span>
+                                {% endif %}
+                                {% if fila.nombre_solicitante %}
+                                <span class="fac-lote-sub fd-break">Solicitante: {{ fila.nombre_solicitante }}</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Importe" class="fac-lote-td-right font-tabular">
+                                {% if fila.importe_factura is not None %}
+                                <strong class="nowrap">{{ fila.importe_factura|ars }}</strong>
+                                {% elif fila.importe_raw %}
+                                <span class="fd-break">{{ fila.importe_raw }}</span>
+                                {% else %}
+                                <span class="fd-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Estado y observaciones">
+                                {% if fila.clasificacion == "LISTA" %}
+                                <span class="badge badge-success">Lista</span>
+                                {% elif fila.clasificacion == "ADVERTENCIA" %}
+                                <span class="badge badge-warning">Con advertencia</span>
+                                {% else %}
+                                <span class="badge badge-error">Bloqueada</span>
+                                {% endif %}
+
+                                {% if fila.errores %}
+                                <ul class="fac-lote-diag-list fac-lote-diag-list--error">
+                                    {% for err in fila.errores %}
+                                    <li>{{ err }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
+
+                                {% if fila.advertencias %}
+                                <ul class="fac-lote-diag-list fac-lote-diag-list--warn">
+                                    {% for adv in fila.advertencias %}
+                                    <li>{{ adv }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if previsualizacion.cantidad_seleccionables > 0 %}
+            <p class="fac-field-help">Al confirmar, cada fila seleccionada se presenta a tu nombre sin comprobante de pago inicial. Las filas bloqueadas no se importan.</p>
+            {% else %}
+            <p class="fac-field-help">Ninguna fila está habilitada para importar. Corregí los errores indicados en tu planilla y volvé a subirla.</p>
+            {% endif %}
+
+            <div class="fac-form-actions">
+                {% if previsualizacion.cantidad_seleccionables > 0 %}
+                <button type="submit" class="btn btn-primary">Confirmar e importar solicitudes</button>
+                {% endif %}
+                <a class="btn btn-secondary" href="{% url 'facturacion:importar' %}">Subir otra planilla</a>
+                <a class="btn btn-ghost" href="{{ url_volver }}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+
+    {% else %}
+    <div class="fac-step-bar">
+        <span class="fac-step-pill font-tabular">Paso 1 de 3</span>
+    </div>
+
+    <section class="card fac-lote-card" aria-labelledby="titulo-cargar-planilla">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-cargar-planilla" class="fd-h2">Subir planilla de solicitudes</h2>
+                <p class="fd-sub">Descargá la plantilla modelo, completá tus filas y subila para ver la vista previa antes de confirmar.</p>
+            </div>
+        </div>
+
+        <div class="fac-imp-plantillas">
+            <div class="fac-imp-plantillas-copy">
+                <strong>Plantilla modelo con catálogos vigentes</strong>
+                <p>El archivo Excel incluye una hoja de referencia con todas las opciones activas de IVA, producto o servicio, centro de costo y medio o cuenta.</p>
+            </div>
+            <div class="fac-imp-plantillas-actions">
+                <a class="btn btn-secondary" href="{% url 'facturacion:importar_plantilla' formato='xlsx' %}">
+                    <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    Plantilla Excel (.xlsx)
+                </a>
+                <a class="btn btn-secondary" href="{% url 'facturacion:importar_plantilla' formato='csv' %}">
+                    <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    Plantilla CSV (.csv)
+                </a>
+            </div>
+        </div>
+
+        <form method="post" action="{% url 'facturacion:importar' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="previsualizar">
+
+            <div class="form-group fac-conc-csv-file fac-imp-file-group">
+                <label for="id_archivo_planilla">Archivo de planilla (.xlsx o .csv)</label>
+                <input
+                    type="file"
+                    id="id_archivo_planilla"
+                    name="archivo"
+                    accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                    required
+                    data-max-bytes="{{ max_bytes }}"
+                    data-error-peso="El archivo supera el límite de {{ max_mb }} MiB."
+                    aria-describedby="id_archivo_planilla_help{% if errores_campos.archivo %} id_archivo_planilla_error{% endif %}"
+                    {% if errores_campos.archivo %}aria-invalid="true"{% endif %}
+                >
+                <small id="id_archivo_planilla_help">
+                    Admite hasta <span class="font-tabular">{{ max_filas }}</span> filas y <span class="font-tabular">{{ max_mb }} MiB</span>.
+                    Las columnas <code>observaciones</code> y <code>nombre_solicitante</code> son opcionales{% if nombre_solicitante_default %} (si queda vacío, se usa «{{ nombre_solicitante_default }}»){% endif %}.
+                </small>
+                {% if errores_campos.archivo %}
+                <div id="id_archivo_planilla_error" class="fac-field-error" role="alert">{{ errores_campos.archivo|join:" " }}</div>
+                {% endif %}
+            </div>
+
+            <p class="fac-field-help">No se admiten fórmulas en las celdas. El CUIT / CUIL debe tener 11 dígitos válidos (con o sin guiones) y el importe al menos $ 0,01.</p>
+
+            <div class="fac-form-actions">
+                <button type="submit" class="btn btn-primary">Analizar y previsualizar</button>
+                <a class="btn btn-ghost" href="{{ url_volver }}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
