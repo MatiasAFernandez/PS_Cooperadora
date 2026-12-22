@@ -252,7 +252,7 @@ class VerificarCobroView(FacturacionView):
                 "respaldo": respaldo
                 if has_capability(self.actor, "documentos.consultar_metadatos")
                 else None,
-                "puede_descargar": has_capability(self.actor, "documentos.descargar"),
+                "puede_descargar": has_capability(self.actor, "documentos.recuperar_contenido"),
                 "supera_importe_solicitado": cobro.importe > solicitud.importe_factura,
                 "supera_neto": importes["hay_factura"]
                 and importes["confirmado"] + cobro.importe > importes["neto"],

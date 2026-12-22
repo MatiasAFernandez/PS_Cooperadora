@@ -676,23 +676,14 @@ def test_declaracion_inicial_no_se_ignora_al_anular(escenario, datos):
             modalidad_cobro="BNA_COMUN",
             fecha_operacion_declarada="2026-10-22",
             numero_operacion_declarado="DECLARADA",
+            importe_operacion_declarado="1.00",
         ),
         archivo_comprobante=pdf(),
         token_presentacion=emitir_token(escenario.actores["a"]),
     )
-    with pytest.raises(ValidationError, match="declarada"):
+    c = CobroExterno.objects.get(solicitud=solicitud)
+    with pytest.raises(ValidationError, match="pendientes"):
         resolver(escenario, solicitud, "anular")
-    c = registrar_cobro(
-        actor=operador(escenario),
-        numero=solicitud.pk,
-        datos=dict(
-            medio="BNA_COMUN",
-            numero_operacion="DECLARADA",
-            fecha_operacion="2026-10-22",
-            importe="1.00",
-            documento=str(solicitud.documento_comprobante_inicial_id),
-        ),
-    )
     verificar_cobro(
         actor=operador(escenario),
         numero=solicitud.pk,
@@ -715,21 +706,12 @@ def test_correccion_con_archivo_continua_serie_reemplazada_por_operador(escenari
             modalidad_cobro="BNA_COMUN",
             fecha_operacion_declarada="2026-10-22",
             numero_operacion_declarado="INICIAL",
+            importe_operacion_declarado="1.00",
         ),
         archivo_comprobante=pdf(),
         token_presentacion=emitir_token(escenario.actores["a"]),
     )
-    c = registrar_cobro(
-        actor=operador(escenario),
-        numero=solicitud.pk,
-        datos=dict(
-            medio="BNA_COMUN",
-            numero_operacion="INICIAL",
-            fecha_operacion="2026-10-22",
-            importe="1.00",
-            documento=str(solicitud.documento_comprobante_inicial_id),
-        ),
-    )
+    c = CobroExterno.objects.get(solicitud=solicitud)
     anterior = solicitud.documento_comprobante_inicial
     actualizar_respaldo(
         actor=operador(escenario),
@@ -755,13 +737,19 @@ def test_correccion_con_archivo_continua_serie_reemplazada_por_operador(escenari
             modalidad_cobro="BNA_COMUN",
             fecha_operacion_declarada="2026-10-22",
             numero_operacion_declarado="INICIAL",
+            importe_operacion_declarado="1.00",
         ),
         version_esperada=2,
         archivo_comprobante=pdf(),
     )
     assert corregida.documento_comprobante_inicial.version == 3
     assert corregida.documento_comprobante_inicial.serie == anterior.serie
+    c.refresh_from_db()
+    assert c.sustituido is True
     assert c.documento_id == anterior.pk and respaldo_actual(c).version == 2
+    sucesor = CobroExterno.objects.get(solicitud=corregida)
+    assert sucesor.reemplaza_id == c.pk
+    assert sucesor.documento_id == corregida.documento_comprobante_inicial_id
 
 
 def test_diagnostico_y_actualizacion_no_filtran_metadatos_al_lector(escenario, solicitud):

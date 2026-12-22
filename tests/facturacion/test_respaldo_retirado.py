@@ -73,20 +73,30 @@ def _habilitar_operador_http(e):
     return actor_para_usuario(e.usuarios["o"])
 
 
-def _datos_pago(datos, *, operacion="OP-INICIAL-1", medio="BNA_COMUN"):
+def _datos_pago(datos, *, operacion="OP-INICIAL-1", medio="BNA_COMUN", importe="100.25"):
     return dict(
         datos,
         presento_comprobante_pago=True,
         modalidad_cobro=medio,
         fecha_operacion_declarada="2026-10-22",
         numero_operacion_declarado=operacion,
+        importe_operacion_declarado=importe,
     )
 
 
-def _presentar_con_inicial(e, datos, *, operacion="OP-INICIAL-1", archivo=None):
+def _presentar_con_inicial(e, datos, *, operacion="OP-INICIAL-1", archivo=None, importe="100.25"):
     return presentar_solicitud_facturacion(
         actor=e.actores["a"],
-        datos=_datos_pago(datos, operacion=operacion),
+        datos=_datos_pago(datos, operacion=operacion, importe=importe),
+        archivo_comprobante=archivo or png(),
+        token_presentacion=emitir_token(e.actores["a"]),
+    )
+
+
+def _presentar_con_respaldo_sin_cobro(e, datos, *, archivo=None):
+    return presentar_solicitud_facturacion(
+        actor=e.actores["a"],
+        datos=dict(datos, presento_comprobante_pago=False),
         archivo_comprobante=archivo or png(),
         token_presentacion=emitir_token(e.actores["a"]),
     )
@@ -265,7 +275,7 @@ def test_f01_revision_directa_get_solo_lectura_y_post_409_incluso_con_formulario
 def test_f01_cobros_nuevo_rechaza_retirado_reemplazado_actualizado_y_carrera(escenario, datos):
     e = escenario
     op = _habilitar_operador_http(e)
-    solicitud = _presentar_con_inicial(e, datos)
+    solicitud = _presentar_con_respaldo_sin_cobro(e, datos)
     doc1 = solicitud.documento_comprobante_inicial
     url_cobro = reverse("facturacion:registrar_cobro", args=[solicitud.pk])
 
@@ -295,19 +305,9 @@ def test_f01_cobros_nuevo_rechaza_retirado_reemplazado_actualizado_y_carrera(esc
     assert not CobroExterno.objects.filter(solicitud=solicitud).exists()
 
     # respaldos_cobro también excluye versiones reemplazadas y usadas en ActualizacionRespaldo.
-    s2 = _presentar_con_inicial(e, datos, operacion="OP-S2")
+    s2 = _presentar_con_inicial(e, datos, operacion="OP-S2", importe="40.00")
     v1 = s2.documento_comprobante_inicial
-    cobro_s2 = registrar_cobro(
-        actor=op,
-        numero=s2.pk,
-        datos={
-            "medio": "BNA_COMUN",
-            "numero_operacion": "OP-S2",
-            "fecha_operacion": "2026-10-22",
-            "importe": "40.00",
-            "documento": str(v1.pk),
-        },
-    )
+    cobro_s2 = CobroExterno.objects.get(solicitud=s2)
     act = actualizar_respaldo(
         actor=op,
         numero=s2.pk,
@@ -345,7 +345,7 @@ def test_b1_serie_compartida_retirado_excluido_de_sucesores_actualizar_y_corregi
 ):
     e = escenario
     op = _habilitar_operador_http(e)
-    solicitud = _presentar_con_inicial(e, datos, operacion="OP-SERIE-1")
+    solicitud = _presentar_con_respaldo_sin_cobro(e, datos)
     doc1 = solicitud.documento_comprobante_inicial
 
     c1 = registrar_cobro(
@@ -376,7 +376,7 @@ def test_b1_serie_compartida_retirado_excluido_de_sucesores_actualizar_y_corregi
     solicitud = corregir_solicitud_facturacion(
         actor=e.actores["a"],
         numero_publico=solicitud.pk,
-        datos=_datos_pago(datos, operacion="OP-SERIE-1"),
+        datos=dict(datos, presento_comprobante_pago=False),
         version_esperada=solicitud.version_concurrencia,
         archivo_comprobante=png("v3_inicial.png"),
     )
@@ -551,7 +551,7 @@ def test_b1_corregir_cobro_rectificado_no_clona_documento_retirado_y_preserva_va
     op = _habilitar_operador_http(e)
 
     # 1) Comprobante inicial vinculado a cobro vigente -> retiro -> confirmación -> rectificación.
-    solicitud = _presentar_con_inicial(e, datos, operacion="OP-CLON-1")
+    solicitud = _presentar_con_respaldo_sin_cobro(e, datos)
     doc1 = solicitud.documento_comprobante_inicial
     c1 = registrar_cobro(
         actor=op,
@@ -665,19 +665,9 @@ def test_b1_corregir_cobro_rectificado_no_clona_documento_retirado_y_preserva_va
     assert documento_retirado_sin_uso(solicitud, c2.documento, refrescar=True) is False
 
     # 6) Cobro rectificado cuyo documento NUNCA fue retirado -> corrección sin archivo funciona.
-    s_val = _presentar_con_inicial(e, datos, operacion="OP-NO-RETIRADO")
+    s_val = _presentar_con_inicial(e, datos, operacion="OP-NO-RETIRADO", importe="60.00")
     doc_val = s_val.documento_comprobante_inicial
-    c_val = registrar_cobro(
-        actor=op,
-        numero=s_val.pk,
-        datos={
-            "medio": "BNA_COMUN",
-            "numero_operacion": "OP-NO-RETIRADO",
-            "fecha_operacion": "2026-10-22",
-            "importe": "60.00",
-            "documento": str(doc_val.pk),
-        },
-    )
+    c_val = CobroExterno.objects.get(solicitud=s_val)
     aceptar(e, doc_val)
     verificar_cobro(actor=op, numero=s_val.pk, cobro_id=c_val.pk, datos={"resultado": "CONFIRMADO"})
     rectificar_cobro(actor=op, numero=s_val.pk, cobro_id=c_val.pk, motivo="Fecha incorrecta")
@@ -955,7 +945,7 @@ def test_b3_compatibilidad_historica_snapshots_incompletos_o_invalidos_no_deduce
 ):
     e = escenario
     op = _habilitar_operador_http(e)
-    solicitud = _presentar_con_inicial(e, datos, operacion="OP-HIST-1")
+    solicitud = _presentar_con_respaldo_sin_cobro(e, datos)
     doc1 = solicitud.documento_comprobante_inicial
     # Simulamos eventos históricos con esquemas desconocidos, claves ausentes o IDs inválidos.
     snapshots_ambiguos = [
@@ -1087,17 +1077,7 @@ def test_b3_casos_borde_adicionales_reemplazos_aceptado_compartido_rectificado_y
     # Cierre administrativo con doc2 retirado sin uso: no bloquea el cierre.
     f = factura(e, s, numero="9001")
     aceptar(e, f.documento)
-    c_final = registrar_cobro(
-        actor=op,
-        numero=s.pk,
-        datos={
-            "medio": "BNA_COMUN",
-            "numero_operacion": "OP-BORDE-A2",
-            "fecha_operacion": "2026-10-22",
-            "importe": "100.25",
-            "documento": str(doc3.pk),
-        },
-    )
+    c_final = CobroExterno.objects.get(solicitud=s)
     aceptar(e, doc3)
     verificar_cobro(
         actor=op, numero=s.pk, cobro_id=c_final.pk, datos={"resultado": "CONFIRMADO"}
@@ -1107,7 +1087,7 @@ def test_b3_casos_borde_adicionales_reemplazos_aceptado_compartido_rectificado_y
     assert s.estado == "CERRADA"
 
     # B) Documento retirado que YA respalda un cobro vigente + posterior rectificación.
-    s_comp = _presentar_con_inicial(e, datos, operacion="OP-COMP-VIG")
+    s_comp = _presentar_con_respaldo_sin_cobro(e, datos)
     doc_comp = s_comp.documento_comprobante_inicial
     cobro_vig = registrar_cobro(
         actor=op,
@@ -1143,19 +1123,9 @@ def test_b3_casos_borde_adicionales_reemplazos_aceptado_compartido_rectificado_y
         )
 
     # C) Cobro rectificado sobre documento NUNCA retirado -> fuera de respaldos_retirados_sin_uso.
-    s_rect = _presentar_con_inicial(e, datos, operacion="OP-SOLO-RECT")
+    s_rect = _presentar_con_inicial(e, datos, operacion="OP-SOLO-RECT", importe="50.00")
     doc_rect = s_rect.documento_comprobante_inicial
-    c_rect = registrar_cobro(
-        actor=op,
-        numero=s_rect.pk,
-        datos={
-            "medio": "BNA_COMUN",
-            "numero_operacion": "OP-SOLO-RECT",
-            "fecha_operacion": "2026-10-22",
-            "importe": "50.00",
-            "documento": str(doc_rect.pk),
-        },
-    )
+    c_rect = CobroExterno.objects.get(solicitud=s_rect)
     aceptar(e, doc_rect)
     verificar_cobro(
         actor=op, numero=s_rect.pk, cobro_id=c_rect.pk, datos={"resultado": "CONFIRMADO"}
@@ -1251,7 +1221,7 @@ def test_b3_revalidacion_transaccional_ignora_relaciones_cacheadas_obsoletas(esc
         )
 
     # Carrera concurrente equivalente entre retiro explícito y registrar_cobro reutilizando doc.
-    s_race2 = _presentar_con_inicial(e, datos, operacion="OP-RACE-2")
+    s_race2 = _presentar_con_respaldo_sin_cobro(e, datos)
     doc_race2 = s_race2.documento_comprobante_inicial
     s_race2 = _observar(e, s_race2)
     version_obs2 = s_race2.version_concurrencia

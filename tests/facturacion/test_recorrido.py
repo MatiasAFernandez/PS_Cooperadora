@@ -124,6 +124,7 @@ def test_d01_documentos_y_reemplazo_conservan_version_anterior(escenario, datos)
         modalidad_cobro="BNA_COMUN",
         fecha_operacion_declarada="2026-10-12",
         numero_operacion_declarado="FICTICIA-1",
+        importe_operacion_declarado="100.25",
     )
     with pytest.raises(ValidationError):
         presentar(e, datos)
@@ -169,11 +170,18 @@ def test_http_si_exige_los_tres_datos_y_permite_conservar_comprobante(escenario,
     respuesta = c.post(url, dict(pago, token_presentacion=token))
     assert respuesta.status_code == 400
     assert set(respuesta.context["form"].errors) == {
-        "fecha_operacion_declarada", "numero_operacion_declarado", "archivo_comprobante",
+        "modalidad_cobro",
+        "fecha_operacion_declarada",
+        "numero_operacion_declarado",
+        "importe_operacion_declarado",
+        "archivo_comprobante",
     }
     assert not SolicitudFacturacion.objects.exists()
     pago.update(
-        fecha_operacion_declarada="2026-10-12", numero_operacion_declarado="FICTICIA-1"
+        modalidad_cobro="BNA_COMUN",
+        fecha_operacion_declarada="2026-10-12",
+        numero_operacion_declarado="FICTICIA-1",
+        importe_operacion_declarado="100.25",
     )
     respuesta = c.post(url, dict(pago, token_presentacion=token, archivo_comprobante=pdf()))
     assert respuesta.status_code == 302

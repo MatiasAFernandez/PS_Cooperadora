@@ -28,6 +28,7 @@ def test_pdf_divide_la_fila_del_detalle_y_numera_cada_pagina(datos, monkeypatch)
         fecha_presentacion=datetime(2026, 12, 9, 12, tzinfo=UTC),
         fecha_operacion_declarada=None,
         numero_operacion_declarado="",
+        importe_operacion_declarado=None,
     )
 
     # La ficha usa un flujo de contenido por página. Sin comprimir se puede leer el texto.

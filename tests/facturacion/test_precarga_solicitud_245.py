@@ -169,9 +169,11 @@ def test_corregir_conserva_nombre_y_fecha_observada_sin_pisar_con_cuenta_ni_hoy(
         datos={
             **datos,
             "presento_comprobante_pago": True,
+            "modalidad_cobro": "BNA_COMUN",
             "nombre_solicitante": "Nombre Original De Solicitud",
             "fecha_operacion_declarada": "2026-10-15",
             "numero_operacion_declarado": "OP-999",
+            "importe_operacion_declarado": "100.25",
         },
         token_presentacion=emitir_token(escenario.actores["a"]),
         archivo_comprobante=_pdf(),
@@ -198,9 +200,11 @@ def test_corregir_conserva_nombre_y_fecha_observada_sin_pisar_con_cuenta_ni_hoy(
         data={
             **datos,
             "presento_comprobante_pago": "True",
+            "modalidad_cobro": "BNA_COMUN",
             "nombre_solicitante": "Nombre Corregido Por Usuario",
             "fecha_operacion_declarada": "2026-10-18",
             "numero_operacion_declarado": "",
+            "importe_operacion_declarado": "100,25",
             "version_esperada": str(solicitud.version_concurrencia),
         },
     )

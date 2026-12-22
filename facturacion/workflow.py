@@ -9,8 +9,10 @@ from uuid import UUID
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.validators import validate_email
 from django.db import IntegrityError
+from django.db.models import Q
 from django.utils import timezone
 
 from comunes.models import Circuito, TramiteBase
@@ -22,8 +24,8 @@ from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, regi
 from identidad.services import Actor, has_capability
 
 from .forms import SolicitudFacturacionForm
+from .models import CobroExterno, EventoFacturacion, SolicitudFacturacion
 from .models import EstadoSolicitudFacturacion as Estado
-from .models import EventoFacturacion, SolicitudFacturacion
 from .mora import motivo_bloqueo_por_mora, observar_mora_facturacion
 from .permissions import ObjetoNoVisibleError, filtrar_solicitudes_visibles, verificar_accion
 from .services import crear_solicitud_tecnica
@@ -43,6 +45,7 @@ DATOS_MODELO = (
     "observaciones",
     "fecha_operacion_declarada",
     "numero_operacion_declarado",
+    "importe_operacion_declarado",
 )
 
 
@@ -83,6 +86,10 @@ def _datos(datos, archivo, documento_actual=False, archivos_adicionales=None, tr
     # Form valida tipos/longitudes/catálogos también al invocar el servicio en Python.
     if isinstance(datos.get("importe_factura"), float | bool):
         raise ValidationError({"importe_factura": ["Usá un importe decimal exacto."]})
+    if isinstance(datos.get("importe_operacion_declarado"), float | bool):
+        raise ValidationError(
+            {"importe_operacion_declarado": ["Usá un importe decimal exacto."]}
+        )
     archivos = archivos_adicionales.copy() if archivos_adicionales is not None else {}
     if archivo is not None:
         archivos["archivo_comprobante"] = archivo
@@ -200,6 +207,93 @@ def _adjuntar(solicitud, actor, limpio, archivo, escrituras):
             )
 
 
+def _procedencia_cobro(actor):
+    return (
+        "INTERNO_COOPERADORA"
+        if has_capability(actor, "facturacion.registrar_cobro")
+        else "SOLICITANTE"
+    )
+
+
+def _exigir_operacion_cobro_disponible(medio, numero_operacion, *, excluir_pk=None):
+    consulta = CobroExterno.objects.filter(medio=medio, numero_operacion=numero_operacion)
+    if excluir_pk is not None:
+        consulta = consulta.exclude(pk=excluir_pk)
+    if consulta.exists():
+        raise ValidationError(
+            {"numero_operacion_declarado": ["Esa operación de cobro ya está registrada."]}
+        )
+
+
+def _crear_cobro_declarado(solicitud, actor, *, reemplaza=None, motivo_correccion=""):
+    return CobroExterno.objects.create(
+        solicitud=solicitud,
+        medio=solicitud.modalidad_cobro,
+        numero_operacion=solicitud.numero_operacion_declarado.strip(),
+        fecha_operacion=solicitud.fecha_operacion_declarada,
+        importe=solicitud.importe_operacion_declarado,
+        documento=solicitud.documento_comprobante_inicial,
+        actor_id=actor.subject_id,
+        procedencia=_procedencia_cobro(actor),
+        reemplaza=reemplaza,
+        motivo_correccion=motivo_correccion,
+    )
+
+
+def _cobro_declaracion_inicial(solicitud, prev_doc):
+    if prev_doc is None:
+        return None
+    cobro_id = (
+        CobroExterno.objects.filter(solicitud=solicitud)
+        .filter(
+            Q(documento_id=prev_doc.pk)
+            | Q(documento__serie=prev_doc.serie)
+            | Q(actualizaciones_respaldo__nuevo__serie=prev_doc.serie)
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if cobro_id is None:
+        return None
+    return CobroExterno.objects.select_for_update().filter(pk=cobro_id).first()
+
+
+def _copiar_respaldo_cobro(solicitud, actor, cobro_inicial, escrituras):
+    from documentos.models import Documento
+
+    from .seguimiento import respaldo_actual
+
+    fuente = respaldo_actual(cobro_inicial, refrescar=True)
+    documentos.bloquear_serie(fuente)
+    ultima_version = Documento.objects.filter(serie=fuente.serie).latest("version")
+    with documentos.almacenamiento().open(fuente.archivo, "rb") as origen:
+        copia = SimpleUploadedFile(fuente.nombre_original, origen.read(), fuente.formato)
+    procedencia = (
+        "EXTERNO_BANCO"
+        if has_capability(actor, "facturacion.consultar_todas")
+        else "SOLICITANTE"
+    )
+    return documentos.incorporar(
+        actor=actor,
+        referencia=str(solicitud.tramite_base.referencia),
+        archivo=copia,
+        tipo="COMPROBANTE_COBRO",
+        procedencia=procedencia,
+        reemplaza_id=ultima_version.pk,
+        _escrituras=escrituras,
+    )
+
+
+def _traducir_colision_cobro(exc):
+    causa = exc.__cause__
+    constraint = getattr(getattr(causa, "diag", None), "constraint_name", None)
+    if getattr(causa, "sqlstate", None) == "23505" and constraint == "uq_cobro_operacion_global":
+        raise ValidationError(
+            {"numero_operacion_declarado": ["Esa operación de cobro ya está registrada."]}
+        ) from exc
+
+
 def presentar_solicitud_facturacion(
     *, actor, datos, token_presentacion, archivo_comprobante=None, archivos_adicionales=None
 ):
@@ -218,6 +312,10 @@ def presentar_solicitud_facturacion(
             permiso = exigir_presentacion_habilitada(actor, Circuito.FACTURACION)
             if motivo := motivo_bloqueo_por_mora(actor.subject_id, permiso):
                 raise MoraFacturacionError(permiso.mensaje_bloqueo_automatico(motivo))
+            if limpio["presento_comprobante_pago"]:
+                _exigir_operacion_cobro_disponible(
+                    limpio["modalidad_cobro"], limpio["numero_operacion_declarado"].strip()
+                )
             solicitud = crear_solicitud_tecnica(actor=actor)
             solicitud.clave_idempotencia = clave
             solicitud.save(update_fields=["clave_idempotencia"])
@@ -232,6 +330,8 @@ def presentar_solicitud_facturacion(
             guardar_respuesta(actor=actor, tramite=solicitud.tramite_base,
                               form=formulario, escrituras=escrituras)
             evento = _evento(solicitud, actor, "PRESENTACION")
+            if solicitud.presento_comprobante_pago:
+                _crear_cobro_declarado(solicitud, actor)
             from avisos.models import TipoAviso
             from avisos.services import programar_aviso_facturacion
 
@@ -251,6 +351,7 @@ def presentar_solicitud_facturacion(
             == "uq_facturacion_clave_idempotencia"
         ):
             raise PresentacionDuplicadaError("Esta presentación ya fue registrada.") from exc
+        _traducir_colision_cobro(exc)
         raise
     return solicitud
 
@@ -320,31 +421,139 @@ def corregir_solicitud_facturacion(
 ):
     if not isinstance(actor, Actor):
         raise PermissionDenied
-    with operacion_documental() as escrituras:
-        solicitud = _bloquear(actor, numero_publico, "corregir", version_esperada)
-        limpio, archivo, formulario = _datos(
-            datos, archivo_comprobante, bool(solicitud.documento_comprobante_inicial_id),
-            archivos_adicionales=archivos_adicionales, tramite=solicitud.tramite_base,
-        )
-        if not isinstance(nota_correccion, str):
-            raise ValidationError("La nota de corrección debe ser texto.")
-        antes = _serializar(solicitud)
-        observacion = solicitud.observacion_vigente
-        _asignar(solicitud, limpio)
-        _adjuntar(solicitud, actor, limpio, archivo, escrituras)
-        solicitud.tramite_base.save(update_fields=["centro_costo_codigo"])
-        solicitud.estado = Estado.PRESENTADA
-        solicitud.observacion_vigente = ""
-        solicitud.version_concurrencia += 1
-        _validar_modelo(solicitud)
-        solicitud.save()
-        guardar_respuesta(actor=actor, tramite=solicitud.tramite_base,
-                          form=formulario, escrituras=escrituras)
-        evento = _evento(
-            solicitud, actor, "CORRECCION", antes, observacion, nota_correccion.strip(),
-        )
-        from avisos.models import TipoAviso
-        from avisos.services import programar_aviso_facturacion
+    try:
+        with operacion_documental() as escrituras:
+            solicitud = _bloquear(actor, numero_publico, "corregir", version_esperada)
+            limpio, archivo, formulario = _datos(
+                datos,
+                archivo_comprobante,
+                bool(solicitud.documento_comprobante_inicial_id),
+                archivos_adicionales=archivos_adicionales,
+                tramite=solicitud.tramite_base,
+            )
+            if not isinstance(nota_correccion, str):
+                raise ValidationError("La nota de corrección debe ser texto.")
+            antes = _serializar(solicitud)
+            observacion = solicitud.observacion_vigente
+            prev_doc = solicitud.documento_comprobante_inicial
+            cobro_inicial = (
+                _cobro_declaracion_inicial(solicitud, prev_doc)
+                if solicitud.presento_comprobante_pago
+                else None
+            )
+            accion_cobro = None
 
-        programar_aviso_facturacion(TipoAviso.SOLICITUD_FACTURACION_CORREGIDA, evento.pk)
+            if cobro_inicial is None:
+                if limpio["presento_comprobante_pago"]:
+                    _exigir_operacion_cobro_disponible(
+                        limpio["modalidad_cobro"],
+                        limpio["numero_operacion_declarado"].strip(),
+                    )
+                    accion_cobro = "crear"
+                _asignar(solicitud, limpio)
+                _adjuntar(solicitud, actor, limpio, archivo, escrituras)
+            elif limpio["presento_comprobante_pago"]:
+                numero_op = limpio["numero_operacion_declarado"].strip()
+                cambio_datos = (
+                    cobro_inicial.medio != limpio["modalidad_cobro"]
+                    or cobro_inicial.numero_operacion != numero_op
+                    or cobro_inicial.fecha_operacion != limpio["fecha_operacion_declarada"]
+                    or cobro_inicial.importe != limpio["importe_operacion_declarado"]
+                )
+                cambio_archivo = archivo is not None
+                if cambio_datos or cambio_archivo:
+                    if cobro_inicial.resultado == "CONFIRMADO":
+                        raise ValidationError(
+                            "No podés modificar los datos ni el comprobante de un pago ya "
+                            "confirmado. Pedí a Cooperadora que rectifique el cobro."
+                        )
+                    procedencia = _procedencia_cobro(actor)
+                    if procedencia == "SOLICITANTE" and (
+                        cobro_inicial.cobro_original.actor_id != actor.subject_id
+                        or cobro_inicial.cobro_original.procedencia != "SOLICITANTE"
+                    ):
+                        raise ValidationError(
+                            "Este cobro fue registrado por Cooperadora y no puede modificarse "
+                            "desde la corrección de la solicitud."
+                        )
+                    _exigir_operacion_cobro_disponible(
+                        limpio["modalidad_cobro"], numero_op, excluir_pk=cobro_inicial.pk
+                    )
+                    _asignar(solicitud, limpio)
+                    if cambio_archivo:
+                        _adjuntar(solicitud, actor, limpio, archivo, escrituras)
+                    else:
+                        solicitud.documento_comprobante_inicial = _copiar_respaldo_cobro(
+                            solicitud, actor, cobro_inicial, escrituras
+                        )
+                    accion_cobro = "sustituir"
+                else:
+                    _asignar(solicitud, limpio)
+                    _adjuntar(solicitud, actor, limpio, archivo, escrituras)
+            else:
+                if not limpio["retirar_comprobante"]:
+                    raise ValidationError(
+                        {
+                            "retirar_comprobante": [
+                                "Si ya no declarás un pago inicial, marcá retirar el documento "
+                                "de respaldo vigente."
+                            ]
+                        }
+                    )
+                if cobro_inicial.resultado != "PENDIENTE":
+                    raise ValidationError(
+                        "No podés retirar el pago inicial porque ya fue verificado por Cooperadora."
+                    )
+                if prev_doc is None or cobro_inicial.documento_id != prev_doc.pk:
+                    raise ValidationError(
+                        "El cobro asociado fue corregido en forma independiente y no puede "
+                        "retirarse desde la solicitud."
+                    )
+                _asignar(solicitud, limpio)
+                solicitud.documento_comprobante_inicial = None
+                solicitud.fecha_operacion_declarada = None
+                solicitud.numero_operacion_declarado = ""
+                solicitud.importe_operacion_declarado = None
+                accion_cobro = "retirar"
+
+            solicitud.tramite_base.save(update_fields=["centro_costo_codigo"])
+            solicitud.estado = Estado.PRESENTADA
+            solicitud.observacion_vigente = ""
+            solicitud.version_concurrencia += 1
+            _validar_modelo(solicitud)
+            solicitud.save()
+            guardar_respuesta(
+                actor=actor,
+                tramite=solicitud.tramite_base,
+                form=formulario,
+                escrituras=escrituras,
+            )
+            evento = _evento(
+                solicitud, actor, "CORRECCION", antes, observacion, nota_correccion.strip(),
+            )
+            if accion_cobro == "crear":
+                _crear_cobro_declarado(solicitud, actor)
+            elif accion_cobro == "sustituir":
+                CobroExterno.objects.filter(pk=cobro_inicial.pk).update(sustituido=True)
+                motivo_cobro = (
+                    nota_correccion.strip()
+                    or "Actualización de pago declarado al corregir la solicitud observada."
+                )[:2000]
+                _crear_cobro_declarado(
+                    solicitud,
+                    actor,
+                    reemplaza=cobro_inicial,
+                    motivo_correccion=motivo_cobro,
+                )
+            elif accion_cobro == "retirar":
+                CobroExterno.objects.filter(pk=cobro_inicial.pk).update(
+                    sustituido=True, retirado=True
+                )
+            from avisos.models import TipoAviso
+            from avisos.services import programar_aviso_facturacion
+
+            programar_aviso_facturacion(TipoAviso.SOLICITUD_FACTURACION_CORREGIDA, evento.pk)
+    except IntegrityError as exc:
+        _traducir_colision_cobro(exc)
+        raise
     return solicitud

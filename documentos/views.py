@@ -201,7 +201,7 @@ def documento_revision(request, documento_id: int):
                 )
         cobros_revision = []
         if base.circuito == Circuito.FACTURACION and documento.tipo == "COMPROBANTE_COBRO":
-            cobros = CobroExterno.todos.filter(solicitud=solicitud).filter(
+            cobros = CobroExterno.todos.filter(solicitud=solicitud, retirado=False).filter(
                 Q(documento=documento) | Q(actualizaciones_respaldo__nuevo=documento)
             ).distinct()
             medios = dict(ModalidadCobro.choices)

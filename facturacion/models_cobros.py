@@ -17,6 +17,7 @@ class CobroVigenteManager(models.Manager):
 
 class CobroExterno(models.Model):
     sustituido = models.BooleanField(default=False, editable=False)
+    retirado = models.BooleanField(default=False, editable=False)
     reemplaza = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="correccion"
     )
@@ -59,10 +60,16 @@ class CobroExterno(models.Model):
                 condition=models.Q(procedencia__in=["SOLICITANTE", "INTERNO_COOPERADORA"]),
                 name="ck_cobro_procedencia",
             ),
+            models.CheckConstraint(
+                condition=~models.Q(retirado=True, sustituido=False),
+                name="ck_cobro_retirado_requiere_sustituido",
+            ),
         ]
 
     @property
     def resultado(self):
+        if self.retirado:
+            return "RETIRADO"
         try:
             verificacion = self.verificacion
         except VerificacionCobro.DoesNotExist:
@@ -103,17 +110,24 @@ class CobroExterno(models.Model):
     def como_historial(self, *, numero_cobro=None):
         if numero_cobro is None:
             numero_cobro = self.numero_en_solicitud
+        detalle = (
+            f"Cobro #{numero_cobro}. {ars(self.importe)}. "
+            f"{self.medio}: {self.numero_operacion}."
+        )
+        if self.motivo_correccion:
+            detalle = f"{detalle} {self.motivo_correccion}"
+        if self.retirado:
+            detalle = (
+                f"{detalle} Retirado junto con el comprobante inicial al corregir la solicitud."
+            )
         return EventoHistorialDTO(
             evento_id=self.pk,
             tramite_ref=f"facturacion:{self.solicitud_id}",
             tipo_evento="cobro_corregido" if self.reemplaza_id else "cobro_informado",
             actor_id=str(self.actor_id),
             fecha_hora=self.fecha_registro,
-            estado_resultante="PENDIENTE",
-            motivo_o_detalle=(
-                f"Cobro #{numero_cobro}. {ars(self.importe)}. "
-                f"{self.medio}: {self.numero_operacion}. {self.motivo_correccion}"
-            ),
+            estado_resultante="RETIRADO" if self.retirado else "PENDIENTE",
+            motivo_o_detalle=detalle,
         )
 
 

@@ -38,10 +38,12 @@ def generar_pdf(solicitud, *, numero_visible=None):
     for nombre, campo in SolicitudFacturacionForm.base_fields.items():
         if nombre in {"archivo_comprobante", "retirar_comprobante"}:
             continue
-        valor = getattr(solicitud, nombre)
+        valor = getattr(solicitud, nombre, None)
         if nombre == "presento_comprobante_pago":
             valor = "Sí" if valor else "No"
         elif nombre == "importe_factura":
+            valor = ars(valor)
+        elif nombre == "importe_operacion_declarado" and valor not in (None, ""):
             valor = ars(valor)
         elif hasattr(campo, "choices"):
             valor = dict(campo.choices).get(valor, valor)

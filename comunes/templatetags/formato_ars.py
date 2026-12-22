@@ -24,6 +24,7 @@ _ESTADOS_HISTORIAL = {
     "CONFIRMADO": "Confirmado",
     "RECHAZADO": "Rechazado",
     "RECTIFICADO": "Rectificado",
+    "RETIRADO": "Retirado",
     "ACEPTADO": "Aceptado",
     "OBSERVADO": "Observado",
     "REGISTRADO": "Registrado",
