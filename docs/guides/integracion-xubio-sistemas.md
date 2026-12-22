@@ -1,6 +1,6 @@
 # Manual técnico y operativo de integración con Xubio para Sistemas UTN
 
-- **Estado:** manual operativo vigente sobre la base implementada en `PS_Cooperadora` (carriles manual, Excel/CSV, API sólo lectura y API emisión asistida).
+- **Estado:** manual operativo vigente sobre la base implementada en `PS_Cooperadora` (carriles manual, Excel/CSV, API sólo lectura, emisión asistida por lote e individual y envío de facturas por correo con PDF desde la plataforma).
 - **Audiencia:** equipo de Sistemas UTN FRRe y administración técnica de Asociación Cooperadora.
 - **Referencias relacionadas:**
   - [Preparación histórica y referencias manuales (`preparacion-xubio.md`)](preparacion-xubio.md)
@@ -16,10 +16,10 @@ La integración con Xubio en `PS_Cooperadora` es **opt-in, progresiva y reversib
 
 | Carril | Activación | Rutas principales | Qué resuelve | Dependencia de Xubio API |
 | --- | --- | --- | --- | --- |
-| **0. Referencia manual** | Siempre activo | `/facturacion/<id>/comprobantes/nuevo/` | Registro manual de factura o nota externa (`procedencia=EXTERNO_XUBIO`) con PDF opcional, envío declarado por correo y acuse voluntario del titular. | Ninguna |
+| **0. Referencia manual** | Siempre activo | `/facturacion/<numero>/comprobantes/nuevo/`, `/facturacion/<numero>/comprobantes/<comprobante_id>/envio/`, `/facturacion/<numero>/comprobantes/<comprobante_id>/enviar-correo/` | Registro manual de factura o nota externa (`procedencia=EXTERNO_XUBIO`) con PDF opcional, envío declarado o envío SMTP con PDF desde la plataforma y acuse voluntario del titular. | Ninguna |
 | **1. Sólo Excel + CSV** | `XUBIO_ENABLED=false` (default) | `/facturacion/xubio/`, `/facturacion/xubio/conciliar/`, `/facturacion/importar/` | Exportación anti-duplicado de lotes (`clientes_xubio.xlsx` + `facturas_xubio.xls` + instrucciones) y conciliación masiva por `Factura.csv`. | Ninguna |
-| **2. API sólo lectura** | `XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=false` | `/facturacion/<id>/comprobantes/xubio/`, `/facturacion/xubio/conciliar/`, `/facturacion/<id>/comprobantes/<comprobante_id>/xubio/pdf/` | Consulta y vinculación individual de comprobantes existentes, conciliación masiva API con descarga de PDF privado y reintento idempotente de PDF. | OAuth2 + `GET` únicamente |
-| **3. API emisión asistida** | `XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=true` | `/facturacion/xubio/emitir/`, `/facturacion/xubio/lotes/<lote_id>/reintentar-emision/` | Alta/reutilización de cliente por CUIT, creación de facturas (`tipo=1`), lectura posterior de totales, vinculación y descarga automática de PDF (sin `/solicitarCAE`). | OAuth2 + `GET` + `POST` acotado |
+| **2. API sólo lectura** | `XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=false` | `/facturacion/<numero>/comprobantes/xubio/`, `/facturacion/xubio/conciliar/`, `/facturacion/<numero>/comprobantes/<comprobante_id>/xubio/pdf/` | Consulta y vinculación individual de comprobantes existentes, conciliación masiva API con descarga de PDF privado y reintento idempotente de PDF. | OAuth2 + `GET` únicamente |
+| **3. API emisión asistida** | `XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=true` | `/facturacion/xubio/emitir/`, `/facturacion/xubio/lotes/<lote_id>/reintentar-emision/`, `/facturacion/<numero>/comprobantes/xubio/emitir/` | Alta/reutilización de cliente por CUIT, creación de facturas (`tipo=1`) en lote o de forma individual, lectura posterior de totales, vinculación, descarga automática de PDF (sin `/solicitarCAE`) y envío opt-in por correo. | OAuth2 + `GET` + `POST` acotado |
 
 ### Carril 0 — Referencia manual (respaldo permanente)
 
@@ -46,14 +46,32 @@ Agrega lectura HTTPS segura contra Xubio API 1.1 (`facturacion/integraciones/xub
 
 ### Carril 3 — API emisión asistida (`XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=true`)
 
-Habilita desde el Centro de Lotes (`/facturacion/xubio/emitir/`) la creación controlada de facturas en Xubio (`facturacion/integraciones/xubio_emision.py` y `facturacion/emision_xubio.py`):
+Habilita la creación controlada de facturas en Xubio tanto por lotes desde el Centro de Lotes (`/facturacion/xubio/` y `/facturacion/xubio/emitir/`) como de forma individual desde el detalle de cada solicitud (`facturacion/integraciones/xubio_emision.py`, `facturacion/emision_xubio.py` y `facturacion/views_emision_individual.py`). Para el detalle oficial de endpoints de emisión y clientes, ver [Facturar con la API paso a paso](https://ayuda.xubio.com/es-ar/como-facturo-con-la-api/) y [Crear y consultar clientes con la API](https://ayuda.xubio.com/es-ar/como-creo-clientes-con-la-api/).
 
-- **Tanda acotada:** máximo **`MAX_TANDA_EMISION_API = 15`** solicitudes por ejecución o reintento (`/facturacion/xubio/lotes/<lote_id>/reintentar-emision/`).
+- **Emisión por lotes (`/facturacion/xubio/emitir/` y `/facturacion/xubio/lotes/<lote_id>/reintentar-emision/`):** tanda acotada de máximo **`MAX_TANDA_EMISION_API = 15`** solicitudes por ejecución o reintento.
+- **Emisión individual desde el detalle (#277, `/facturacion/<numero>/comprobantes/xubio/emitir/`):** implementada en `facturacion/views_emision_individual.py` (`EmitirFacturaXubioView`). Convive con el Centro de Lotes (`/facturacion/xubio/` y `/facturacion/xubio/emitir/`) y reutiliza el mismo motor de `facturacion/lotes_xubio.py` y `facturacion/emision_xubio.py` mediante un **lote unitario** (`[solicitud.pk]`), preservando las mismas garantías anti-duplicado en PostgreSQL y la clave de idempotencia (`externalId`).
+  - Ante un fallo en estado `ERROR_EMISION`, permite reintentar de forma segura reutilizando el mismo `externalId` (`reintentar_emision_lote_api`) sin duplicar el comprobante en Xubio.
+  - Descarga automáticamente el PDF privado si el actor posee `documentos.incorporar`; si falla únicamente el PDF, vincula el comprobante con `estado_pdf = PENDIENTE_REINTENTO` y ofrece el reintento idempotente de PDF (`/facturacion/<numero>/comprobantes/<comprobante_id>/xubio/pdf/`) sin volver a emitir.
+  - Incluye una casilla **opt-in** (desmarcada por defecto) para enviar la factura por correo con el PDF adjunto al finalizar la emisión.
 - **Dos modos de endpoint configurables (`XUBIO_MODO_EMISION`):**
   - `comprobante_venta` (default): usa `POST /comprobanteVentaBean` y soporta autonumeración asistida (`calcular_siguiente_numero_comprobante`) para puntos de venta en modo `editablesugerido` / manual.
-  - `facturar`: usa `POST /facturar`, reservado exclusivamente a puntos de venta automáticos (validado proactivamente antes de emitir).
+  - `facturar`: usa `POST /facturar`, reservado exclusivamente a puntos de venta automáticos (validado proactivamente antes de emitir; ver [Crear y configurar puntos de venta](https://ayuda.xubio.com/es-ar/como-creo-mis-puntos-de-venta-de-facturacion/)).
 - **Lectura posterior y PDF automáticos:** tras cada `POST`, ejecuta obligatoriamente `GET /comprobanteVentaBean/{transaccion_id}` para obtener número y totales reales, descarga el PDF privado si el actor tiene `documentos.incorporar` y vincula el comprobante atómicamente. Si falla sólo el PDF, vincula con `PENDIENTE_REINTENTO` y **nunca reemite**.
 - **Bloqueo duro de `/solicitarCAE`:** el cliente rechaza por construcción cualquier invocación a `/solicitarCAE` (`XubioOperacionProhibidaError`), nunca emite notas de crédito/débito (`tipo=1` fijo), nunca acredita cobros (`condicionDePago=1`) y nunca dispara correos de factura desde Xubio.
+
+### Envío de factura por correo con PDF adjunto desde la plataforma (#278)
+
+Complementa todos los carriles (manual, Excel/CSV, API sólo lectura y emisión asistida) permitiendo remitir el comprobante con su PDF privado adjunto directamente desde `PS_Cooperadora`:
+
+- **Ruta y motor:** `POST /facturacion/<numero>/comprobantes/<comprobante_id>/enviar-correo/` (`EnviarComprobanteCorreoView` en `facturacion/views_envios.py`, servicio `enviar_comprobante_por_correo` en `facturacion/envios.py`). Utiliza `EmailMultiAlternatives` con las plantillas `templates/facturacion/email/factura_enviada.txt` y `templates/facturacion/email/factura_enviada.html`, adjuntando el PDF privado recuperado desde `documentos`.
+- **Separación estricta respecto a Xubio:** `PS_Cooperadora` **NO invoca `/enviarTransaccionPorMail`** de Xubio; todo envío se realiza exclusivamente a través del servidor SMTP institucional configurado en la aplicación (`EMAIL_*` + `AVISOS_EMAIL_ENABLED`).
+- **SMTP fuera de transacciones SQL:** la lectura del PDF y la entrega SMTP se ejecutan siempre **fuera de `transaction.atomic()`**; recién tras obtener el resultado se registra el hecho auditable inmutable (`EnvioComprobante`, canal `PLATAFORMA_EMAIL`) en una transacción SQL corta.
+- **Integración opt-in en emisión individual:** la casilla de envío al emitir en `/facturacion/<numero>/comprobantes/xubio/emitir/` aparece **desmarcada por defecto**. Si el envío SMTP falla tras emitir, la factura y su PDF quedan igualmente emitidos y vinculados, registrando el intento en estado `FALLIDO` para reintentar luego desde el detalle sin reemitir.
+- **Controles operativos y de integridad:**
+  - **Cooldown de reenvío:** `COOLDOWN_ENVIO_FACTURA_SEGUNDOS = 60` segundos por comprobante y destinatario tras un envío `ENVIADO`.
+  - **Nota opcional acotada:** hasta `MAX_NOTA_ADICIONAL = 500` caracteres en el cuerpo del correo.
+  - **Protección de acuses y visibilidad:** el trigger SQL `facturacion_proteger_correo` bloquea registrar `ConfirmacionRecepcion` sobre intentos en estado `FALLIDO`, y la vista de detalle oculta los intentos `FALLIDO` al titular de la solicitud (visibles sólo para gestión).
+  - **Respaldo manual permanente y aviso interno:** convive con la declaración manual de envío externo (`DeclararEnvioView`, `/facturacion/<numero>/comprobantes/<comprobante_id>/envio/`). Independientemente del envío SMTP, al registrar cualquier factura se programa el aviso interno `FACTURA_REGISTRADA` y el titular conserva acceso a descargar el PDF desde el detalle.
 
 ---
 
@@ -61,11 +79,23 @@ Habilita desde el Centro de Lotes (`/facturacion/xubio/emitir/`) la creación co
 
 Las vistas mantienen los controles y jerarquía de la interfaz vigente tanto en escritorio (`1280×800`) como en móvil (`390×844`):
 
-### Vinculación individual (`/facturacion/<id>/comprobantes/xubio/`)
+### Vinculación individual (`/facturacion/<numero>/comprobantes/xubio/`)
 
 ![Vinculación individual Xubio — escritorio 1280px](xubio-img/vincular-individual-1280.png)
 
 ![Vinculación individual Xubio — móvil 390px](xubio-img/vincular-individual-390.png)
+
+### Emisión individual asistida (`/facturacion/<numero>/comprobantes/xubio/emitir/`)
+
+![Emisión individual Xubio — escritorio 1280px](xubio-img/emitir-individual-1280.png)
+
+![Emisión individual Xubio — móvil 390px](xubio-img/emitir-individual-390.png)
+
+### Detalle de solicitud — envío de factura por correo y respaldo manual (`/facturacion/<numero>/`)
+
+![Detalle con envío de factura por correo — escritorio 1280px](xubio-img/detalle-envio-correo-1280.png)
+
+![Detalle con envío de factura por correo — móvil 390px](xubio-img/detalle-envio-correo-390.png)
 
 ### Centro de Lotes Xubio — Excel y emisión asistida (`/facturacion/xubio/`)
 
@@ -89,7 +119,7 @@ Las vistas mantienen los controles y jerarquía de la interfaz vigente tanto en 
 
 ### 3.1 Alta de App Cliente OAuth2 en Xubio y custodia de secretos
 
-1. Ingresar a la cuenta institucional de Xubio con usuario administrador y crear una **App Cliente** (flujo OAuth2 `client_credentials` sobre `POST https://xubio.com/API/1.1/TokenEndpoint` con autenticación HTTP Basic `Client-ID:Secret-ID`).
+1. Ingresar a la cuenta institucional de Xubio con usuario administrador y crear una **App Cliente** (ver [Cómo usar la API y crear App Cliente](https://ayuda.xubio.com/es-ar/como-uso-api/); flujo OAuth2 `client_credentials` sobre `POST https://xubio.com/API/1.1/TokenEndpoint` con autenticación HTTP Basic `Client-ID:Secret-ID`, ver [Obtener un access token OAuth2](https://ayuda.xubio.com/es-ar/como-obtengo-un-access-token-de-la-api/)).
 2. Verificar que la App corresponda exactamente a la empresa emisora de Asociación Cooperadora y registrar `XUBIO_CLIENT_ID` y `XUBIO_CLIENT_SECRET` exclusivamente en el gestor de secretos o archivo `.env` del servidor (con permisos restringidos al usuario de servicio), **nunca en Git, contenedores ni tickets**.
 3. Asegurar salida HTTPS (puerto `443`) desde el servidor de aplicación hacia los hosts de `XUBIO_ALLOWED_HOSTS` (`xubio.com` y `main.xubio.com` por defecto).
 
@@ -122,6 +152,24 @@ Todas las variables viven en el bloque `XUBIO_*` de `cooperadora/settings.py` y 
 | `XUBIO_PUNTO_VENTA_ID` | `None` | Entero positivo (`>= 1`) | `puntoVentaId` técnico de Xubio (obtenido con `verificar_xubio`). Obligatorio en Carril 3. |
 | `XUBIO_DEPOSITO_ID` | `None` | Entero positivo opcional | Si se configura, envía `deposito: {"ID": <id>}` en el payload de emisión. |
 | `XUBIO_CIRCUITO_CONTABLE_ID` | `None` | Entero positivo opcional | Si se configura, envía `circuitoContable: {"ID": <id>}` en el payload de emisión. |
+
+#### Variables de entorno de correo institucional (`cooperadora/settings.py`)
+
+El envío de facturas por correo con PDF adjunto (#278) y los avisos de la plataforma comparten el bloque SMTP de `cooperadora/settings.py` (sin invocar Xubio):
+
+| Variable | Valor por defecto | Validación / tipo | Efecto |
+| --- | --- | --- | --- |
+| `AVISOS_EMAIL_ENABLED` | `False` | Booleano (`1/true/yes/on`) | Habilita el envío de correos desde la plataforma (avisos y facturas con PDF). En `False`, `POST .../enviar-correo/` responde HTTP `503`. |
+| `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` | Ruta punteada de backend Django | Backend de correo de Django (SMTP en producción). |
+| `DEFAULT_FROM_EMAIL` | `cooperadora@example.invalid` | Dirección de correo remitente | Remitente (`From`) de los correos de facturas y avisos. |
+| `EMAIL_HOST` | `localhost` | Hostname SMTP | Servidor SMTP institucional. |
+| `EMAIL_PORT` | `587` | Entero (puerto TCP) | Puerto del servidor SMTP. |
+| `EMAIL_HOST_USER` | `""` (vacío) | Texto (credencial SMTP) | Usuario de autenticación SMTP (custodiar fuera de Git). |
+| `EMAIL_HOST_PASSWORD` | `""` (vacío) | Texto (secreto SMTP) | Contraseña o app password SMTP (custodiar fuera de Git). |
+| `EMAIL_USE_TLS` | `True` | Booleano | Activa STARTTLS al conectar con el servidor SMTP. |
+| `AVISOS_PUBLIC_BASE_URL` | `http://127.0.0.1:8000` (si `DEBUG=True`) o `""` (si `DEBUG=False`) | URL base pública sin barra final | URL base para enlaces internos en correos de avisos (`FACTURA_REGISTRADA`, etc.). |
+
+> **Nota técnica:** `EMAIL_TIMEOUT = 10` (segundos) está definido de forma fija en `cooperadora/settings.py` (no se sobreescribe por variable de entorno) para acotar bloqueos ante caídas SMTP.
 
 ### 3.3 Ejemplos `.env.prod` sintéticos por carril
 
@@ -165,6 +213,20 @@ XUBIO_PUNTO_VENTA_ID=12345
 # Opcionales sólo si la cuenta contable de Cooperadora los exige:
 # XUBIO_DEPOSITO_ID=101
 # XUBIO_CIRCUITO_CONTABLE_ID=1
+```
+
+#### Correo institucional para envío de facturas con PDF y avisos (independiente de Xubio)
+
+```dotenv
+AVISOS_EMAIL_ENABLED=true
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+DEFAULT_FROM_EMAIL=cooperadora.demo@ejemplo.invalid
+EMAIL_HOST=smtp.ejemplo.invalid
+EMAIL_PORT=587
+EMAIL_HOST_USER=smtp_demo_reemplazar
+EMAIL_HOST_PASSWORD=secreto_smtp_reemplazar_fuera_de_git
+EMAIL_USE_TLS=true
+AVISOS_PUBLIC_BASE_URL=https://cooperadora.ejemplo.invalid
 ```
 
 ### 3.4 Diagnóstico de sólo lectura (`verificar_xubio` y panel de configuración)
@@ -248,10 +310,18 @@ Si en una etapa posterior Sistemas UTN decide autorizar CAE vía API desde la ap
 - `facturacion/emision_xubio.py` (orquestación por ítem tras `emitir_comprobante` y antes de descargar el PDF).
 
 **Requisitos previos obligatorios antes de abrir Vía B:**
-1. Certificado ARCA homologado y punto de venta verificado con `factElectronicaConXB=si` mediante `python manage.py verificar_xubio`.
+1. Certificado ARCA homologado (ver [Configurar facturas electrónicas y delegación WebService ante ARCA](https://ayuda.xubio.com/es-ar/como-configuro-facturas-electronicas/)) y punto de venta verificado con `factElectronicaConXB=si` mediante `python manage.py verificar_xubio`.
 2. **Idempotencia estricta de extremo a extremo:** persistir el `transaccion_id` antes de solicitar CAE y reconsultar `GET /comprobanteVentaBean/{id}` ante timeouts para jamás re-emitir ni duplicar una factura fiscal ante ARCA.
 3. **Manejo explícito de rechazos ARCA** (CUIT receptor inválido, fecha fuera de ventana de 5/10 días, inconsistencia de alícuotas) sin marcar la solicitud como conciliada ni dejar estados ambiguos.
 4. **Aprobación institucional y contable** sobre responsabilidad fiscal, auditoría de actor que solicita CAE y circuito de notas de crédito ante errores de emisión.
+
+### 5.2 Evoluciones futuras condicionadas a validación contable con Cooperadora
+
+Las siguientes capacidades quedan explícitamente fuera del alcance actual hasta contar con confirmación contable e institucional de Asociación Cooperadora:
+
+1. **Desglose multi-renglón / ítems múltiples por solicitud:** hoy cada solicitud genera un único renglón de comprobante (`1` ítem por solicitud en Excel y en el payload API). Soportar múltiples renglones/productos por solicitud requerirá extender el modelo de solicitud, la validación de totales y la generación de ítems en `xubio_excel.py` y `xubio_emision.py`.
+2. **Registro de cobranzas y aplicaciones en Xubio (`aplicacionBean`):** actualmente la emisión asistida envía `condicionDePago=1` (Cuenta Corriente) y **no** acredita cobros ni aplica recibos en Xubio (ver [Consultar y aplicar comprobantes/cobranzas con la API](https://ayuda.xubio.com/es-ar/como-aplico-comprobantes-con-la-api/)). Si contabilidad decide sincronizar cobros registrados en `PS_Cooperadora`, deberá definirse el mapeo de cuentas de tesorería y la idempotencia de imputaciones.
+3. **Eventual homologación de `/solicitarCAE`:** sujeta a la validación y requisitos detallados en **§5.1 Vía B** (certificado ARCA en Xubio, idempotencia por `transaccion_id`, tratamiento de rechazos y circuito de notas de crédito).
 
 ---
 
@@ -267,6 +337,7 @@ Si en una etapa posterior Sistemas UTN decide autorizar CAE vía API desde la ap
 - [ ] Completar `XUBIO_MAPEO_PRODUCTOS_JSON`, `XUBIO_MAPEO_CENTROS_COSTO_JSON` y `XUBIO_EXPORT_PRODUCTO_DEFAULT` contra los catálogos reales listados.
 - [ ] Verificar `/gestion/configuracion/FACTURACION/?seccion=parametros` (resumen correcto, sin secretos expuestos).
 - [ ] Si se activa Carril 3 (`XUBIO_EMISION_ENABLED=true`), configurar `XUBIO_PUNTO_VENTA_ID` y `XUBIO_MODO_EMISION` coherentes con `modoNumeracion` y probar primero con 1 solicitud sintética o en entorno de homologación.
+- [ ] Si se habilita el envío de facturas por correo desde la plataforma (`AVISOS_EMAIL_ENABLED=true`), configurar credenciales SMTP (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`, `EMAIL_USE_TLS`, `AVISOS_PUBLIC_BASE_URL`) fuera de Git y validar un envío de prueba con PDF adjunto.
 
 ### Diagnóstico rápido de errores comunes
 
@@ -280,3 +351,23 @@ Si en una etapa posterior Sistemas UTN decide autorizar CAE vía API desde la ap
 | Error de cliente homónimo / nombre duplicado | Ya existe un cliente en Xubio con el mismo `Nombre*` y otro CUIT. | El exportador Excel y la emisión API desambiguan automáticamente como `Nombre (XX-XXXXXXXX-X)`; si persiste en carga manual previa, unificar el cliente en Xubio. |
 | `XUBIO_POST_LECTURA_ERROR` | El `POST` creó el comprobante en Xubio (informa `transaccion_id`), pero falló el `GET` posterior de totales. | **No volver a emitir** sin revisar: verificar ese `transaccion_id` en Xubio y vincularlo desde Carril 2 (individual o conciliación API). |
 | `Falta el producto/servicio de Xubio` o no existe en catálogo | `producto_servicio` local no está mapeado ni hay `XUBIO_EXPORT_PRODUCTO_DEFAULT` válido en `ProductoVentaBean`. | Configurar `XUBIO_MAPEO_PRODUCTOS_JSON` o `XUBIO_EXPORT_PRODUCTO_DEFAULT` con el nombre/código exacto en Xubio. |
+| HTTP `503` al enviar factura por correo (`EnvioCorreoDeshabilitadoError`) | `AVISOS_EMAIL_ENABLED=false` en el entorno. | Habilitar `AVISOS_EMAIL_ENABLED=true` junto con las credenciales SMTP institucionales, o usar el respaldo manual (`DeclararEnvioView`). |
+| «Ya se envió este comprobante a ese correo hace menos de un minuto» | Actuó el cooldown anti-duplicado (`COOLDOWN_ENVIO_FACTURA_SEGUNDOS = 60`). | Esperar `60 s` antes de reenviar al mismo destinatario; el envío previo ya quedó registrado en el historial. |
+| Error SMTP al enviar factura (estado `FALLIDO`, con o sin emisión previa) | Caída temporal del servidor SMTP, credenciales inválidas o timeout (`EMAIL_TIMEOUT = 10 s`). | **No volver a emitir** en Xubio: la factura y su PDF ya quedaron guardados. Corregir SMTP y reintentar sólo el envío desde el detalle (`/facturacion/<numero>/comprobantes/<comprobante_id>/enviar-correo/`). |
+
+---
+
+## 7. Referencias y enlaces oficiales de Xubio
+
+Enlaces oficiales de documentación técnica y centro de ayuda de Xubio verificados para consulta de Sistemas UTN:
+
+| Recurso oficial | Enlace | Qué consulta Sistemas |
+| --- | --- | --- |
+| Documentación técnica API 1.1 | https://xubio.com/API/documentation/index.html | Referencia interactiva de endpoints, esquemas JSON, códigos HTTP y contratos de Xubio API 1.1. |
+| Cómo usar la API y crear App Cliente (`Client-ID` / `Secret-ID`) | https://ayuda.xubio.com/es-ar/como-uso-api/ | Alta de App Cliente en la cuenta institucional y generación de credenciales OAuth2 (`XUBIO_CLIENT_ID` / `XUBIO_CLIENT_SECRET`). |
+| Obtener un access token OAuth2 (`POST /API/1.1/TokenEndpoint`) | https://ayuda.xubio.com/es-ar/como-obtengo-un-access-token-de-la-api/ | Flujo `client_credentials` con HTTP Basic, vencimiento de tokens y pruebas de autenticación. |
+| Facturar con la API paso a paso (`POST /facturar`, `/comprobanteVentaBean`, `/solicitarCAE`, `/imprimirPDF`) | https://ayuda.xubio.com/es-ar/como-facturo-con-la-api/ | Estructura de comprobantes de venta, diferencias entre `/facturar` y `/comprobanteVentaBean`, descarga de PDF y flujo de CAE. |
+| Crear y consultar clientes con la API (`clienteBean`) | https://ayuda.xubio.com/es-ar/como-creo-clientes-con-la-api/ | Alta y búsqueda de clientes por CUIT, categorías fiscales (`RI`, `EX`, `CF`, `MT`, `CE`, `NA`) y restricción de nombre único. |
+| Consultar y aplicar comprobantes/cobranzas con la API (`aplicacionBean`) | https://ayuda.xubio.com/es-ar/como-aplico-comprobantes-con-la-api/ | Referencia para la evolución futura de cobranzas/imputaciones en Xubio (ver §5.2). |
+| Configurar facturas electrónicas y delegación WebService ante ARCA | https://ayuda.xubio.com/es-ar/como-configuro-facturas-electronicas/ | Delegación de WebServices y certificado digital ante ARCA para emitir con CAE desde Xubio (ver §5.1). |
+| Crear y configurar puntos de venta de facturación en Xubio | https://ayuda.xubio.com/es-ar/como-creo-mis-puntos-de-venta-de-facturacion/ | Alta de puntos de venta, modos de numeración (`automatico` vs `editablesugerido`/manual) y vínculo con `XUBIO_PUNTO_VENTA_ID` y `XUBIO_MODO_EMISION`. |
