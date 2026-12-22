@@ -58,6 +58,7 @@ from gastos.proyeccion_documental import (
     proyectar_respaldos_titular,
 )
 from gastos.queries import visible_expenses
+from gastos.rendicion_mensual import documentos_descargables_solicitud
 from gastos.services import (
     EvidenciaReenvioObservada,
     can_decide_expense,
@@ -713,6 +714,14 @@ def _solicitud_detail_context(
         else None
     )
 
+    documentos_zip = (
+        documentos_descargables_solicitud(actor, solicitud)
+        if puede_descargar_documentos
+        else []
+    )
+    cantidad_documentos_zip = len(documentos_zip)
+    puede_descargar_zip_solicitud = cantidad_documentos_zip > 0
+
     return {
         "solicitud": solicitud,
         "detalle_solicitante": detalle_solicitante,
@@ -770,6 +779,8 @@ def _solicitud_detail_context(
             and has_capability(actor, "gastos.consultar_todas")
         ),
         "puede_descargar_documentos": puede_descargar_documentos,
+        "puede_descargar_zip_solicitud": puede_descargar_zip_solicitud,
+        "cantidad_documentos_zip": cantidad_documentos_zip,
         "ids_adjuntos_lector": ids_adjuntos_lector,
         "puede_descargar_constancia_atp": puede_descargar_constancia_atp,
         "mostrar_visor_documental": mostrar_visor_documental,

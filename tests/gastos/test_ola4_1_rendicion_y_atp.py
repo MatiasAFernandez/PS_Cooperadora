@@ -299,7 +299,8 @@ def test_rendicion_permisos_csrf_headers_y_contenido_zip(settings, tmp_path):
     with ZipFile(io.BytesIO(datos_zip)) as zf:
         nombres = zf.namelist()
         assert "indice.csv" in nombres
-        assert len(nombres) == 5  # indice.csv + 4 documentos
+        assert "resumen_rendicion.xlsx" in nombres
+        assert len(nombres) == 6  # indice.csv + resumen_rendicion.xlsx + 4 documentos
         assert any(n.startswith(f"2026-10-14_gasto_{sol_cerrada.pk:04d}/") for n in nombres)
         assert any(n.startswith(f"2026-10-22_gasto_{sol_abierta.pk:04d}/") for n in nombres)
         assert not any("factura_vieja" in n for n in nombres)
@@ -406,13 +407,14 @@ def test_rendicion_organizacion_carpetas_y_filtro_documentos(settings, tmp_path)
     assert r_atp.status_code == 200
     with ZipFile(io.BytesIO(b"".join(r_atp.streaming_content))) as zf:
         nombres = zf.namelist()
-        assert len(nombres) == 2  # indice.csv + 1 constancia ATP
+        assert len(nombres) == 3  # indice.csv + resumen_rendicion.xlsx + 1 constancia ATP
         assert any(
             n.startswith(f"constancias_atp/2026-10-14_gasto_{sol_cerrada.pk:04d}_")
             for n in nombres
         )
         assert not any("comprobantes_bancarios/" in n for n in nombres)
-        assert not any("facturas_y_respaldos/" in n for n in nombres)
+        assert not any("facturas_proveedor/" in n for n in nombres)
+        assert not any("otros_respaldos/" in n for n in nombres)
 
     # 4. Sin ningún tipo de documento marcado al aplicar filtros -> 400
     r_sin_tipos = cliente.get(
@@ -584,12 +586,13 @@ def test_ola4_1_rendicion_y_pago_browser_escritorio_movil_y_sin_js(
             page.get_by_role("link", name="Rendición mensual (ZIP)").click()
             assert page.locator("#rendicion-cantidad-pagos").inner_text() == "2"
             assert page.locator("#rendicion-cantidad-docs").inner_text() == "4"
-            page.get_by_text("Opciones del paquete (organización y documentos)").click()
+            page.get_by_text("Filtros contables y opciones del paquete").click()
             page.get_by_label("Organización de carpetas").select_option("tipo_documento")
             page.get_by_label("Comprobantes bancarios").uncheck()
-            page.get_by_label("Facturas y respaldos comerciales").uncheck()
+            page.get_by_label("Facturas de proveedor").uncheck()
+            page.get_by_label("Presupuestos, tickets y anexos").uncheck()
             page.get_by_label("Alcance").select_option("cerrados")
-            page.get_by_role("button", name="Consultar mes").click()
+            page.get_by_role("button", name="Consultar período").click()
             assert page.locator("#rendicion-cantidad-pagos").inner_text() == "1"
             assert page.locator("#rendicion-cantidad-docs").inner_text() == "1"
             assert page.get_by_role("button", name="Descargar paquete ZIP").is_visible()

@@ -22,7 +22,10 @@ from gastos.views import (
 from gastos.views_envio_proveedor import SolicitudGastoEnviarProveedorView
 from gastos.views_excepciones import ExcepcionTitularView, TitularesExcepcionView
 from gastos.views_proveedores import ProveedorFrecuenteGestionView, ProveedorFrecuenteToggleView
-from gastos.views_rendicion import RendicionMensualGastosView
+from gastos.views_rendicion import (
+    RendicionMensualGastosView,
+    SolicitudGastoDocumentosZipView,
+)
 
 app_name = "gastos"
 
@@ -90,6 +93,11 @@ urlpatterns = [
         "<int:pk>/documentos/",
         SolicitudGastoDocumentosView.as_view(),
         name="documentos",
+    ),
+    path(
+        "<int:pk>/documentos-zip/",
+        SolicitudGastoDocumentosZipView.as_view(),
+        name="documentos_zip",
     ),
     path("<int:pk>/decidir/", SolicitudGastoDecidirView.as_view(), name="decidir"),
     path("<int:pk>/pagar/", SolicitudGastoPagoView.as_view(), name="pagar"),

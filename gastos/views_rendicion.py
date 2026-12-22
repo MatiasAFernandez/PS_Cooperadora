@@ -1,4 +1,4 @@
-"""Vista HTTP para la descarga del paquete de rendición mensual de gastos."""
+"""Vistas HTTP para la rendición contable de gastos (ZIP) y descarga individual."""
 
 from __future__ import annotations
 
@@ -8,24 +8,34 @@ from urllib.parse import urlencode
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db.models.functions import Lower
 from django.http import FileResponse, HttpRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
 
+from gastos.auth import has_capability
+from gastos.models import CentroCosto, TipoFlujoGasto
+from gastos.queries import visible_expenses
 from gastos.rendicion_mensual import (
     ALCANCE_CERRADOS,
     ALCANCE_PAGADOS,
     CATEGORIAS_OPCIONES,
     CATEGORIAS_TODAS,
+    ESTADO_DOC_TODOS,
+    ESTADOS_DOC_OPCIONES,
     MESES_ES,
+    MODO_PERIODO_MES,
+    MODO_PERIODO_RANGO,
     ORG_FECHA,
     ORGANIZACIONES_OPCIONES,
     RendicionMensualError,
     anios_disponibles_rendicion,
+    generar_zip_documentos_solicitud,
     generar_zip_rendicion_mensual,
+    normalizar_categorias_incluir,
     periodo_inicial_rendicion,
     puede_descargar_rendicion_mensual,
     resumen_rendicion_mensual,
@@ -33,23 +43,74 @@ from gastos.rendicion_mensual import (
 from gastos.views_comunes import _enforce_actor
 
 
-class RendicionMensualForm(forms.Form):
-    """Selección de período y alcance del paquete mensual."""
+def _centros_costo_opciones() -> list[tuple[str, str]]:
+    centros = CentroCosto.objects.order_by(Lower("nombre"), "pk").values_list("pk", "nombre")
+    return [("", "Todos los centros de costo"), *((str(pk), nombre) for pk, nombre in centros)]
 
-    anio = forms.TypedChoiceField(label="Año", choices=(), coerce=int)
+
+class RendicionMensualForm(forms.Form):
+    """Selección de período, filtros contables y opciones del paquete ZIP."""
+
+    modo_periodo = forms.ChoiceField(
+        label="Tipo de período",
+        required=False,
+        initial=MODO_PERIODO_MES,
+        choices=[
+            (MODO_PERIODO_MES, "Mes calendario"),
+            (MODO_PERIODO_RANGO, "Rango de fechas"),
+        ],
+    )
+    anio = forms.TypedChoiceField(label="Año", required=False, choices=(), coerce=int)
     mes = forms.TypedChoiceField(
         label="Mes",
+        required=False,
         choices=[(idx, nombre) for idx, nombre in enumerate(MESES_ES, start=1)],
         coerce=int,
+    )
+    fecha_desde = forms.DateField(
+        label="Desde",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+    )
+    fecha_hasta = forms.DateField(
+        label="Hasta",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
     )
     alcance = forms.ChoiceField(
         label="Alcance",
         required=False,
         initial=ALCANCE_PAGADOS,
         choices=[
-            (ALCANCE_PAGADOS, "Todos los pagados del mes"),
+            (ALCANCE_PAGADOS, "Todos los pagados del período"),
             (ALCANCE_CERRADOS, "Solo trámites cerrados"),
         ],
+    )
+    centro_costo = forms.ChoiceField(
+        label="Centro de costo",
+        required=False,
+        choices=(),
+    )
+    modalidad = forms.ChoiceField(
+        label="Modalidad",
+        required=False,
+        choices=[
+            ("", "Todas las modalidades"),
+            (TipoFlujoGasto.COMPRA_DIRECTA, "Compra directa"),
+            (TipoFlujoGasto.REINTEGRO, "Reintegro"),
+        ],
+    )
+    solo_atp = forms.BooleanField(
+        label="Solo pagos con retención ATP",
+        required=False,
+    )
+    estado_documental = forms.ChoiceField(
+        label="Estado documental",
+        required=False,
+        initial=ESTADO_DOC_TODOS,
+        choices=ESTADOS_DOC_OPCIONES,
     )
     organizacion = forms.ChoiceField(
         label="Organización de carpetas",
@@ -71,11 +132,18 @@ class RendicionMensualForm(forms.Form):
         self,
         *args: Any,
         anios: list[int] | None = None,
+        centros: list[tuple[str, str]] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         lista_anios = sorted(set(anios or anios_disponibles_rendicion()), reverse=True)
         self.fields["anio"].choices = [(a, str(a)) for a in lista_anios]
+        self.fields["centro_costo"].choices = (
+            centros if centros is not None else _centros_costo_opciones()
+        )
+
+    def clean_modo_periodo(self) -> str:
+        return self.cleaned_data.get("modo_periodo") or MODO_PERIODO_MES
 
     def clean_alcance(self) -> str:
         return self.cleaned_data.get("alcance") or ALCANCE_PAGADOS
@@ -83,9 +151,80 @@ class RendicionMensualForm(forms.Form):
     def clean_organizacion(self) -> str:
         return self.cleaned_data.get("organizacion") or ORG_FECHA
 
+    def clean_estado_documental(self) -> str:
+        return self.cleaned_data.get("estado_documental") or ESTADO_DOC_TODOS
+
+    def clean_centro_costo(self) -> int | None:
+        val = (self.cleaned_data.get("centro_costo") or "").strip()
+        if not val:
+            return None
+        return int(val)
+
+    def _clean_fields(self) -> None:
+        super()._clean_fields()
+        modo = self.cleaned_data.get("modo_periodo")
+        if modo == MODO_PERIODO_RANGO:
+            self.errors.pop("anio", None)
+            self.errors.pop("mes", None)
+            self.cleaned_data.pop("anio", None)
+            self.cleaned_data.pop("mes", None)
+        elif modo == MODO_PERIODO_MES:
+            self.errors.pop("fecha_desde", None)
+            self.errors.pop("fecha_hasta", None)
+            self.cleaned_data.pop("fecha_desde", None)
+            self.cleaned_data.pop("fecha_hasta", None)
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        modo = cleaned.get("modo_periodo") or MODO_PERIODO_MES
+        if modo == MODO_PERIODO_RANGO:
+            fecha_desde = cleaned.get("fecha_desde")
+            fecha_hasta = cleaned.get("fecha_hasta")
+            if not fecha_desde:
+                self.add_error("fecha_desde", "Indicá la fecha de inicio del rango.")
+            if not fecha_hasta:
+                self.add_error("fecha_hasta", "Indicá la fecha de fin del rango.")
+            if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
+                self.add_error(
+                    "fecha_hasta",
+                    "La fecha hasta debe ser igual o posterior a la fecha desde.",
+                )
+        else:
+            if not cleaned.get("mes"):
+                self.add_error("mes", "Seleccioná un mes válido.")
+            if not cleaned.get("anio"):
+                self.add_error("anio", "Seleccioná un año válido.")
+        return cleaned
+
+
+def _normalizar_datos_request(
+    raw: Any,
+    *,
+    anio_def: int,
+    mes_def: int,
+) -> Any:
+    """Prepara QueryDict aplicando defaults y retrocompatibilidad con `incluir=respaldos`."""
+    datos = raw.copy()
+    tiene_rango = bool(
+        (datos.get("fecha_desde") or "").strip() or (datos.get("fecha_hasta") or "").strip()
+    )
+    if not datos.get("modo_periodo"):
+        datos["modo_periodo"] = MODO_PERIODO_RANGO if tiene_rango else MODO_PERIODO_MES
+    if datos.get("modo_periodo") != MODO_PERIODO_RANGO:
+        datos.setdefault("anio", str(anio_def))
+        datos.setdefault("mes", str(mes_def))
+    datos.setdefault("alcance", ALCANCE_PAGADOS)
+    datos.setdefault("organizacion", ORG_FECHA)
+    datos.setdefault("estado_documental", ESTADO_DOC_TODOS)
+    if "incluir" in datos:
+        datos.setlist("incluir", normalizar_categorias_incluir(datos.getlist("incluir")))
+    elif "aplicar_filtros" not in datos:
+        datos.setlist("incluir", list(CATEGORIAS_TODAS))
+    return datos
+
 
 class RendicionMensualGastosView(View):
-    """Vista previa (GET) y descarga del paquete ZIP + indice.csv (POST)."""
+    """Vista previa (GET) y descarga del paquete ZIP + indice.csv + xlsx (POST)."""
 
     http_method_names = ["get", "post"]
 
@@ -100,6 +239,20 @@ class RendicionMensualGastosView(View):
                 "Necesitás permisos de consulta global de Gastos y recuperación de documentos."
             )
         return super().dispatch(request, *args, **kwargs)
+
+    def _contexto_volver(self, request: HttpRequest) -> dict[str, str]:
+        desde = (request.GET.get("desde") or request.POST.get("desde") or "").strip().lower()
+        if desde == "bandeja":
+            return {
+                "desde": "bandeja",
+                "url_volver": reverse("gastos:lista"),
+                "texto_volver": "Volver a Solicitudes de gasto",
+            }
+        return {
+            "desde": "",
+            "url_volver": reverse("gestion:reporte_gastos"),
+            "texto_volver": "Volver a Reportes de gastos",
+        }
 
     def _render_pagina(
         self,
@@ -116,12 +269,24 @@ class RendicionMensualGastosView(View):
             and set(incluir_actual) != set(CATEGORIAS_TODAS)
         )
         org_actual = form["organizacion"].value() or ORG_FECHA
+        filtros_extra_activos = bool(
+            (form["centro_costo"].value() or "")
+            or (form["modalidad"].value() or "")
+            or form["solo_atp"].value()
+            or ((form["estado_documental"].value() or ESTADO_DOC_TODOS) != ESTADO_DOC_TODOS)
+            or form["centro_costo"].errors
+            or form["modalidad"].errors
+            or form["estado_documental"].errors
+        )
         opciones_abiertas = bool(
             org_actual != ORG_FECHA
             or incluir_personalizado
+            or filtros_extra_activos
             or form["organizacion"].errors
             or form["incluir"].errors
         )
+        modo_actual = form["modo_periodo"].value() or MODO_PERIODO_MES
+        volver = self._contexto_volver(request)
         return render(
             request,
             "gastos/rendicion_mensual.html",
@@ -131,7 +296,9 @@ class RendicionMensualGastosView(View):
                 "resumen": resumen,
                 "anios_sugeridos": anios_disponibles_rendicion(),
                 "opciones_abiertas": opciones_abiertas,
+                "modo_periodo_actual": modo_actual,
                 "error_rendicion": error_rendicion,
+                **volver,
             },
             status=status,
         )
@@ -139,49 +306,70 @@ class RendicionMensualGastosView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
         anio_def, mes_def = periodo_inicial_rendicion()
         anios = anios_disponibles_rendicion()
-        claves_filtro = ("anio", "mes", "alcance", "organizacion", "incluir", "aplicar_filtros")
+        centros = _centros_costo_opciones()
+        claves_filtro = (
+            "modo_periodo",
+            "anio",
+            "mes",
+            "fecha_desde",
+            "fecha_hasta",
+            "alcance",
+            "centro_costo",
+            "modalidad",
+            "solo_atp",
+            "estado_documental",
+            "organizacion",
+            "incluir",
+            "aplicar_filtros",
+        )
         if any(k in request.GET for k in claves_filtro):
-            datos = request.GET.copy()
-            datos.setdefault("anio", str(anio_def))
-            datos.setdefault("mes", str(mes_def))
-            datos.setdefault("alcance", ALCANCE_PAGADOS)
-            datos.setdefault("organizacion", ORG_FECHA)
-            if "incluir" not in datos and "aplicar_filtros" not in datos:
-                datos.setlist("incluir", list(CATEGORIAS_TODAS))
-            form = RendicionMensualForm(datos, anios=anios)
+            datos = _normalizar_datos_request(request.GET, anio_def=anio_def, mes_def=mes_def)
+            form = RendicionMensualForm(datos, anios=anios, centros=centros)
         else:
             form = RendicionMensualForm(
                 initial={
+                    "modo_periodo": MODO_PERIODO_MES,
                     "anio": anio_def,
                     "mes": mes_def,
                     "alcance": ALCANCE_PAGADOS,
+                    "estado_documental": ESTADO_DOC_TODOS,
                     "organizacion": ORG_FECHA,
                     "incluir": list(CATEGORIAS_TODAS),
                 },
                 anios=anios,
+                centros=centros,
             )
 
         if form.is_bound:
             if not form.is_valid():
                 return self._render_pagina(request, form=form, resumen=None, status=400)
-            anio = form.cleaned_data["anio"]
-            mes = form.cleaned_data["mes"]
-            alcance = form.cleaned_data["alcance"]
-            organizacion = form.cleaned_data["organizacion"]
-            incluir = form.cleaned_data["incluir"]
+            kwargs_resumen = {
+                "modo_periodo": form.cleaned_data["modo_periodo"],
+                "anio": form.cleaned_data.get("anio"),
+                "mes": form.cleaned_data.get("mes"),
+                "fecha_desde": form.cleaned_data.get("fecha_desde"),
+                "fecha_hasta": form.cleaned_data.get("fecha_hasta"),
+                "alcance": form.cleaned_data["alcance"],
+                "organizacion": form.cleaned_data["organizacion"],
+                "incluir": form.cleaned_data["incluir"],
+                "centro_costo_id": form.cleaned_data.get("centro_costo"),
+                "modalidad": form.cleaned_data.get("modalidad") or "",
+                "solo_atp": bool(form.cleaned_data.get("solo_atp")),
+                "estado_documental": form.cleaned_data["estado_documental"],
+            }
         else:
-            anio, mes = anio_def, mes_def
-            alcance, organizacion, incluir = ALCANCE_PAGADOS, ORG_FECHA, list(CATEGORIAS_TODAS)
+            kwargs_resumen = {
+                "modo_periodo": MODO_PERIODO_MES,
+                "anio": anio_def,
+                "mes": mes_def,
+                "alcance": ALCANCE_PAGADOS,
+                "organizacion": ORG_FECHA,
+                "incluir": list(CATEGORIAS_TODAS),
+                "estado_documental": ESTADO_DOC_TODOS,
+            }
 
         try:
-            resumen = resumen_rendicion_mensual(
-                self.actor,
-                anio=anio,
-                mes=mes,
-                alcance=alcance,
-                organizacion=organizacion,
-                incluir=incluir,
-            )
+            resumen = resumen_rendicion_mensual(self.actor, **kwargs_resumen)
         except RendicionMensualError as exc:
             return self._render_pagina(
                 request,
@@ -194,41 +382,112 @@ class RendicionMensualGastosView(View):
         return self._render_pagina(request, form=form, resumen=resumen)
 
     def post(self, request: HttpRequest) -> HttpResponse:
-        datos = request.POST.copy()
-        datos.setdefault("organizacion", ORG_FECHA)
-        if "incluir" not in datos and "aplicar_filtros" not in datos:
-            datos.setlist("incluir", list(CATEGORIAS_TODAS))
-        form = RendicionMensualForm(datos, anios=anios_disponibles_rendicion())
+        anio_def, mes_def = periodo_inicial_rendicion()
+        datos = _normalizar_datos_request(request.POST, anio_def=anio_def, mes_def=mes_def)
+        form = RendicionMensualForm(
+            datos,
+            anios=anios_disponibles_rendicion(),
+            centros=_centros_costo_opciones(),
+        )
         if not form.is_valid():
             return self._render_pagina(request, form=form, resumen=None, status=400)
 
-        anio = form.cleaned_data["anio"]
-        mes = form.cleaned_data["mes"]
+        modo_periodo = form.cleaned_data["modo_periodo"]
+        anio = form.cleaned_data.get("anio")
+        mes = form.cleaned_data.get("mes")
+        fecha_desde = form.cleaned_data.get("fecha_desde")
+        fecha_hasta = form.cleaned_data.get("fecha_hasta")
         alcance = form.cleaned_data["alcance"]
         organizacion = form.cleaned_data["organizacion"]
         incluir = form.cleaned_data["incluir"]
+        centro_costo_id = form.cleaned_data.get("centro_costo")
+        modalidad = form.cleaned_data.get("modalidad") or ""
+        solo_atp = bool(form.cleaned_data.get("solo_atp"))
+        estado_documental = form.cleaned_data["estado_documental"]
 
         try:
             archivo_zip, nombre_zip = generar_zip_rendicion_mensual(
                 self.actor,
+                modo_periodo=modo_periodo,
                 anio=anio,
                 mes=mes,
+                fecha_desde=fecha_desde,
+                fecha_hasta=fecha_hasta,
                 alcance=alcance,
                 organizacion=organizacion,
                 incluir=incluir,
+                centro_costo_id=centro_costo_id,
+                modalidad=modalidad,
+                solo_atp=solo_atp,
+                estado_documental=estado_documental,
             )
         except RendicionMensualError as exc:
             messages.warning(request, str(exc))
-            query = urlencode(
-                [
-                    ("anio", anio),
-                    ("mes", mes),
-                    ("alcance", alcance),
-                    ("organizacion", organizacion),
-                    *[("incluir", cat) for cat in incluir],
-                ]
-            )
-            return redirect(f"{reverse('gastos:rendicion_mensual')}?{query}")
+            params: list[tuple[str, Any]] = [
+                ("modo_periodo", modo_periodo),
+                ("alcance", alcance),
+                ("organizacion", organizacion),
+                ("estado_documental", estado_documental),
+                *[("incluir", cat) for cat in incluir],
+            ]
+            if modo_periodo == MODO_PERIODO_RANGO and fecha_desde and fecha_hasta:
+                params.append(("fecha_desde", fecha_desde.isoformat()))
+                params.append(("fecha_hasta", fecha_hasta.isoformat()))
+            else:
+                params.append(("anio", anio))
+                params.append(("mes", mes))
+            if centro_costo_id is not None:
+                params.append(("centro_costo", centro_costo_id))
+            if modalidad:
+                params.append(("modalidad", modalidad))
+            if solo_atp:
+                params.append(("solo_atp", "1"))
+            desde = (request.POST.get("desde") or "").strip().lower()
+            if desde == "bandeja":
+                params.append(("desde", "bandeja"))
+            return redirect(f"{reverse('gastos:rendicion_mensual')}?{urlencode(params)}")
+
+        response = FileResponse(
+            archivo_zip,
+            as_attachment=True,
+            filename=nombre_zip,
+            content_type="application/zip",
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class SolicitudGastoDocumentosZipView(View):
+    """Descarga ZIP puntual de todos los documentos vigentes autorizados de un gasto."""
+
+    http_method_names = ["post"]
+
+    @method_decorator(never_cache)
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        result = _enforce_actor(request)
+        if isinstance(result, HttpResponse):
+            return result
+        actor = result
+
+        solicitud = get_object_or_404(
+            visible_expenses(actor).select_related(
+                "centro_costo",
+                "solicitante",
+                "pago_externo",
+                "pago_externo__comprobante_bancario",
+                "pago_externo__constancia_atp",
+                "cierre",
+            ),
+            pk=pk,
+        )
+        if not has_capability(actor, "documentos.recuperar_contenido"):
+            raise PermissionDenied("No tenés permiso para descargar documentos.")
+
+        try:
+            archivo_zip, nombre_zip = generar_zip_documentos_solicitud(actor, solicitud)
+        except RendicionMensualError as exc:
+            messages.warning(request, str(exc))
+            return redirect("gastos:detalle", pk=solicitud.pk)
 
         response = FileResponse(
             archivo_zip,
