@@ -400,13 +400,91 @@ class HechoCorreo(models.Model):
 
 
 class EnvioComprobante(HechoCorreo):
+    class Canal(models.TextChoices):
+        EXTERNO_DECLARADO = "EXTERNO_DECLARADO", "Envío externo informado"
+        PLATAFORMA_EMAIL = "PLATAFORMA_EMAIL", "Enviado por correo desde la plataforma"
+
+    class Estado(models.TextChoices):
+        ENVIADO = "ENVIADO", "Enviado"
+        FALLIDO = "FALLIDO", "Fallido"
+
     comprobante = models.ForeignKey(
         ComprobanteExterno, on_delete=models.PROTECT, related_name="envios"
     )
     destinatario = models.EmailField()
     fecha_envio = models.DateField()
+    canal = models.CharField(
+        max_length=20,
+        choices=Canal.choices,
+        default=Canal.EXTERNO_DECLARADO,
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        default=Estado.ENVIADO,
+    )
+    documento = models.ForeignKey(
+        "documentos.Documento",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="envios_comprobante_facturacion",
+    )
+    nota_adicional = models.CharField(max_length=500, blank=True, default="")
+    detalle_error = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["comprobante", "-fecha_registro"],
+                name="fac_envio_comp_fecha_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(canal__in=("EXTERNO_DECLARADO", "PLATAFORMA_EMAIL")),
+                name="ck_fac_envio_canal_conocido",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(estado__in=("ENVIADO", "FALLIDO")),
+                name="ck_fac_envio_estado_conocido",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(canal="EXTERNO_DECLARADO", estado="FALLIDO"),
+                name="ck_fac_envio_externo_no_fallido",
+            ),
+        ]
 
     def como_historial(self):
+        if self.canal == self.Canal.PLATAFORMA_EMAIL:
+            if self.estado == self.Estado.FALLIDO:
+                detalle = (
+                    f"{self.comprobante.identificacion}. Intento fallido de envío por correo "
+                    f"a {self.destinatario}."
+                )
+                if self.detalle_error:
+                    detalle = f"{detalle} {self.detalle_error}"
+                return EventoHistorialDTO(
+                    evento_id=self.pk,
+                    tramite_ref=f"facturacion:{self.comprobante.solicitud_id}",
+                    tipo_evento="envio_correo_fallido",
+                    actor_id=str(self.actor_id),
+                    fecha_hora=self.fecha_registro,
+                    estado_resultante="ENVIO_FALLIDO",
+                    motivo_o_detalle=detalle,
+                )
+            return EventoHistorialDTO(
+                evento_id=self.pk,
+                tramite_ref=f"facturacion:{self.comprobante.solicitud_id}",
+                tipo_evento="envio_correo_plataforma",
+                actor_id=str(self.actor_id),
+                fecha_hora=self.fecha_registro,
+                estado_resultante="ENVIO_PLATAFORMA",
+                motivo_o_detalle=(
+                    f"{self.comprobante.identificacion}. Enviado por correo desde la plataforma "
+                    f"con PDF adjunto el {self.fecha_envio:%d/%m/%Y} a {self.destinatario}."
+                ),
+            )
         return EventoHistorialDTO(
             evento_id=self.pk, tramite_ref=f"facturacion:{self.comprobante.solicitud_id}",
             tipo_evento="envio_informado", actor_id=str(self.actor_id),

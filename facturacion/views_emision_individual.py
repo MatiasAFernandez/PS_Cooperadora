@@ -25,6 +25,12 @@ from .emision_xubio import (
     evaluar_requisitos_emision_api,
     reintentar_emision_lote_api,
 )
+from .envios import (
+    EnvioCorreoFacturaError,
+    enviar_comprobante_por_correo,
+    envio_correo_plataforma_habilitado,
+    validar_datos_envio_correo,
+)
 from .integraciones.xubio import XubioDeshabilitadoError, XubioError
 from .integraciones.xubio_emision import emision_api_habilitada
 from .lotes_xubio import (
@@ -36,6 +42,7 @@ from .lotes_xubio import (
 )
 from .models import (
     ComprobanteExterno,
+    EnvioComprobante,
     EstadoItemLoteXubio,
     EstadoSolicitudFacturacion,
     ItemLoteExportacionXubio,
@@ -221,6 +228,23 @@ class EmitirFacturaXubioView(FacturacionView):
         )
         return None, None, None, item_error_api
 
+    def _puede_enviar_al_emitir(self) -> bool:
+        return (
+            envio_correo_plataforma_habilitado()
+            and has_capability(self.actor, "documentos.incorporar")
+            and has_capability(self.actor, "documentos.recuperar_contenido")
+        )
+
+    def _leer_opciones_correo(self, data, solicitud) -> tuple[bool, str, str]:
+        enviar = consentimiento_explicito(data.get("enviar_correo_al_emitir"))
+        destinatario = data.get("correo_envio_destinatario")
+        if destinatario is None:
+            destinatario = solicitud.email_envio_factura
+        nota = data.get("correo_envio_nota")
+        if nota is None:
+            nota = ""
+        return enviar, str(destinatario), str(nota)
+
     def _contexto_base(
         self,
         solicitud,
@@ -233,6 +257,9 @@ class EmitirFacturaXubioView(FacturacionView):
         factura_vigente=None,
         errores_generales: list[str] | None = None,
         errores_campos: dict[str, list[str]] | None = None,
+        enviar_correo_al_emitir: bool = False,
+        correo_envio_destinatario: str | None = None,
+        correo_envio_nota: str = "",
     ) -> dict[str, Any]:
         params_activos = (
             parametros if parametros is not None else _parametros_default_individual(solicitud)
@@ -272,10 +299,22 @@ class EmitirFacturaXubioView(FacturacionView):
             modo_api_raw, "Comprobante de venta"
         )
 
+        puede_enviar_al_emitir = self._puede_enviar_al_emitir()
+        dest_correo = (
+            solicitud.email_envio_factura
+            if correo_envio_destinatario is None
+            else correo_envio_destinatario
+        )
+
         return {
             "actor": self.actor,
             "solicitud": solicitud,
             "puede_incorporar_documentos": has_capability(self.actor, "documentos.incorporar"),
+            "envio_correo_habilitado": envio_correo_plataforma_habilitado(),
+            "puede_enviar_al_emitir": puede_enviar_al_emitir,
+            "enviar_correo_al_emitir": bool(enviar_correo_al_emitir and puede_enviar_al_emitir),
+            "correo_envio_destinatario": dest_correo,
+            "correo_envio_nota": correo_envio_nota,
             "parametros": params_activos,
             "opciones_modo_iva": MODOS_IVA_CHOICES,
             "resumen_parametros_lote": resumen_parametros_fiscales_linea(params_activos),
@@ -307,11 +346,54 @@ class EmitirFacturaXubioView(FacturacionView):
         resultado: ResultadoEmisionLoteApi,
         *,
         parametros: dict[str, Any] | None = None,
+        enviar_correo_al_emitir: bool = False,
+        correo_envio_destinatario: str = "",
+        correo_envio_nota: str = "",
     ):
         item_res = resultado.resultados[0] if resultado.resultados else None
         ident = item_res.comprobante_identificacion if item_res is not None else "Factura"
+        quiere_enviar = bool(enviar_correo_al_emitir and self._puede_enviar_al_emitir())
 
         if resultado.conciliados == 1 and resultado.pdfs_pendientes_reintento == 0:
+            if (
+                resultado.pdfs_descargados == 1
+                and quiere_enviar
+                and item_res is not None
+                and item_res.comprobante_id is not None
+            ):
+                try:
+                    registro = enviar_comprobante_por_correo(
+                        actor=self.actor,
+                        numero=solicitud.pk,
+                        comprobante_id=item_res.comprobante_id,
+                        destinatario=correo_envio_destinatario,
+                        nota_adicional=correo_envio_nota,
+                    )
+                except EnvioCorreoFacturaError as exc:
+                    messages.warning(
+                        request,
+                        f"{ident} emitida en Xubio (sin CAE) y vinculada con su PDF privado, "
+                        f"pero no se pudo enviar por correo ({exc}). La factura y el PDF "
+                        "quedaron guardados; podés reintentar sólo el envío desde el detalle "
+                        "sin volver a emitir.",
+                    )
+                else:
+                    if registro.estado == EnvioComprobante.Estado.ENVIADO:
+                        messages.success(
+                            request,
+                            f"{ident} emitida en Xubio (sin CAE), vinculada con su PDF privado "
+                            f"y enviada por correo a {registro.destinatario}.",
+                        )
+                    else:
+                        messages.warning(
+                            request,
+                            f"{ident} emitida en Xubio (sin CAE) y vinculada con su PDF privado, "
+                            f"pero falló el envío por correo a {registro.destinatario} "
+                            f"({registro.detalle_error}). La factura y el PDF quedaron guardados; "
+                            "podés reintentar sólo el envío desde el detalle sin volver a emitir.",
+                        )
+                return redirect("facturacion:detalle", numero=solicitud.pk)
+
             if resultado.pdfs_descargados == 1:
                 messages.success(
                     request,
@@ -325,12 +407,20 @@ class EmitirFacturaXubioView(FacturacionView):
             return redirect("facturacion:detalle", numero=solicitud.pk)
 
         if resultado.conciliados == 1 and resultado.pdfs_pendientes_reintento == 1:
-            messages.warning(
-                request,
-                f"{ident} emitida en Xubio (sin CAE) y vinculada sin PDF porque falló la "
-                "descarga. Podés reintentar la descarga del PDF desde el detalle sin volver "
-                "a emitir.",
-            )
+            if quiere_enviar:
+                messages.warning(
+                    request,
+                    f"{ident} emitida en Xubio (sin CAE) y vinculada sin PDF porque falló la "
+                    "descarga, por lo que no se envió el correo. Reintentá la descarga del PDF "
+                    "y luego enviá el correo desde el detalle sin volver a emitir.",
+                )
+            else:
+                messages.warning(
+                    request,
+                    f"{ident} emitida en Xubio (sin CAE) y vinculada sin PDF porque falló la "
+                    "descarga. Podés reintentar la descarga del PDF desde el detalle sin volver "
+                    "a emitir.",
+                )
             return redirect("facturacion:detalle", numero=solicitud.pk)
 
         item_fallido = (
@@ -347,6 +437,9 @@ class EmitirFacturaXubioView(FacturacionView):
             solicitud,
             parametros=parametros,
             item_error_api=item_fallido,
+            enviar_correo_al_emitir=enviar_correo_al_emitir,
+            correo_envio_destinatario=correo_envio_destinatario,
+            correo_envio_nota=correo_envio_nota,
         )
         return render(request, self.template_name, contexto)
 
@@ -413,6 +506,10 @@ class EmitirFacturaXubioView(FacturacionView):
             )
             return render(request, self.template_name, contexto, status=400)
 
+        enviar_correo_al_emitir, correo_dest, correo_nota = self._leer_opciones_correo(
+            request.POST, solicitud
+        )
+
         if accion == "reintentar":
             if item_error_api is None:
                 parametros_def = _parametros_default_individual(solicitud)
@@ -442,6 +539,25 @@ class EmitirFacturaXubioView(FacturacionView):
                 )
                 return render(request, self.template_name, contexto, status=503)
 
+            if enviar_correo_al_emitir and self._puede_enviar_al_emitir():
+                try:
+                    validar_datos_envio_correo(correo_dest, correo_nota)
+                except EnvioCorreoFacturaError as exc:
+                    campo_err = (
+                        "correo_envio_nota"
+                        if "nota" in str(exc).lower()
+                        else "correo_envio_destinatario"
+                    )
+                    contexto = self._contexto_base(
+                        solicitud,
+                        item_error_api=item_error_api,
+                        errores_campos={campo_err: [str(exc)]},
+                        enviar_correo_al_emitir=enviar_correo_al_emitir,
+                        correo_envio_destinatario=correo_dest,
+                        correo_envio_nota=correo_nota,
+                    )
+                    return render(request, self.template_name, contexto, status=400)
+
             try:
                 resultado = reintentar_emision_lote_api(
                     self.actor,
@@ -461,6 +577,9 @@ class EmitirFacturaXubioView(FacturacionView):
                     lote_bloqueante=lote2,
                     factura_vigente=fact2,
                     errores_generales=[str(exc)] if item_err2 is not None else [],
+                    enviar_correo_al_emitir=enviar_correo_al_emitir,
+                    correo_envio_destinatario=correo_dest,
+                    correo_envio_nota=correo_nota,
                 )
                 return render(request, self.template_name, contexto, status=409)
             except ValidationError as exc:
@@ -470,6 +589,9 @@ class EmitirFacturaXubioView(FacturacionView):
                     item_error_api=item_error_api,
                     errores_generales=gen,
                     errores_campos=cmp,
+                    enviar_correo_al_emitir=enviar_correo_al_emitir,
+                    correo_envio_destinatario=correo_dest,
+                    correo_envio_nota=correo_nota,
                 )
                 return render(request, self.template_name, contexto, status=400)
             except XubioError as exc:
@@ -477,6 +599,9 @@ class EmitirFacturaXubioView(FacturacionView):
                     solicitud,
                     item_error_api=item_error_api,
                     errores_generales=[exc.mensaje],
+                    enviar_correo_al_emitir=enviar_correo_al_emitir,
+                    correo_envio_destinatario=correo_dest,
+                    correo_envio_nota=correo_nota,
                 )
                 return render(
                     request,
@@ -485,7 +610,14 @@ class EmitirFacturaXubioView(FacturacionView):
                     status=_status_para_error_xubio(exc),
                 )
 
-            return self._responder_resultado_emision(request, solicitud, resultado)
+            return self._responder_resultado_emision(
+                request,
+                solicitud,
+                resultado,
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
+            )
 
         if item_error_api is not None:
             contexto = self._contexto_base(
@@ -513,6 +645,9 @@ class EmitirFacturaXubioView(FacturacionView):
                     parametros=parametros_post,
                     errores_generales=gen,
                     errores_campos=cmp,
+                    enviar_correo_al_emitir=enviar_correo_al_emitir,
+                    correo_envio_destinatario=correo_dest,
+                    correo_envio_nota=correo_nota,
                 )
                 return render(request, self.template_name, contexto, status=400)
 
@@ -520,6 +655,9 @@ class EmitirFacturaXubioView(FacturacionView):
                 solicitud,
                 parametros=parametros_post,
                 previsualizacion=previsualizacion,
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(request, self.template_name, contexto)
 
@@ -536,8 +674,31 @@ class EmitirFacturaXubioView(FacturacionView):
                 parametros=parametros_post,
                 errores_generales=gen,
                 errores_campos=cmp,
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(request, self.template_name, contexto, status=400)
+
+        if enviar_correo_al_emitir and self._puede_enviar_al_emitir():
+            try:
+                validar_datos_envio_correo(correo_dest, correo_nota)
+            except EnvioCorreoFacturaError as exc:
+                campo_err = (
+                    "correo_envio_nota"
+                    if "nota" in str(exc).lower()
+                    else "correo_envio_destinatario"
+                )
+                contexto = self._contexto_base(
+                    solicitud,
+                    parametros=parametros_post,
+                    previsualizacion=previsualizacion_previa,
+                    errores_campos={campo_err: [str(exc)]},
+                    enviar_correo_al_emitir=enviar_correo_al_emitir,
+                    correo_envio_destinatario=correo_dest,
+                    correo_envio_nota=correo_nota,
+                )
+                return render(request, self.template_name, contexto, status=400)
 
         bloqueos_env = evaluar_requisitos_emision_api(1)
         if bloqueos_env:
@@ -546,6 +707,9 @@ class EmitirFacturaXubioView(FacturacionView):
                 parametros=parametros_post,
                 previsualizacion=previsualizacion_previa,
                 errores_generales=bloqueos_env,
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(request, self.template_name, contexto, status=503)
 
@@ -561,6 +725,9 @@ class EmitirFacturaXubioView(FacturacionView):
                 previsualizacion=previsualizacion_previa,
                 errores_generales=motivos
                 or ["La solicitud tiene bloqueos pendientes antes de emitir."],
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(request, self.template_name, contexto, status=400)
 
@@ -584,6 +751,9 @@ class EmitirFacturaXubioView(FacturacionView):
                 lote_bloqueante=lote2,
                 factura_vigente=fact2,
                 errores_generales=[str(exc)] if item_err2 is not None else [],
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(request, self.template_name, contexto, status=409)
         except ValidationError as exc:
@@ -594,6 +764,9 @@ class EmitirFacturaXubioView(FacturacionView):
                 previsualizacion=previsualizacion_previa,
                 errores_generales=gen,
                 errores_campos=cmp,
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(request, self.template_name, contexto, status=400)
         except XubioError as exc:
@@ -602,6 +775,9 @@ class EmitirFacturaXubioView(FacturacionView):
                 parametros=parametros_post,
                 previsualizacion=previsualizacion_previa,
                 errores_generales=[exc.mensaje],
+                enviar_correo_al_emitir=enviar_correo_al_emitir,
+                correo_envio_destinatario=correo_dest,
+                correo_envio_nota=correo_nota,
             )
             return render(
                 request,
@@ -611,5 +787,11 @@ class EmitirFacturaXubioView(FacturacionView):
             )
 
         return self._responder_resultado_emision(
-            request, solicitud, resultado, parametros=parametros_post
+            request,
+            solicitud,
+            resultado,
+            parametros=parametros_post,
+            enviar_correo_al_emitir=enviar_correo_al_emitir,
+            correo_envio_destinatario=correo_dest,
+            correo_envio_nota=correo_nota,
         )

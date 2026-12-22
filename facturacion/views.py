@@ -497,10 +497,11 @@ def _contexto_detalle(
         )
     comprobantes, _ = resumen_comprobantes(solicitud)
 
-    from .envios import EnvioForm
+    from .envios import EnvioForm, envio_correo_plataforma_habilitado
     from .models import ConfirmacionRecepcion, EnvioComprobante
 
     titular = solicitud.tramite_base.solicitante_actor_id == str(actor.subject_id)
+    es_operador_interno = has_capability(actor, "facturacion.consultar_todas")
     envios = list(EnvioComprobante.objects.filter(
         comprobante__solicitud=solicitud
     ).select_related("comprobante", "confirmacion").order_by("pk"))
@@ -510,9 +511,26 @@ def _contexto_detalle(
         except VinculoComprobanteXubio.DoesNotExist:
             vinculo = None
         comprobante.vinculo_xubio_vigente = vinculo if (vinculo and vinculo.vigente) else None
+        envios_comp = [e for e in envios if e.comprobante_id == comprobante.pk]
         comprobante.ultimo_envio = next(
-            (e for e in reversed(envios) if e.comprobante_id == comprobante.pk), None
+            (e for e in reversed(envios_comp) if e.estado == EnvioComprobante.Estado.ENVIADO),
+            None,
         )
+        ultimo_fallido = next(
+            (e for e in reversed(envios_comp) if e.estado == EnvioComprobante.Estado.FALLIDO),
+            None,
+        )
+        if (
+            es_operador_interno
+            and ultimo_fallido is not None
+            and (
+                comprobante.ultimo_envio is None
+                or ultimo_fallido.pk > comprobante.ultimo_envio.pk
+            )
+        ):
+            comprobante.ultimo_envio_fallido = ultimo_fallido
+        else:
+            comprobante.ultimo_envio_fallido = None
         comprobante.form_envio = EnvioForm(initial={
             "destinatario": solicitud.email_envio_factura, "fecha_envio": timezone.localdate(),
         })
@@ -541,7 +559,12 @@ def _contexto_detalle(
     historial = [e.como_historial() for e in eventos] + [
         c.como_historial() for c in ComprobanteExterno.todos.filter(solicitud=solicitud)
     ]
-    historial.extend(e.como_historial() for e in envios)
+    envios_historial = (
+        envios
+        if es_operador_interno
+        else [e for e in envios if e.estado == EnvioComprobante.Estado.ENVIADO]
+    )
+    historial.extend(e.como_historial() for e in envios_historial)
     historial.extend(c.como_historial() for c in ConfirmacionRecepcion.objects.filter(
         envio__comprobante__solicitud=solicitud
     ).select_related("envio__comprobante"))
@@ -589,6 +612,11 @@ def _contexto_detalle(
     )
     factura_vigente = next((c for c in comprobantes if c.tipo == "FACTURA"), None)
     puede_registrar = puede_registrar_comprobante(actor)
+    puede_descargar = has_capability(actor, "documentos.recuperar_contenido")
+    envio_correo_habilitado = envio_correo_plataforma_habilitado()
+    puede_enviar_correo_factura = (
+        puede_registrar and puede_descargar and envio_correo_habilitado
+    )
     emision_xubio_habilitada = emision_api_habilitada()
     puede_emitir_xubio = False
     puede_reintentar_emision_xubio = False
@@ -672,6 +700,8 @@ def _contexto_detalle(
         "es_titular": titular,
         "factura_vigente": factura_vigente,
         "puede_registrar_comprobante": puede_registrar,
+        "envio_correo_habilitado": envio_correo_habilitado,
+        "puede_enviar_correo_factura": puede_enviar_correo_factura,
         "puede_incorporar_documentos": has_capability(actor, "documentos.incorporar"),
         "xubio_enabled": bool(settings.XUBIO_ENABLED),
         "emision_xubio_habilitada": emision_xubio_habilitada,
@@ -695,7 +725,7 @@ def _contexto_detalle(
         "puede_observar": has_capability(actor, "facturacion.observar")
         and solicitud.estado == Estado.PRESENTADA,
         "puede_corregir": puede_corregir,
-        "puede_descargar": has_capability(actor, "documentos.recuperar_contenido"),
+        "puede_descargar": puede_descargar,
         "puede_ver_revision": has_capability(actor, "documentos.consultar_metadatos"),
         "puede_revisar_documentos": not diagnostico_actual["terminal"]
         and has_capability(actor, "documentos.revisar"),
