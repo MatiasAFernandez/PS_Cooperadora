@@ -14,7 +14,7 @@
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
             <h1>Emitir factura en Xubio</h1>
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-emitir-xubio-individual" etiqueta="cómo funciona la emisión individual en Xubio" texto="Emite una única factura por API en Xubio usando clave idempotente y marca [COOP-SOL-<id>], sin invocar /solicitarCAE. Reutiliza o da de alta el cliente por CUIT y descarga el PDF privado si tu cuenta incorpora documentos. No acredita cobros, no envía correos ni cierra la solicitud automáticamente." only %}
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-emitir-xubio-individual" etiqueta="cómo funciona la emisión individual en Xubio" texto="Emite una única factura por API en Xubio usando clave idempotente y marca [COOP-SOL-<id>], sin invocar /solicitarCAE. Reutiliza o da de alta el cliente por CUIT y descarga el PDF privado si tu cuenta incorpora documentos. No acredita cobros ni cierra la solicitud automáticamente; sólo envía correo si tildás la opción correspondiente." only %}
         </div>
         <p class="fac-page-subtitle">Solicitud <span class="font-tabular">#{{ solicitud.numero_visible }}</span> · <span class="fd-break">{{ solicitud.nombre_receptor }}</span></p>
     </header>
@@ -88,6 +88,12 @@
             {% endif %}
             {% if errores_campos.cuenta_contable_clientes %}
             <li><a href="#id_cuenta_contable_clientes">Cuenta contable de clientes: {{ errores_campos.cuenta_contable_clientes|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.correo_envio_destinatario %}
+            <li><a href="#id_correo_envio_destinatario">Destinatario del correo: {{ errores_campos.correo_envio_destinatario|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.correo_envio_nota %}
+            <li><a href="#id_correo_envio_nota">Nota adicional para el correo: {{ errores_campos.correo_envio_nota|join:" " }}</a></li>
             {% endif %}
         </ul>
     </div>
@@ -174,6 +180,55 @@
         <form method="post" action="{% url 'facturacion:emitir_xubio' solicitud.pk %}" class="fac-xubio-confirm-form">
             {% csrf_token %}
             <p class="fac-field-help">El reintento envía la misma clave idempotente para evitar duplicar la factura en Xubio. Si necesitás modificar parámetros fiscales o el producto, abrí el lote para cancelar el ítem primero.</p>
+            {% if puede_enviar_al_emitir %}
+            <div class="fac-xubio-email-opt">
+                <label class="fac-checkbox-card" for="id_enviar_correo_al_emitir">
+                    <input
+                        type="checkbox"
+                        id="id_enviar_correo_al_emitir"
+                        name="enviar_correo_al_emitir"
+                        value="on"
+                        {% if enviar_correo_al_emitir %}checked{% endif %}
+                    >
+                    <span class="fac-checkbox-copy">
+                        <span class="fac-checkbox-title">Enviar factura por correo al destinatario al emitir (con PDF adjunto) <span class="field-optional">(Opcional)</span></span>
+                        <span class="fac-field-help">Si la emisión y descarga del PDF se completan, se enviará el correo al destinatario indicado abajo. Si el correo falla, la factura queda guardada y podés reintentar sólo el envío desde el detalle.</span>
+                    </span>
+                </label>
+                <div class="fac-xubio-email-fields">
+                    <div class="form-group">
+                        <label for="id_correo_envio_destinatario">Destinatario del correo <span class="field-optional">(sólo para este envío)</span></label>
+                        <input
+                            type="email"
+                            id="id_correo_envio_destinatario"
+                            name="correo_envio_destinatario"
+                            maxlength="254"
+                            autocomplete="email"
+                            value="{{ correo_envio_destinatario }}"
+                            {% if errores_campos.correo_envio_destinatario %}aria-invalid="true" aria-describedby="id_correo_envio_destinatario_error"{% endif %}
+                        >
+                        <small>Precargado desde la solicitud; editarlo aquí no modifica el correo guardado en la solicitud.</small>
+                        {% if errores_campos.correo_envio_destinatario %}
+                        <div id="id_correo_envio_destinatario_error" class="fac-field-error" role="alert">{{ errores_campos.correo_envio_destinatario|join:" " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="form-group">
+                        <label for="id_correo_envio_nota">Nota adicional para el correo <span class="field-optional">(Opcional)</span></label>
+                        <textarea
+                            id="id_correo_envio_nota"
+                            name="correo_envio_nota"
+                            rows="2"
+                            maxlength="500"
+                            placeholder="Mensaje breve opcional para el receptor."
+                            {% if errores_campos.correo_envio_nota %}aria-invalid="true" aria-describedby="id_correo_envio_nota_error"{% endif %}
+                        >{{ correo_envio_nota }}</textarea>
+                        {% if errores_campos.correo_envio_nota %}
+                        <div id="id_correo_envio_nota_error" class="fac-field-error" role="alert">{{ errores_campos.correo_envio_nota|join:" " }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
             <div class="fac-form-actions">
                 <button type="submit" name="accion" value="reintentar" class="btn btn-primary"{% if emision_api_bloqueos %} disabled{% endif %}>Reintentar emisión en Xubio</button>
                 <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lote_detalle' item_error_api.lote_id %}">Ver lote {{ item_error_api.lote.codigo_visible }}</a>
@@ -541,8 +596,57 @@
             </div>
 
             <div class="fac-xubio-confirm-form">
+                {% if puede_enviar_al_emitir %}
+                <div class="fac-xubio-email-opt">
+                    <label class="fac-checkbox-card" for="id_enviar_correo_al_emitir">
+                        <input
+                            type="checkbox"
+                            id="id_enviar_correo_al_emitir"
+                            name="enviar_correo_al_emitir"
+                            value="on"
+                            {% if enviar_correo_al_emitir %}checked{% endif %}
+                        >
+                        <span class="fac-checkbox-copy">
+                            <span class="fac-checkbox-title">Enviar factura por correo al destinatario al emitir (con PDF adjunto) <span class="field-optional">(Opcional)</span></span>
+                            <span class="fac-field-help">Al tildar esta opción, una vez emitida la factura y descargado el PDF, se enviará por correo al destinatario indicado abajo. Si el correo falla, la factura y el PDF quedan guardados sin reemitir.</span>
+                        </span>
+                    </label>
+                    <div class="fac-xubio-email-fields">
+                        <div class="form-group">
+                            <label for="id_correo_envio_destinatario">Destinatario del correo <span class="field-optional">(sólo para este envío)</span></label>
+                            <input
+                                type="email"
+                                id="id_correo_envio_destinatario"
+                                name="correo_envio_destinatario"
+                                maxlength="254"
+                                autocomplete="email"
+                                value="{{ correo_envio_destinatario }}"
+                                {% if errores_campos.correo_envio_destinatario %}aria-invalid="true" aria-describedby="id_correo_envio_destinatario_error"{% endif %}
+                            >
+                            <small>Precargado desde la solicitud; editarlo aquí no modifica el correo guardado en la solicitud.</small>
+                            {% if errores_campos.correo_envio_destinatario %}
+                            <div id="id_correo_envio_destinatario_error" class="fac-field-error" role="alert">{{ errores_campos.correo_envio_destinatario|join:" " }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="form-group">
+                            <label for="id_correo_envio_nota">Nota adicional para el correo <span class="field-optional">(Opcional)</span></label>
+                            <textarea
+                                id="id_correo_envio_nota"
+                                name="correo_envio_nota"
+                                rows="2"
+                                maxlength="500"
+                                placeholder="Mensaje breve opcional para el receptor."
+                                {% if errores_campos.correo_envio_nota %}aria-invalid="true" aria-describedby="id_correo_envio_nota_error"{% endif %}
+                            >{{ correo_envio_nota }}</textarea>
+                            {% if errores_campos.correo_envio_nota %}
+                            <div id="id_correo_envio_nota_error" class="fac-field-error" role="alert">{{ errores_campos.correo_envio_nota|join:" " }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
                 <p class="fac-field-help">
-                    Al confirmar, Xubio reutiliza o da de alta el cliente por CUIT, emite la factura sin solicitar CAE y la vincula a esta solicitud{% if puede_incorporar_documentos %} junto con su PDF privado{% else %} sin archivo PDF (tu cuenta no incorpora documentos){% endif %}. No acredita cobros, no envía correos ni cierra la solicitud automáticamente.
+                    Al confirmar, Xubio reutiliza o da de alta el cliente por CUIT, emite la factura sin solicitar CAE y la vincula a esta solicitud{% if puede_incorporar_documentos %} junto con su PDF privado{% else %} sin archivo PDF (tu cuenta no incorpora documentos){% endif %}. No acredita cobros ni cierra la solicitud automáticamente{% if puede_enviar_al_emitir %}; sólo envía correo si tildás la opción de arriba{% else %} y no envía correos automáticos{% endif %}.
                 </p>
                 <div class="fac-form-actions">
                     <button type="submit" name="accion" value="emitir" class="btn btn-primary"{% if not puede_emitir_api %} disabled{% endif %}>Emitir factura en Xubio (sin CAE)</button>

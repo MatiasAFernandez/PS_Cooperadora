@@ -1,0 +1,21 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+{{ identificacion }} — Solicitud #{{ numero }}
+
+Adjuntamos en este correo el comprobante emitido por la Asociación Cooperadora de la UTN Facultad Regional Resistencia:
+
+- Comprobante: {{ identificacion }}
+- Receptor: {{ nombre_receptor }} (CUIT / CUIL {{ cuit_receptor }})
+- Fecha de emisión: {{ fecha_emision }}
+- Importe: {{ importe }}
+- Detalle: {{ detalle_factura }}
+- Archivo adjunto: {{ nombre_archivo }}
+{% if nota_adicional %}
+Nota adicional:
+{{ nota_adicional }}
+{% endif %}
+Por favor, conservá este comprobante en PDF para tus registros.
+
+--
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión. Por favor, no respondas a este correo.

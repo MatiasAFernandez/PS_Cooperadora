@@ -734,6 +734,42 @@
     margin-bottom: 10px;
 }
 
+.facturacion .fd-envio-fallido {
+    margin: 8px 0;
+}
+
+.facturacion .fd-envio-fallido p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.facturacion .fd-envio-correo-form textarea {
+    min-height: 68px;
+}
+
+.facturacion .fac-xubio-email-opt {
+    margin: 0 0 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.facturacion .fac-xubio-email-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding-left: 27px;
+}
+
+.facturacion .fac-xubio-email-fields .form-group {
+    margin: 0;
+    min-width: 0;
+}
+
+.facturacion .fac-xubio-email-fields textarea {
+    min-height: 68px;
+}
+
 .facturacion .fac-form {
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
@@ -1860,6 +1896,7 @@ html:not(.js) .facturacion .fac-lote-js-only {
 
     .facturacion .fac-form-fields,
     .facturacion .fd-envio-grid,
+    .facturacion .fac-xubio-email-fields,
     .facturacion .fac-xubio-search-grid,
     .facturacion .fac-lote-filtros-grid,
     .facturacion .fac-lote-params-daily,
@@ -1885,6 +1922,10 @@ html:not(.js) .facturacion .fac-lote-js-only {
     .facturacion .fac-xubio-lookup-actions {
         padding-top: 0;
         width: 100%;
+    }
+
+    .facturacion .fac-xubio-email-fields {
+        padding-left: 0;
     }
 }
 

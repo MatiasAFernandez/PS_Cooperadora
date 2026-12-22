@@ -34,6 +34,9 @@ _ESTADOS_HISTORIAL = {
     "REEMPLAZADA": "Reemplazada",
     "VIGENTE": "Vigente",
     "ENVIADO": "Enviado",
+    "ENVIO_INFORMADO": "Envío informado",
+    "ENVIO_PLATAFORMA": "Enviado por correo",
+    "ENVIO_FALLIDO": "Envío fallido",
     "RECIBIDO": "Recibido",
     "VINCULO_ACTUALIZADO": "Vínculo actualizado",
 }
