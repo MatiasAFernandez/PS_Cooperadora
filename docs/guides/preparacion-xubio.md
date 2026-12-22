@@ -1,5 +1,7 @@
 # Preparación para referencias e integración futura con Xubio
 
+> **Nota operativa vigente:** este documento conserva el análisis inicial y el corte histórico v1–v3 de referencias manuales. Para la configuración actual de los 4 carriles (manual, Excel/CSV, API sólo lectura y emisión asistida), variables `XUBIO_*`, diagnóstico y brechas de producción, consultar el manual vigente en [integracion-xubio-sistemas.md](integracion-xubio-sistemas.md).
+
 Versión v3 (referencias manuales y trazabilidad de correo) — 10/11/2026. Base inspeccionada: `cdd3c29`
 (`main`, PR #103). Vinculada a [#84](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/84)
 y [#76](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/76).
