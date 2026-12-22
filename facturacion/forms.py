@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django import forms
 
+from comunes.campos import MontoMonetarioField
 from comunes.filtros import FiltroFechaForm
 from comunes.widgets import ComboboxSelect
 from gestion.formularios import FormularioConfigurableMixin
@@ -49,7 +50,7 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         max_length=254,
     )
     detalle_factura = forms.CharField(label="Detalle de la factura", widget=forms.Textarea)
-    importe_factura = forms.DecimalField(
+    importe_factura = MontoMonetarioField(
         label="Importe solicitado",
         max_digits=12,
         decimal_places=2,

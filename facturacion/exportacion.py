@@ -11,6 +11,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from comunes.templatetags.formato_ars import ars
+
 from .forms import SolicitudFacturacionForm
 from .views import FacturacionView
 
@@ -40,7 +42,7 @@ def generar_pdf(solicitud, *, numero_visible=None):
         if nombre == "presento_comprobante_pago":
             valor = "Sí" if valor else "No"
         elif nombre == "importe_factura":
-            valor = f"{valor:.2f} ARS".replace(".", ",")
+            valor = ars(valor)
         elif hasattr(campo, "choices"):
             valor = dict(campo.choices).get(valor, valor)
         elif nombre == "fecha_operacion_declarada" and valor:

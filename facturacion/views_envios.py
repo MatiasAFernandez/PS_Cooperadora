@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
-from django.urls import reverse
 
 from .envios import (
     EnvioCorreoDeshabilitadoError,
@@ -13,12 +12,19 @@ from .envios import (
 )
 from .models import ComprobanteExterno, EnvioComprobante
 from .permissions import ObjetoNoVisibleError
-from .views import FacturacionView
+from .views import (
+    FacturacionView,
+    _bandeja_param,
+    _query_bandeja,
+    _redirigir_detalle,
+    _url_detalle,
+)
 
 
 class DeclararEnvioView(FacturacionView):
     def post(self, request, numero, comprobante_id):
         solicitud = self.objeto(numero)
+        bandeja = _bandeja_param(request)
         comprobante = ComprobanteExterno.objects.filter(
             pk=comprobante_id, solicitud=solicitud
         ).first()
@@ -48,10 +54,12 @@ class DeclararEnvioView(FacturacionView):
                     "form": EnvioForm(request.POST),
                     "error": mensaje_error,
                     "comprobante": comprobante,
+                    "bandeja_actual": bandeja,
+                    "bandeja_query": _query_bandeja(bandeja),
                 },
                 status=400,
             )
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, bandeja)
 
 
 class EnviarComprobanteCorreoView(FacturacionView):
@@ -60,10 +68,8 @@ class EnviarComprobanteCorreoView(FacturacionView):
     http_method_names = ["post"]
 
     def post(self, request, numero, comprobante_id):
-        destino = (
-            f"{reverse('facturacion:detalle', kwargs={'numero': numero})}"
-            f"#comprobante-{comprobante_id}"
-        )
+        bandeja = _bandeja_param(request)
+        destino = _url_detalle(numero, bandeja, fragment=f"comprobante-{comprobante_id}")
         try:
             registro = enviar_comprobante_por_correo(
                 actor=self.actor,
@@ -104,4 +110,4 @@ class EnviarComprobanteCorreoView(FacturacionView):
 class ConfirmarRecepcionView(FacturacionView):
     def post(self, request, numero, envio_id):
         confirmar_recepcion(actor=self.actor, numero=numero, envio_id=envio_id)
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, _bandeja_param(request))

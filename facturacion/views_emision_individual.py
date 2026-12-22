@@ -13,7 +13,7 @@ from typing import Any
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 
 from identidad.services import has_capability
 
@@ -49,7 +49,7 @@ from .models import (
     ModoLoteXubio,
 )
 from .permissions import ObjetoNoVisibleError
-from .views import FacturacionView
+from .views import FacturacionView, _bandeja_param, _query_bandeja, _redirigir_detalle
 from .views_lotes_xubio import (
     _MODO_EMISION_API_ETIQUETAS,
     _extraer_errores,
@@ -249,6 +249,7 @@ class EmitirFacturaXubioView(FacturacionView):
         self,
         solicitud,
         *,
+        bandeja: str = "",
         parametros: dict[str, Any] | None = None,
         previsualizacion=None,
         item_error_api: ItemLoteExportacionXubio | None = None,
@@ -309,6 +310,8 @@ class EmitirFacturaXubioView(FacturacionView):
         return {
             "actor": self.actor,
             "solicitud": solicitud,
+            "bandeja_actual": bandeja,
+            "bandeja_query": _query_bandeja(bandeja),
             "puede_incorporar_documentos": has_capability(self.actor, "documentos.incorporar"),
             "envio_correo_habilitado": envio_correo_plataforma_habilitado(),
             "puede_enviar_al_emitir": puede_enviar_al_emitir,
@@ -345,6 +348,7 @@ class EmitirFacturaXubioView(FacturacionView):
         solicitud,
         resultado: ResultadoEmisionLoteApi,
         *,
+        bandeja: str = "",
         parametros: dict[str, Any] | None = None,
         enviar_correo_al_emitir: bool = False,
         correo_envio_destinatario: str = "",
@@ -392,7 +396,7 @@ class EmitirFacturaXubioView(FacturacionView):
                             f"({registro.detalle_error}). La factura y el PDF quedaron guardados; "
                             "podés reintentar sólo el envío desde el detalle sin volver a emitir.",
                         )
-                return redirect("facturacion:detalle", numero=solicitud.pk)
+                return _redirigir_detalle(solicitud.pk, bandeja)
 
             if resultado.pdfs_descargados == 1:
                 messages.success(
@@ -404,7 +408,7 @@ class EmitirFacturaXubioView(FacturacionView):
                     request,
                     f"{ident} emitida en Xubio (sin CAE) y vinculada a la solicitud.",
                 )
-            return redirect("facturacion:detalle", numero=solicitud.pk)
+            return _redirigir_detalle(solicitud.pk, bandeja)
 
         if resultado.conciliados == 1 and resultado.pdfs_pendientes_reintento == 1:
             if quiere_enviar:
@@ -421,7 +425,7 @@ class EmitirFacturaXubioView(FacturacionView):
                     "descarga. Podés reintentar la descarga del PDF desde el detalle sin volver "
                     "a emitir.",
                 )
-            return redirect("facturacion:detalle", numero=solicitud.pk)
+            return _redirigir_detalle(solicitud.pk, bandeja)
 
         item_fallido = (
             ItemLoteExportacionXubio.objects.select_related("lote")
@@ -435,6 +439,7 @@ class EmitirFacturaXubioView(FacturacionView):
         )
         contexto = self._contexto_base(
             solicitud,
+            bandeja=bandeja,
             parametros=parametros,
             item_error_api=item_fallido,
             enviar_correo_al_emitir=enviar_correo_al_emitir,
@@ -445,12 +450,14 @@ class EmitirFacturaXubioView(FacturacionView):
 
     def get(self, request, numero: int):
         solicitud = self._cargar_solicitud_autorizada(numero)
+        bandeja = _bandeja_param(request)
         conflicto, lote_bloq, factura_vig, item_error_api = self._evaluar_estado_solicitud(
             solicitud
         )
         if conflicto:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 conflicto_bloqueante=conflicto,
                 lote_bloqueante=lote_bloq,
                 factura_vigente=factura_vig,
@@ -458,7 +465,9 @@ class EmitirFacturaXubioView(FacturacionView):
             return render(request, self.template_name, contexto, status=409)
 
         if item_error_api is not None:
-            contexto = self._contexto_base(solicitud, item_error_api=item_error_api)
+            contexto = self._contexto_base(
+                solicitud, bandeja=bandeja, item_error_api=item_error_api
+            )
             return render(request, self.template_name, contexto)
 
         parametros = _parametros_default_individual(solicitud)
@@ -470,6 +479,7 @@ class EmitirFacturaXubioView(FacturacionView):
             gen, cmp = _extraer_errores(exc)
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros,
                 errores_generales=gen,
                 errores_campos=cmp,
@@ -478,6 +488,7 @@ class EmitirFacturaXubioView(FacturacionView):
 
         contexto = self._contexto_base(
             solicitud,
+            bandeja=bandeja,
             parametros=parametros,
             previsualizacion=previsualizacion,
         )
@@ -485,12 +496,14 @@ class EmitirFacturaXubioView(FacturacionView):
 
     def post(self, request, numero: int):
         solicitud = self._cargar_solicitud_autorizada(numero)
+        bandeja = _bandeja_param(request)
         conflicto, lote_bloq, factura_vig, item_error_api = self._evaluar_estado_solicitud(
             solicitud
         )
         if conflicto:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 conflicto_bloqueante=conflicto,
                 lote_bloqueante=lote_bloq,
                 factura_vigente=factura_vig,
@@ -501,6 +514,7 @@ class EmitirFacturaXubioView(FacturacionView):
         if accion not in {"previsualizar", "emitir", "reintentar"}:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 item_error_api=item_error_api,
                 errores_generales=["La acción solicitada no es válida."],
             )
@@ -521,6 +535,7 @@ class EmitirFacturaXubioView(FacturacionView):
                     prev_def = None
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     parametros=parametros_def,
                     previsualizacion=prev_def,
                     errores_generales=[
@@ -534,6 +549,7 @@ class EmitirFacturaXubioView(FacturacionView):
             if bloqueos_env:
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     item_error_api=item_error_api,
                     errores_generales=bloqueos_env,
                 )
@@ -550,6 +566,7 @@ class EmitirFacturaXubioView(FacturacionView):
                     )
                     contexto = self._contexto_base(
                         solicitud,
+                        bandeja=bandeja,
                         item_error_api=item_error_api,
                         errores_campos={campo_err: [str(exc)]},
                         enviar_correo_al_emitir=enviar_correo_al_emitir,
@@ -572,6 +589,7 @@ class EmitirFacturaXubioView(FacturacionView):
                 conf2, lote2, fact2, item_err2 = self._evaluar_estado_solicitud(solicitud)
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     item_error_api=item_err2,
                     conflicto_bloqueante=conf2 or ("" if item_err2 is not None else str(exc)),
                     lote_bloqueante=lote2,
@@ -586,6 +604,7 @@ class EmitirFacturaXubioView(FacturacionView):
                 gen, cmp = _extraer_errores(exc)
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     item_error_api=item_error_api,
                     errores_generales=gen,
                     errores_campos=cmp,
@@ -597,6 +616,7 @@ class EmitirFacturaXubioView(FacturacionView):
             except XubioError as exc:
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     item_error_api=item_error_api,
                     errores_generales=[exc.mensaje],
                     enviar_correo_al_emitir=enviar_correo_al_emitir,
@@ -614,6 +634,7 @@ class EmitirFacturaXubioView(FacturacionView):
                 request,
                 solicitud,
                 resultado,
+                bandeja=bandeja,
                 enviar_correo_al_emitir=enviar_correo_al_emitir,
                 correo_envio_destinatario=correo_dest,
                 correo_envio_nota=correo_nota,
@@ -622,6 +643,7 @@ class EmitirFacturaXubioView(FacturacionView):
         if item_error_api is not None:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 item_error_api=item_error_api,
                 errores_generales=[
                     f"Esta solicitud ya tiene un intento fallido en el lote "
@@ -642,6 +664,7 @@ class EmitirFacturaXubioView(FacturacionView):
                 gen, cmp = _extraer_errores(exc)
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     parametros=parametros_post,
                     errores_generales=gen,
                     errores_campos=cmp,
@@ -653,6 +676,7 @@ class EmitirFacturaXubioView(FacturacionView):
 
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 previsualizacion=previsualizacion,
                 enviar_correo_al_emitir=enviar_correo_al_emitir,
@@ -671,6 +695,7 @@ class EmitirFacturaXubioView(FacturacionView):
             gen, cmp = _extraer_errores(exc)
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 errores_generales=gen,
                 errores_campos=cmp,
@@ -691,6 +716,7 @@ class EmitirFacturaXubioView(FacturacionView):
                 )
                 contexto = self._contexto_base(
                     solicitud,
+                    bandeja=bandeja,
                     parametros=parametros_post,
                     previsualizacion=previsualizacion_previa,
                     errores_campos={campo_err: [str(exc)]},
@@ -704,6 +730,7 @@ class EmitirFacturaXubioView(FacturacionView):
         if bloqueos_env:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 previsualizacion=previsualizacion_previa,
                 errores_generales=bloqueos_env,
@@ -721,6 +748,7 @@ class EmitirFacturaXubioView(FacturacionView):
             ]
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 previsualizacion=previsualizacion_previa,
                 errores_generales=motivos
@@ -745,6 +773,7 @@ class EmitirFacturaXubioView(FacturacionView):
             conf2, lote2, fact2, item_err2 = self._evaluar_estado_solicitud(solicitud)
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 item_error_api=item_err2,
                 conflicto_bloqueante=conf2 or ("" if item_err2 is not None else str(exc)),
@@ -760,6 +789,7 @@ class EmitirFacturaXubioView(FacturacionView):
             gen, cmp = _extraer_errores(exc)
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 previsualizacion=previsualizacion_previa,
                 errores_generales=gen,
@@ -772,6 +802,7 @@ class EmitirFacturaXubioView(FacturacionView):
         except XubioError as exc:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 parametros=parametros_post,
                 previsualizacion=previsualizacion_previa,
                 errores_generales=[exc.mensaje],
@@ -790,6 +821,7 @@ class EmitirFacturaXubioView(FacturacionView):
             request,
             solicitud,
             resultado,
+            bandeja=bandeja,
             parametros=parametros_post,
             enviar_correo_al_emitir=enviar_correo_al_emitir,
             correo_envio_destinatario=correo_dest,

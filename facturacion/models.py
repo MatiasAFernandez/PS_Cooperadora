@@ -10,6 +10,7 @@ from django.db import IntegrityError, models
 from django.utils.functional import cached_property
 
 from comunes.contracts import EventoHistorialDTO
+from comunes.templatetags.formato_ars import ars
 
 from .choices import CondicionIVA, ModalidadCobro, ProductoServicio
 from .models_cierre import ActualizacionRespaldo  # noqa: F401
@@ -377,7 +378,7 @@ class ComprobanteExterno(models.Model):
             estado_resultante="REGISTRADO",
             motivo_o_detalle=(
                 f"{self.identificacion}. Emisor: {self.cuit_emisor}. "
-                f"Emisión: {self.fecha_emision:%d/%m/%Y}. Importe: {self.importe:.2f} ARS. "
+                f"Emisión: {self.fecha_emision:%d/%m/%Y}. Importe: {ars(self.importe)}. "
                 f"Origen: {self.origen_mostrado}. {self.motivo_correccion}"
             ),
         )

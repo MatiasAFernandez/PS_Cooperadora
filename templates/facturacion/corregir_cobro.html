@@ -5,12 +5,13 @@
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
 <link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
 <script src="{% static 'facturacion/js/modificar_cobro.js' %}" defer></script>
 {% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
@@ -36,6 +37,7 @@
 
     <form class="fac-form" method="post" enctype="multipart/form-data" data-modificar-cobro>
         {% csrf_token %}
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         {% include "facturacion/campos_formulario.html" %}
         {% if form.errors %}<p class="sc-notice" role="status">Si elegiste un archivo nuevo, volvé a seleccionarlo.</p>{% endif %}
         {% if cobro.resultado == "CONFIRMADO" and puede_corregir %}

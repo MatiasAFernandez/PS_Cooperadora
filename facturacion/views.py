@@ -1,6 +1,8 @@
 """Pantallas Django del recorrido de facturación, con autorización también en servicios."""
 
 import logging
+from dataclasses import replace
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.conf import settings
 from django.contrib import messages
@@ -17,6 +19,7 @@ from django.views import View
 
 from comunes.actores import resolver_actores_visibles
 from comunes.models import Circuito
+from comunes.templatetags.formato_ars import ars
 from documentos.policy import ArchivoInvalido, TipoArchivoNoSoportado
 from documentos.revision import estado_revision_vigente
 from documentos.services import documentos_visibles
@@ -208,10 +211,79 @@ def _version_visible(datos):
         valor = datos[campo]
         if campo == "presento_comprobante_pago":
             valor = "Sí" if valor else "No"
+        elif campo == "importe_factura":
+            valor = ars(valor)
         elif hasattr(field, "choices"):
             valor = dict(field.choices).get(valor, valor)
         filas.append((field.label, valor))
     return filas
+
+
+_CLAVES_BANDEJA_FACTURACION = frozenset(
+    {"atencion", "q", "estado", "periodo", "dia", "mes", "anio", "page", "pagina"}
+)
+
+
+def _sanitizar_bandeja(raw: str | None) -> str:
+    """Valida la query de retorno hacia `facturacion:lista` para evitar open-redirects."""
+    if not isinstance(raw, str):
+        return ""
+    texto = raw.strip()
+    if not texto or len(texto) > 2048:
+        return ""
+    if any(ch in texto for ch in ("\r", "\n", "\x00")):
+        return ""
+    if texto.startswith(("/", "\\", "?")) or "://" in texto:
+        return ""
+    limpio = QueryDict(mutable=True)
+    for clave, valor in parse_qsl(texto, keep_blank_values=False):
+        if clave not in _CLAVES_BANDEJA_FACTURACION:
+            continue
+        if any(ch in valor for ch in ("\r", "\n", "\x00")):
+            continue
+        limpio.appendlist(clave, valor)
+    return limpio.urlencode()
+
+
+def _bandeja_param(request) -> str:
+    """Lee y sanitiza `?bandeja=` desde POST o GET."""
+    raw = request.POST.get("bandeja") or request.GET.get("bandeja") or ""
+    return _sanitizar_bandeja(raw)
+
+
+def _query_bandeja(bandeja: str) -> str:
+    """Devuelve `bandeja=<encoded>` listo para enlaces de detalle y subformularios."""
+    limpia = _sanitizar_bandeja(bandeja)
+    return urlencode({"bandeja": limpia}) if limpia else ""
+
+
+def _url_con_bandeja(url: str, bandeja: str) -> str:
+    """Agrega `?bandeja=...` a una URL relativa interna preservando query y fragmento."""
+    limpia = _sanitizar_bandeja(bandeja)
+    if not limpia or not url:
+        return url
+    partes = urlsplit(url)
+    if partes.scheme or partes.netloc or not partes.path.startswith("/"):
+        return url
+    qs = QueryDict(partes.query, mutable=True)
+    qs["bandeja"] = limpia
+    return urlunsplit(("", "", partes.path, qs.urlencode(), partes.fragment))
+
+
+def _url_detalle(numero, bandeja: str = "", *, fragment: str = "") -> str:
+    """Arma la URL del detalle de solicitud preservando `?bandeja=` validado."""
+    url = reverse("facturacion:detalle", kwargs={"numero": numero})
+    query = _query_bandeja(bandeja)
+    if query:
+        url = f"{url}?{query}"
+    if fragment:
+        url = f"{url}#{fragment}"
+    return url
+
+
+def _redirigir_detalle(numero, bandeja: str = "", *, fragment: str = ""):
+    """Redirige a `facturacion:detalle` conservando `?bandeja=` sanitizado."""
+    return redirect(_url_detalle(numero, bandeja, fragment=fragment))
 
 
 def _construir_query_bandeja(
@@ -286,9 +358,18 @@ class ListaSolicitudesView(FacturacionView):
         page_number = request.GET.get("page") or request.GET.get("pagina")
         pagina = Paginator(origen_pagina, 25).get_page(page_number)
 
+        consulta_bandeja = _sanitizar_bandeja(request.GET.urlencode())
         for solicitud in pagina:
             info = mapa_atencion.get(solicitud.pk)
-            solicitud.accion_bandeja = info["accion"] if info else None
+            if info:
+                accion = info["accion"]
+                solicitud.accion_bandeja = (
+                    replace(accion, url=_url_con_bandeja(accion.url, consulta_bandeja))
+                    if consulta_bandeja
+                    else accion
+                )
+            else:
+                solicitud.accion_bandeja = None
             solicitud.cierre_mes_bandeja = bool(info and info["cierre_mes"])
             solicitud.importes_bandeja = importes_cobro(
                 solicitud.comprobantes.all(), solicitud.cobros.all()
@@ -350,7 +431,7 @@ class ListaSolicitudesView(FacturacionView):
                 "limpiar_filtros_url": limpiar_filtros_url,
                 "url_tab_todas": url_tab_todas,
                 "url_tab_atencion": url_tab_atencion,
-                "consulta_bandeja": request.GET.urlencode(),
+                "consulta_bandeja": consulta_bandeja,
             },
         )
 
@@ -414,6 +495,7 @@ class PresentarSolicitudView(FacturacionView):
 
     def mostrar(self, request, form, token, status=200):
         _marcar_campos_invalidos(form)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             "facturacion/formulario.html",
@@ -423,12 +505,15 @@ class PresentarSolicitudView(FacturacionView):
                 "token": token,
                 "titulo": "Presentar solicitud de facturación",
                 "fecha_hoy_local": timezone.localdate().isoformat(),
+                "bandeja_actual": bandeja,
+                "bandeja_query": _query_bandeja(bandeja),
             },
             status=status,
         )
 
     def post(self, request):
         self._capacidad()
+        bandeja = _bandeja_param(request)
         token = request.POST.get("token_presentacion", "")
         form = SolicitudFacturacionForm(request.POST, request.FILES)
         # El servicio mantiene precedencia de token antes de datos, aun si el form falla.
@@ -444,7 +529,7 @@ class PresentarSolicitudView(FacturacionView):
             form.is_valid()
             _errores(form, exc, campo_archivo="archivo_comprobante")
             return self.mostrar(request, form, token, 400)
-        return redirect("facturacion:detalle", numero=solicitud.pk)
+        return _redirigir_detalle(solicitud.pk, bandeja)
 
 
 def _observacion_del_aviso(eventos, observacion):
@@ -466,7 +551,13 @@ def _observacion_del_aviso(eventos, observacion):
 
 
 def _contexto_detalle(
-    actor, solicitud, *, observacion=None, error_observacion="", motivo_observacion=""
+    actor,
+    solicitud,
+    *,
+    observacion=None,
+    error_observacion="",
+    motivo_observacion="",
+    bandeja="",
 ):
     respuesta_config = solicitud.tramite_base.respuestas_formulario.order_by("-pk").first()
     valores_configurados = respuesta_config.datos if respuesta_config else {}
@@ -649,9 +740,25 @@ def _contexto_detalle(
                 for it in items_lote_abiertos
             )
             puede_reintentar_emision_xubio = not tiene_pendiente_lote and tiene_error_api
+    bandeja_actual = _sanitizar_bandeja(bandeja)
+    bandeja_query = _query_bandeja(bandeja_actual)
+    acciones_lista = acciones_inmediatas(
+        actor,
+        solicitud,
+        comprobantes=comprobantes,
+        cobros=cobros,
+        eventos=eventos,
+    )
+    if bandeja_actual:
+        acciones_lista = [
+            replace(accion, url=_url_con_bandeja(accion.url, bandeja_actual))
+            for accion in acciones_lista
+        ]
     return {
         "actor": actor,
         "solicitud": solicitud,
+        "bandeja_actual": bandeja_actual,
+        "bandeja_query": bandeja_query,
         "historial": historial,
         "actores_visibles": actores_visibles,
         "motivo_anulacion": motivo_anulacion,
@@ -667,13 +774,7 @@ def _contexto_detalle(
             if tiene_observacion_pendiente and ultima_observacion is not None
             else None
         ),
-        "acciones_inmediatas": acciones_inmediatas(
-            actor,
-            solicitud,
-            comprobantes=comprobantes,
-            cobros=cobros,
-            eventos=eventos,
-        ),
+        "acciones_inmediatas": acciones_lista,
         "mostrar_acciones_inmediatas": not (
             observacion_aviso is not None and tiene_observacion_pendiente and puede_corregir
         ),
@@ -738,7 +839,10 @@ class DetalleSolicitudView(FacturacionView):
     def get(self, request, numero):
         solicitud = self.objeto(numero)
         contexto = _contexto_detalle(
-            self.actor, solicitud, observacion=request.GET.get("observacion")
+            self.actor,
+            solicitud,
+            observacion=request.GET.get("observacion"),
+            bandeja=_bandeja_param(request),
         )
         return render(request, "facturacion/detalle.html", contexto)
 
@@ -747,6 +851,7 @@ class ObservarSolicitudView(FacturacionView):
     def post(self, request, numero):
         solicitud = self.objeto(numero)
         verificar_accion(self.actor, solicitud, "observar")
+        bandeja = _bandeja_param(request)
         motivo = request.POST.get("motivo", "")
         try:
             observar_solicitud_facturacion(
@@ -764,6 +869,7 @@ class ObservarSolicitudView(FacturacionView):
                     solicitud,
                     error_observacion=" ".join(exc.messages),
                     motivo_observacion=motivo,
+                    bandeja=bandeja,
                 ),
                 status=400,
             )
@@ -777,11 +883,12 @@ class ObservarSolicitudView(FacturacionView):
                     solicitud_actual,
                     error_observacion=str(exc),
                     motivo_observacion=motivo,
+                    bandeja=bandeja,
                 ),
                 status=409,
             )
         messages.success(request, "Observación registrada.")
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, bandeja)
 
 
 class CorregirSolicitudView(FacturacionView):
@@ -792,6 +899,7 @@ class CorregirSolicitudView(FacturacionView):
 
     def mostrar(self, request, solicitud, form, status=200):
         _marcar_campos_invalidos(form)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             "facturacion/formulario.html",
@@ -805,6 +913,8 @@ class CorregirSolicitudView(FacturacionView):
                 and has_capability(self.actor, "documentos.consultar_metadatos")
                 else "Documento de respaldo vigente",
                 "fecha_hoy_local": timezone.localdate().isoformat(),
+                "bandeja_actual": bandeja,
+                "bandeja_query": _query_bandeja(bandeja),
             },
             status=status,
         )
@@ -829,6 +939,7 @@ class CorregirSolicitudView(FacturacionView):
 
     def post(self, request, numero):
         solicitud = self._solicitud(numero)
+        bandeja = _bandeja_param(request)
         form = SolicitudFacturacionForm(
             request.POST,
             request.FILES, tramite_config=solicitud.tramite_base,
@@ -848,4 +959,4 @@ class CorregirSolicitudView(FacturacionView):
             form.is_valid()
             _errores(form, exc, campo_archivo="archivo_comprobante")
             return self.mostrar(request, solicitud, form, 400)
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, bandeja)

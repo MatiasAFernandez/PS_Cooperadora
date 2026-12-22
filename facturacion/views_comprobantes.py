@@ -2,7 +2,7 @@
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.utils import timezone
 
 from documentos.policy import ArchivoInvalido
@@ -25,13 +25,44 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo_comprobante,
 )
-from .views import FacturacionView, _errores, _marcar_campos_invalidos
+from .views import (
+    FacturacionView,
+    _bandeja_param,
+    _errores,
+    _marcar_campos_invalidos,
+    _query_bandeja,
+    _redirigir_detalle,
+)
 from .workflow import ConflictoConcurrenciaError
+
+
+def _sugerencias_emisor_desde_settings() -> dict[str, object]:
+    """Sugiere defaults editables desde `settings.XUBIO_*` sin hardcodear valores."""
+    sugerencias: dict[str, object] = {}
+    cuit_raw = getattr(settings, "XUBIO_CUIT_EMISOR", None)
+    if isinstance(cuit_raw, str):
+        cuit_limpio = cuit_raw.strip().replace("-", "").replace(" ", "")
+        if cuit_limpio:
+            sugerencias["cuit_emisor"] = cuit_limpio
+    letra_raw = getattr(settings, "XUBIO_EXPORT_LETRA_DEFAULT", None)
+    if isinstance(letra_raw, str):
+        letra_limpia = letra_raw.strip().upper()
+        if len(letra_limpia) == 1 and "A" <= letra_limpia <= "Z":
+            sugerencias["letra"] = letra_limpia
+    pv_raw = getattr(settings, "XUBIO_EXPORT_PUNTO_VENTA_DEFAULT", None)
+    if pv_raw not in (None, ""):
+        pv_texto = str(pv_raw).strip()
+        if pv_texto.isascii() and pv_texto.isdigit():
+            pv_num = int(pv_texto)
+            if 1 <= pv_num <= 99999:
+                sugerencias["punto_venta"] = pv_num
+    return sugerencias
 
 
 class RegistrarComprobanteView(FacturacionView):
     def mostrar(self, request, solicitud, form, status=200):
         _marcar_campos_invalidos(form)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             "facturacion/comprobante_form.html",
@@ -41,6 +72,8 @@ class RegistrarComprobanteView(FacturacionView):
                 "form": form,
                 "factura": solicitud.comprobantes.filter(tipo="FACTURA").first(),
                 "xubio_enabled": bool(settings.XUBIO_ENABLED),
+                "bandeja_actual": bandeja,
+                "bandeja_query": _query_bandeja(bandeja),
             },
             status=status,
         )
@@ -48,13 +81,21 @@ class RegistrarComprobanteView(FacturacionView):
     def get(self, request, numero):
         solicitud = autorizar_registro(self.actor, numero)
         hoy = timezone.localdate()
+        initial: dict[str, object] = {
+            "importe": solicitud.importe_factura,
+            "destinatario": solicitud.email_envio_factura,
+            "fecha_emision": hoy,
+            "fecha_envio": hoy,
+        }
+        factura_vigente = solicitud.comprobantes.filter(tipo="FACTURA").first()
+        if factura_vigente is not None:
+            initial["cuit_emisor"] = factura_vigente.cuit_emisor
+            initial["letra"] = factura_vigente.letra
+            initial["punto_venta"] = factura_vigente.punto_venta
+        else:
+            initial.update(_sugerencias_emisor_desde_settings())
         form = ComprobanteExternoForm(
-            initial={
-                "importe": solicitud.importe_factura,
-                "destinatario": solicitud.email_envio_factura,
-                "fecha_emision": hoy,
-                "fecha_envio": hoy,
-            },
+            initial=initial,
             puede_aceptar=puede_aceptar_al_registrar(self.actor),
         )
         return self.mostrar(request, solicitud, form)
@@ -79,7 +120,7 @@ class RegistrarComprobanteView(FacturacionView):
             form.is_valid()
             _errores(form, exc, campo_archivo="archivo_pdf")
             return self.mostrar(request, solicitud, form, 400)
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, _bandeja_param(request))
 
 
 class ModificarComprobanteView(FacturacionView):
@@ -99,11 +140,14 @@ class ModificarComprobanteView(FacturacionView):
             opciones = sucesores_respaldo_comprobante(self.actor, anterior)
             if not puede_corregir:
                 opciones = opciones.filter(procedencia=comprobante.procedencia)
+        bandeja = _bandeja_param(request)
         datos = (request.POST, request.FILES) if request.method == "POST" else ()
         return dict(
             actor=self.actor,
             solicitud=solicitud,
             comprobante=comprobante,
+            bandeja_actual=bandeja,
+            bandeja_query=_query_bandeja(bandeja),
             documento_actual=(
                 anterior if has_capability(self.actor, "documentos.consultar_metadatos") else None
             ),
@@ -140,7 +184,7 @@ class ModificarComprobanteView(FacturacionView):
         try:
             if form.is_valid():
                 self.guardar(numero, contexto)
-                return redirect("facturacion:detalle", numero=numero)
+                return _redirigir_detalle(numero, contexto["bandeja_actual"])
         except (ValidationError, ArchivoInvalido, ConflictoConcurrenciaError) as exc:
             _errores(form, exc, campo_archivo="archivo_pdf")
             if isinstance(exc, ConflictoConcurrenciaError):

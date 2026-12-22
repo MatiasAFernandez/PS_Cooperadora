@@ -1,5 +1,5 @@
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.utils import timezone
 
 from documentos.policy import ArchivoInvalido
@@ -29,13 +29,21 @@ from .seguimiento import (
     respaldo_actual,
     sucesores_respaldo_cobro,
 )
-from .views import FacturacionView, _errores, _marcar_campos_invalidos
+from .views import (
+    FacturacionView,
+    _bandeja_param,
+    _errores,
+    _marcar_campos_invalidos,
+    _query_bandeja,
+    _redirigir_detalle,
+)
 from .workflow import ConflictoConcurrenciaError
 
 
 class RegistrarCobroView(FacturacionView):
     def mostrar(self, request, solicitud, form, status=200):
         _marcar_campos_invalidos(form)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             "facturacion/cobro_form.html",
@@ -44,6 +52,8 @@ class RegistrarCobroView(FacturacionView):
                 "solicitud": solicitud,
                 "form": form,
                 "tiene_respaldos_existentes": form.fields["documento"].queryset.exists(),
+                "bandeja_actual": bandeja,
+                "bandeja_query": _query_bandeja(bandeja),
             },
             status=status,
         )
@@ -91,7 +101,7 @@ class RegistrarCobroView(FacturacionView):
                 form,
                 409 if isinstance(exc, ConflictoConcurrenciaError) else 400,
             )
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, _bandeja_param(request))
 
 
 class ModificarCobroView(FacturacionView):
@@ -107,11 +117,14 @@ class ModificarCobroView(FacturacionView):
         if not (puede_corregir or puede_solo_documento):
             raise PermissionDenied
         anterior = respaldo_actual(cobro)
+        bandeja = _bandeja_param(request)
         datos = (request.POST, request.FILES) if request.method == "POST" else ()
         return dict(
             actor=self.actor,
             solicitud=solicitud,
             cobro=cobro,
+            bandeja_actual=bandeja,
+            bandeja_query=_query_bandeja(bandeja),
             form=ModificarCobroForm(
                 *datos,
                 cobro=cobro,
@@ -149,7 +162,7 @@ class ModificarCobroView(FacturacionView):
         try:
             if form.is_valid():
                 self.guardar(numero, contexto)
-                return redirect("facturacion:detalle", numero=numero)
+                return _redirigir_detalle(numero, contexto["bandeja_actual"])
         except (ValidationError, ArchivoInvalido, ConflictoConcurrenciaError) as exc:
             _errores(form, exc, campo_archivo="archivo")
             if isinstance(exc, ConflictoConcurrenciaError):
@@ -225,6 +238,7 @@ class VerificarCobroView(FacturacionView):
                 opcion for opcion in resultado.choices if opcion[0] != "CONFIRMADO"
             ]
         medios = dict(ModalidadCobro.choices)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             "facturacion/verificar_cobro.html",
@@ -242,6 +256,8 @@ class VerificarCobroView(FacturacionView):
                 "supera_importe_solicitado": cobro.importe > solicitud.importe_factura,
                 "supera_neto": importes["hay_factura"]
                 and importes["confirmado"] + cobro.importe > importes["neto"],
+                "bandeja_actual": bandeja,
+                "bandeja_query": _query_bandeja(bandeja),
             },
             status=status,
         )
@@ -267,7 +283,7 @@ class VerificarCobroView(FacturacionView):
                 form,
                 409 if isinstance(exc, ConflictoConcurrenciaError) else 400,
             )
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, _bandeja_param(request))
 
 
 class RectificarCobroView(FacturacionView):
@@ -275,6 +291,7 @@ class RectificarCobroView(FacturacionView):
         solicitud = autorizar_cobro(self.actor, numero, verificar=True)
         cobro = cobro_rectificable(solicitud, cobro_id)
         medios = dict(ModalidadCobro.choices)
+        bandeja = _bandeja_param(request)
         return render(
             request,
             "facturacion/rectificar_cobro.html",
@@ -284,6 +301,8 @@ class RectificarCobroView(FacturacionView):
                 "cobro": cobro,
                 "medio_mostrado": medios.get(cobro.medio, cobro.medio),
                 "errores": errores,
+                "bandeja_actual": bandeja,
+                "bandeja_query": _query_bandeja(bandeja),
             },
             status=400 if errores else 200,
         )
@@ -301,4 +320,4 @@ class RectificarCobroView(FacturacionView):
             )
         except ValidationError as exc:
             return self.mostrar(request, numero, cobro_id, exc.messages)
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, _bandeja_param(request))

@@ -183,6 +183,8 @@ def corregir_comprobante(*, actor, numero, comprobante_id, datos, archivo_pdf=No
     )
 
     solicitud = autorizar_registro(actor, numero)
+    if isinstance(datos.get("importe"), float | bool):
+        raise ValidationError({"importe": "Usá un importe decimal exacto, sin flotantes."})
     try:
         with operacion_documental() as escrituras:
             TramiteBase.objects.select_for_update().get(pk=solicitud.tramite_base_id)

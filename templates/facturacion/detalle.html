@@ -12,7 +12,7 @@
 {% block facturacion_content %}
 <div class="fd">
     {% url 'facturacion:lista' as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver query=request.GET.bandeja texto="Volver a solicitudes" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_actual texto="Volver a solicitudes" only %}
 
     {% include "comunes/mensajes_flash.html" %}
 
@@ -73,7 +73,7 @@
             </div>
             {% if puede_corregir %}
             <div class="fd-banner-actions">
-                <a class="btn btn-primary btn-row" href="{% url 'facturacion:corregir' solicitud.pk %}">Corregir solicitud</a>
+                <a class="btn btn-primary btn-row" href="{% url 'facturacion:corregir' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Corregir solicitud</a>
             </div>
             {% endif %}
         </section>
@@ -140,7 +140,7 @@
                                     <span>{{ documento.get_tipo_display }} — <strong>{{ documento.nombre_original }}</strong> (v{{ documento.version }})</span>
                                     <span class="fd-doc-meta">
                                         {% include "facturacion/estado.html" with estado=documento.resultado_revision|default:"PENDIENTE" only %}
-                                        <a href="{% url 'documentos:revision' documento.pk %}{% if request.GET.bandeja %}?bandeja={{ request.GET.bandeja|urlencode }}{% endif %}">{% if puede_revisar_documentos and not documento.resultado_revision %}Abrir revisión{% else %}Ver revisión{% endif %}</a>
+                                        <a href="{% url 'documentos:revision' documento.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">{% if puede_revisar_documentos and not documento.resultado_revision %}Abrir revisión{% else %}Ver revisión{% endif %}</a>
                                     </span>
                                 </li>
                                 {% empty %}
@@ -223,6 +223,41 @@
                 {% endif %}
             </section>
 
+            {% if puede_observar %}
+            <section class="card" aria-labelledby="titulo-observar-solicitud">
+                <div class="fd-card-head">
+                    <h2 id="titulo-observar-solicitud" class="fd-h2">Devolver con observación</h2>
+                </div>
+                <p class="fd-sub">Si faltan datos o hay un error en la solicitud, devolvela al solicitante para que la corrija.</p>
+                <details id="observar-solicitud" class="fd-details fd-details-top"{% if error_observacion %} open{% endif %}>
+                    <summary>
+                        <span>Observar solicitud</span>
+                        <span class="fd-details-right">
+                            <span>Devolver al solicitante</span>
+                            <svg class="fd-ic fd-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+                        </span>
+                    </summary>
+                    <div class="fd-details-body">
+                        {% if error_observacion %}
+                        <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+                            <p>{{ error_observacion }}</p>
+                        </div>
+                        {% endif %}
+                        <form method="post" action="{% url 'facturacion:observar' solicitud.pk %}" class="fd-inline-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="version_esperada" value="{{ solicitud.version_concurrencia }}">
+                            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                            <div class="form-group">
+                                <label for="motivo">Motivo de observación</label>
+                                <textarea id="motivo" name="motivo" rows="3" required placeholder="Indicá qué datos debe corregir el solicitante."{% if error_observacion %} aria-invalid="true"{% endif %}>{{ motivo_observacion }}</textarea>
+                            </div>
+                            <button type="submit" class="btn btn-secondary btn-row">Registrar observación</button>
+                        </form>
+                    </div>
+                </details>
+            </section>
+            {% endif %}
+
             <section class="card fac-pendiente-destino" id="observacion-solicitud" tabindex="-1" aria-labelledby="titulo-solicitud">
                 <div class="fd-card-head">
                     <h2 id="titulo-solicitud" class="fd-h2">Datos de la solicitud</h2>
@@ -293,36 +328,8 @@
 
                 {% if puede_corregir and not solicitud.observacion_vigente %}
                 <div class="fd-inline-actions">
-                    <a class="btn btn-primary" href="{% url 'facturacion:corregir' solicitud.pk %}">Corregir solicitud</a>
+                    <a class="btn btn-primary" href="{% url 'facturacion:corregir' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Corregir solicitud</a>
                 </div>
-                {% endif %}
-
-                {% if puede_observar %}
-                <details id="observar-solicitud" class="fd-details fd-details-top"{% if error_observacion %} open{% endif %}>
-                    <summary>
-                        <span>Observar solicitud</span>
-                        <span class="fd-details-right">
-                            <span>Devolver al solicitante</span>
-                            <svg class="fd-ic fd-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
-                        </span>
-                    </summary>
-                    <div class="fd-details-body">
-                        {% if error_observacion %}
-                        <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
-                            <p>{{ error_observacion }}</p>
-                        </div>
-                        {% endif %}
-                        <form method="post" action="{% url 'facturacion:observar' solicitud.pk %}" class="fd-inline-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="version_esperada" value="{{ solicitud.version_concurrencia }}">
-                            <div class="form-group">
-                                <label for="motivo">Motivo de observación</label>
-                                <textarea id="motivo" name="motivo" rows="3" required placeholder="Indicá qué datos debe corregir el solicitante."{% if error_observacion %} aria-invalid="true"{% endif %}>{{ motivo_observacion }}</textarea>
-                            </div>
-                            <button type="submit" class="btn btn-secondary btn-row">Registrar observación</button>
-                        </form>
-                    </div>
-                </details>
                 {% endif %}
             </section>
 

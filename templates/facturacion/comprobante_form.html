@@ -5,11 +5,12 @@
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
 <link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
 {% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         {% if comprobante %}
@@ -27,9 +28,23 @@
         {% endif %}
     </header>
 
-    {% if comprobante or documento_actual or factura %}
-    <section class="card fac-context-card">
+    <section class="card fac-context-card" aria-labelledby="titulo-contexto-comprobante">
+        <div class="fd-card-head">
+            <h2 id="titulo-contexto-comprobante" class="fd-h2">Contexto de la solicitud</h2>
+        </div>
         <dl class="kv-list">
+            <div>
+                <dt>Receptor</dt>
+                <dd>{{ solicitud.nombre_receptor }}</dd>
+            </div>
+            <div>
+                <dt>CUIT del receptor</dt>
+                <dd class="font-mono">{{ solicitud.cuit_receptor|cuit }}</dd>
+            </div>
+            <div>
+                <dt>Importe solicitado</dt>
+                <dd class="font-tabular">{{ solicitud.importe_factura|ars }}</dd>
+            </div>
             {% if comprobante %}
             <div>
                 <dt>Comprobante</dt>
@@ -50,7 +65,6 @@
             {% endif %}
         </dl>
     </section>
-    {% endif %}
 
     {% if not comprobante and xubio_enabled %}
     <div class="message message-info fac-xubio-atajo" role="status">
@@ -58,7 +72,7 @@
             <strong>¿Este comprobante ya está en Xubio?</strong>
             <p>Vinculalo automáticamente sin completar el formulario ni subir el PDF a mano.</p>
         </div>
-        <a class="btn btn-primary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
+        <a class="btn btn-primary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Vincular desde Xubio</a>
     </div>
     {% endif %}
 
@@ -71,6 +85,7 @@
 
     <form class="fac-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         {% include "facturacion/campos_formulario.html" %}
         {% if form.errors %}<p class="sc-notice" role="status">Los datos se conservaron. Si elegiste un PDF, volvé a seleccionarlo.</p>{% endif %}
         <div class="fac-form-actions">

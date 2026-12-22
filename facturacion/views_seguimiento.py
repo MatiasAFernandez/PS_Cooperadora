@@ -1,6 +1,7 @@
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from documentos.policy import ArchivoInvalido
 
@@ -15,7 +16,14 @@ from .seguimiento import (
     sucesores_respaldo,
     sucesores_respaldo_cobro,
 )
-from .views import FacturacionView, _mensaje_archivo
+from .views import (
+    FacturacionView,
+    _bandeja_param,
+    _mensaje_archivo,
+    _query_bandeja,
+    _redirigir_detalle,
+    _url_con_bandeja,
+)
 from .workflow import ConflictoConcurrenciaError
 
 
@@ -46,6 +54,7 @@ def _campo_archivo_respaldo(*, invalido=False):
 class ResolverTramiteView(FacturacionView):
     def post(self, request, numero):
         solicitud = self.objeto(numero)
+        bandeja = _bandeja_param(request)
         try:
             resolver_tramite(
                 actor=self.actor,
@@ -65,10 +74,12 @@ class ResolverTramiteView(FacturacionView):
                     "errores": exc.messages if isinstance(exc, ValidationError) else [str(exc)],
                     "motivo": request.POST.get("motivo", ""),
                     "accion": request.POST.get("accion", ""),
+                    "bandeja_actual": bandeja,
+                    "bandeja_query": _query_bandeja(bandeja),
                 },
                 status=409 if isinstance(exc, ConflictoConcurrenciaError) else 400,
             )
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, bandeja)
 
 
 class ActualizarRespaldoView(FacturacionView):
@@ -98,6 +109,7 @@ class ActualizarRespaldoView(FacturacionView):
             if clase == "cobro"
             else sucesores_respaldo(self.actor, anterior, solicitud=solicitud)
         )
+        bandeja = _bandeja_param(request)
         return dict(
             actor=self.actor,
             solicitud=solicitud,
@@ -105,11 +117,16 @@ class ActualizarRespaldoView(FacturacionView):
             opciones=opciones,
             diagnostico=diagnostico(solicitud),
             archivo_field=_campo_archivo_respaldo(),
+            bandeja_actual=bandeja,
+            bandeja_query=_query_bandeja(bandeja),
         )
 
     def get(self, request, numero, clase, objeto_id):
         if clase == "cobro":
-            return redirect("facturacion:corregir_cobro", numero=numero, cobro_id=objeto_id)
+            url_cobro = reverse(
+                "facturacion:corregir_cobro", kwargs={"numero": numero, "cobro_id": objeto_id}
+            )
+            return redirect(_url_con_bandeja(url_cobro, _bandeja_param(request)))
         return render(
             request,
             "facturacion/actualizar_respaldo.html",
@@ -150,4 +167,4 @@ class ActualizarRespaldoView(FacturacionView):
                 contexto,
                 status=409 if isinstance(exc, ConflictoConcurrenciaError) else 400,
             )
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, contexto["bandeja_actual"])

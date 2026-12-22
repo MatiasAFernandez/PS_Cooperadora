@@ -7,7 +7,7 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
@@ -78,6 +78,7 @@
         <p class="fd-muted fd-mb-sm">No se guardó ningún registro ni documento vacío. Podés reintentar la descarga o confirmar guardando la vinculación sin archivo para reintentar después desde el detalle.</p>
         <form method="post" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}">
             {% csrf_token %}
+            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
             <input type="hidden" name="transaccion_id" value="{{ transaccion_id_valor }}">
             <input type="hidden" name="revision" value="{{ revision_solicitud }}">
             {% if valores_confirmacion.confirmar_diferencia_importe %}
@@ -104,7 +105,7 @@
             </div>
             <div class="fac-form-actions">
                 <button type="submit" class="btn btn-primary">Reintentar y confirmar vinculación</button>
-                <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Cancelar</a>
             </div>
         </form>
     </section>
@@ -265,7 +266,7 @@
         </div>
         <div class="fac-form-actions">
             <a class="btn btn-secondary" href="{{ url_volver_listado }}">Elegir otro comprobante</a>
-            <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}">Volver a la solicitud</a>
+            <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Volver a la solicitud</a>
         </div>
         {% elif diagnostico_candidato.ya_vinculado %}
         <div class="message message-info fd-notice-top" role="status">
@@ -273,7 +274,7 @@
         </div>
         <div class="fac-form-actions">
             <a class="btn btn-secondary" href="{{ url_volver_listado }}">Elegir otro comprobante</a>
-            <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}">Volver a la solicitud</a>
+            <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Volver a la solicitud</a>
         </div>
         {% elif diagnostico_candidato.puede_confirmar %}
             {% if diagnostico_candidato.sin_cae_permitido %}
@@ -284,6 +285,7 @@
 
             <form method="post" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-confirm-form">
                 {% csrf_token %}
+                {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
                 <input type="hidden" name="transaccion_id" value="{{ cand.transaccion_id }}">
                 <input type="hidden" name="revision" value="{{ diagnostico_candidato.revision_solicitud }}">
 
@@ -407,7 +409,7 @@
                 <div class="fac-form-actions">
                     <button type="submit" class="btn btn-primary">Confirmar vinculación</button>
                     <a class="btn btn-secondary" href="{{ url_volver_listado }}">Elegir otro comprobante</a>
-                    <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                    <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Cancelar</a>
                 </div>
             </form>
         {% endif %}
@@ -439,6 +441,7 @@
         {% endif %}
 
         <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-search-form">
+            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
             <input type="hidden" name="buscar" value="1">
             <div class="fac-xubio-search-grid">
                 <div class="form-group fac-xubio-search-q">
@@ -464,9 +467,9 @@
             <div class="fac-xubio-search-actions">
                 <button type="submit" class="btn btn-primary">Buscar comprobantes en Xubio</button>
                 {% if q or not prebusqueda_automatica and fecha_desde or not prebusqueda_automatica and fecha_hasta %}
-                <a class="btn btn-ghost" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Restablecer filtros</a>
+                <a class="btn btn-ghost" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Restablecer filtros</a>
                 {% endif %}
-                <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Cancelar</a>
             </div>
         </form>
 
@@ -478,7 +481,7 @@
                         <strong>Todavía no encontramos una factura en Xubio para este CUIT en este período.</strong>
                         <p>Debajo se listan otros comprobantes recientes. Si la factura aún no existe o tiene otra fecha, podés ampliar la búsqueda, emitirla desde Xubio y lotes o registrarla manualmente.</p>
                         <div class="fac-xubio-empty-actions">
-                            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?buscar=1">Ampliar fechas</a>
+                            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?buscar=1{% if bandeja_query %}&amp;{{ bandeja_query }}{% endif %}">Ampliar fechas</a>
                             <a class="btn btn-secondary btn-row" href="{% url 'facturacion:xubio_lotes' %}">Ir a Xubio y lotes</a>
                             <a class="btn btn-ghost btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar manualmente</a>
                         </div>
@@ -532,7 +535,7 @@
                                 </td>
                                 <td data-label="Acción" class="fac-lote-td-actions">
                                     {% if item.admitido %}
-                                    <a class="btn {% if item.coincidencia == 'MARCA_SOLICITUD' or item.coincidencia == 'EXACTA' %}btn-primary{% else %}btn-secondary{% endif %} btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?transaccion_id={{ item.transaccion_id }}">Revisar y vincular</a>
+                                    <a class="btn {% if item.coincidencia == 'MARCA_SOLICITUD' or item.coincidencia == 'EXACTA' %}btn-primary{% else %}btn-secondary{% endif %} btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?transaccion_id={{ item.transaccion_id }}{% if bandeja_query %}&amp;{{ bandeja_query }}{% endif %}">Revisar y vincular</a>
                                     {% else %}
                                     <span class="badge badge-neutral">No admitido</span>
                                     {% endif %}
@@ -551,7 +554,7 @@
                 {% endif %}
                 <p class="fac-field-help">Puede que la factura todavía no se haya emitido en Xubio o tenga una fecha fuera del rango consultado.</p>
                 <div class="fac-xubio-empty-actions">
-                    <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?buscar=1">Ampliar fechas</a>
+                    <a class="btn btn-secondary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}?buscar=1{% if bandeja_query %}&amp;{{ bandeja_query }}{% endif %}">Ampliar fechas</a>
                     <a class="btn btn-secondary btn-row" href="{% url 'facturacion:xubio_lotes' %}">Ir a Xubio y lotes</a>
                     <a class="btn btn-ghost btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar manualmente</a>
                 </div>
@@ -565,6 +568,7 @@
             </summary>
             <div class="fac-xubio-busqueda-body">
                 <form method="get" action="{% url 'facturacion:vincular_xubio' solicitud.pk %}" class="fac-xubio-lookup">
+                    {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
                     <div class="form-group fac-xubio-lookup-field">
                         <label for="id_transaccion_id">ID de transacción en Xubio</label>
                         <input

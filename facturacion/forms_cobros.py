@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django import forms
 
+from comunes.campos import MontoMonetarioField
 from documentos.models import Documento
 
 from .choices import MEDIOS_PAGO_EFECTIVOS, ModalidadCobro
@@ -24,7 +25,7 @@ class CobroForm(forms.Form):
         label="Fecha de operación",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
     )
-    importe = forms.DecimalField(
+    importe = MontoMonetarioField(
         label="Importe recibido (ARS)", max_digits=12, decimal_places=2, min_value=Decimal("0.01")
     )
     documento = forms.ModelChoiceField(

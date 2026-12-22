@@ -7,7 +7,7 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     {% include "comunes/mensajes_flash.html" %}
 
@@ -113,7 +113,7 @@
             {% if lote_bloqueante %}
             <a class="btn btn-primary" href="{% url 'facturacion:xubio_lote_detalle' lote_bloqueante.pk %}">Ver lote {{ lote_bloqueante.codigo_visible }}</a>
             {% elif factura_vigente %}
-            <a class="btn btn-primary" href="{% url 'facturacion:detalle' solicitud.pk %}#comprobante-{{ factura_vigente.pk }}">Ver comprobante registrado</a>
+            <a class="btn btn-primary" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}#comprobante-{{ factura_vigente.pk }}">Ver comprobante registrado</a>
             {% endif %}
         </div>
         {% endif %}
@@ -179,6 +179,7 @@
 
         <form method="post" action="{% url 'facturacion:emitir_xubio' solicitud.pk %}" class="fac-xubio-confirm-form">
             {% csrf_token %}
+            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
             <p class="fac-field-help">El reintento envía la misma clave idempotente para evitar duplicar la factura en Xubio. Si necesitás modificar parámetros fiscales o el producto, abrí el lote para cancelar el ítem primero.</p>
             {% if puede_enviar_al_emitir %}
             <div class="fac-xubio-email-opt">
@@ -232,7 +233,7 @@
             <div class="fac-form-actions">
                 <button type="submit" name="accion" value="reintentar" class="btn btn-primary"{% if emision_api_bloqueos %} disabled{% endif %}>Reintentar emisión en Xubio</button>
                 <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lote_detalle' item_error_api.lote_id %}">Ver lote {{ item_error_api.lote.codigo_visible }}</a>
-                <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Cancelar</a>
             </div>
         </form>
     </section>
@@ -240,6 +241,7 @@
     {% else %}
     <form method="post" action="{% url 'facturacion:emitir_xubio' solicitud.pk %}">
         {% csrf_token %}
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         <input type="hidden" name="incluir_centro_costo_presente" value="1">
 
         {% if previsualizacion and item_preview %}
@@ -650,7 +652,7 @@
                 </p>
                 <div class="fac-form-actions">
                     <button type="submit" name="accion" value="emitir" class="btn btn-primary"{% if not puede_emitir_api %} disabled{% endif %}>Emitir factura en Xubio (sin CAE)</button>
-                    <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                    <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Cancelar</a>
                 </div>
             </div>
         </section>
