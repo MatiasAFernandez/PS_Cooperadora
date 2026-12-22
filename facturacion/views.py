@@ -34,7 +34,14 @@ from .cobros import puede_corregir_cobro, resumen_cobros
 from .comprobantes import puede_registrar_comprobante, resumen_comprobantes
 from .consultas import filtrar_solicitudes
 from .forms import FiltroFacturacionForm, SolicitudFacturacionForm
-from .models import ComprobanteExterno, VinculoComprobanteXubio
+from .integraciones.xubio_emision import emision_api_habilitada
+from .models import (
+    ComprobanteExterno,
+    EstadoItemLoteXubio,
+    ItemLoteExportacionXubio,
+    ModoLoteXubio,
+    VinculoComprobanteXubio,
+)
 from .models import EstadoSolicitudFacturacion as Estado
 from .mora import evaluar_mora_facturacion
 from .permissions import (
@@ -580,6 +587,40 @@ def _contexto_detalle(
         and solicitud.estado == Estado.OBSERVADA
         and has_capability(actor, "facturacion.corregir")
     )
+    factura_vigente = next((c for c in comprobantes if c.tipo == "FACTURA"), None)
+    puede_registrar = puede_registrar_comprobante(actor)
+    emision_xubio_habilitada = emision_api_habilitada()
+    puede_emitir_xubio = False
+    puede_reintentar_emision_xubio = False
+    if (
+        emision_xubio_habilitada
+        and puede_registrar
+        and solicitud.estado == Estado.PRESENTADA
+        and factura_vigente is None
+    ):
+        items_lote_abiertos = list(
+            ItemLoteExportacionXubio.objects.filter(
+                solicitud=solicitud,
+                estado__in=(
+                    EstadoItemLoteXubio.PENDIENTE,
+                    EstadoItemLoteXubio.ERROR_EMISION,
+                ),
+            )
+            .select_related("lote")
+            .order_by("-pk")
+        )
+        if not items_lote_abiertos:
+            puede_emitir_xubio = True
+        else:
+            tiene_pendiente_lote = any(
+                it.estado == EstadoItemLoteXubio.PENDIENTE for it in items_lote_abiertos
+            )
+            tiene_error_api = any(
+                it.estado == EstadoItemLoteXubio.ERROR_EMISION
+                and it.lote.modo == ModoLoteXubio.API
+                for it in items_lote_abiertos
+            )
+            puede_reintentar_emision_xubio = not tiene_pendiente_lote and tiene_error_api
     return {
         "actor": actor,
         "solicitud": solicitud,
@@ -629,10 +670,13 @@ def _contexto_detalle(
         "puede_verificar_cobro": has_capability(actor, "facturacion.verificar_cobro"),
         "comprobantes": comprobantes,
         "es_titular": titular,
-        "factura_vigente": next((c for c in comprobantes if c.tipo == "FACTURA"), None),
-        "puede_registrar_comprobante": puede_registrar_comprobante(actor),
+        "factura_vigente": factura_vigente,
+        "puede_registrar_comprobante": puede_registrar,
         "puede_incorporar_documentos": has_capability(actor, "documentos.incorporar"),
         "xubio_enabled": bool(settings.XUBIO_ENABLED),
+        "emision_xubio_habilitada": emision_xubio_habilitada,
+        "puede_emitir_xubio": puede_emitir_xubio,
+        "puede_reintentar_emision_xubio": puede_reintentar_emision_xubio,
         "versiones": [
             {
                 "tipo": e.tipo_evento,

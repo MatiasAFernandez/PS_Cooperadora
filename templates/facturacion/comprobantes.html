@@ -4,8 +4,13 @@
         <h2 id="titulo-comprobantes" class="fd-h2">Comprobantes externos</h2>
         {% if puede_registrar_comprobante and not diagnostico.terminal %}
         <div class="fd-head-actions">
+            {% if puede_emitir_xubio %}
+            <a class="btn btn-primary btn-row" href="{% url 'facturacion:emitir_xubio' solicitud.pk %}">Emitir factura en Xubio</a>
+            {% elif puede_reintentar_emision_xubio %}
+            <a class="btn btn-primary btn-row" href="{% url 'facturacion:emitir_xubio' solicitud.pk %}">Reintentar emisión en Xubio</a>
+            {% endif %}
             {% if xubio_enabled %}
-            <a class="btn btn-primary btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
+            <a class="btn {% if puede_emitir_xubio or puede_reintentar_emision_xubio %}btn-secondary{% else %}btn-primary{% endif %} btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}">Vincular desde Xubio</a>
             {% endif %}
             <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}">Registrar factura o nota externa</a>
         </div>

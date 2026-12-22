@@ -12,6 +12,7 @@ from .views_cobros import (
 )
 from .views_comprobantes import ModificarComprobanteView, RegistrarComprobanteView
 from .views_conciliacion_xubio import ConciliarXubioView
+from .views_emision_individual import EmitirFacturaXubioView
 from .views_envios import ConfirmarRecepcionView, DeclararEnvioView
 from .views_importacion import (
     DescargarPlantillaImportacionView,
@@ -83,6 +84,11 @@ urlpatterns = [
          name="registrar_comprobante"),
     path("<int:numero>/comprobantes/xubio/", VincularXubioView.as_view(),
          name="vincular_xubio"),
+    path(
+        "<int:numero>/comprobantes/xubio/emitir/",
+        EmitirFacturaXubioView.as_view(),
+        name="emitir_xubio",
+    ),
     path(
         "<int:numero>/comprobantes/<int:comprobante_id>/xubio/pdf/",
         ReintentarPdfXubioView.as_view(),

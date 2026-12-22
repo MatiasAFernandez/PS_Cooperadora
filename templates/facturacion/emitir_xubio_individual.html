@@ -1,0 +1,557 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}Emitir factura en Xubio — Solicitud #{{ solicitud.numero_visible }} — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Emitir factura en Xubio — Solicitud #{{ solicitud.numero_visible }} — Cooperadora UTN FRRe{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-subpage">
+    {% url 'facturacion:detalle' solicitud.pk as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="fac-page-head">
+        <div class="ayuda-contextual-titulo">
+            <h1>Emitir factura en Xubio</h1>
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-emitir-xubio-individual" etiqueta="cómo funciona la emisión individual en Xubio" texto="Emite una única factura por API en Xubio usando clave idempotente y marca [COOP-SOL-<id>], sin invocar /solicitarCAE. Reutiliza o da de alta el cliente por CUIT y descarga el PDF privado si tu cuenta incorpora documentos. No acredita cobros, no envía correos ni cierra la solicitud automáticamente." only %}
+        </div>
+        <p class="fac-page-subtitle">Solicitud <span class="font-tabular">#{{ solicitud.numero_visible }}</span> · <span class="fd-break">{{ solicitud.nombre_receptor }}</span></p>
+    </header>
+
+    <section class="card fac-context-card" aria-labelledby="titulo-contexto-solicitud">
+        <div class="fd-card-head">
+            <h2 id="titulo-contexto-solicitud" class="fd-h2">Datos de la solicitud</h2>
+            {% include "facturacion/estado.html" with estado=solicitud.estado_seguimiento only %}
+        </div>
+        <dl class="kv-list">
+            <div>
+                <dt>CUIT / CUIL del receptor</dt>
+                <dd class="font-mono">{{ solicitud.cuit_receptor|cuit }}</dd>
+            </div>
+            <div>
+                <dt>Condición IVA</dt>
+                <dd>{{ solicitud.get_condicion_iva_display }}</dd>
+            </div>
+            <div>
+                <dt>Importe solicitado</dt>
+                <dd class="font-tabular">{{ solicitud.importe_factura|ars }}</dd>
+            </div>
+            <div>
+                <dt>Solicitante</dt>
+                <dd class="fd-break">{{ solicitud.nombre_solicitante }} ({{ solicitud.correo_solicitante }})</dd>
+            </div>
+            <div>
+                <dt>Correo de envío</dt>
+                <dd class="fd-break">{{ solicitud.email_envio_factura }}</dd>
+            </div>
+            <div>
+                <dt>Detalle</dt>
+                <dd class="fd-break">{{ solicitud.detalle_factura }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    {% if errores_generales or errores_campos %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de continuar</strong>
+        <ul>
+            {% for error in errores_generales %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% if errores_campos.etiqueta %}
+            <li><a href="#id_etiqueta">Etiqueta: {{ errores_campos.etiqueta|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_comprobante %}
+            <li><a href="#id_fecha_comprobante">Fecha del comprobante: {{ errores_campos.fecha_comprobante|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.fecha_vencimiento %}
+            <li><a href="#id_fecha_vencimiento">Vencimiento del cobro: {{ errores_campos.fecha_vencimiento|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.letra %}
+            <li><a href="#id_letra">Letra: {{ errores_campos.letra|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.punto_venta %}
+            <li><a href="#id_punto_venta">Punto de venta: {{ errores_campos.punto_venta|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.numero_inicial %}
+            <li><a href="#id_numero_inicial">Número inicial: {{ errores_campos.numero_inicial|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.producto_default %}
+            <li><a href="#id_producto_default">Producto / servicio Xubio: {{ errores_campos.producto_default|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.modo_iva %}
+            <li><a href="#id_modo_iva">Modo de cálculo de IVA: {{ errores_campos.modo_iva|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.alicuota_iva %}
+            <li><a href="#id_alicuota_iva">Alícuota IVA: {{ errores_campos.alicuota_iva|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.cuenta_contable_clientes %}
+            <li><a href="#id_cuenta_contable_clientes">Cuenta contable de clientes: {{ errores_campos.cuenta_contable_clientes|join:" " }}</a></li>
+            {% endif %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if conflicto_bloqueante %}
+    <section class="card fac-xubio-card" aria-labelledby="titulo-conflicto-emision">
+        <div class="fd-card-head">
+            <h2 id="titulo-conflicto-emision" class="fd-h2">No se puede emitir la factura</h2>
+        </div>
+        <div class="form-error-summary fac-xubio-bloqueos" role="alert" tabindex="-1" data-auto-focus-error>
+            <strong>Motivo del bloqueo</strong>
+            <p class="fd-break">{{ conflicto_bloqueante }}</p>
+        </div>
+        {% if lote_bloqueante or factura_vigente %}
+        <div class="fac-form-actions">
+            {% if lote_bloqueante %}
+            <a class="btn btn-primary" href="{% url 'facturacion:xubio_lote_detalle' lote_bloqueante.pk %}">Ver lote {{ lote_bloqueante.codigo_visible }}</a>
+            {% elif factura_vigente %}
+            <a class="btn btn-primary" href="{% url 'facturacion:detalle' solicitud.pk %}#comprobante-{{ factura_vigente.pk }}">Ver comprobante registrado</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </section>
+
+    {% elif item_error_api %}
+    <section class="card fac-xubio-card" aria-labelledby="titulo-error-emision">
+        <div class="fd-card-head">
+            <div>
+                <h2 id="titulo-error-emision" class="fd-h2">Error al emitir la factura en Xubio</h2>
+                <p class="fd-sub">La solicitud quedó reservada en el lote <span class="font-mono font-tabular">{{ item_error_api.lote.codigo_visible }}</span> para reintentar sin duplicar.</p>
+            </div>
+            <div class="fd-record-pills fac-xubio-pills">
+                <span class="badge badge-error">Error de emisión</span>
+                <span class="badge badge-neutral font-mono font-tabular">{{ item_error_api.lote.codigo_visible }}</span>
+            </div>
+        </div>
+
+        <div class="form-error-summary fd-mb-sm" role="alert" tabindex="-1" data-auto-focus-error>
+            <strong>Detalle del error</strong>
+            <p class="fd-break">{{ item_error_api.detalle_error|default:"No se pudo completar la emisión en Xubio." }}</p>
+        </div>
+
+        <dl class="kv-list fac-lote-kv-grid fd-mb-sm">
+            <div>
+                <dt>Marca de conciliación</dt>
+                <dd class="font-mono">{{ item_error_api.marca_conciliacion }}</dd>
+            </div>
+            <div>
+                <dt>Comprobante</dt>
+                <dd class="font-mono font-tabular">Factura {{ parametros_reintento.letra }}-{{ parametros_reintento.punto_venta_str }}</dd>
+            </div>
+            <div>
+                <dt>Fecha del comprobante</dt>
+                <dd class="font-tabular">{{ parametros_reintento.fecha_comprobante_texto }} (vto. {{ parametros_reintento.fecha_vencimiento_texto }})</dd>
+            </div>
+            <div>
+                <dt>Cliente en Xubio</dt>
+                <dd class="fd-break">{{ item_error_api.nombre_cliente_canonico }} · <span class="font-mono nowrap">{{ item_error_api.cuit_receptor|cuit }}</span></dd>
+            </div>
+            <div>
+                <dt>IVA y producto Xubio</dt>
+                <dd class="fd-break">{{ item_error_api.condicion_iva_xubio }} · {{ item_error_api.producto_xubio }}</dd>
+            </div>
+            <div>
+                <dt>Importe</dt>
+                <dd class="font-tabular">{{ item_error_api.importe_exportado|ars }}</dd>
+            </div>
+        </dl>
+
+        {% if emision_api_bloqueos %}
+        <div class="message message-warning fd-mb-sm" role="status">
+            <div>
+                <strong>Requisitos de entorno pendientes para emitir por API</strong>
+                <ul class="fac-lote-msg-list">
+                    {% for motivo in emision_api_bloqueos %}
+                    <li>{{ motivo }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'facturacion:emitir_xubio' solicitud.pk %}" class="fac-xubio-confirm-form">
+            {% csrf_token %}
+            <p class="fac-field-help">El reintento envía la misma clave idempotente para evitar duplicar la factura en Xubio. Si necesitás modificar parámetros fiscales o el producto, abrí el lote para cancelar el ítem primero.</p>
+            <div class="fac-form-actions">
+                <button type="submit" name="accion" value="reintentar" class="btn btn-primary"{% if emision_api_bloqueos %} disabled{% endif %}>Reintentar emisión en Xubio</button>
+                <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lote_detalle' item_error_api.lote_id %}">Ver lote {{ item_error_api.lote.codigo_visible }}</a>
+                <a class="btn btn-ghost" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+
+    {% else %}
+    <form method="post" action="{% url 'facturacion:emitir_xubio' solicitud.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="incluir_centro_costo_presente" value="1">
+
+        {% if previsualizacion and item_preview %}
+        <section id="vista-previa-individual" class="card fac-lote-card" aria-labelledby="titulo-vista-previa">
+            <div class="fd-card-head">
+                <div>
+                    <h2 id="titulo-vista-previa" class="fd-h2">Vista previa del comprobante</h2>
+                    <p class="fd-sub">Verificá cliente, condición ante el IVA, producto e importes antes de emitir en Xubio.</p>
+                </div>
+                <div class="fd-record-pills fac-xubio-pills">
+                    {% if item_preview.clasificacion == "LISTA" %}
+                    <span class="badge badge-success">Lista para emitir</span>
+                    {% elif item_preview.clasificacion == "ADVERTENCIA" %}
+                    <span class="badge badge-warning">Con advertencia</span>
+                    {% else %}
+                    <span class="badge badge-error">Bloqueada</span>
+                    {% endif %}
+                    {% if item_preview.tiene_cobro_confirmado %}
+                    <span class="badge badge-success">Cobro confirmado</span>
+                    {% elif item_preview.pago_inicial_sin_confirmar %}
+                    <span class="badge badge-warning">Pago declarado sin confirmar</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <dl class="fac-lote-kpi-strip">
+                <div>
+                    <dt>Comprobante</dt>
+                    <dd class="font-mono font-tabular">Factura {{ previsualizacion.parametros.letra }}-{{ previsualizacion.parametros.punto_venta_str }}</dd>
+                </div>
+                <div>
+                    <dt>Marca</dt>
+                    <dd class="font-mono">{{ item_preview.marca_conciliacion }}</dd>
+                </div>
+                <div>
+                    <dt>Importe solicitado</dt>
+                    <dd class="font-tabular">{{ item_preview.importe_exportado|ars }}</dd>
+                </div>
+                <div>
+                    <dt>{% if previsualizacion.iva_discriminado_xls %}Total (neto + IVA){% else %}Total comprobante{% endif %}</dt>
+                    <dd class="font-tabular">{{ item_preview.total_comprobante|default:item_preview.importe_exportado|ars }}</dd>
+                </div>
+            </dl>
+
+            <p class="fac-lote-iva-note">
+                {% if previsualizacion.iva_discriminado_xls %}
+                Factura A: IVA discriminado ({{ previsualizacion.parametros.alicuota_iva }} %) sobre neto gravado (Neto + IVA = Total).
+                {% elif previsualizacion.iva_incluido_xls %}
+                Factura B: se envía el precio final con IVA incluido; Xubio desglosa el IVA internamente según la alícuota del producto.
+                {% elif previsualizacion.parametros.letra == "B" %}
+                Factura B (Exento / Sin IVA): se envía el importe total sin IVA ($ 0,00).
+                {% else %}
+                Factura {{ previsualizacion.parametros.letra }}: no discrimina IVA (se envía el importe total con IVA $ 0,00).
+                {% endif %}
+            </p>
+
+            <dl class="kv-list fac-lote-kv-grid fd-mb-sm">
+                <div>
+                    <dt>Cliente en Xubio</dt>
+                    <dd class="fd-break">{{ item_preview.nombre_cliente_canonico }} · <span class="font-mono nowrap">{{ item_preview.cuit_receptor|cuit }}</span></dd>
+                </div>
+                <div>
+                    <dt>Condición IVA en Xubio</dt>
+                    <dd>{% if item_preview.condicion_iva_xubio %}{{ item_preview.condicion_iva_xubio }}{% else %}<span class="fd-muted">Sin mapeo</span>{% endif %}</dd>
+                </div>
+                <div>
+                    <dt>Producto / servicio Xubio</dt>
+                    <dd class="fd-break">{% if item_preview.producto_xubio %}{{ item_preview.producto_xubio }}{% else %}<span class="fd-muted">Sin definir</span>{% endif %}</dd>
+                </div>
+                <div>
+                    <dt>Centro de costo Xubio</dt>
+                    <dd class="fd-break">{% if item_preview.centro_costo_xubio %}{{ item_preview.centro_costo_xubio }}{% else %}<span class="fd-muted">Sin asignar</span>{% endif %}</dd>
+                </div>
+                <div>
+                    <dt>Fecha / vencimiento</dt>
+                    <dd class="font-tabular">{{ previsualizacion.parametros.fecha_comprobante|date:"d/m/Y" }} · vto. {{ previsualizacion.parametros.fecha_vencimiento|date:"d/m/Y" }}</dd>
+                </div>
+                <div>
+                    <dt>Desglose impositivo</dt>
+                    <dd class="font-tabular">
+                        {% if item_preview.total_comprobante is not None %}
+                            {% if previsualizacion.iva_discriminado_xls %}
+                            Neto {{ item_preview.importe_neto|ars }} · IVA {{ item_preview.iva|ars }}
+                            {% elif previsualizacion.iva_incluido_xls %}
+                            Precio final {{ item_preview.total_comprobante|ars }} · IVA {{ item_preview.iva|ars }}
+                                {% if item_preview.neto_estimado is not None %}
+                                <span class="fac-lote-sub">Est. Xubio: Neto {{ item_preview.neto_estimado|ars }} + IVA {{ item_preview.iva_estimado|ars }}</span>
+                                {% endif %}
+                            {% else %}
+                            Importe {{ item_preview.importe_neto|ars }} · IVA {{ item_preview.iva|ars }}
+                            {% endif %}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Modo de emisión API</dt>
+                    <dd>{{ modo_emision_api_texto }}{% if resumen_emision_api.punto_venta_id %} · PV Xubio <span class="font-mono font-tabular">#{{ resumen_emision_api.punto_venta_id }}</span>{% endif %}</dd>
+                </div>
+                <div>
+                    <dt>Etiqueta de lote</dt>
+                    <dd class="fd-break">{{ previsualizacion.parametros.etiqueta|default:"—" }}</dd>
+                </div>
+            </dl>
+
+            {% if previsualizacion.advertencias_globales or item_preview.advertencias %}
+            <div class="message message-warning fd-mb-sm" role="status">
+                <div>
+                    <strong>Advertencias para revisar</strong>
+                    <ul class="fac-lote-msg-list">
+                        {% for aviso in previsualizacion.advertencias_globales %}
+                        <li>{{ aviso }}</li>
+                        {% endfor %}
+                        {% for aviso in item_preview.advertencias %}
+                        <li>{{ aviso }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if item_preview.bloqueos %}
+            <div class="form-error-summary fac-xubio-bloqueos fd-mb-sm" role="alert">
+                <strong>Bloqueos pendientes antes de emitir</strong>
+                <ul>
+                    {% for bloqueo in item_preview.bloqueos %}
+                    <li>{{ bloqueo }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+
+            {% if emision_api_bloqueos %}
+            <div class="message message-warning" role="status">
+                <div>
+                    <strong>Requisitos de entorno pendientes para emitir por API</strong>
+                    <ul class="fac-lote-msg-list">
+                        {% for motivo in emision_api_bloqueos %}
+                        <li>{{ motivo }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <section class="card fac-lote-card" aria-labelledby="titulo-parametros-emision">
+            <div class="fd-card-head">
+                <h2 id="titulo-parametros-emision" class="fd-h2">Parámetros de emisión</h2>
+            </div>
+
+            <div class="fac-lote-params-daily">
+                <div class="form-group">
+                    <label for="id_etiqueta">Etiqueta <span class="field-optional">(Opcional)</span></label>
+                    <input
+                        type="text"
+                        id="id_etiqueta"
+                        name="etiqueta"
+                        maxlength="120"
+                        value="{{ parametros.etiqueta|default_if_none:'' }}"
+                        placeholder="Ej.: Emisión individual #{{ solicitud.numero_visible }}"
+                        {% if errores_campos.etiqueta %}aria-invalid="true" aria-describedby="id_etiqueta_error"{% endif %}
+                    >
+                    {% if errores_campos.etiqueta %}
+                    <div id="id_etiqueta_error" class="fac-field-error" role="alert">{{ errores_campos.etiqueta|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="id_fecha_comprobante">Fecha del comprobante</label>
+                    <input
+                        type="date"
+                        id="id_fecha_comprobante"
+                        name="fecha_comprobante"
+                        value="{{ parametros.fecha_comprobante }}"
+                        required
+                        {% if errores_campos.fecha_comprobante %}aria-invalid="true" aria-describedby="id_fecha_comprobante_error"{% endif %}
+                    >
+                    {% if errores_campos.fecha_comprobante %}
+                    <div id="id_fecha_comprobante_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_comprobante|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="id_fecha_vencimiento">Vencimiento del cobro <span class="field-optional">(Opcional)</span></label>
+                    <input
+                        type="date"
+                        id="id_fecha_vencimiento"
+                        name="fecha_vencimiento"
+                        value="{{ parametros.fecha_vencimiento|default_if_none:'' }}"
+                        aria-describedby="id_fecha_vencimiento_help{% if errores_campos.fecha_vencimiento %} id_fecha_vencimiento_error{% endif %}"
+                        {% if errores_campos.fecha_vencimiento %}aria-invalid="true"{% endif %}
+                    >
+                    <small id="id_fecha_vencimiento_help">Si queda vacía, coincide con la fecha del comprobante.</small>
+                    {% if errores_campos.fecha_vencimiento %}
+                    <div id="id_fecha_vencimiento_error" class="fac-field-error" role="alert">{{ errores_campos.fecha_vencimiento|join:" " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <p class="fac-lote-fiscal-strip">
+                <span class="fac-lote-fiscal-label">Configuración fiscal vigente:</span>
+                <span class="font-tabular">{% if resumen_parametros_lote %}{{ resumen_parametros_lote }}{% else %}Factura {{ parametros.letra }} · PV {{ parametros.punto_venta }} · Cuenta {{ parametros.cuenta_contable_clientes }}{% endif %}</span>
+            </p>
+
+            <details class="ui-details fac-lote-fiscal-details"{% if abrir_ajustes_fiscales or errores_campos.letra or errores_campos.punto_venta or errores_campos.numero_inicial or errores_campos.producto_default or errores_campos.modo_iva or errores_campos.alicuota_iva or errores_campos.cuenta_contable_clientes or errores_campos.incluir_centro_costo %} open{% endif %}>
+                <summary>
+                    <span>Ajustar parámetros fiscales para esta emisión (excepciones)</span>
+                </summary>
+                <div class="fac-lote-fiscal-body">
+                    {% if sin_producto_configurado %}
+                    <p class="fac-field-help fd-mb-sm">Falta un producto o servicio de Xubio para esta solicitud; indicalo abajo y actualizá la vista previa para continuar.</p>
+                    {% endif %}
+                    <div class="fac-lote-params-grid">
+                        <div class="form-group">
+                            <label for="id_letra">Letra</label>
+                            <input
+                                type="text"
+                                id="id_letra"
+                                name="letra"
+                                maxlength="1"
+                                value="{{ parametros.letra }}"
+                                required
+                                {% if errores_campos.letra %}aria-invalid="true" aria-describedby="id_letra_error"{% endif %}
+                            >
+                            {% if errores_campos.letra %}
+                            <div id="id_letra_error" class="fac-field-error" role="alert">{{ errores_campos.letra|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="id_punto_venta">Punto de venta</label>
+                            <input
+                                type="text"
+                                id="id_punto_venta"
+                                name="punto_venta"
+                                inputmode="numeric"
+                                maxlength="5"
+                                value="{{ parametros.punto_venta }}"
+                                required
+                                {% if errores_campos.punto_venta %}aria-invalid="true" aria-describedby="id_punto_venta_error"{% endif %}
+                            >
+                            {% if errores_campos.punto_venta %}
+                            <div id="id_punto_venta_error" class="fac-field-error" role="alert">{{ errores_campos.punto_venta|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="id_numero_inicial">Número inicial <span class="field-optional">(Opcional)</span></label>
+                            <input
+                                type="text"
+                                id="id_numero_inicial"
+                                name="numero_inicial"
+                                inputmode="numeric"
+                                maxlength="8"
+                                value="{{ parametros.numero_inicial|default_if_none:'' }}"
+                                placeholder="Vacío = automático"
+                                aria-describedby="id_numero_inicial_help{% if errores_campos.numero_inicial %} id_numero_inicial_error{% endif %}"
+                                {% if errores_campos.numero_inicial %}aria-invalid="true"{% endif %}
+                            >
+                            <small id="id_numero_inicial_help">Si queda vacío, el sistema toma el siguiente número disponible en Xubio.</small>
+                            {% if errores_campos.numero_inicial %}
+                            <div id="id_numero_inicial_error" class="fac-field-error" role="alert">{{ errores_campos.numero_inicial|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="id_producto_default">Producto / servicio Xubio por defecto <span class="field-optional">(Opcional)</span></label>
+                            <input
+                                type="text"
+                                id="id_producto_default"
+                                name="producto_default"
+                                maxlength="120"
+                                value="{{ parametros.producto_default|default_if_none:'' }}"
+                                placeholder="Ej.: Servicios Cooperadora"
+                                aria-describedby="id_producto_default_help{% if errores_campos.producto_default %} id_producto_default_error{% endif %}"
+                                {% if errores_campos.producto_default %}aria-invalid="true"{% endif %}
+                            >
+                            <small id="id_producto_default_help">Se usa cuando el rubro de la solicitud no tiene un producto específico mapeado.</small>
+                            {% if errores_campos.producto_default %}
+                            <div id="id_producto_default_error" class="fac-field-error" role="alert">{{ errores_campos.producto_default|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="id_modo_iva">Modo de cálculo de IVA</label>
+                            <select
+                                id="id_modo_iva"
+                                name="modo_iva"
+                                {% if errores_campos.modo_iva %}aria-invalid="true" aria-describedby="id_modo_iva_error"{% endif %}
+                            >
+                                {% for val, etq in opciones_modo_iva %}
+                                <option value="{{ val }}"{% if parametros.modo_iva == val %} selected{% endif %}>{{ etq }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if errores_campos.modo_iva %}
+                            <div id="id_modo_iva_error" class="fac-field-error" role="alert">{{ errores_campos.modo_iva|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="id_alicuota_iva">Alícuota IVA (%)</label>
+                            <input
+                                type="text"
+                                id="id_alicuota_iva"
+                                name="alicuota_iva"
+                                inputmode="decimal"
+                                value="{{ parametros.alicuota_iva }}"
+                                aria-describedby="id_alicuota_iva_help{% if errores_campos.alicuota_iva %} id_alicuota_iva_error{% endif %}"
+                                {% if errores_campos.alicuota_iva %}aria-invalid="true"{% endif %}
+                            >
+                            <small id="id_alicuota_iva_help">Factura A discrimina IVA; Factura B usa precio final y Xubio desglosa según el producto.</small>
+                            {% if errores_campos.alicuota_iva %}
+                            <div id="id_alicuota_iva_error" class="fac-field-error" role="alert">{{ errores_campos.alicuota_iva|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="id_cuenta_contable_clientes">Cuenta contable de clientes</label>
+                            <input
+                                type="text"
+                                id="id_cuenta_contable_clientes"
+                                name="cuenta_contable_clientes"
+                                maxlength="120"
+                                value="{{ parametros.cuenta_contable_clientes }}"
+                                required
+                                {% if errores_campos.cuenta_contable_clientes %}aria-invalid="true" aria-describedby="id_cuenta_contable_clientes_error"{% endif %}
+                            >
+                            {% if errores_campos.cuenta_contable_clientes %}
+                            <div id="id_cuenta_contable_clientes_error" class="fac-field-error" role="alert">{{ errores_campos.cuenta_contable_clientes|join:" " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group fac-lote-field-full">
+                            <label class="fac-lote-check-inline" for="id_incluir_centro_costo">
+                                <input
+                                    type="checkbox"
+                                    id="id_incluir_centro_costo"
+                                    name="incluir_centro_costo"
+                                    value="on"
+                                    {% if parametros.incluir_centro_costo %}checked{% endif %}
+                                >
+                                <span>Incluir centro de costo mapeado en el comprobante <span class="field-optional">(Opcional)</span></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <div class="fac-form-actions">
+                <button type="submit" name="accion" value="previsualizar" class="btn btn-secondary btn-row">Actualizar vista previa</button>
+            </div>
+
+            <div class="fac-xubio-confirm-form">
+                <p class="fac-field-help">
+                    Al confirmar, Xubio reutiliza o da de alta el cliente por CUIT, emite la factura sin solicitar CAE y la vincula a esta solicitud{% if puede_incorporar_documentos %} junto con su PDF privado{% else %} sin archivo PDF (tu cuenta no incorpora documentos){% endif %}. No acredita cobros, no envía correos ni cierra la solicitud automáticamente.
+                </p>
+                <div class="fac-form-actions">
+                    <button type="submit" name="accion" value="emitir" class="btn btn-primary"{% if not puede_emitir_api %} disabled{% endif %}>Emitir factura en Xubio (sin CAE)</button>
+                    <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Cancelar</a>
+                </div>
+            </div>
+        </section>
+    </form>
+    {% endif %}
+</div>
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endblock %}
