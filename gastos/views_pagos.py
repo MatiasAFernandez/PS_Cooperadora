@@ -109,7 +109,6 @@ class SolicitudGastoPagoView(View):
                 "fecha_pago": timezone.localdate().isoformat(),
                 "monto_bruto": self._fmt_ar(monto_estimado),
                 "monto_retencion_atp": "0,00",
-                "atp_decision": "ahora",
             },
         )
         return render(
@@ -185,7 +184,6 @@ class SolicitudGastoPagoView(View):
         if reenvio is not None:
             return reenvio
 
-        atp_despues = form.cleaned_data.get("atp_decision") == "despues"
         try:
             registrar_pago_externo(
                 actor=actor,
@@ -198,7 +196,6 @@ class SolicitudGastoPagoView(View):
                 referencia_atp=form.cleaned_data["referencia_atp"],
                 comprobante_bancario=form.cleaned_data.get("comprobante_bancario"),
                 constancia_atp=form.cleaned_data.get("constancia_atp"),
-                incorporar_atp_despues=atp_despues,
                 document_provider=proveedor,
             )
         except PaymentExpenseNotFoundError as exc:
@@ -208,8 +205,15 @@ class SolicitudGastoPagoView(View):
         except PaymentInvalidInputError as exc:
             msg = str(exc)
             form.add_error(None, msg)
-            if "retención debe ser menor" in msg.lower():
+            msg_lower = msg.lower()
+            if "retención debe ser menor" in msg_lower:
                 form.add_error("monto_retencion_atp", msg)
+            elif "constancia atp" in msg_lower:
+                form.add_error("constancia_atp", msg)
+            elif "referencia atp" in msg_lower:
+                form.add_error("referencia_atp", msg)
+            elif "comprobante bancario" in msg_lower:
+                form.add_error("comprobante_bancario", msg)
             return render(
                 request,
                 self.template_name,
@@ -325,7 +329,6 @@ class SolicitudGastoPagoView(View):
                 referencia_externa=request.POST.get("referencia_externa", ""),
                 referencia_documental=request.POST.get("referencia_documental"),
                 referencia_atp=request.POST.get("referencia_atp", ""),
-                incorporar_atp_despues=True,
                 document_provider=None,
             )
         except PaymentExpenseNotFoundError as exc:
@@ -446,12 +449,7 @@ class SolicitudGastoPagoView(View):
             mostrar_atp = False
         else:
             mostrar_atp = True
-            if form.files.get("constancia_atp") is not None:
-                resumen_atp = "Adjunta"
-            elif form["atp_decision"].value() == "despues":
-                resumen_atp = "Pendiente de aporte"
-            else:
-                resumen_atp = "Pendiente de adjuntar"
+            resumen_atp = "Pendiente de aporte"
 
         respaldo_seleccionado_etiqueta = ""
         if opciones:
@@ -498,6 +496,7 @@ class SolicitudGastoPagoView(View):
             ),
             "mostrar_atp_inicial": mostrar_atp,
             "resumen_atp_inicial": resumen_atp,
+            "constancia_atp_enviada": bool(form.files.get("constancia_atp")),
             "datos_transferencia_actual": datos_actuales,
             "beneficiario": (
                 datos_actuales.titular_nombre if datos_actuales is not None else ""
@@ -590,7 +589,10 @@ class SolicitudGastoPagoRectificarView(View):
                 status=409,
             )
         except PaymentInvalidInputError as exc:
-            form.add_error(None, str(exc))
+            msg = str(exc)
+            form.add_error(None, msg)
+            if "referencia atp" in msg.lower():
+                form.add_error("referencia_atp", msg)
             return render(
                 request,
                 self.template_name,

@@ -151,7 +151,6 @@ def test_neto_se_deriva_de_bruto_menos_retencion_y_no_acepta_neto_incoherente(
         fake_document_provider(),
         monto_bruto=Decimal("1000.00"),
         monto_retencion_atp=Decimal("100.00"),
-        incorporar_atp_despues=True,
     )
     assert pago.importe == Decimal("900.00")
     assert pago.monto_bruto == Decimal("1000.00")
@@ -272,7 +271,6 @@ def test_incorporacion_atp_con_fallo_sql_compensa_el_archivo(
         fake_document_provider(),
         monto_bruto=Decimal("100000.00"),
         monto_retencion_atp=Decimal("3500.00"),
-        incorporar_atp_despues=True,
     )
     archivos_iniciales = _archivos(settings.DOCUMENT_STORAGE_ROOT)
 
@@ -453,7 +451,6 @@ def test_atp_posterior_deja_pendiente_visible_y_reenvio_no_duplica(
         fake_document_provider(),
         monto_bruto=Decimal("100000.00"),
         monto_retencion_atp=Decimal("3500.00"),
-        incorporar_atp_despues=True,
     )
     assert pago.constancia_atp is None
     assert pago.constancia_atp_pendiente is True
@@ -750,56 +747,160 @@ def test_alta_comprobante_formato_no_permitido_webp_rechaza(
     assert _sin_archivos(settings.DOCUMENT_STORAGE_ROOT)
 
 
-def test_alta_diferir_atp_con_archivo_o_referencia_incoherente_rechaza(
-    actor_factory, solicitud_factory, fake_document_provider
+def test_alta_atp_sin_pdf_admite_referencia_opcional_y_rechaza_con_retencion_cero(
+    actor_factory, solicitud_factory, fake_document_provider, settings
 ) -> None:
+    """#246: con retención > 0 el PDF es opcional con referencia; con retención 0 se rechazan."""
     user, actor = actor_factory(CAPS_PAGO)
-    solicitud = solicitud_factory(solicitante=user)
 
-    # Diferir ATP pero enviando archivo de constancia
+    # 1. Retención > 0 sin PDF y con referencia ATP (D4-A): guarda con pendiente visible.
+    sol_con_ref = solicitud_factory(solicitante=user)
+    pago_ref = _registrar(
+        actor,
+        sol_con_ref,
+        fake_document_provider(),
+        monto_bruto=Decimal("150000.00"),
+        monto_retencion_atp=Decimal("5250.00"),
+        referencia_atp="CERT-ATP-246-SIN-PDF",
+        constancia_atp=None,
+    )
+    assert pago_ref.constancia_atp is None
+    assert pago_ref.constancia_atp_pendiente is True
+    assert pago_ref.referencia_atp == "CERT-ATP-246-SIN-PDF"
+
+    # 2. Retrocompatibilidad de firma: incorporar_atp_despues=True no bloquea referencia_atp.
+    sol_legado = solicitud_factory(solicitante=user)
+    pago_legado = _registrar(
+        actor,
+        sol_legado,
+        fake_document_provider(),
+        monto_bruto=Decimal("150000.00"),
+        monto_retencion_atp=Decimal("5250.00"),
+        referencia_atp="CERT-ATP-246-LEGADO",
+        constancia_atp=None,
+        incorporar_atp_despues=True,
+    )
+    assert pago_legado.constancia_atp is None
+    assert pago_legado.constancia_atp_pendiente is True
+    assert pago_legado.referencia_atp == "CERT-ATP-246-LEGADO"
+
+    # 3. Retención == 0 rechaza constancia_atp y referencia_atp no vacía sin escribir datos.
+    sol_cero = solicitud_factory(solicitante=user)
+    archivos_antes = _archivos(settings.DOCUMENT_STORAGE_ROOT)
     with pytest.raises(PaymentInvalidInputError) as exc_file:
         _registrar(
             actor,
-            solicitud,
+            sol_cero,
             fake_document_provider(),
             monto_bruto=Decimal("150000.00"),
-            monto_retencion_atp=Decimal("5250.00"),
-            incorporar_atp_despues=True,
+            monto_retencion_atp=Decimal("0.00"),
             constancia_atp=pdf_constancia(),
         )
-    assert "Al diferir la constancia ATP no se debe adjuntar un archivo" in str(exc_file.value)
+    assert "Con retención cero no corresponde incorporar una constancia ATP" in str(exc_file.value)
 
-    # Diferir ATP pero enviando referencia
     with pytest.raises(PaymentInvalidInputError) as exc_ref:
         _registrar(
             actor,
-            solicitud,
+            sol_cero,
             fake_document_provider(),
             monto_bruto=Decimal("150000.00"),
-            monto_retencion_atp=Decimal("5250.00"),
-            incorporar_atp_despues=True,
-            referencia_atp="REF-ATP-INCOHERENTE",
+            monto_retencion_atp=Decimal("0.00"),
+            referencia_atp="CERT-ATP-CERO",
         )
-    assert "Al diferir la constancia ATP no se debe informar una referencia" in str(exc_ref.value)
+    assert "Con retención cero no corresponde informar una referencia ATP" in str(exc_ref.value)
+    assert not PagoExterno.objects.filter(solicitud=sol_cero).exists()
+    assert _archivos(settings.DOCUMENT_STORAGE_ROOT) == archivos_antes
 
 
 def test_constancia_atp_conserva_regla_estricta_pdf(
-    actor_factory, solicitud_factory, fake_document_provider
+    actor_factory, solicitud_factory, fake_document_provider, settings
 ) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
     user, actor = actor_factory(CAPS_PAGO)
     solicitud = solicitud_factory(solicitante=user)
 
-    with pytest.raises(PaymentInvalidInputError) as exc_info:
+    with pytest.raises(PaymentInvalidInputError) as exc_jpg:
         _registrar(
             actor,
             solicitud,
             fake_document_provider(),
             monto_bruto=Decimal("150000.00"),
             monto_retencion_atp=Decimal("5250.00"),
-            incorporar_atp_despues=False,
             constancia_atp=jpg_comprobante("constancia.jpg"),
         )
-    assert "La constancia ATP debe ser un archivo PDF" in str(exc_info.value)
+    assert "La constancia ATP debe ser un archivo PDF" in str(exc_jpg.value)
+
+    with pytest.raises(PaymentInvalidInputError) as exc_corrupto:
+        _registrar(
+            actor,
+            solicitud,
+            fake_document_provider(),
+            monto_bruto=Decimal("150000.00"),
+            monto_retencion_atp=Decimal("5250.00"),
+            constancia_atp=pdf_falso("constancia-corrupta.pdf"),
+        )
+    assert "La constancia ATP" in str(exc_corrupto.value)
+
+    with pytest.raises(PaymentInvalidInputError) as exc_vacio:
+        _registrar(
+            actor,
+            solicitud,
+            fake_document_provider(),
+            monto_bruto=Decimal("150000.00"),
+            monto_retencion_atp=Decimal("5250.00"),
+            constancia_atp=SimpleUploadedFile("vacia.pdf", b"", "application/pdf"),
+        )
+    assert "La constancia ATP" in str(exc_vacio.value)
+
+    settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES = 64
+    with pytest.raises(PaymentInvalidInputError) as exc_grande:
+        _registrar(
+            actor,
+            solicitud,
+            fake_document_provider(),
+            monto_bruto=Decimal("150000.00"),
+            monto_retencion_atp=Decimal("5250.00"),
+            constancia_atp=SimpleUploadedFile(
+                "grande.pdf", b"%PDF-1.7\n" + b"0" * 80 + b"\n%%EOF", "application/pdf"
+            ),
+        )
+    assert "La constancia ATP" in str(exc_grande.value)
+    assert PagoExterno.objects.count() == 0
+    assert Documento.objects.count() == 0
+    assert _sin_archivos(settings.DOCUMENT_STORAGE_ROOT)
+
+
+def test_rectificar_con_retencion_cero_rechaza_referencia_atp(
+    actor_factory, solicitud_factory, fake_document_provider
+) -> None:
+    """#246: rectificar_pago_externo rechaza referencia_atp no vacía con retención cero."""
+    user, actor = actor_factory(CAPS_PAGO)
+    solicitud = solicitud_factory(solicitante=user)
+    pago = _registrar(
+        actor,
+        solicitud,
+        fake_document_provider(),
+        monto_bruto=Decimal("150000.00"),
+        monto_retencion_atp=Decimal("5250.00"),
+        referencia_atp="CERT-ORIG-246",
+    )
+
+    with pytest.raises(PaymentInvalidInputError) as exc_info:
+        rectificar_pago_externo(
+            actor=actor,
+            solicitud_id=solicitud.pk,
+            version_esperada=pago.version,
+            motivo="Quito retención pero dejo referencia",
+            fecha_pago=pago.fecha_pago,
+            monto_bruto=Decimal("150000.00"),
+            monto_retencion_atp=Decimal("0.00"),
+            referencia_atp="CERT-ORIG-246",
+        )
+    assert "Con retención cero no corresponde informar una referencia ATP" in str(exc_info.value)
+    pago.refresh_from_db()
+    assert pago.version == 1
+    assert pago.monto_retencion_atp == Decimal("5250.00")
 
 
 def test_retencion_mayor_o_igual_al_bruto_rechaza(

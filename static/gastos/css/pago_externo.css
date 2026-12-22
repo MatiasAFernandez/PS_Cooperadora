@@ -137,7 +137,7 @@
   gap: 0.9rem 1rem;
 }
 
-.registro-pago .rp-fields > div:not(.rp-full) > label:not(.btn):not(.rp-radio) {
+.registro-pago .rp-fields > div:not(.rp-full) > label:not(.btn) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -161,7 +161,7 @@
   margin-top: 1rem;
 }
 
-.registro-pago label:not(.btn):not(.rp-radio) {
+.registro-pago label:not(.btn) {
   display: block;
   margin-bottom: 0.3rem;
   color: var(--ink-strong);
@@ -236,17 +236,9 @@ div.registro-pago form textarea[aria-invalid="true"]:hover {
   margin-top: 0.75rem;
 }
 
-.registro-pago .rp-radio {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--ctrl-h);
-  font-weight: var(--font-normal);
-  color: var(--ink-primary);
-}
-
-.registro-pago .rp-radio input {
-  width: auto;
+html.js .registro-pago #rp-atp-card[data-oculto-inicial="true"],
+html.js .registro-pago .rp-only-no-js {
+  display: none;
 }
 
 /* Avisos y errores */

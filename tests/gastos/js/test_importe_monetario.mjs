@@ -634,6 +634,10 @@ test("J: pago_externo.js mantiene coherencia exacta entre bruto, retención, net
   const sumAtp = registrar("dd", "rp-sum-atp");
   const sumRespaldo = registrar("dd", "rp-sum-respaldo");
   const atpCard = registrar("section", "rp-atp-card");
+  const refAtpInput = registrar("input", "id_referencia_atp", { value: "" });
+  const atpFileInput = registrar("input", "id_constancia_atp");
+  const pendienteAtp = registrar("p", "rp-atp-pending");
+  const atpErrorActions = registrar("div", "rp-atp-error-actions");
   const bancoSelector = registrar("div", "rp-banco-selector");
   bancoSelector._selectorComprobante = {
     getFile: () => ({ name: "comprobante.pdf", size: 1234 }),
@@ -646,8 +650,6 @@ test("J: pago_externo.js mantiene coherencia exacta entre bruto, retención, net
     setError() {},
     clearError() {},
   };
-  const radioAhora = registrar("input", "id_atp_decision_0", { value: "ahora" });
-  radioAhora.checked = true;
   const respaldoSelect = registrar("select", "id_referencia_documental");
   respaldoSelect.options = [{ text: "Factura 1" }];
   respaldoSelect.selectedIndex = 0;
@@ -663,12 +665,10 @@ test("J: pago_externo.js mantiene coherencia exacta entre bruto, retención, net
     getElementById: (id) => elementos.get(id) || null,
     querySelector: (sel) => {
       if (sel === ".registro-pago") return rootDiv;
-      if (sel === 'input[name="atp_decision"]:checked') return radioAhora;
       return null;
     },
     querySelectorAll: (sel) => {
       if (sel === "[data-importe-monetario]") return [brutoInput, retencionInput, baseInput];
-      if (sel === 'input[name="atp_decision"]') return [radioAhora];
       return [];
     },
     createElement: (tag) => new MiniElement(tag),
@@ -706,9 +706,13 @@ test("J: pago_externo.js mantiene coherencia exacta entre bruto, retención, net
     filename: PAGO_JS_PATH,
   });
 
-  // Estado inicial
+  // Estado inicial (retención 0 -> tarjeta ATP oculta e inputs deshabilitados)
   assert.equal(netoInput.value, "$ 100.000,00");
   assert.equal(avisoAtp.hidden, false); // 100.000 >= 90.000
+  assert.equal(atpCard.hidden, true);
+  assert.equal(refAtpInput.disabled, true);
+  assert.equal(atpFileInput.disabled, true);
+  assert.equal(sumAtp.textContent, "No aplica");
 
   // 1. Caso original sobre monto_bruto: insertar '0' antes del punto en 100.000,00
   brutoInput.setSelectionRange(3, 3);
@@ -731,6 +735,11 @@ test("J: pago_externo.js mantiene coherencia exacta entre bruto, retención, net
   assert.equal(sumRet.textContent, "$ 35.000,00");
   assert.equal(sumNeto.textContent, "$ 965.000,00");
   assert.equal(atpCard.hidden, false);
+  assert.equal(refAtpInput.disabled, false);
+  assert.equal(atpFileInput.disabled, false);
+  assert.equal(sumAtp.textContent, "Seleccionada");
+  assert.equal(pendienteAtp.hidden, true);
+  assert.equal(atpErrorActions.hidden, true);
 
   // 3. Editar la retención sugerida (35.000,00 -> insertar '0' antes del punto => 350.000,00)
   retencionInput.setSelectionRange(2, 2);
@@ -1232,4 +1241,174 @@ test("B2-selecciones: selecciones que atraviesan grupos de miles y reemplazos pa
   presionarDelete(colDel, { soloMovil: true });
   assert.equal(colDel.value, "1.245,67");
   assert.equal(colDel.selectionStart, 3);
+});
+
+// =========================================================================
+// Issue #246: constancia ATP opcional sin radiogroup ahora/después
+// =========================================================================
+test("Issue #246: pago_externo.js permite enviar sin PDF ATP, deshabilita con retención 0 y bloquea archivo ATP inválido", () => {
+  const form = new MiniElement("form", {
+    dataset: { mode: "alta", baseImponible: "90000.00" },
+  });
+  const elementos = new Map();
+  const registrar = (tag, id, extra = {}) => {
+    const el = new MiniElement(tag, { id, form, ...extra });
+    elementos.set(id, el);
+    return el;
+  };
+
+  const brutoInput = registrar("input", "id_monto_bruto", {
+    value: "150.000,00",
+    dataset: { importeMonetario: "true" },
+  });
+  const retencionInput = registrar("input", "id_monto_retencion_atp", {
+    value: "0,00",
+    dataset: { importeMonetario: "true", importePermitirCero: "true" },
+  });
+  registrar("input", "id_fecha_pago", { value: "2026-12-16" });
+  registrar("input", "rp-neto", { value: "$ 150.000,00" });
+  const errores = registrar("div", "rp-errores");
+  const submitNotice = registrar("div", "rp-submit-error-notice");
+  const sumAtp = registrar("dd", "rp-sum-atp");
+  const atpCard = registrar("section", "rp-atp-card");
+  atpCard.setAttribute("data-oculto-inicial", "true");
+  const refAtpInput = registrar("input", "id_referencia_atp", { value: "" });
+  const atpFileInput = registrar("input", "id_constancia_atp");
+  const pendienteAtp = registrar("p", "rp-atp-pending");
+  const atpErrorActions = registrar("div", "rp-atp-error-actions");
+  const continuarSinPdfBtn = registrar("button", "rp-atp-continuar-sin-pdf");
+  const bancoSelector = registrar("div", "rp-banco-selector");
+  bancoSelector._selectorComprobante = {
+    getFile: () => ({ name: "banco.pdf", size: 1000 }),
+    setError() {},
+    clearError() {},
+  };
+  let ultimoErrorAtp = "";
+  const atpSelector = registrar("div", "rp-atp-selector");
+  atpSelector._selectorComprobante = {
+    getFile: () => null,
+    setError(txt) {
+      ultimoErrorAtp = txt;
+    },
+    clearError() {
+      ultimoErrorAtp = "";
+    },
+  };
+  const respaldoSelect = registrar("select", "id_referencia_documental");
+  respaldoSelect.options = [{ text: "Factura 1" }];
+  respaldoSelect.selectedIndex = 0;
+
+  const rootDiv = new MiniElement("div");
+  rootDiv.querySelector = (sel) => (sel === "form[data-pago-form]" ? form : null);
+  form.querySelector = () => null;
+  form.querySelectorAll = () => [];
+
+  const doc = {
+    readyState: "complete",
+    activeElement: null,
+    getElementById: (id) => elementos.get(id) || null,
+    querySelector: (sel) => (sel === ".registro-pago" ? rootDiv : null),
+    querySelectorAll: (sel) =>
+      sel === "[data-importe-monetario]" ? [brutoInput, retencionInput] : [],
+    createElement: (tag) => new MiniElement(tag),
+    createTextNode: (text) => ({ textContent: text }),
+  };
+
+  class MockEvent {
+    constructor(type, opts = {}) {
+      this.type = type;
+      this.bubbles = Boolean(opts.bubbles);
+      this.detail = opts.detail;
+      this.defaultPrevented = false;
+    }
+    preventDefault() {
+      this.defaultPrevented = true;
+    }
+  }
+
+  const sandbox = {
+    document: doc,
+    window: {
+      CooperadoraImporteMonetario: api,
+      matchMedia: () => ({ matches: true }),
+    },
+    Event: MockEvent,
+    BigInt,
+    Number,
+    String,
+    Boolean,
+    Math,
+    setTimeout: () => {},
+  };
+  sandbox.globalThis = sandbox;
+
+  api.inicializarImportesMonetarios(doc);
+  vm.runInNewContext(fs.readFileSync(PAGO_JS_PATH, "utf-8"), sandbox, {
+    filename: PAGO_JS_PATH,
+  });
+
+  // 1. Retención 0: tarjeta oculta, inputs deshabilitados, resumen "No aplica"
+  assert.equal(atpCard.getAttribute("data-oculto-inicial"), null);
+  assert.equal(atpCard.hidden, true);
+  assert.equal(refAtpInput.disabled, true);
+  assert.equal(atpFileInput.disabled, true);
+  assert.equal(sumAtp.textContent, "No aplica");
+
+  // 2. Retención > 0 sin PDF: tarjeta visible, inputs habilitados, resumen "Pendiente de aporte", submit permitido
+  retencionInput.setSelectionRange(0, retencionInput.value.length);
+  escribirTexto(retencionInput, "5250");
+  assert.equal(atpCard.hidden, false);
+  assert.equal(refAtpInput.disabled, false);
+  assert.equal(atpFileInput.disabled, false);
+  assert.equal(pendienteAtp.hidden, false);
+  assert.equal(sumAtp.textContent, "Pendiente de aporte");
+
+  refAtpInput.value = "CERT-246-JS";
+  const evSinPdf = dispararSubmit(form);
+  assert.equal(evSinPdf.defaultPrevented, false);
+  assert.equal(errores.hidden, true);
+
+  // Restaurar formatos para seguir probando en la misma instancia
+  brutoInput.value = "150.000,00";
+  retencionInput.value = "5.250,00";
+  retencionInput.dispatchEvent(crearEvento("input"));
+
+  // 3. Archivo ATP inválido: bloquea submit y muestra acción para continuar sin PDF
+  atpSelector.dispatchEvent(
+    new MockEvent("selector-comprobante:change", {
+      detail: { file: null, valid: false, error: "El archivo debe tener extensión .pdf." },
+    })
+  );
+  assert.equal(atpErrorActions.hidden, false);
+  const evInvalido = dispararSubmit(form);
+  assert.equal(evInvalido.defaultPrevented, true);
+  assert.equal(ultimoErrorAtp, "El archivo debe tener extensión .pdf.");
+  assert.equal(submitNotice.hidden, false);
+
+  // 4. Descartar error para continuar sin PDF -> vuelve a permitir submit
+  continuarSinPdfBtn.dispatchEvent(crearEvento("click"));
+  assert.equal(atpErrorActions.hidden, true);
+  assert.equal(ultimoErrorAtp, "");
+  const evTrasDescartar = dispararSubmit(form);
+  assert.equal(evTrasDescartar.defaultPrevented, false);
+
+  // 5. Seleccionar PDF válido -> "Seleccionada" y oculta aviso de pendiente
+  brutoInput.value = "150.000,00";
+  retencionInput.value = "5.250,00";
+  retencionInput.dispatchEvent(crearEvento("input"));
+  atpSelector.dispatchEvent(
+    new MockEvent("selector-comprobante:change", {
+      detail: { file: { name: "atp.pdf", size: 900 }, valid: true, error: "" },
+    })
+  );
+  assert.equal(sumAtp.textContent, "Seleccionada");
+  assert.equal(pendienteAtp.hidden, true);
+
+  // 6. Volver retención a 0 -> oculta tarjeta y deshabilita referencia y archivo para no enviar residuales
+  retencionInput.setSelectionRange(0, retencionInput.value.length);
+  escribirTexto(retencionInput, "0");
+  assert.equal(atpCard.hidden, true);
+  assert.equal(refAtpInput.disabled, true);
+  assert.equal(atpFileInput.disabled, true);
+  assert.equal(sumAtp.textContent, "No aplica");
 });

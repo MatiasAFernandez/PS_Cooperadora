@@ -68,7 +68,7 @@ class PaymentVersionConflictError(PaymentConflictError):
 
 
 class PaymentDocumentRequiredError(PaymentInvalidInputError):
-    """Falta el comprobante bancario PDF o la decisión ATP exigida."""
+    """Falta el comprobante bancario o la constancia ATP requerida."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -661,6 +661,10 @@ def validate_retencion_atp_input(
     )
 
     if monto_bruto is None and es_retencion_cero:
+        if norm_ref_atp:
+            raise PaymentInvalidInputError(
+                "Con retención cero no corresponde informar una referencia ATP."
+            )
         return importe, Decimal("0.00"), norm_ref_atp
 
     # 3. Caso con valores informados: validación rigurosa
@@ -677,6 +681,11 @@ def validate_retencion_atp_input(
         raise PaymentInvalidInputError(
             f"Inconsistencia contable: el importe neto ({importe}) debe ser igual a "
             f"monto_bruto ({valid_bruto}) menos monto_retencion_atp ({valid_retencion})."
+        )
+
+    if valid_retencion == Decimal("0.00") and norm_ref_atp:
+        raise PaymentInvalidInputError(
+            "Con retención cero no corresponde informar una referencia ATP."
         )
 
     return valid_bruto, valid_retencion, norm_ref_atp
@@ -740,8 +749,13 @@ def registrar_pago_externo(
     - El neto se deriva en servidor de ``monto_bruto - monto_retencion_atp``.
     - El comprobante bancario PDF es obligatorio para un alta nueva. Un reenvío
       idéntico al alta original se resuelve sin PDF, sin C01 y sin proveedor.
-    - La constancia ATP es un documento distinto: con retención positiva se
-      adjunta ahora o se elige explícitamente incorporarla después.
+    - La constancia ATP es un documento distinto y opcional en el alta: con
+      retención positiva puede adjuntarse ahora o quedar pendiente para
+      incorporarla después desde el detalle; ``referencia_atp`` se admite de
+      forma opcional incluso sin PDF. Con retención cero se rechazan la
+      constancia y cualquier referencia ATP no vacía.
+    - ``incorporar_atp_despues`` se conserva opcionalmente en la firma por
+      retrocompatibilidad de llamadores legados, sin ser requerido.
     - ``operacion_documental`` es dueño de la transacción exterior; la carga de
       archivos se compensa si falla el segundo documento o la escritura SQL.
     - El reenvío se compara con ``PagoExternoOriginal``, nunca con importes
@@ -783,6 +797,14 @@ def registrar_pago_externo(
         monto_retencion_atp=retencion,
         referencia_atp=referencia_atp,
     )
+
+    # Parámetro conservado únicamente por retrocompatibilidad de firma (#246).
+    _ = incorporar_atp_despues
+
+    if valid_retencion == Decimal("0.00") and constancia_atp is not None:
+        raise PaymentInvalidInputError(
+            "Con retención cero no corresponde incorporar una constancia ATP."
+        )
 
     validado_banco = (
         _validar_comprobante_bancario(comprobante_bancario, etiqueta="El comprobante bancario")
@@ -844,30 +866,6 @@ def registrar_pago_externo(
             raise PaymentDocumentRequiredError(
                 "El comprobante bancario es obligatorio para registrar el pago."
             )
-        if valid_retencion > Decimal("0.00"):
-            if incorporar_atp_despues:
-                if validado_atp is not None:
-                    raise PaymentInvalidInputError(
-                        "Al diferir la constancia ATP no se debe adjuntar un archivo."
-                    )
-                if valid_ref_atp:
-                    raise PaymentInvalidInputError(
-                        "Al diferir la constancia ATP no se debe informar una referencia."
-                    )
-            elif validado_atp is None:
-                raise PaymentDocumentRequiredError(
-                    "Elegí adjuntar la constancia ATP ahora o indicá explícitamente que "
-                    "la incorporarás después."
-                )
-        else:
-            if validado_atp is not None:
-                raise PaymentInvalidInputError(
-                    "Con retención cero no corresponde incorporar una constancia ATP."
-                )
-            if incorporar_atp_despues:
-                raise PaymentInvalidInputError(
-                    "Con retención cero no existe una constancia ATP pendiente."
-                )
         _exigir_capacidades_documentales(actor)
         _exigir_proveedor(document_provider)
 

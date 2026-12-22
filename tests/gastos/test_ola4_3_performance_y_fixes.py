@@ -137,7 +137,6 @@ def test_db05_techo_queries_detalle_y_reporte_cuatrimestral(
         referencia_documental="doc-respaldo-sintetico",
         comprobante_bancario=pdf_comprobante("banco_q43.pdf"),
         constancia_atp=None,
-        incorporar_atp_despues=True,
         document_provider=fake_document_provider(),
     )
 
@@ -226,7 +225,6 @@ def test_fn08_rectificar_es_ar_bloqueo_cierre_y_atp_tesorero_titular(
         referencia_documental="doc-respaldo-sintetico",
         comprobante_bancario=pdf_comprobante("banco_fn08.pdf"),
         constancia_atp=None,
-        incorporar_atp_despues=True,
         document_provider=fake_document_provider(),
     )
 

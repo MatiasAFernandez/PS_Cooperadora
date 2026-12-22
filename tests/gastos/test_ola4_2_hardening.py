@@ -74,7 +74,6 @@ def _crear_gasto_pagado_para_hardening(solicitante, pagador_actor, fake_document
         referencia_documental="doc-respaldo-sintetico",
         comprobante_bancario=pdf_comprobante("banco_42.pdf"),
         constancia_atp=None,
-        incorporar_atp_despues=True,
         document_provider=fake_document_provider(),
     )
     return gasto, pago, actor_full

@@ -155,29 +155,28 @@
                     {% if form.comprobante_bancario.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.comprobante_bancario.errors|join:", " }}</div>{% endif %}
                 </section>
 
-                <section class="card rp-section" id="rp-atp-card" aria-labelledby="rp-atp-title" {% if not mostrar_atp_inicial %}hidden{% endif %}>
+                <section class="card rp-section" id="rp-atp-card" aria-labelledby="rp-atp-title"{% if not mostrar_atp_inicial and not form.constancia_atp.errors and not form.referencia_atp.errors %} data-oculto-inicial="true"{% endif %}>
                     <h2 id="rp-atp-title">Constancia de retención ATP</h2>
-                    <p class="rp-small">Constancia en PDF. Podés adjuntarla ahora o incorporarla después desde el detalle.</p>
-                    <div role="radiogroup" aria-label="Momento de la constancia ATP">
-                        {% for radio in form.atp_decision %}
-                            <label class="rp-radio" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>
-                        {% endfor %}
-                    </div>
-                    {% if form.atp_decision.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.atp_decision.errors|join:", " }}</div>{% endif %}
-                    <div id="rp-atp-ref-group" class="rp-field-block" {% if form.atp_decision.value == "despues" %}hidden{% endif %}>
+                    <p class="rp-small">Respaldo de la retención provincial en formato PDF.</p>
+                    <p class="rp-small rp-only-no-js">Completá esta sección sólo si informaste una retención ATP mayor a $ 0,00.</p>
+                    <div id="rp-atp-ref-group" class="rp-field-block">
                         <label for="{{ form.referencia_atp.id_for_label }}">{{ form.referencia_atp.label }} <span class="field-optional">(Opcional)</span></label>
                         {{ form.referencia_atp }}
-                        {% if form.referencia_atp.errors %}<div class="rp-error rp-field-error" role="alert">{{ form.referencia_atp.errors|join:", " }}</div>{% endif %}
+                        {% if form.referencia_atp.errors %}<div class="rp-error rp-field-error" data-field-error="referencia_atp" role="alert">{{ form.referencia_atp.errors|join:", " }}</div>{% endif %}
                     </div>
-                    <div id="rp-atp-upload" {% if form.atp_decision.value == "despues" %}hidden{% endif %}>
-                        {% if form.is_bound and form.errors and not form.constancia_atp.errors and form.atp_decision.value != "despues" %}
-                            {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" formatos="pdf" extra_status_class="rp-small" aviso_perdida="El navegador limpió el archivo al recargar el formulario. Seleccioná nuevamente la constancia ATP." only %}
+                    <div id="rp-atp-upload">
+                        <label for="{{ form.constancia_atp.id_for_label }}">Archivo PDF de la constancia <span class="field-optional">(Opcional)</span></label>
+                        {% if form.is_bound and form.errors and not form.constancia_atp.errors and constancia_atp_enviada %}
+                            {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" formatos="pdf" extra_status_class="rp-small" aviso_perdida="El navegador limpió el archivo al recargar el formulario. Si querés adjuntar la constancia ATP ahora, seleccionala nuevamente." only %}
                         {% else %}
                             {% include "comunes/selector_comprobante.html" with field=form.constancia_atp component_id="rp-atp" titulo_visor="Constancia de retención ATP" texto_arrastre="Arrastrá la constancia PDF acá o elegila con el botón." etiqueta_boton="Seleccionar PDF" formatos="pdf" extra_status_class="rp-small" only %}
                         {% endif %}
+                        {% if form.constancia_atp.errors %}<div class="rp-error rp-field-error" data-field-error="constancia_atp" role="alert">{{ form.constancia_atp.errors|join:", " }}</div>{% endif %}
                     </div>
-                    <p class="rp-note" id="rp-atp-pending" {% if form.atp_decision.value != "despues" %}hidden{% endif %}>El pago se registrará con la constancia ATP pendiente. Podrás incorporarla posteriormente desde el detalle de la solicitud.</p>
-                    {% if form.constancia_atp.errors %}<div class="rp-error rp-field-error" data-field-error="constancia_atp" role="alert">{{ form.constancia_atp.errors|join:", " }}</div>{% endif %}
+                    <div class="rp-actions" id="rp-atp-error-actions" hidden>
+                        <button type="button" class="btn btn-ghost" id="rp-atp-continuar-sin-pdf">Continuar sin adjuntar la constancia</button>
+                    </div>
+                    <p class="rp-note" id="rp-atp-pending" role="status">Si no adjuntás el PDF ahora, el pago se registrará con la constancia ATP pendiente y podrás incorporarla después desde el detalle de la solicitud.</p>
                 </section>
 
                 <section class="card rp-section" aria-labelledby="rp-respaldo-title">
@@ -217,7 +216,7 @@
                         <div><dt>Retención</dt><dd class="font-tabular" id="rp-sum-retencion">{{ retencion_inicial|ars }}</dd></div>
                         <div class="rp-total"><dt>Neto</dt><dd class="font-tabular" id="rp-sum-neto">{{ neto_inicial|ars }}</dd></div>
                         <div><dt>Comprobante</dt><dd id="rp-sum-banco"><span class="badge badge-warning">Falta adjuntar</span></dd></div>
-                        <div><dt>Constancia ATP</dt><dd id="rp-sum-atp">{{ resumen_atp_inicial }}</dd></div>
+                        <div><dt>Constancia ATP</dt><dd id="rp-sum-atp">{% if resumen_atp_inicial == "Pendiente de aporte" %}<span class="badge badge-warning">Pendiente de aporte</span>{% else %}{{ resumen_atp_inicial }}{% endif %}</dd></div>
                         <div><dt>Respaldo comercial</dt><dd id="rp-sum-respaldo">{% if not opciones_documentales %}<span class="badge badge-warning">Falta cargar</span>{% else %}{{ respaldo_seleccionado_etiqueta }}{% endif %}</dd></div>
                     </dl>
                     <p class="rp-note rp-note-info" id="rp-aviso-atp" {% if not aplica_atp %}hidden{% endif %} role="status">
