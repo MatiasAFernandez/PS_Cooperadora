@@ -30,7 +30,7 @@
 
     {% include "facturacion/errores_formulario.html" %}
 
-    <form class="fac-form" method="post" enctype="multipart/form-data">
+    <form class="fac-form" method="post" enctype="multipart/form-data" data-fecha-hoy="{{ fecha_hoy_local }}"{% if form.errors %} data-tiene-errores="1"{% endif %}>
         {% csrf_token %}
         {% if token %}<input type="hidden" name="token_presentacion" value="{{ token }}">{% endif %}
         {% if solicitud %}<input type="hidden" name="version_esperada" value="{{ solicitud.version_concurrencia }}">{% endif %}
@@ -53,12 +53,17 @@
 <script src="{% static 'js/foco_errores.js' %}"></script>
 <script>
 (function () {
+    const formulario = document.querySelector('.fac-form');
     const selector = document.getElementById('id_presento_comprobante_pago');
+    const fechaOperacion = document.getElementById('id_fecha_operacion_declarada');
+    const fechaHoyLocal = formulario ? (formulario.dataset.fechaHoy || '') : '';
     const grupos = document.querySelectorAll('[data-pago-declarado]');
     const archivo = document.getElementById('id_archivo_comprobante');
     const selectorArchivo = document.getElementById('fac-pago-declarado-archivo-selector');
     const respaldo = document.querySelector('[data-respaldo-inicial]');
     const retirar = document.getElementById('id_retirar_comprobante');
+
+    if (!selector) return;
 
     function archivoSeleccionado() {
         if (selectorArchivo && selectorArchivo._selectorComprobante) {
@@ -67,7 +72,7 @@
         return archivo && archivo.files ? archivo.files[0] : null;
     }
 
-    function actualizarPago() {
+    function actualizarPago(sugerirFecha) {
         const visible = selector.value === 'True';
         grupos.forEach(function (grupo) {
             const habilitado = visible || (respaldo && grupo.contains(archivo));
@@ -77,9 +82,14 @@
                 campo.required = visible && (campo !== archivo || !respaldo || retirar.checked);
             });
         });
+        if (sugerirFecha && visible && fechaOperacion && fechaHoyLocal && !fechaOperacion.value) {
+            fechaOperacion.value = fechaHoyLocal;
+        }
     }
-    selector.addEventListener('change', actualizarPago);
-    actualizarPago();
+    selector.addEventListener('change', function () {
+        actualizarPago(true);
+    });
+    actualizarPago(false);
 
     if (archivo) {
         archivo.addEventListener('invalid', function (evento) {
@@ -108,7 +118,7 @@
             boton.textContent = retirar.checked ? 'Deshacer' : '×';
             boton.setAttribute('aria-label', retirar.checked ? 'Deshacer retiro' :
                 nuevo ? 'Quitar archivo nuevo' : 'Quitar documento de respaldo guardado');
-            actualizarPago();
+            actualizarPago(false);
         }
 
         function alCambiarArchivo() {

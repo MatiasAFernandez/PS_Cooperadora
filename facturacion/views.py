@@ -4,6 +4,7 @@ import logging
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -11,6 +12,7 @@ from django.db import DatabaseError
 from django.http import Http404, QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 
 from comunes.actores import resolver_actores_visibles
@@ -346,6 +348,38 @@ class ListaSolicitudesView(FacturacionView):
         )
 
 
+def _nombre_solicitante_inicial(request, actor) -> str:
+    """Resuelve el nombre inicial editable del solicitante a partir de la cuenta del actor."""
+    usuario = getattr(request, "user", None)
+    if not (
+        usuario is not None
+        and getattr(usuario, "is_authenticated", False)
+        and str(getattr(usuario, "pk", "")) == str(actor.subject_id)
+    ):
+        try:
+            usuario = (
+                get_user_model()
+                .objects.select_related("cuenta_local")
+                .filter(pk=actor.subject_id)
+                .first()
+            )
+        except (ValueError, TypeError):
+            usuario = None
+    if usuario is None:
+        return ""
+    cuenta = getattr(usuario, "cuenta_local", None)
+    candidato = str(getattr(cuenta, "nombre_completo", "") or "").strip()
+    if not candidato:
+        obtener_completo = getattr(usuario, "get_full_name", None)
+        if callable(obtener_completo):
+            candidato = str(obtener_completo() or "").strip()
+    if not candidato:
+        obtener_username = getattr(usuario, "get_username", None)
+        if callable(obtener_username):
+            candidato = str(obtener_username() or "").strip()
+    return " ".join(candidato.split())[:200]
+
+
 class PresentarSolicitudView(FacturacionView):
     def _capacidad(self):
         if not has_capability(self.actor, "facturacion.presentar"):
@@ -363,7 +397,13 @@ class PresentarSolicitudView(FacturacionView):
                 "url_listado": "facturacion:lista",
                 "circuito": "Facturación",
             }, status=403)
-        return self.mostrar(request, SolicitudFacturacionForm(), emitir_token(self.actor))
+        nombre_inicial = _nombre_solicitante_inicial(request, self.actor)
+        initial = {"nombre_solicitante": nombre_inicial} if nombre_inicial else None
+        return self.mostrar(
+            request,
+            SolicitudFacturacionForm(initial=initial),
+            emitir_token(self.actor),
+        )
 
     def mostrar(self, request, form, token, status=200):
         _marcar_campos_invalidos(form)
@@ -375,6 +415,7 @@ class PresentarSolicitudView(FacturacionView):
                 "form": form,
                 "token": token,
                 "titulo": "Presentar solicitud de facturación",
+                "fecha_hoy_local": timezone.localdate().isoformat(),
             },
             status=status,
         )
@@ -448,7 +489,6 @@ def _contexto_detalle(
             (e.motivo_o_detalle for e in eventos if e.tipo_evento == "ANULACION"), ""
         )
     comprobantes, _ = resumen_comprobantes(solicitud)
-    from django.utils import timezone
 
     from .envios import EnvioForm
     from .models import ConfirmacionRecepcion, EnvioComprobante
@@ -690,6 +730,7 @@ class CorregirSolicitudView(FacturacionView):
                 if solicitud.documento_comprobante_inicial_id
                 and has_capability(self.actor, "documentos.consultar_metadatos")
                 else "Documento de respaldo vigente",
+                "fecha_hoy_local": timezone.localdate().isoformat(),
             },
             status=status,
         )
