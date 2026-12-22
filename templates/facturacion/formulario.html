@@ -7,15 +7,16 @@
 <link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
 <link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
 <script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
 {% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% if solicitud %}
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
     {% else %}
     {% url 'facturacion:lista' as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_actual texto="Volver a solicitudes" only %}
     {% endif %}
 
     <header class="fac-page-head">
@@ -32,6 +33,7 @@
 
     <form class="fac-form" method="post" enctype="multipart/form-data" data-fecha-hoy="{{ fecha_hoy_local }}"{% if form.errors %} data-tiene-errores="1"{% endif %}>
         {% csrf_token %}
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         {% if token %}<input type="hidden" name="token_presentacion" value="{{ token }}">{% endif %}
         {% if solicitud %}<input type="hidden" name="version_esperada" value="{{ solicitud.version_concurrencia }}">{% endif %}
         {% include "facturacion/campos_formulario.html" %}

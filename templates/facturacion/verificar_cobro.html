@@ -8,7 +8,7 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
@@ -58,7 +58,7 @@
         {% if not respaldo_aceptado %}
         <div class="notice fac-warning" role="status">
             Para confirmar el ingreso, primero aceptá el documento de respaldo vigente.
-            {% if respaldo %}<a href="{% url 'documentos:revision' respaldo.pk %}">Revisar documento</a>{% endif %}
+            {% if respaldo %}<a href="{% url 'documentos:revision' respaldo.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Revisar documento</a>{% endif %}
         </div>
         {% endif %}
         {% if supera_importe_solicitado or supera_neto %}
@@ -73,6 +73,7 @@
 
         <form class="fac-form" method="post">
             {% csrf_token %}
+            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
             {% include "facturacion/campos_formulario.html" %}
             <div class="fac-form-actions">
                 <button class="btn btn-primary" type="submit">Guardar verificación</button>

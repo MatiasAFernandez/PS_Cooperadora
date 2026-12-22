@@ -7,6 +7,7 @@ from django.db import IntegrityError, models
 from django.utils.functional import cached_property
 
 from comunes.contracts import EventoHistorialDTO
+from comunes.templatetags.formato_ars import ars
 
 
 class CobroVigenteManager(models.Manager):
@@ -110,7 +111,7 @@ class CobroExterno(models.Model):
             fecha_hora=self.fecha_registro,
             estado_resultante="PENDIENTE",
             motivo_o_detalle=(
-                f"Cobro #{numero_cobro}. {self.importe:.2f} ARS. "
+                f"Cobro #{numero_cobro}. {ars(self.importe)}. "
                 f"{self.medio}: {self.numero_operacion}. {self.motivo_correccion}"
             ),
         )

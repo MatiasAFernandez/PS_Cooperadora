@@ -9,7 +9,7 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
@@ -39,6 +39,7 @@
     <form class="fac-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="revision" value="{{ diagnostico.revision }}">
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         <div class="fac-form-fields">
             <div class="form-group fac-field-full">
                 <div class="fac-field-label">

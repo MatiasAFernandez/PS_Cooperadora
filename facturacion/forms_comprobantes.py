@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django import forms
 
+from comunes.campos import MontoMonetarioField
 from documentos.models import Documento
 
 from .consentimiento import CampoConsentimientoExplicito
@@ -43,7 +44,7 @@ class ComprobanteExternoForm(EnvioForm):
         label="Fecha de emisión",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
     )
-    importe = forms.DecimalField(
+    importe = MontoMonetarioField(
         label="Importe del comprobante",
         max_digits=12,
         decimal_places=2,

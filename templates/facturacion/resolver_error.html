@@ -4,7 +4,7 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <h1>No se registró la resolución</h1>
@@ -22,6 +22,7 @@
         {% csrf_token %}
         <input type="hidden" name="revision" value="{{ diagnostico.revision }}">
         <input type="hidden" name="accion" value="{{ accion }}">
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         {% if accion == "anular" %}
         <div class="fac-form-fields">
             <div class="form-group fac-field-full">
@@ -34,7 +35,7 @@
         {% endif %}
         <div class="fac-form-actions">
             <button class="btn {% if accion == 'anular' %}btn-danger{% else %}btn-primary{% endif %}" type="submit">Reintentar</button>
-            <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}">Revisar pendientes</a>
+            <a class="btn btn-secondary" href="{% url 'facturacion:detalle' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Revisar pendientes</a>
         </div>
     </form>
 </div>

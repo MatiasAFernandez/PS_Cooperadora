@@ -81,6 +81,8 @@ def _version(value):
 
 def _datos(datos, archivo, documento_actual=False, archivos_adicionales=None, tramite=None):
     # Form valida tipos/longitudes/catálogos también al invocar el servicio en Python.
+    if isinstance(datos.get("importe_factura"), float | bool):
+        raise ValidationError({"importe_factura": ["Usá un importe decimal exacto."]})
     archivos = archivos_adicionales.copy() if archivos_adicionales is not None else {}
     if archivo is not None:
         archivos["archivo_comprobante"] = archivo

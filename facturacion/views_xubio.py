@@ -28,7 +28,13 @@ from .integraciones.xubio import (
 )
 from .models import LoteExportacionXubio
 from .seguimiento import diagnostico
-from .views import FacturacionView
+from .views import (
+    FacturacionView,
+    _bandeja_param,
+    _query_bandeja,
+    _redirigir_detalle,
+    _url_con_bandeja,
+)
 from .vinculacion_xubio import (
     COINCIDENCIA_EXACTA,
     COINCIDENCIA_MARCA_SOLICITUD,
@@ -79,7 +85,7 @@ class VincularXubioView(FacturacionView):
     def obtener_cliente(self):
         return None
 
-    def _contexto_base(self, solicitud, **extra):
+    def _contexto_base(self, solicitud, *, bandeja: str = "", **extra):
         puede_incorporar = has_capability(self.actor, "documentos.incorporar")
         valores_default = {
             "confirmar_diferencia_importe": False,
@@ -90,10 +96,14 @@ class VincularXubioView(FacturacionView):
             "aceptar_respaldo": False,
         }
         valores = {**valores_default, **extra.pop("valores_confirmacion", {})}
-        url_base = reverse("facturacion:vincular_xubio", args=[solicitud.pk])
+        url_base = _url_con_bandeja(
+            reverse("facturacion:vincular_xubio", args=[solicitud.pk]), bandeja
+        )
         contexto = {
             "actor": self.actor,
             "solicitud": solicitud,
+            "bandeja_actual": bandeja,
+            "bandeja_query": _query_bandeja(bandeja),
             "factura_vigente": solicitud.comprobantes.filter(tipo="FACTURA").first(),
             "puede_incorporar_documentos": puede_incorporar,
             "puede_aceptar": puede_aceptar_al_registrar(self.actor),
@@ -146,6 +156,7 @@ class VincularXubioView(FacturacionView):
         if not settings.XUBIO_ENABLED:
             raise Http404
         solicitud = autorizar_registro(self.actor, numero)
+        bandeja = _bandeja_param(request)
         transaccion_id = (request.GET.get("transaccion_id") or "").strip()
         q = (request.GET.get("q") or "").strip()
         fecha_desde = (request.GET.get("fecha_desde") or "").strip()
@@ -154,7 +165,9 @@ class VincularXubioView(FacturacionView):
         buscar = buscar_raw == "1"
         omitir_prebusqueda = buscar_raw == "0"
 
-        url_base = reverse("facturacion:vincular_xubio", args=[solicitud.pk])
+        url_base = _url_con_bandeja(
+            reverse("facturacion:vincular_xubio", args=[solicitud.pk]), bandeja
+        )
         filtros_retorno = {
             k: v
             for k, v in (
@@ -165,12 +178,17 @@ class VincularXubioView(FacturacionView):
             if v
         }
         if filtros_retorno:
-            url_volver_listado = f"{url_base}?{urlencode({**filtros_retorno, 'buscar': '1'})}"
+            url_volver_listado = _url_con_bandeja(
+                f"{reverse('facturacion:vincular_xubio', args=[solicitud.pk])}"
+                f"?{urlencode({**filtros_retorno, 'buscar': '1'})}",
+                bandeja,
+            )
         else:
             url_volver_listado = url_base
 
         contexto = self._contexto_base(
             solicitud,
+            bandeja=bandeja,
             transaccion_id_valor=transaccion_id,
             q=q,
             fecha_desde=fecha_desde,
@@ -268,6 +286,7 @@ class VincularXubioView(FacturacionView):
         if not settings.XUBIO_ENABLED:
             raise Http404
         solicitud = autorizar_registro(self.actor, numero)
+        bandeja = _bandeja_param(request)
         transaccion_id = (request.POST.get("transaccion_id") or "").strip()
         revision_esperada = (request.POST.get("revision") or "").strip()
         valores = {
@@ -302,6 +321,7 @@ class VincularXubioView(FacturacionView):
         except ConflictoConcurrenciaError as exc:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 transaccion_id_valor=transaccion_id,
                 errores_generales=[str(exc)],
                 valores_confirmacion=valores,
@@ -311,6 +331,7 @@ class VincularXubioView(FacturacionView):
             generales, por_campo = _extraer_errores_validacion(exc)
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 transaccion_id_valor=transaccion_id,
                 diagnostico_candidato=getattr(exc, "diagnostico", None),
                 errores_generales=generales,
@@ -321,6 +342,7 @@ class VincularXubioView(FacturacionView):
         except (XubioPdfError, XubioNoDisponibleError) as exc:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 transaccion_id_valor=transaccion_id,
                 errores_generales=[exc.mensaje],
                 error_pdf_reintentable=bool(transaccion_id and valores["recuperar_pdf"]),
@@ -335,6 +357,7 @@ class VincularXubioView(FacturacionView):
         except XubioError as exc:
             contexto = self._contexto_base(
                 solicitud,
+                bandeja=bandeja,
                 transaccion_id_valor=transaccion_id,
                 errores_generales=[exc.mensaje],
                 valores_confirmacion=valores,
@@ -352,7 +375,7 @@ class VincularXubioView(FacturacionView):
             messages.success(request, "Comprobante manual enlazado con Xubio.")
         else:
             messages.success(request, "Comprobante vinculado desde Xubio.")
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, bandeja)
 
 
 class ReintentarPdfXubioView(FacturacionView):
@@ -413,4 +436,4 @@ class ReintentarPdfXubioView(FacturacionView):
             and LoteExportacionXubio.objects.filter(pk=int(lote_id_raw)).exists()
         ):
             return redirect("facturacion:xubio_lote_detalle", lote_id=int(lote_id_raw))
-        return redirect("facturacion:detalle", numero=numero)
+        return _redirigir_detalle(numero, _bandeja_param(request))

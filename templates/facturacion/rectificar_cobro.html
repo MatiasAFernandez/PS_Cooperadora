@@ -4,7 +4,7 @@
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% with cobro_pk=cobro.pk|stringformat:"s" %}{% include "comunes/_page_back.html" with url=url_volver fragment="cobro-"|add:cobro_pk texto="Volver al cobro" only %}{% endwith %}
+    {% with cobro_pk=cobro.pk|stringformat:"s" %}{% include "comunes/_page_back.html" with url=url_volver query=bandeja_query fragment="cobro-"|add:cobro_pk texto="Volver al cobro" only %}{% endwith %}
 
     <header class="fac-page-head">
         <h1>Rectificar ingreso del cobro #{{ cobro.numero_en_solicitud }}</h1>
@@ -39,6 +39,7 @@
 
     <form class="fac-form" method="post">
         {% csrf_token %}
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         <div class="fac-form-fields">
             <div class="form-group fac-field-full">
                 <div class="fac-field-label">

@@ -5,11 +5,12 @@
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
 <link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
 {% endblock %}
 {% block facturacion_content %}
 <div class="fac-subpage">
     {% url 'facturacion:detalle' solicitud.pk as url_volver %}
-    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a la solicitud" only %}
+    {% include "comunes/_page_back.html" with url=url_volver query=bandeja_query texto="Volver a la solicitud" only %}
 
     <header class="fac-page-head">
         <div class="ayuda-contextual-titulo">
@@ -23,6 +24,7 @@
 
     <form class="fac-form" method="post" enctype="multipart/form-data">
         {% csrf_token %}
+        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
         {% for field in form.hidden_fields %}{{ field }}{% endfor %}
         <div class="fac-form-fields">
         {% for field in form.visible_fields %}
