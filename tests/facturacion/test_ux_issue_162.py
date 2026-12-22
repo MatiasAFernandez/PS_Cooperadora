@@ -49,7 +49,9 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
     _assert_selector_assets(html_alta)
     assert 'aria-describedby="id_presento_comprobante_pago_helptext"' in html_alta
     assert 'id="id_presento_comprobante_pago_helptext"' in html_alta
-    assert "Si elegís Sí, completá la fecha y el número de operación" in html_alta
+    assert (
+        "Si elegís Sí, completá la fecha, el número de operación y el importe abonado" in html_alta
+    )
     assert "Cooperadora verificará el pago declarado." in html_alta
     assert "El archivo anterior queda en el historial." not in html_alta
     assert 'id="fac-pago-declarado-archivo-selector"' in html_alta
@@ -63,8 +65,10 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
         **datos,
         "token_presentacion": resp_alta.context["token"],
         "presento_comprobante_pago": "True",
+        "modalidad_cobro": "BNA_COMUN",
         "fecha_operacion_declarada": "2026-11-15",
         "numero_operacion_declarado": "OP-162-INIT",
+        "importe_operacion_declarado": "100,25",
         "archivo_comprobante": pdf(),
     }
     post_alta = cliente.post(reverse("facturacion:presentar"), datos_con_pago)
@@ -103,6 +107,7 @@ def test_formulario_alta_y_correccion_migran_selector_y_conservan_respaldo_sin_j
             '<label for="id_numero_operacion_declarado">Número de operación declarada</label>'
             in html
         )
+        assert '<label for="id_importe_operacion_declarado">Importe abonado</label>' in html
         assert '<label for="id_archivo_comprobante">Comprobante de pago declarado</label>' in html
         assert 'popovertarget="ayuda-formulario-facturacion"' not in html
         assert 'popovertarget="id_presento_comprobante_pago_helptext"' not in html

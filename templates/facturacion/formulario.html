@@ -58,6 +58,8 @@
     const formulario = document.querySelector('.fac-form');
     const selector = document.getElementById('id_presento_comprobante_pago');
     const fechaOperacion = document.getElementById('id_fecha_operacion_declarada');
+    const importeFactura = document.getElementById('id_importe_factura');
+    const importeOperacion = document.getElementById('id_importe_operacion_declarado');
     const fechaHoyLocal = formulario ? (formulario.dataset.fechaHoy || '') : '';
     const grupos = document.querySelectorAll('[data-pago-declarado]');
     const archivo = document.getElementById('id_archivo_comprobante');
@@ -74,7 +76,7 @@
         return archivo && archivo.files ? archivo.files[0] : null;
     }
 
-    function actualizarPago(sugerirFecha) {
+    function actualizarPago(sugerirValores) {
         const visible = selector.value === 'True';
         grupos.forEach(function (grupo) {
             const habilitado = visible || (respaldo && grupo.contains(archivo));
@@ -84,8 +86,26 @@
                 campo.required = visible && (campo !== archivo || !respaldo || retirar.checked);
             });
         });
-        if (sugerirFecha && visible && fechaOperacion && fechaHoyLocal && !fechaOperacion.value) {
-            fechaOperacion.value = fechaHoyLocal;
+        if (sugerirValores && visible) {
+            if (fechaOperacion && fechaHoyLocal && !fechaOperacion.value) {
+                fechaOperacion.value = fechaHoyLocal;
+            }
+            if (
+                importeOperacion &&
+                importeFactura &&
+                !importeOperacion.value.trim() &&
+                importeFactura.value.trim()
+            ) {
+                const apiImporte = window.CooperadoraImporteMonetario;
+                if (apiImporte && typeof apiImporte.obtenerCentavos === 'function') {
+                    const centavos = apiImporte.obtenerCentavos(importeFactura);
+                    if (centavos !== null && centavos > 0) {
+                        apiImporte.establecerCentavos(importeOperacion, centavos);
+                    }
+                } else {
+                    importeOperacion.value = importeFactura.value.trim();
+                }
+            }
         }
     }
     selector.addEventListener('change', function () {

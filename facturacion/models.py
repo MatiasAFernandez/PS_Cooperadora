@@ -12,7 +12,7 @@ from django.utils.functional import cached_property
 from comunes.contracts import EventoHistorialDTO
 from comunes.templatetags.formato_ars import ars
 
-from .choices import CondicionIVA, ModalidadCobro, ProductoServicio
+from .choices import MEDIOS_PAGO_EFECTIVOS, CondicionIVA, ModalidadCobro, ProductoServicio
 from .models_cierre import ActualizacionRespaldo  # noqa: F401
 from .models_cobros import CobroExterno, RectificacionCobro, VerificacionCobro  # noqa: F401
 from .models_historicos import RegistroFacturacionHistorica as RegistroFacturacionHistorica
@@ -111,6 +111,13 @@ class SolicitudFacturacion(models.Model):
     observaciones = models.TextField(blank=True)
     fecha_operacion_declarada = models.DateField(null=True, blank=True)
     numero_operacion_declarado = models.CharField(max_length=100, blank=True)
+    importe_operacion_declarado = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
     documento_comprobante_inicial = models.ForeignKey(
         "documentos.Documento", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
@@ -157,6 +164,11 @@ class SolicitudFacturacion(models.Model):
                     )
                 ),
                 name="ck_fac_respaldo_d01",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(importe_operacion_declarado__isnull=True)
+                | models.Q(importe_operacion_declarado__gte=Decimal("0.01")),
+                name="ck_fac_importe_operacion_declarado_positivo",
             ),
             models.UniqueConstraint(
                 fields=["clave_idempotencia"], name="uq_facturacion_clave_idempotencia"
@@ -211,12 +223,19 @@ class SolicitudFacturacion(models.Model):
         if type(self.presento_comprobante_pago) is not bool:
             errors["presento_comprobante_pago"] = "Seleccioná Sí o No."
         if self.presento_comprobante_pago:
+            if self.modalidad_cobro not in MEDIOS_PAGO_EFECTIVOS:
+                errors["modalidad_cobro"] = (
+                    "Si ya realizaste el pago, elegí un medio de cobro efectivo "
+                    "(no Cuenta corriente)."
+                )
             for field in (
                 "fecha_operacion_declarada",
                 "numero_operacion_declarado",
+                "importe_operacion_declarado",
                 "documento_comprobante_inicial",
             ):
-                if not getattr(self, field):
+                value = getattr(self, field)
+                if value is None or (isinstance(value, str) and not value.strip()):
                     errors[field] = "Este dato es obligatorio al declarar un pago."
         if errors:
             raise ValidationError(errors)

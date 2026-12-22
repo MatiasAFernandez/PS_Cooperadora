@@ -211,7 +211,7 @@ def _version_visible(datos):
         valor = datos[campo]
         if campo == "presento_comprobante_pago":
             valor = "Sí" if valor else "No"
-        elif campo == "importe_factura":
+        elif campo in {"importe_factura", "importe_operacion_declarado"}:
             valor = ars(valor)
         elif hasattr(field, "choices"):
             valor = dict(field.choices).get(valor, valor)

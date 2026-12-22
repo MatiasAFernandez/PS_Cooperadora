@@ -305,10 +305,10 @@
                         <dt>Comprobante declarado</dt>
                         <dd>{{ solicitud.presento_comprobante_pago|yesno:"Sí,No" }}</dd>
                     </div>
-                    {% if solicitud.presento_comprobante_pago or solicitud.fecha_operacion_declarada or solicitud.numero_operacion_declarado %}
+                    {% if solicitud.presento_comprobante_pago or solicitud.fecha_operacion_declarada or solicitud.numero_operacion_declarado or solicitud.importe_operacion_declarado %}
                     <div>
                         <dt>Operación declarada</dt>
-                        <dd class="font-tabular">{{ solicitud.fecha_operacion_declarada|date:"d/m/Y"|default:"—" }} · <span class="font-mono">{{ solicitud.numero_operacion_declarado|default:"—" }}</span></dd>
+                        <dd class="font-tabular">{{ solicitud.fecha_operacion_declarada|date:"d/m/Y"|default:"—" }} · <span class="font-mono">{{ solicitud.numero_operacion_declarado|default:"—" }}</span>{% if solicitud.importe_operacion_declarado %} · {{ solicitud.importe_operacion_declarado|ars }}{% endif %}</dd>
                     </div>
                     {% endif %}
                     {% if solicitud.observaciones %}

@@ -492,18 +492,14 @@ def test_reutiliza_comprobante_inicial_sin_copiar(escenario, datos, entrada):
             modalidad_cobro="BNA_COMUN",
             fecha_operacion_declarada="2026-10-22",
             numero_operacion_declarado="DECLARADA",
+            importe_operacion_declarado="60.10",
         ),
         archivo_comprobante=pdf(),
         token_presentacion=emitir_token(escenario.actores["a"]),
     )
-    assert not CobroExterno.objects.exists()
     documento = solicitud.documento_comprobante_inicial
     original = (escenario.raiz / documento.archivo).read_bytes()
-    c = registrar_cobro(
-        actor=escenario.actores["a"],
-        numero=solicitud.pk,
-        datos=dict(entrada, documento=str(documento.pk)),
-    )
+    c = CobroExterno.objects.get(solicitud=solicitud)
     assert c.documento_id == documento.pk and Documento.objects.count() == 1
     assert (escenario.raiz / documento.archivo).read_bytes() == original
     assert c.importe == Decimal("60.10") and c.resultado == "PENDIENTE"
@@ -513,6 +509,22 @@ def test_reutiliza_comprobante_inicial_sin_copiar(escenario, datos, entrada):
             numero=solicitud.pk,
             datos=dict(entrada, documento=str(documento.pk), numero_operacion="OTRA"),
         )
+    # También se conserva la reutilización sin copia de un respaldo no vinculado todavía.
+    s_sin_pago = presentar_solicitud_facturacion(
+        actor=escenario.actores["a"],
+        datos=dict(datos, presento_comprobante_pago=False),
+        archivo_comprobante=pdf(),
+        token_presentacion=emitir_token(escenario.actores["a"]),
+    )
+    doc_libre = s_sin_pago.documento_comprobante_inicial
+    bytes_libre = (escenario.raiz / doc_libre.archivo).read_bytes()
+    c2 = registrar_cobro(
+        actor=escenario.actores["a"],
+        numero=s_sin_pago.pk,
+        datos=dict(entrada, documento=str(doc_libre.pk)),
+    )
+    assert c2.documento_id == doc_libre.pk and Documento.objects.count() == 2
+    assert (escenario.raiz / doc_libre.archivo).read_bytes() == bytes_libre
 
 
 def test_permisos_y_objetos(escenario, solicitud, entrada, datos):

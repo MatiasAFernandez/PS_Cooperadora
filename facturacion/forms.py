@@ -9,7 +9,13 @@ from comunes.filtros import FiltroFechaForm
 from comunes.widgets import ComboboxSelect
 from gestion.formularios import FormularioConfigurableMixin
 
-from .choices import CentroCosto, CondicionIVA, ModalidadCobro, ProductoServicio
+from .choices import (
+    MEDIOS_PAGO_EFECTIVOS,
+    CentroCosto,
+    CondicionIVA,
+    ModalidadCobro,
+    ProductoServicio,
+)
 from .models import ConfiguracionMoraFacturacion
 from .validation import validar_cuit
 
@@ -32,7 +38,8 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         coerce=lambda val: val == "True",
         empty_value=None,
         help_text=(
-            "Si elegís Sí, completá la fecha y el número de operación y adjuntá el comprobante."
+            "Si elegís Sí, completá la fecha, el número de operación y el importe abonado "
+            "y adjuntá el comprobante."
         ),
     )
     nombre_solicitante = forms.CharField(label="Nombre del solicitante", max_length=200)
@@ -84,6 +91,13 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         max_length=100,
         required=False,
     )
+    importe_operacion_declarado = MontoMonetarioField(
+        label="Importe abonado",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+    )
     archivo_comprobante = forms.FileField(
         label="Comprobante de pago declarado",
         required=False,
@@ -127,8 +141,25 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         if data.get("retirar_comprobante") and data.get("archivo_comprobante"):
             self.add_error("retirar_comprobante", "Elegí retirar o reemplazar, no ambas acciones.")
         if data.get("presento_comprobante_pago"):
-            for field in ("fecha_operacion_declarada", "numero_operacion_declarado"):
-                if not data.get(field) and not self.has_error(field):
+            modalidad = data.get("modalidad_cobro")
+            if (
+                modalidad
+                and modalidad not in MEDIOS_PAGO_EFECTIVOS
+                and not self.has_error("modalidad_cobro")
+            ):
+                self.add_error(
+                    "modalidad_cobro",
+                    "Si ya realizaste el pago, elegí un medio de cobro efectivo "
+                    "(no Cuenta corriente).",
+                )
+            for field in (
+                "fecha_operacion_declarada",
+                "numero_operacion_declarado",
+                "importe_operacion_declarado",
+            ):
+                valor = data.get(field)
+                vacio = valor is None or (isinstance(valor, str) and not valor.strip())
+                if vacio and not self.has_error(field):
                     self.add_error(field, "Este dato es obligatorio al declarar un pago.")
             conserva = self.documento_actual and not data.get("retirar_comprobante")
             if not data.get("archivo_comprobante") and not conserva and not self.has_error(

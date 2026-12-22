@@ -51,9 +51,11 @@ def _presentar(escenario, datos, **overrides):
     payload = {**datos, **overrides}
     archivo = None
     if payload.get("presento_comprobante_pago"):
-        payload.setdefault("modalidad_cobro", "BNA_COMUN")
+        if "modalidad_cobro" not in overrides:
+            payload["modalidad_cobro"] = "BNA_COMUN"
         payload.setdefault("fecha_operacion_declarada", "2026-12-18")
         payload.setdefault("numero_operacion_declarado", "OP-DEC-01")
+        payload.setdefault("importe_operacion_declarado", payload["importe_factura"])
         archivo = SimpleUploadedFile("pago.pdf", PDF_BYTES, content_type="application/pdf")
     return presentar_solicitud_facturacion(
         actor=escenario.actores["a"],

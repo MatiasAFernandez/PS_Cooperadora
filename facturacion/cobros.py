@@ -265,7 +265,7 @@ def resumen_cobros(solicitud):
         if not cobro.sustituido and resultado in totales:
             totales[resultado] += cobro.importe
         eventos.append(cobro.como_historial(numero_cobro=numero))
-        if resultado != "PENDIENTE":
+        if resultado in {"CONFIRMADO", "RECHAZADO", "RECTIFICADO"}:
             eventos.append(cobro.verificacion.como_historial(numero_cobro=numero))
         if resultado == "RECTIFICADO":
             eventos.append(
