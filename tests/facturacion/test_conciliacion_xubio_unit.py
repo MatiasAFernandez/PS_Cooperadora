@@ -857,11 +857,17 @@ def _ctx_conciliar_base(**overrides: Any) -> dict[str, Any]:
 
 def test_render_xubio_conciliar_api_on_y_api_off():
     html_on = render_to_string("facturacion/xubio_conciliar.html", _ctx_conciliar_base())
-    assert "ui-tabs-underline" in html_on
+    assert "ui-tabs-underline fac-lote-tabs" in html_on
+    assert "Historial de lotes" in html_on
     assert "Conciliar facturas" in html_on
     assert 'aria-current="page"' in html_on
+    assert "Paso 1 de 3" in html_on
     assert "Conciliar desde API de Xubio" in html_on
-    assert "Conciliar desde archivo CSV" in html_on
+    assert '<details class="ui-details fac-conc-csv-details">' in html_on
+    assert '<details class="ui-details fac-conc-csv-details" open>' not in html_on
+    assert "Alternativa sin PDF: conciliar desde archivo Factura.csv" in html_on
+    assert "fac-conc-csv-fields" in html_on
+    assert "fac-conc-csv-file" in html_on
     assert 'accept=".csv,text/csv"' in html_on
     assert "Previsualizar desde API" in html_on
     assert "Previsualizar Factura.csv" in html_on
@@ -869,13 +875,26 @@ def test_render_xubio_conciliar_api_on_y_api_off():
     assert "onclick=" not in html_on
     assert 'value="None"' not in html_on
 
+    # Con error en CSV: <details> CSV se auto-abre
+    html_csv_err = render_to_string(
+        "facturacion/xubio_conciliar.html",
+        _ctx_conciliar_base(
+            abrir_conciliacion_csv=True,
+            errores_campos={"archivo_csv": ["Adjuntá un archivo Factura.csv."]},
+        ),
+    )
+    assert '<details class="ui-details fac-conc-csv-details" open>' in html_csv_err
+
+    # Con XUBIO_ENABLED=False: CSV directo en primer plano (sin <details> colapsado ni API)
     html_off = render_to_string(
         "facturacion/xubio_conciliar.html",
         _ctx_conciliar_base(xubio_enabled=False),
     )
     assert "Previsualizar desde API" not in html_off
+    assert "fac-conc-csv-details" not in html_off
     assert "La consulta por API de Xubio está deshabilitada" in html_off
     assert "Conciliar desde archivo CSV" in html_off
+    assert "fac-conc-csv-file" in html_off
     assert 'type="file"' in html_off
     assert "onclick=" not in html_off
 
@@ -950,13 +969,19 @@ def test_render_xubio_conciliar_vista_previa_y_resultados():
         "facturacion/xubio_conciliar.html",
         _ctx_conciliar_base(previsualizacion=prev),
     )
+    assert "Paso 2 de 3" in html_prev
+    assert "Cambiar criterios" in html_prev
     assert "Vista previa de conciliación" in html_prev
     assert "Tope por tanda API" in html_prev
     assert "30-71234567-1" in html_prev
     assert "$ 18.500,00" in html_prev
     assert "Confirmo diferencia de importe" in html_prev
     assert "motivo_diferencia_api_1" in html_prev
+    assert "fac-conc-options-panel" in html_prev
     assert "Confirmar conciliación (API)" in html_prev
+    # Paso 2 exclusivo: oculta formularios de entrada de Paso 1
+    assert "Previsualizar desde API" not in html_prev
+    assert "Previsualizar Factura.csv" not in html_prev
     assert "onclick=" not in html_prev
 
     # Render de resultados con PDF descargado + PDF pendiente de reintento + error aislado
@@ -1039,7 +1064,10 @@ def test_render_xubio_conciliar_vista_previa_y_resultados():
         "facturacion/xubio_conciliar.html",
         _ctx_conciliar_base(resultado_ejecucion=res_ejec),
     )
+    assert "Paso 3 de 3" in html_res
     assert "Resultado de la conciliación" in html_res
+    assert "Nueva conciliación" in html_res
+    assert "Ver historial de lotes" in html_res
     assert "LOTE-XUB-0007" in html_res
     assert "Conciliado parcial" in html_res
     assert "Reintentar PDF" in html_res
@@ -1049,6 +1077,9 @@ def test_render_xubio_conciliar_vista_previa_y_resultados():
     assert "PDF descargado" in html_res
     assert "PDF pendiente de reintento" in html_res
     assert "Error aislado" in html_res
+    # Paso 3 exclusivo: oculta formularios de Paso 1 y vista previa de Paso 2
+    assert "Previsualizar desde API" not in html_res
+    assert "Vista previa de conciliación" not in html_res
     assert "onclick=" not in html_res
 
 

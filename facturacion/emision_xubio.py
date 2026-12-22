@@ -47,13 +47,16 @@ from .integraciones.xubio_emision import (
     XubioEmisionConfig,
     _extraer_id_positivo,
     _normalizar_clave_catalogo,
+    calcular_siguiente_numero_comprobante,
     cargar_config_emision_xubio,
     construir_payload_comprobante_xubio,
     emision_api_habilitada,
+    punto_venta_requiere_numeracion_manual,
     resolver_catalogos_emision,
     sanitizar_detalle_error_emision,
 )
 from .integraciones.xubio_normalizacion import (
+    NUMERO_COMPROBANTE_MAXIMO,
     CandidatoComprobanteXubio,
     ClienteXubio,
     XubioNormalizacionError,
@@ -494,6 +497,25 @@ def _ejecutar_fase_http_emision(
             emision_config,
             incluir_centros_costo=necesita_cc,
         )
+        pv_numero = catalogos.punto_venta_norm.numero_punto_venta or params.punto_venta
+        numero_base_asistido: int | None = None
+        if (
+            emision_config.modo_emision == MODO_EMISION_COMPROBANTE_VENTA
+            and params.numero_inicial is None
+            and punto_venta_requiere_numeracion_manual(
+                catalogos.punto_venta_norm.modo_numeracion
+            )
+        ):
+            comprobantes_recientes = cliente_activo.listar_comprobantes_venta()
+            numero_base_asistido = calcular_siguiente_numero_comprobante(
+                comprobantes_recientes,
+                punto_venta=pv_numero,
+                letra=params.letra,
+            )
+            if numero_base_asistido + len(trabajos) - 1 > NUMERO_COMPROBANTE_MAXIMO:
+                raise XubioConfiguracionError(
+                    "La numeración correlativa asistida supera el máximo permitido (99999999)."
+                )
     except (XubioError, ValueError) as exc:
         detalle = sanitizar_detalle_error_emision(exc, secretos=secretos)
         lote_act = _persistir_error_items(
@@ -528,9 +550,7 @@ def _ejecutar_fase_http_emision(
     pdfs_pendientes = 0
     pdfs_omitidos = 0
 
-    pv_numero = catalogos.punto_venta_norm.numero_punto_venta or params.punto_venta
-
-    for trabajo in trabajos:
+    for indice, trabajo in enumerate(trabajos):
         try:
             cat_fiscal = _resolver_categoria_fiscal_item(
                 catalogos,
@@ -566,12 +586,13 @@ def _ejecutar_fase_http_emision(
                 clientes_por_cuit[trabajo.cuit_receptor] = (cliente_id, cliente_norm)
 
             numero_doc_opt: str | None = None
-            if (
-                emision_config.modo_emision == MODO_EMISION_COMPROBANTE_VENTA
-                and params.numero_inicial is not None
-            ):
-                sec = params.numero_inicial + trabajo.numero_control - 1
-                numero_doc_opt = f"{params.letra}-{pv_numero:05d}-{sec:08d}"
+            if emision_config.modo_emision == MODO_EMISION_COMPROBANTE_VENTA:
+                if params.numero_inicial is not None:
+                    sec = params.numero_inicial + trabajo.numero_control - 1
+                    numero_doc_opt = f"{params.letra}-{pv_numero:05d}-{sec:08d}"
+                elif numero_base_asistido is not None:
+                    sec = numero_base_asistido + indice
+                    numero_doc_opt = f"{params.letra}-{pv_numero:05d}-{sec:08d}"
 
             payload_comp = construir_payload_comprobante_xubio(
                 cliente_id=cliente_id,

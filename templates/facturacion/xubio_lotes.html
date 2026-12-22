@@ -15,26 +15,26 @@
         <div class="ayuda-contextual-titulo">
             <h1>Xubio y lotes</h1>
             {% if emision_api_habilitada %}
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Permite seleccionar solicitudes presentadas sin factura vigente ni lote pendiente, previsualizar el mapeo y generar un paquete ZIP para Xubio o emitir facturas por API sin solicitar CAE (hasta 15 por tanda). Nunca acredita cobros ni cierra solicitudes automáticamente." only %}
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Seleccioná solicitudes presentadas sin factura ni lote pendiente, revisá la vista previa y emití las facturas por API en Xubio (sin CAE, hasta 15 por tanda) o descargá el paquete Excel (.zip). Nunca acredita cobros ni cierra solicitudes automáticamente." only %}
             {% else %}
-            {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Permite seleccionar solicitudes presentadas sin factura vigente ni lote pendiente, previsualizar el mapeo y generar un paquete ZIP compatible con la importación masiva de Xubio (Clientes .xlsx y Comprobantes de Venta .xls). Funciona incluso con la API deshabilitada, nunca emite facturas por API ni acredita cobros." only %}
+            {% include "comunes/_ayuda_contextual.html" with id="ayuda-centro-lotes-xubio" etiqueta="cómo funciona el centro de lotes de Xubio" texto="Seleccioná solicitudes presentadas sin factura ni lote pendiente, revisá la vista previa y generá el paquete ZIP para importar clientes y facturas en Xubio. Funciona sin conexión API y nunca acredita cobros ni cierra solicitudes automáticamente." only %}
             {% endif %}
         </div>
         {% if emision_api_habilitada %}
-        <p class="fac-page-subtitle">Exportación masiva en paquete ZIP o emisión asistida por API (sin CAE) con control anti-duplicado en base de datos.</p>
+        <p class="fac-page-subtitle">Emití lotes de facturas por API (sin CAE) o exportalos a Excel en paquete ZIP con control anti-duplicado.</p>
         {% else %}
-        <p class="fac-page-subtitle">Exportación masiva en paquete ZIP con control anti-duplicado persistido en base de datos.</p>
+        <p class="fac-page-subtitle">Prepará lotes para importar en Xubio mediante paquete ZIP con control anti-duplicado.</p>
         {% endif %}
     </header>
 
     {% url 'facturacion:xubio_conciliar' as url_conciliar_default %}
-    <nav class="ui-tabs-underline" aria-label="Secciones de Xubio y lotes">
+    <nav class="ui-tabs-underline fac-lote-tabs" aria-label="Secciones de Xubio y lotes">
         <a href="{{ url_tab_preparar }}"{% if tab_activa == "preparar" %} aria-current="page"{% endif %}>
             Preparar lote
             <span class="fac-lote-tab-count font-tabular">{{ total_cola }}</span>
         </a>
         <a href="{{ url_tab_lotes }}"{% if tab_activa == "lotes" %} aria-current="page"{% endif %}>
-            Lotes exportados
+            Historial de lotes
             <span class="fac-lote-tab-count font-tabular">{{ total_lotes }}</span>
         </a>
         <a href="{{ url_tab_conciliar|default:url_conciliar_default }}"{% if tab_activa == "conciliar" %} aria-current="page"{% endif %}>
@@ -94,16 +94,48 @@
 
     {% if tab_activa == "preparar" %}
         {% if previsualizacion %}
+        <div class="fac-step-bar">
+            <span class="fac-step-pill font-tabular">Paso 2 de 2</span>
+            <form method="post" action="{{ url_tab_preparar }}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" class="fac-step-back-form">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="editar">
+                {% for item in previsualizacion.items %}
+                <input type="hidden" name="solicitud_ids" value="{{ item.solicitud_id }}">
+                {% endfor %}
+                <input type="hidden" name="etiqueta" value="{{ previsualizacion.parametros.etiqueta }}">
+                <input type="hidden" name="fecha_comprobante" value="{{ previsualizacion.parametros.fecha_comprobante|date:'Y-m-d' }}">
+                <input type="hidden" name="fecha_vencimiento" value="{{ previsualizacion.parametros.fecha_vencimiento|date:'Y-m-d' }}">
+                <input type="hidden" name="letra" value="{{ previsualizacion.parametros.letra }}">
+                <input type="hidden" name="punto_venta" value="{{ previsualizacion.parametros.punto_venta_str }}">
+                <input type="hidden" name="numero_inicial" value="{% if previsualizacion.parametros.numero_inicial %}{{ previsualizacion.parametros.numero_inicial }}{% endif %}">
+                <input type="hidden" name="producto_default" value="{{ previsualizacion.parametros.producto_default }}">
+                <input type="hidden" name="modo_iva" value="{{ previsualizacion.parametros.modo_iva }}">
+                <input type="hidden" name="alicuota_iva" value="{{ previsualizacion.parametros.alicuota_iva|stringformat:'s' }}">
+                <input type="hidden" name="cuenta_contable_clientes" value="{{ previsualizacion.parametros.cuenta_contable_clientes }}">
+                {% if previsualizacion.parametros.incluir_centro_costo %}
+                <input type="hidden" name="incluir_centro_costo" value="on">
+                {% endif %}
+                <button type="submit" class="btn btn-ghost btn-row">
+                    <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                    Volver a editar selección
+                </button>
+            </form>
+        </div>
+
         <section id="vista-previa-lote" class="card fac-lote-card" aria-labelledby="titulo-paso-2">
             <div class="fd-card-head">
                 <div>
                     <h2 id="titulo-paso-2" class="fd-h2">Paso 2 · Vista previa y confirmación</h2>
-                    <p class="fd-sub">Verificá el mapeo de clientes, condición IVA, producto y totales antes de generar el lote.</p>
+                    <p class="fd-sub">Verificá clientes, condición ante el IVA, producto y totales antes de confirmar el lote.</p>
                 </div>
                 <div class="fd-record-pills fac-xubio-pills">
                     <span class="badge badge-success font-tabular">{{ previsualizacion.listas|length }} lista{{ previsualizacion.listas|length|pluralize:",s" }}</span>
+                    {% if previsualizacion.con_advertencias %}
                     <span class="badge badge-warning font-tabular">{{ previsualizacion.con_advertencias|length }} con advertencia</span>
+                    {% endif %}
+                    {% if previsualizacion.bloqueadas %}
                     <span class="badge badge-error font-tabular">{{ previsualizacion.bloqueadas|length }} bloqueada{{ previsualizacion.bloqueadas|length|pluralize:",s" }}</span>
+                    {% endif %}
                 </div>
             </div>
 
@@ -121,7 +153,7 @@
                     <dd class="font-tabular">{{ previsualizacion.total_ars|ars }}</dd>
                 </div>
                 <div>
-                    <dt>{% if previsualizacion.iva_discriminado_xls %}Total exportado (neto + IVA){% else %}Total exportado en .xls{% endif %}</dt>
+                    <dt>{% if previsualizacion.iva_discriminado_xls %}Total comprobantes (neto + IVA){% else %}Total comprobantes{% endif %}</dt>
                     <dd class="font-tabular">{{ previsualizacion.total_comprobantes_ars|ars }}</dd>
                 </div>
             </dl>
@@ -148,7 +180,7 @@
                     <thead>
                         <tr>
                             <th scope="col">Control y marca</th>
-                            <th scope="col">Cliente canónico y CUIT / CUIL</th>
+                            <th scope="col">Cliente y CUIT / CUIL</th>
                             <th scope="col">IVA Xubio</th>
                             <th scope="col">Producto y C. costo</th>
                             <th scope="col" class="th-right">Importes</th>
@@ -167,7 +199,7 @@
                                 <span class="fac-lote-sub font-mono nowrap">{{ item.marca_conciliacion }}</span>
                                 <a class="fac-lote-link-sm" href="{% url 'facturacion:detalle' item.solicitud_id %}">Solicitud #{{ item.numero_visible }}</a>
                             </td>
-                            <td data-label="Cliente canónico y CUIT / CUIL">
+                            <td data-label="Cliente y CUIT / CUIL">
                                 <strong class="fd-break">{{ item.nombre_cliente_canonico }}</strong>
                                 {% if item.nombre_receptor_original != item.nombre_cliente_canonico %}
                                 <span class="fac-lote-sub fd-break">Original: {{ item.nombre_receptor_original }}</span>
@@ -199,15 +231,15 @@
                                 {% if item.total_comprobante is not None %}
                                 <strong class="nowrap">{{ item.total_comprobante|ars }}</strong>
                                     {% if previsualizacion.iva_discriminado_xls %}
-                                    <span class="fac-lote-sub nowrap">Neto .xls {{ item.importe_neto|ars }}</span>
-                                    <span class="fac-lote-sub nowrap">IVA .xls {{ item.iva|ars }}</span>
+                                    <span class="fac-lote-sub nowrap">Neto {{ item.importe_neto|ars }}</span>
+                                    <span class="fac-lote-sub nowrap">IVA {{ item.iva|ars }}</span>
                                     {% elif previsualizacion.iva_incluido_xls %}
-                                    <span class="fac-lote-sub nowrap">Precio final .xls · IVA {{ item.iva|ars }}</span>
+                                    <span class="fac-lote-sub nowrap">Precio final · IVA {{ item.iva|ars }}</span>
                                         {% if item.neto_estimado is not None %}
                                         <span class="fac-lote-sub">Est. Xubio: Neto {{ item.neto_estimado|ars }} + IVA {{ item.iva_estimado|ars }}</span>
                                         {% endif %}
                                     {% else %}
-                                    <span class="fac-lote-sub nowrap">Importe .xls {{ item.importe_neto|ars }}</span>
+                                    <span class="fac-lote-sub nowrap">Importe {{ item.importe_neto|ars }}</span>
                                     <span class="fac-lote-sub nowrap">IVA {{ item.iva|ars }}</span>
                                     {% endif %}
                                 {% else %}
@@ -249,7 +281,6 @@
             {% if previsualizacion.puede_confirmar %}
             <form method="post" action="{{ url_tab_preparar }}" class="fac-xubio-confirm-form">
                 {% csrf_token %}
-                <input type="hidden" name="accion" value="confirmar">
                 {% for item in previsualizacion.items %}
                 <input type="hidden" name="solicitud_ids" value="{{ item.solicitud_id }}">
                 {% endfor %}
@@ -266,21 +297,50 @@
                 {% if previsualizacion.parametros.incluir_centro_costo %}
                 <input type="hidden" name="incluir_centro_costo" value="on">
                 {% endif %}
-                <p class="fac-field-help">Al confirmar, las solicitudes quedan reservadas en el lote con bloqueo anti-duplicado en PostgreSQL y pasás al detalle para descargar el paquete ZIP. Esta operación no emite comprobantes por API ni acredita cobros.</p>
+
+                {% if emision_api_habilitada and puede_emitir_api %}
+                <div class="fac-lote-confirm-note">
+                    <p class="fac-field-help">Al emitir por API, Xubio reutiliza o da de alta cada cliente por CUIT, crea la factura sin solicitar CAE y descarga el PDF privado. También podés generar el lote en Excel (.zip) como alternativa.</p>
+                    {% include "comunes/_ayuda_contextual.html" with id="ayuda-emision-api-paso-2" etiqueta="detalles técnicos de la emisión por API" texto="Emite hasta 15 comprobantes por tanda usando clave idempotente y marca [COOP-SOL-<id>], sin invocar /solicitarCAE, acreditar cobros ni cerrar solicitudes." only %}
+                </div>
                 <div class="fac-form-actions">
-                    <button type="submit" class="btn btn-primary">Crear lote y descargar ZIP</button>
+                    <button type="submit" formaction="{% url 'facturacion:xubio_lote_emitir' %}" class="btn btn-primary">Emitir por API en Xubio (sin CAE)</button>
+                    <button type="submit" name="accion" value="confirmar" class="btn btn-secondary">Crear lote y descargar Excel (.zip)</button>
+                    <a class="btn btn-ghost" href="{{ url_tab_preparar }}">Cancelar</a>
+                </div>
+                {% elif emision_api_habilitada %}
+                <div class="message message-warning fd-mb-sm" role="status">
+                    <div>
+                        <strong>Requisitos pendientes para emitir por API</strong>
+                        <ul class="fac-lote-msg-list">
+                            {% for motivo in emision_api_bloqueos %}
+                            <li>{{ motivo }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+                <p class="fac-field-help">Podés crear este lote en formato Excel (.zip) con control anti-duplicado. Esta operación no acredita cobros ni cierra solicitudes.</p>
+                <div class="fac-form-actions">
+                    <button type="submit" name="accion" value="confirmar" class="btn btn-primary">Crear lote y descargar ZIP</button>
                     <a class="btn btn-secondary" href="{{ url_tab_preparar }}">Cancelar</a>
                 </div>
-            </form>
-            {% if emision_api_habilitada %}
-            <div class="fac-lote-api-box" aria-labelledby="titulo-emision-api-paso-2">
-                <div class="fac-lote-api-box-head">
-                    <strong id="titulo-emision-api-paso-2">Emisión asistida por API en Xubio (sin CAE)</strong>
-                    <span class="badge badge-info font-tabular">Hasta {{ max_tanda_emision_api }} por tanda · {{ resumen_emision_api.modo_emision }}</span>
+                {% else %}
+                <p class="fac-field-help">Al confirmar, las solicitudes quedan reservadas en el lote con control anti-duplicado y pasás al detalle para descargar el paquete ZIP. Esta operación no acredita cobros ni cierra solicitudes.</p>
+                <div class="fac-form-actions">
+                    <button type="submit" name="accion" value="confirmar" class="btn btn-primary">Crear lote y descargar ZIP</button>
+                    <a class="btn btn-secondary" href="{{ url_tab_preparar }}">Cancelar</a>
                 </div>
-                {% if puede_emitir_api %}
-                <form method="post" action="{% url 'facturacion:xubio_lote_emitir' %}" class="fac-lote-api-form">
+                {% endif %}
+            </form>
+            {% else %}
+            <div class="form-error-summary fac-xubio-bloqueos" role="alert">
+                <strong>No se puede crear el lote con solicitudes bloqueadas</strong>
+                <p>Volvé al Paso 1 para ajustar los parámetros o desmarcar las solicitudes con bloqueo y volvé a previsualizar.</p>
+            </div>
+            <div class="fac-form-actions">
+                <form method="post" action="{{ url_tab_preparar }}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" class="fd-inline-action-form">
                     {% csrf_token %}
+                    <input type="hidden" name="accion" value="editar">
                     {% for item in previsualizacion.items %}
                     <input type="hidden" name="solicitud_ids" value="{{ item.solicitud_id }}">
                     {% endfor %}
@@ -297,35 +357,19 @@
                     {% if previsualizacion.parametros.incluir_centro_costo %}
                     <input type="hidden" name="incluir_centro_costo" value="on">
                     {% endif %}
-                    <p class="fac-field-help">Reutiliza o crea clientes por CUIT, emite cada factura en Xubio (PV API <span class="font-mono font-tabular">#{{ resumen_emision_api.punto_venta_id }}</span>) con clave idempotente y descarga el PDF privado. Nunca solicita CAE, no acredita cobros ni cierra solicitudes.</p>
-                    <div class="fac-form-actions">
-                        <button type="submit" class="btn btn-secondary">Emitir por API en Xubio (sin CAE)</button>
-                    </div>
+                    <button type="submit" class="btn btn-primary">Volver a editar selección</button>
                 </form>
-                {% else %}
-                <div class="message message-warning" role="status">
-                    <div>
-                        <strong>Requisitos pendientes para emitir por API</strong>
-                        <ul class="fac-lote-msg-list">
-                            {% for motivo in emision_api_bloqueos %}
-                            <li>{{ motivo }}</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-            {% endif %}
-            {% else %}
-            <div class="form-error-summary fac-xubio-bloqueos" role="alert">
-                <strong>No se puede crear el lote con solicitudes bloqueadas</strong>
-                <p>Corregí los parámetros del lote abajo o desmarcá las solicitudes con bloqueo y volvé a previsualizar.</p>
+                <a class="btn btn-ghost" href="{{ url_tab_preparar }}">Cancelar</a>
             </div>
             {% endif %}
         </section>
-        {% endif %}
+        {% else %}
+        <div class="fac-step-bar">
+            <span class="fac-step-pill font-tabular">Paso 1 de 2</span>
+            <h2 class="fac-step-title">Paso 1 · Seleccionar solicitudes y parámetros</h2>
+        </div>
 
-        <form method="get" action="{{ url_tab_preparar }}" class="fac-lote-filtros" aria-label="Filtrar solicitudes aptas para exportar">
+        <form method="get" action="{{ url_tab_preparar }}" class="fac-lote-filtros" aria-label="Filtrar solicitudes disponibles para el lote">
             <div class="fac-lote-filtros-grid">
                 <div class="form-group fac-lote-filtro-q">
                     <label for="id_filtro_q">Buscar <span class="field-optional">(Opcional)</span></label>
@@ -395,7 +439,7 @@
             <input type="hidden" name="accion" value="previsualizar">
 
             <div class="fac-lote-cola-head">
-                <p class="fac-lote-conteo font-tabular">Mostrando {{ solicitudes_cola|length }} solicitud{{ solicitudes_cola|length|pluralize:",es" }} apta{{ solicitudes_cola|length|pluralize:",s" }} para exportar{% if tiene_filtros_activos %} (filtrado){% endif %}</p>
+                <p class="fac-lote-conteo font-tabular">Mostrando {{ solicitudes_cola|length }} solicitud{{ solicitudes_cola|length|pluralize:",es" }} disponible{{ solicitudes_cola|length|pluralize:",s" }} para el lote{% if tiene_filtros_activos %} (filtrado){% endif %}</p>
                 <span class="fac-lote-js-only fac-lote-sel-count font-tabular" data-lote-contador-seleccion aria-live="polite"></span>
             </div>
 
@@ -467,7 +511,7 @@
             </div>
             {% else %}
             <div class="fac-lote-vacio">
-                <p>No hay solicitudes presentadas disponibles para exportar con estos criterios.</p>
+                <p>No hay solicitudes presentadas disponibles para facturar con estos criterios.</p>
                 <p class="fac-field-help">Sólo aparecen solicitudes en estado Presentada que todavía no tengan factura vigente ni pertenezcan a otro lote pendiente.</p>
             </div>
             {% endif %}
@@ -475,8 +519,12 @@
             <section class="card fac-lote-card" aria-labelledby="titulo-parametros-lote">
                 <div class="fd-card-head">
                     <div class="ayuda-contextual-titulo">
-                        <h2 id="titulo-parametros-lote" class="fd-h2">Paso 1 · Parámetros de exportación Excel</h2>
-                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-params-lote-xubio" etiqueta="los parámetros del paquete Excel para Xubio" texto="Estos valores quedan congelados en el lote para que cada re-descarga del ZIP sea idempotente. Si dejás el número inicial vacío, el archivo exporta 00000000 para numeración automática en Xubio." only %}
+                        <h3 id="titulo-parametros-lote" class="fd-h2">Parámetros del lote</h3>
+                        {% if emision_api_habilitada %}
+                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-params-lote-xubio" etiqueta="los parámetros del lote para Xubio" texto="Estos valores quedan guardados en el lote tanto para emisión por API como para descarga Excel (.zip). Si dejás el número inicial vacío, el sistema usa la numeración automática o calcula el siguiente correlativo en puntos de venta editables." only %}
+                        {% else %}
+                        {% include "comunes/_ayuda_contextual.html" with id="ayuda-params-lote-xubio" etiqueta="los parámetros del lote para Xubio" texto="Estos valores quedan guardados en el lote para que cada descarga del paquete ZIP sea idéntica. Si dejás el número inicial vacío, el archivo exporta 00000000 para numeración automática en Xubio." only %}
+                        {% endif %}
                     </div>
                 </div>
 
@@ -540,7 +588,7 @@
                     </summary>
                     <div class="fac-lote-fiscal-body">
                         {% if sin_producto_configurado %}
-                        <p class="fac-field-help fd-mb-sm">Este entorno todavía no tiene un producto por defecto ni mapeo de productos configurado; indicá el producto/servicio de Xubio para poder exportar el lote.</p>
+                        <p class="fac-field-help fd-mb-sm">Este entorno todavía no tiene un producto por defecto ni un mapeo de productos configurado; indicá el producto o servicio de Xubio para continuar.</p>
                         {% endif %}
                         <div class="fac-lote-params-grid">
                             <div class="form-group">
@@ -585,11 +633,11 @@
                                     inputmode="numeric"
                                     maxlength="8"
                                     value="{{ parametros.numero_inicial|default_if_none:'' }}"
-                                    placeholder="Vacío = automático (00000000)"
+                                    placeholder="Vacío = automático"
                                     aria-describedby="id_numero_inicial_help{% if errores_campos.numero_inicial %} id_numero_inicial_error{% endif %}"
                                     {% if errores_campos.numero_inicial %}aria-invalid="true"{% endif %}
                                 >
-                                <small id="id_numero_inicial_help">Sólo para puntos de venta manuales o editables.</small>
+                                <small id="id_numero_inicial_help">{% if emision_api_habilitada %}Si queda vacío, el sistema toma el siguiente número disponible en Xubio.{% else %}Sólo para puntos de venta manuales o editables.{% endif %}</small>
                                 {% if errores_campos.numero_inicial %}
                                 <div id="id_numero_inicial_error" class="fac-field-error" role="alert">{{ errores_campos.numero_inicial|join:" " }}</div>
                                 {% endif %}
@@ -607,7 +655,7 @@
                                     aria-describedby="id_producto_default_help{% if errores_campos.producto_default %} id_producto_default_error{% endif %}"
                                     {% if errores_campos.producto_default %}aria-invalid="true"{% endif %}
                                 >
-                                <small id="id_producto_default_help">Respaldo cuando el producto local no está en XUBIO_MAPEO_PRODUCTOS_JSON.</small>
+                                <small id="id_producto_default_help">Se usa cuando el rubro de la solicitud no tiene un producto específico mapeado.</small>
                                 {% if errores_campos.producto_default %}
                                 <div id="id_producto_default_error" class="fac-field-error" role="alert">{{ errores_campos.producto_default|join:" " }}</div>
                                 {% endif %}
@@ -640,7 +688,7 @@
                                     aria-describedby="id_alicuota_iva_help{% if errores_campos.alicuota_iva %} id_alicuota_iva_error{% endif %}"
                                     {% if errores_campos.alicuota_iva %}aria-invalid="true"{% endif %}
                                 >
-                                <small id="id_alicuota_iva_help">Factura A discrimina IVA en .xls; Factura B exporta precio final (IVA $ 0,00) y Xubio desglosa según el producto.</small>
+                                <small id="id_alicuota_iva_help">Factura A discrimina IVA; Factura B usa precio final y Xubio desglosa según el producto.</small>
                                 {% if errores_campos.alicuota_iva %}
                                 <div id="id_alicuota_iva_error" class="fac-field-error" role="alert">{{ errores_campos.alicuota_iva|join:" " }}</div>
                                 {% endif %}
@@ -663,7 +711,7 @@
                             </div>
 
                             <div class="form-group fac-lote-field-full">
-                                <label class="fac-checkbox-card" for="id_incluir_centro_costo">
+                                <label class="fac-lote-check-inline" for="id_incluir_centro_costo">
                                     <input
                                         type="checkbox"
                                         id="id_incluir_centro_costo"
@@ -671,10 +719,7 @@
                                         value="on"
                                         {% if parametros.incluir_centro_costo %}checked{% endif %}
                                     >
-                                    <span class="fac-checkbox-copy">
-                                        <span class="fac-checkbox-title">Incluir centro de costo mapeado en facturas_xubio.xls <span class="field-optional">(Opcional)</span></span>
-                                        <span class="fac-field-help">Exporta la columna CENTRODECOSTO únicamente para centros definidos en XUBIO_MAPEO_CENTROS_COSTO_JSON.</span>
-                                    </span>
+                                    <span>Incluir centro de costo mapeado en los comprobantes <span class="field-optional">(Opcional)</span></span>
                                 </label>
                             </div>
                         </div>
@@ -687,14 +732,15 @@
                 </div>
             </section>
         </form>
+        {% endif %}
     {% else %}
         {% if pagina_lotes %}
-        <p class="fac-lote-conteo font-tabular">Mostrando {{ pagina_lotes.paginator.count }} lote{{ pagina_lotes.paginator.count|pluralize:",s" }} exportado{{ pagina_lotes.paginator.count|pluralize:",s" }}</p>
+        <p class="fac-lote-conteo font-tabular">Mostrando {{ pagina_lotes.paginator.count }} lote{{ pagina_lotes.paginator.count|pluralize:",s" }}</p>
         <div class="table-container fac-lote-table-wrap">
-            <table class="table-dense fac-lote-table fac-lote-hist-table" aria-label="Historial de lotes Xubio exportados">
+            <table class="table-dense fac-lote-table fac-lote-hist-table" aria-label="Historial de lotes de Xubio">
                 <thead>
                     <tr>
-                        <th scope="col">Lote y etiqueta</th>
+                        <th scope="col">Lote y modo</th>
                         <th scope="col">Fecha y responsable</th>
                         <th scope="col">Comprobantes</th>
                         <th scope="col" class="th-right">Importe activo</th>
@@ -705,12 +751,18 @@
                 <tbody>
                     {% for lote in pagina_lotes %}
                     <tr>
-                        <td data-label="Lote y etiqueta">
-                            <a class="fac-lote-row-link font-mono font-tabular" href="{% url 'facturacion:xubio_lote_detalle' lote.pk %}">{{ lote.codigo_visible }}</a>
+                        <td data-label="Lote y modo">
+                            <div class="fac-lote-hist-head">
+                                <a class="fac-lote-row-link font-mono font-tabular" href="{% url 'facturacion:xubio_lote_detalle' lote.pk %}">{{ lote.codigo_visible }}</a>
+                                {% if lote.modo == "API" %}
+                                <span class="badge badge-info">API</span>
+                                {% else %}
+                                <span class="badge badge-neutral">Excel</span>
+                                {% endif %}
+                            </div>
                             {% if lote.etiqueta %}
                             <span class="fac-lote-sub fd-break">{{ lote.etiqueta }}</span>
                             {% endif %}
-                            <span class="fac-lote-sub">{{ lote.get_modo_display }}</span>
                         </td>
                         <td data-label="Fecha y responsable">
                             <span class="font-tabular nowrap">{{ lote.fecha_creacion|date:"d/m/Y H:i" }}</span>
@@ -748,7 +800,7 @@
             </table>
         </div>
         {% if is_paginated %}
-        <nav class="fac-lote-paginacion" aria-label="Paginación de lotes exportados">
+        <nav class="fac-lote-paginacion" aria-label="Paginación del historial de lotes">
             <span class="font-tabular">Página {{ pagina_lotes.number }} de {{ pagina_lotes.paginator.num_pages }}</span>
             <div class="fac-lote-row-actions">
                 {% if pagina_lotes.has_previous %}
@@ -762,7 +814,7 @@
         {% endif %}
         {% else %}
         <div class="fac-lote-vacio">
-            <p>Todavía no se crearon lotes de exportación para Xubio.</p>
+            <p>Todavía no se crearon lotes para Xubio.</p>
             <div class="fac-lote-vacio-actions">
                 <a class="btn btn-primary" href="{{ url_tab_preparar }}">Preparar primer lote</a>
             </div>

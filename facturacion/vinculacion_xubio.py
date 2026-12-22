@@ -9,7 +9,7 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -17,6 +17,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
+from django.utils import timezone
 
 from comunes.models import TramiteBase
 from comunes.templatetags.formato_ars import ars, cuit
@@ -98,16 +99,50 @@ _CONSTRAINTS_CONFLICTO = frozenset(
     }
 )
 LIMITE_LISTADO_XUBIO = 50
+DIAS_PREBUSQUEDA_ANTERIORES_PRESENTACION = 7
+DIAS_MAX_VENTANA_PREBUSQUEDA = 30
 
+COINCIDENCIA_MARCA_SOLICITUD = "MARCA_SOLICITUD"
 COINCIDENCIA_EXACTA = "EXACTA"
 COINCIDENCIA_PROBABLE = "PROBABLE"
 COINCIDENCIA_OTRA = "OTRA"
 
 _PRIORIDAD_COINCIDENCIA: dict[str, int] = {
-    COINCIDENCIA_EXACTA: 0,
-    COINCIDENCIA_PROBABLE: 1,
-    COINCIDENCIA_OTRA: 2,
+    COINCIDENCIA_MARCA_SOLICITUD: 0,
+    COINCIDENCIA_EXACTA: 1,
+    COINCIDENCIA_PROBABLE: 2,
+    COINCIDENCIA_OTRA: 3,
 }
+
+
+def ventana_prebusqueda_xubio(
+    solicitud: Any,
+    *,
+    hoy: date | None = None,
+) -> tuple[date, date]:
+    """Ventana acotada por defecto para pre-búsqueda inicial en «Vincular desde Xubio».
+
+    Usa desde 7 días antes de `fecha_presentacion` hasta hoy, acotando a un máximo de 30 días.
+    """
+    fecha_hoy = hoy or timezone.localdate()
+    limite_desde = fecha_hoy - timedelta(days=DIAS_MAX_VENTANA_PREBUSQUEDA)
+    fecha_pres_raw = getattr(solicitud, "fecha_presentacion", None)
+    fecha_pres: date | None = None
+    if isinstance(fecha_pres_raw, datetime):
+        fecha_pres = (
+            timezone.localdate(fecha_pres_raw)
+            if timezone.is_aware(fecha_pres_raw)
+            else fecha_pres_raw.date()
+        )
+    elif isinstance(fecha_pres_raw, date):
+        fecha_pres = fecha_pres_raw
+
+    if fecha_pres is not None:
+        desde_candidato = fecha_pres - timedelta(days=DIAS_PREBUSQUEDA_ANTERIORES_PRESENTACION)
+        desde = limite_desde if desde_candidato > fecha_hoy else max(desde_candidato, limite_desde)
+    else:
+        desde = limite_desde
+    return desde, fecha_hoy
 
 
 class ConflictoVinculacionXubioError(ConflictoConcurrenciaError):
@@ -915,7 +950,7 @@ def clasificar_y_filtrar_listado_xubio(
     q: str | None = None,
     limite: int = LIMITE_LISTADO_XUBIO,
 ) -> list[ItemListadoXubio]:
-    """Filtra por texto `q` y ordena comprobantes de Xubio (`EXACTA` -> `PROBABLE` -> recientes)."""
+    """Filtra por texto `q` y ordena (`MARCA_SOLICITUD` -> `EXACTA` -> `PROBABLE` -> recientes)."""
     if limite < 1:
         raise ValidacionVinculacionXubioError("El límite de listado debe ser positivo.")
 
@@ -935,7 +970,7 @@ def clasificar_y_filtrar_listado_xubio(
     if isinstance(importe_sol_raw, Decimal):
         importe_sol = importe_sol_raw.quantize(Decimal("0.01"))
 
-    items_con_clave: list[tuple[tuple[int, int, int], ItemListadoXubio]] = []
+    items_con_clave: list[tuple[tuple[int, int, int, int], ItemListadoXubio]] = []
     for crudo in crudos:
         tx_id = _extraer_id_entero_positivo(
             crudo, ("transaccionid", "transaccionId", "transaccion_id")
@@ -996,6 +1031,7 @@ def clasificar_y_filtrar_listado_xubio(
 
         coincidencia = COINCIDENCIA_OTRA
         motivo_coincidencia = ""
+        mismo_cuit = False
         if admitido:
             tiene_marca = bool(
                 marca_objetivo
@@ -1005,34 +1041,42 @@ def clasificar_y_filtrar_listado_xubio(
             coincide_external_id = bool(
                 clave_idem_norm and external_id and external_id.casefold() == clave_idem_norm
             )
+            mismo_cuit = bool(cuit_sol and cuit_cliente and cuit_cliente == cuit_sol)
+            cuit_distinto = bool(cuit_sol and cuit_cliente and cuit_cliente != cuit_sol)
+            mismo_importe = bool(
+                importe is not None and importe_sol is not None and importe == importe_sol
+            )
+            nombre_cli_norm = _normalizar_texto_busqueda(nombre_cliente)
+            mismo_nombre = bool(
+                not cuit_distinto
+                and nombre_sol_norm
+                and nombre_cli_norm
+                and (
+                    nombre_cli_norm == nombre_sol_norm
+                    or nombre_cli_norm.startswith(f"{nombre_sol_norm} (")
+                )
+            )
             if tiene_marca or coincide_external_id:
-                coincidencia = COINCIDENCIA_EXACTA
+                coincidencia = COINCIDENCIA_MARCA_SOLICITUD
                 motivo_coincidencia = (
                     f"Marca {marca_objetivo}"
                     if tiene_marca
-                    else "Referencia externa de la solicitud"
+                    else "Referencia de esta solicitud"
                 )
-            else:
+            elif mismo_cuit and mismo_importe:
+                coincidencia = COINCIDENCIA_EXACTA
+                motivo_coincidencia = "Coincide CUIT e importe"
+            elif mismo_cuit:
+                coincidencia = COINCIDENCIA_PROBABLE
+                motivo_coincidencia = "Coincide CUIT"
+            elif not cuit_distinto and (mismo_nombre or mismo_importe):
                 motivos: list[str] = []
-                cuit_distinto = bool(cuit_sol and cuit_cliente and cuit_cliente != cuit_sol)
-                if cuit_sol and cuit_cliente and cuit_cliente == cuit_sol:
-                    motivos.append("CUIT")
-                if importe is not None and importe_sol is not None and importe == importe_sol:
-                    motivos.append("importe")
-                nombre_cli_norm = _normalizar_texto_busqueda(nombre_cliente)
-                if (
-                    not cuit_distinto
-                    and nombre_sol_norm
-                    and nombre_cli_norm
-                    and (
-                        nombre_cli_norm == nombre_sol_norm
-                        or nombre_cli_norm.startswith(f"{nombre_sol_norm} (")
-                    )
-                ):
+                if mismo_nombre:
                     motivos.append("receptor")
-                if motivos:
-                    coincidencia = COINCIDENCIA_PROBABLE
-                    motivo_coincidencia = f"Coincide {', '.join(motivos)}"
+                if mismo_importe:
+                    motivos.append("importe")
+                coincidencia = COINCIDENCIA_PROBABLE
+                motivo_coincidencia = f"Coincide {', '.join(motivos)}"
 
         item = ItemListadoXubio(
             transaccion_id=tx_id,
@@ -1048,8 +1092,10 @@ def clasificar_y_filtrar_listado_xubio(
             coincidencia=coincidencia,
             motivo_coincidencia=motivo_coincidencia,
         )
+        subprioridad = 0 if (coincidencia != COINCIDENCIA_PROBABLE or mismo_cuit) else 1
         clave_orden = (
             _PRIORIDAD_COINCIDENCIA[coincidencia],
+            subprioridad,
             -_orden_fecha_listado(fecha_texto),
             -tx_id,
         )

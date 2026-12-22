@@ -222,7 +222,12 @@ class TransporteHttpXubio(Protocol):
     ) -> RespuestaHttpXubio: ...
 
 
-def _sanitizar_texto_error(texto: str, *, secretos: Iterable[str | None] = ()) -> str:
+def _sanitizar_texto_error(
+    texto: str,
+    *,
+    secretos: Iterable[str | None] = (),
+    max_len: int = 200,
+) -> str:
     limpio = " ".join(texto.replace("\r", " ").replace("\n", " ").replace("\t", " ").split())
     for secreto in secretos:
         if secreto:
@@ -230,8 +235,8 @@ def _sanitizar_texto_error(texto: str, *, secretos: Iterable[str | None] = ()) -
     limpio = _RE_URL_EN_TEXTO.sub("[url-oculta]", limpio)
     limpio = _RE_BEARER_EN_TEXTO.sub("Bearer [oculto]", limpio)
     limpio = _RE_BASIC_EN_TEXTO.sub("Basic [oculto]", limpio)
-    if len(limpio) > 200:
-        return f"{limpio[:197]}..."
+    if len(limpio) > max_len:
+        return f"{limpio[: max_len - 3]}..."
     return limpio
 
 
