@@ -1454,13 +1454,14 @@ def test_post_retencion_mayor_o_igual_a_bruto_muestra_error_inline(
     assert "La retención debe ser menor que el monto bruto" in form.errors["monto_retencion_atp"][0]
 
 
-def test_post_diferir_atp_con_archivo_adjunto_muestra_error_inline(
+def test_post_retencion_cero_con_constancia_o_referencia_atp_muestra_error_inline(
     actor_pago: Any,
     csrf_auth_client: Any,
     solicitud_factory: Any,
     provider_pago: Any,
     capacidad_registrar_pago: Any,
 ) -> None:
+    """#246: con retención 0 se rechazan constancia_atp y referencia_atp con error por campo."""
     user, actor = actor_pago
     solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
     client, token = csrf_auth_client(user, actor)
@@ -1469,8 +1470,8 @@ def test_post_diferir_atp_con_archivo_adjunto_muestra_error_inline(
         **_payload_pago(),
         "csrfmiddlewaretoken": token,
         "monto_bruto": "150000.00",
-        "monto_retencion_atp": "5250.00",
-        "atp_decision": "despues",
+        "monto_retencion_atp": "0.00",
+        "referencia_atp": "CERT-CERO-246",
         "constancia_atp": pdf_constancia(),
     }
     response = client.post(_url_pagar(solicitud), payload)
@@ -1478,9 +1479,17 @@ def test_post_diferir_atp_con_archivo_adjunto_muestra_error_inline(
     form = response.context["form"]
     assert "constancia_atp" in form.errors
     assert (
-        "Al diferir la constancia ATP no se debe adjuntar un archivo"
+        "Con retención cero no corresponde incorporar una constancia ATP"
         in form.errors["constancia_atp"][0]
     )
+    assert "referencia_atp" in form.errors
+    assert (
+        "Con retención cero no corresponde informar una referencia ATP"
+        in form.errors["referencia_atp"][0]
+    )
+    html = response.content.decode("utf-8")
+    assert 'value="CERT-CERO-246"' in html
+    assert PagoExterno.objects.filter(solicitud=solicitud).count() == 0
 
 
 def test_post_importes_formato_es_ar_normaliza_exitosamente(
@@ -1499,7 +1508,6 @@ def test_post_importes_formato_es_ar_normaliza_exitosamente(
         "csrfmiddlewaretoken": token,
         "monto_bruto": "150.000,00",
         "monto_retencion_atp": "5.250,00",
-        "atp_decision": "ahora",
         "constancia_atp": pdf_constancia(),
     }
     response = client.post(_url_pagar(solicitud), payload)
@@ -1667,7 +1675,6 @@ def test_pago_y_rectificacion_toleran_importes_no_finitos_sin_invalid_operation(
             "monto_retencion_atp": "0.00",
             "fecha_pago": "2026-10-14",
             "referencia_documental": "doc-opaco-1",
-            "atp_decision": "ahora",
         },
         files={"comprobante_bancario": pdf_comprobante()},
         opciones_documentales=[opcion],
@@ -1680,7 +1687,6 @@ def test_pago_y_rectificacion_toleran_importes_no_finitos_sin_invalid_operation(
             "monto_retencion_atp": valor_no_finito,
             "fecha_pago": "2026-10-14",
             "referencia_documental": "doc-opaco-1",
-            "atp_decision": "ahora",
         },
         files={
             "comprobante_bancario": pdf_comprobante(),
@@ -1769,3 +1775,182 @@ def test_post_rectificacion_con_importe_nan_retorna_400_en_lugar_de_error_servid
     assert response.context["form"].non_field_errors()
     pago.refresh_from_db()
     assert pago.version == 1
+
+
+def test_get_alta_pago_sin_atp_decision_y_accesible_sin_js(
+    actor_pago: Any,
+    auth_client: Any,
+    solicitud_factory: Any,
+    provider_pago: Any,
+    capacidad_registrar_pago: Any,
+) -> None:
+    """#246: GET /pagar/ omite atp_decision/radiogroup y deja #rp-atp-card accesible sin JS."""
+    user, actor = actor_pago
+    solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+
+    response = auth_client(user, actor).get(_url_pagar(solicitud))
+    assert response.status_code == 200
+    assert "atp_decision" not in response.context["form"].fields
+    html = response.content.decode("utf-8")
+    assert "atp_decision" not in html
+    assert 'role="radiogroup"' not in html
+    assert 'id="rp-atp-card"' in html
+    assert 'id="rp-atp-card" aria-labelledby="rp-atp-title" data-oculto-inicial="true"' in html
+    assert 'id="rp-atp-pending"' in html
+    assert 'id="rp-sum-atp"' in html
+    assert "No aplica" in html
+    assert "Cancelar" in html
+
+
+def test_post_retencion_positiva_sin_pdf_con_y_sin_referencia_atp_registra_pendiente(
+    actor_pago: Any,
+    csrf_auth_client: Any,
+    solicitud_factory: Any,
+    provider_pago: Any,
+    capacidad_registrar_pago: Any,
+) -> None:
+    """#246: POST con retención > 0 sin PDF guarda pago pendiente con referencia opcional."""
+    user, actor = actor_pago
+    client, token = csrf_auth_client(user, actor)
+
+    # Caso 1: retención > 0, sin PDF, CON referencia_atp (D4-A)
+    sol_con_ref = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+    resp_con_ref = client.post(
+        _url_pagar(sol_con_ref),
+        {
+            **_payload_pago(),
+            "csrfmiddlewaretoken": token,
+            "monto_bruto": "150.000,00",
+            "monto_retencion_atp": "5.250,00",
+            "referencia_atp": "CERT-246-HTTP",
+        },
+    )
+    assert resp_con_ref.status_code == 302
+    pago_ref = PagoExterno.objects.get(solicitud=sol_con_ref)
+    assert pago_ref.monto_bruto == Decimal("150000.00")
+    assert pago_ref.monto_retencion_atp == Decimal("5250.00")
+    assert pago_ref.importe == Decimal("144750.00")
+    assert pago_ref.referencia_atp == "CERT-246-HTTP"
+    assert pago_ref.constancia_atp is None
+    assert pago_ref.constancia_atp_pendiente is True
+
+    # El detalle muestra la referencia y el pendiente visible con acceso a incorporar constancia
+    resp_det = client.get(_url_detalle(sol_con_ref))
+    assert resp_det.status_code == 200
+    html_det = resp_det.content.decode("utf-8")
+    assert "Cert: CERT-246-HTTP" in html_det
+    assert "Pendiente de aporte" in html_det
+    assert "Incorporar constancia ATP" in html_det
+
+    # Caso 2: retención > 0, sin PDF, sin referencia_atp
+    sol_sin_ref = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+    resp_sin_ref = client.post(
+        _url_pagar(sol_sin_ref),
+        {
+            **_payload_pago(),
+            "csrfmiddlewaretoken": token,
+            "monto_bruto": "120.000,00",
+            "monto_retencion_atp": "4.200,00",
+            "referencia_atp": "",
+        },
+    )
+    assert resp_sin_ref.status_code == 302
+    pago_sin_ref = PagoExterno.objects.get(solicitud=sol_sin_ref)
+    assert pago_sin_ref.referencia_atp == ""
+    assert pago_sin_ref.constancia_atp is None
+    assert pago_sin_ref.constancia_atp_pendiente is True
+
+
+@pytest.mark.parametrize("caso", ["no_pdf", "corrupto", "vacio", "excede_limite"])
+def test_post_constancia_atp_invalida_devuelve_400_y_conserva_datos(
+    caso: str,
+    actor_pago: Any,
+    csrf_auth_client: Any,
+    solicitud_factory: Any,
+    provider_pago: Any,
+    capacidad_registrar_pago: Any,
+    settings: Any,
+) -> None:
+    """#246: archivo ATP inválido (no PDF, corrupto, vacío o grande) da 400 y conserva datos."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from tests.soporte_pagos import pdf_falso
+
+    user, actor = actor_pago
+    solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+    client, token = csrf_auth_client(user, actor)
+
+    if caso == "no_pdf":
+        archivo = jpg_comprobante("constancia.jpg")
+    elif caso == "corrupto":
+        archivo = pdf_falso("corrupta.pdf")
+    elif caso == "vacio":
+        archivo = SimpleUploadedFile("vacia.pdf", b"", "application/pdf")
+    else:
+        settings.DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES = 64
+        archivo = SimpleUploadedFile(
+            "gigante.pdf", b"%PDF-1.7\n" + b"0" * 80 + b"\n%%EOF", "application/pdf"
+        )
+
+    response = client.post(
+        _url_pagar(solicitud),
+        {
+            **_payload_pago(),
+            "csrfmiddlewaretoken": token,
+            "monto_bruto": "150.000,00",
+            "monto_retencion_atp": "5.250,00",
+            "fecha_pago": "2026-10-20",
+            "referencia_externa": "TRF-CONSERVADA-246",
+            "referencia_atp": "CERT-CONSERVADA-246",
+            "constancia_atp": archivo,
+        },
+    )
+
+    assert response.status_code == 400
+    form = response.context["form"]
+    assert "constancia_atp" in form.errors
+    html = response.content.decode("utf-8")
+    assert 'data-field-error="constancia_atp"' in html
+    assert 'value="150.000,00"' in html
+    assert 'value="5.250,00"' in html
+    assert 'value="2026-10-20"' in html
+    assert 'value="CERT-CONSERVADA-246"' in html
+    assert PagoExterno.objects.filter(solicitud=solicitud).count() == 0
+
+
+def test_post_rectificacion_con_retencion_cero_y_referencia_atp_retorna_400(
+    actor_pago: Any,
+    csrf_auth_client: Any,
+    solicitud_factory: Any,
+    provider_pago: Any,
+    capacidad_registrar_pago: Any,
+) -> None:
+    """#246: RectificacionPagoForm rechaza referencia_atp no vacía si retención == 0."""
+    user, actor = actor_pago
+    solicitud = solicitud_factory(estado=EstadoSolicitud.ACEPTADA, solicitante=user)
+    pago = _registrar_pago_previo(actor, solicitud, provider_pago)
+    client, token = csrf_auth_client(user, actor)
+
+    response = client.post(
+        _url_rectificar(solicitud),
+        {
+            "version_esperada": str(pago.version),
+            "motivo": "Intento de referencia ATP con retención cero",
+            "fecha_pago": "2026-10-14",
+            "monto_bruto": "825,40",
+            "monto_retencion_atp": "0,00",
+            "referencia_atp": "CERT-INCOHERENTE",
+            "csrfmiddlewaretoken": token,
+        },
+    )
+
+    assert response.status_code == 400
+    form = response.context["form"]
+    assert "referencia_atp" in form.errors
+    assert (
+        "Con retención cero no corresponde informar una referencia ATP"
+        in form.errors["referencia_atp"][0]
+    )
+    pago.refresh_from_db()
+    assert pago.version == 1
+    assert pago.referencia_atp == ""

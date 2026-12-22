@@ -21,7 +21,9 @@
 
   const estado = {
     banco: null,
+    bancoError: "",
     atp: null,
+    atpError: "",
     sugerencia: null,
     baseEditada: false,
   };
@@ -93,6 +95,7 @@
     }
     setEstadoDocumento(kind, "", false);
     estado[kind] = null;
+    estado[`${kind}Error`] = "";
   }
 
   function actualizarResumen() {
@@ -158,44 +161,46 @@
     }
 
     const cardAtp = $("rp-atp-card");
-    const uploadAtp = $("rp-atp-upload");
-    const refAtpGroup = $("rp-atp-ref-group");
     const refAtpInput = $("id_referencia_atp");
     const atpFileInput = $("id_constancia_atp");
     const pendienteAtp = $("rp-atp-pending");
-    const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
+    const atpErrorActions = $("rp-atp-error-actions");
 
-    if (retencion === null) {
-      if (cardAtp) cardAtp.hidden = true;
-      sum("rp-sum-atp", "Por definir");
-    } else if (retencion === 0) {
-      if (cardAtp) cardAtp.hidden = true;
-      sum("rp-sum-atp", "No aplica");
-    } else {
-      if (cardAtp) cardAtp.hidden = false;
-      const esDiferida = decision === "despues";
-      if (refAtpGroup) refAtpGroup.hidden = esDiferida;
-      if (uploadAtp) uploadAtp.hidden = esDiferida;
-      if (pendienteAtp) pendienteAtp.hidden = !esDiferida;
+    if (cardAtp) {
+      cardAtp.removeAttribute("data-oculto-inicial");
+      const tieneErrorAtpServidor = Boolean(
+        cardAtp.querySelector?.(
+          '[data-field-error="constancia_atp"]:not([hidden]), [data-field-error="referencia_atp"]:not([hidden])'
+        )
+      );
 
-      if (esDiferida) {
-        if (estado.atp) {
-          limpiarSelector("atp");
+      if (retencion === null) {
+        cardAtp.hidden = !tieneErrorAtpServidor;
+        if (refAtpInput) refAtpInput.disabled = !tieneErrorAtpServidor;
+        if (atpFileInput) atpFileInput.disabled = !tieneErrorAtpServidor;
+        if (atpErrorActions) atpErrorActions.hidden = true;
+        sum("rp-sum-atp", "Por definir");
+      } else if (retencion === 0) {
+        if (!tieneErrorAtpServidor) {
+          estado.atpError = "";
+          setEstadoDocumento("atp", "", false);
         }
-        if (refAtpInput) {
-          refAtpInput.value = "";
-          refAtpInput.disabled = true;
-        }
-        if (atpFileInput) atpFileInput.disabled = true;
-        sumBadge("rp-sum-atp", "badge-warning", "Constancia ATP pendiente");
+        cardAtp.hidden = !tieneErrorAtpServidor;
+        if (refAtpInput) refAtpInput.disabled = !tieneErrorAtpServidor;
+        if (atpFileInput) atpFileInput.disabled = !tieneErrorAtpServidor;
+        if (atpErrorActions) atpErrorActions.hidden = true;
+        sum("rp-sum-atp", "No aplica");
       } else {
+        cardAtp.hidden = false;
         if (refAtpInput) refAtpInput.disabled = false;
         if (atpFileInput) atpFileInput.disabled = false;
         const adjunta = Boolean(estado.atp);
+        if (pendienteAtp) pendienteAtp.hidden = adjunta;
+        if (atpErrorActions) atpErrorActions.hidden = !estado.atpError;
         if (adjunta) {
-          sumBadge("rp-sum-atp", "badge-success", "Seleccionado");
+          sumBadge("rp-sum-atp", "badge-success", "Seleccionada");
         } else {
-          sumBadge("rp-sum-atp", "badge-warning", "Falta adjuntar");
+          sumBadge("rp-sum-atp", "badge-warning", "Pendiente de aporte");
         }
       }
     }
@@ -277,9 +282,11 @@
     if (!selectorEl) return;
     selectorEl.addEventListener("selector-comprobante:change", (evento) => {
       const file = evento.detail?.file || null;
+      const errorArchivo = evento.detail?.error || "";
       estado[kind] = file
         ? { nombre: file.name, tamano: file.size, file }
         : null;
+      estado[`${kind}Error`] = errorArchivo;
       actualizarResumen();
       sincronizarAvisoAlCorregir(kind);
     });
@@ -316,6 +323,7 @@
       }
       invalidarSugerencia();
       actualizarResumen();
+      sincronizarAvisoAlCorregir("atp");
     });
     brutoInput.addEventListener("blur", () => {
       const raw = brutoInput.value.trim();
@@ -360,6 +368,7 @@
       }
       invalidarSugerencia();
       actualizarResumen();
+      sincronizarAvisoAlCorregir("atp");
     });
     retencionInput.addEventListener("blur", () => {
       const raw = retencionInput.value.trim();
@@ -428,20 +437,27 @@
       establecerCentavosCampo(retencionInput, estado.sugerencia);
       invalidarSugerencia();
       actualizarResumen();
+      sincronizarAvisoAlCorregir("atp");
     });
   }
 
-  document.querySelectorAll('input[name="atp_decision"]').forEach((radio) => {
-    radio.addEventListener("change", () => {
-      if (radio.checked && radio.value === "despues") {
-        const uploadAtp = $("rp-atp-upload");
-        if (uploadAtp) uploadAtp.hidden = true;
-        limpiarSelector("atp", radio);
-      }
+  const continuarSinPdfBtn = $("rp-atp-continuar-sin-pdf");
+  if (continuarSinPdfBtn) {
+    continuarSinPdfBtn.addEventListener("click", () => {
+      estado.atpError = "";
+      limpiarSelector("atp", $("rp-atp-label") || $("id_constancia_atp"));
       actualizarResumen();
       sincronizarAvisoAlCorregir("atp");
     });
-  });
+  }
+
+  const refAtpInputListener = $("id_referencia_atp");
+  if (refAtpInputListener) {
+    refAtpInputListener.addEventListener("input", () => {
+      sincronizarAvisoAlCorregir("referencia_atp");
+      actualizarResumen();
+    });
+  }
 
   function validarAlta() {
     const problemas = [];
@@ -455,14 +471,14 @@
     if (retencion === null || retencion < 0 || (bruto !== null && retencion >= bruto)) {
       marcar("id_monto_retencion_atp", "La retención debe ser menor que el monto bruto.");
     }
-    if (!estado.banco) marcar("id_comprobante_bancario", "Seleccioná el comprobante bancario (PDF o imagen).");
-    if (retencion !== null && retencion > 0) {
-      const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
-      if (!decision) {
-        marcar("id_atp_decision_0", "Elegí si adjuntás la constancia ATP ahora o después.");
-      } else if (decision === "ahora" && !estado.atp) {
-        marcar("id_constancia_atp", "Seleccioná el PDF de la constancia ATP o elegí incorporarla después.");
-      }
+    if (!estado.banco) {
+      marcar(
+        "id_comprobante_bancario",
+        estado.bancoError || "Seleccioná el comprobante bancario (PDF o imagen)."
+      );
+    }
+    if (retencion !== null && retencion > 0 && estado.atpError) {
+      marcar("id_constancia_atp", estado.atpError);
     }
     return problemas;
   }
@@ -476,6 +492,13 @@
     if (bruto === null || bruto <= 0) marcar("id_monto_bruto", "Ingresá un bruto positivo.");
     if (retencion === null || retencion < 0 || (bruto !== null && retencion >= bruto)) {
       marcar("id_monto_retencion_atp", "La retención debe ser menor que el bruto.");
+    }
+    const refAtp = $("id_referencia_atp");
+    if (retencion === 0 && refAtp && refAtp.value.trim()) {
+      marcar(
+        "id_referencia_atp",
+        "Con retención cero no corresponde informar una referencia ATP."
+      );
     }
     const motivo = $("id_motivo");
     if (motivo && !motivo.value.trim()) marcar("id_motivo", "El motivo es obligatorio.");
@@ -510,8 +533,8 @@
       ".rp-error:not(#rp-errores):not(#rp-submit-error-notice):not(#rp-aviso-respaldo-faltante):not([hidden])"
     );
     serverErrorEls.forEach((errEl) => {
-      const container = errEl.closest("div, section");
-      const input = container?.querySelector("input, select, textarea");
+      const container = errEl.parentElement;
+      const input = container?.querySelector?.("input, select, textarea");
       const txt = errEl.textContent.trim();
       if (input && txt) {
         if (!problemasCliente.some((p) => p.id === input.id)) {
@@ -528,7 +551,7 @@
 
     if (campo === "fecha_pago" && fechaInput?.value) {
       fechaInput.removeAttribute("aria-invalid");
-      const errEl = fechaInput.closest("div")?.querySelector(".rp-error:not(#rp-errores)");
+      const errEl = fechaInput.closest?.("div")?.querySelector?.(".rp-error:not(#rp-errores)");
       if (errEl) errEl.hidden = true;
     }
 
@@ -536,38 +559,54 @@
       setEstadoDocumento("banco", "", false);
       const input = $("id_comprobante_bancario");
       if (input) input.removeAttribute("aria-invalid");
-      const errEl = selectores.banco?.parentElement?.querySelector(
+      const errEl = selectores.banco?.parentElement?.querySelector?.(
         ".rp-error:not(#rp-errores):not(#rp-banco-status)"
       );
       if (errEl) errEl.hidden = true;
     }
 
     if (campo === "atp") {
-      const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
       const retencion = leerCentavosCampo(retencionInput, true);
-      if (estado.atp || decision === "despues" || retencion === 0) {
+      if (!estado.atpError || retencion === 0) {
         setEstadoDocumento("atp", "", false);
         const input = $("id_constancia_atp");
         if (input) input.removeAttribute("aria-invalid");
-        const errEl = $("rp-atp-card")?.querySelector('[data-field-error="constancia_atp"]');
+        const errEl = $("rp-atp-card")?.querySelector?.('[data-field-error="constancia_atp"]');
         if (errEl) errEl.hidden = true;
+      }
+      if (retencion !== null && retencion > 0) {
+        const refErrEl = $("rp-atp-card")?.querySelector?.('[data-field-error="referencia_atp"]');
+        if (refErrEl) refErrEl.hidden = true;
+        const refInput = $("id_referencia_atp");
+        if (refInput) refInput.removeAttribute("aria-invalid");
+      }
+    }
+
+    if (campo === "referencia_atp") {
+      const refInput = $("id_referencia_atp");
+      const retencion = leerCentavosCampo(retencionInput, true);
+      if ((refInput && !refInput.value.trim()) || (retencion !== null && retencion > 0)) {
+        if (refInput) refInput.removeAttribute("aria-invalid");
+        const refErrEl = $("rp-atp-card")?.querySelector?.('[data-field-error="referencia_atp"]');
+        if (refErrEl) refErrEl.hidden = true;
       }
     }
 
     if (errores && !errores.hidden) {
-      const items = errores.querySelectorAll("li");
+      const items = errores.querySelectorAll?.("li") || [];
       items.forEach((item) => {
         const link = item.querySelector("a");
         const href = link?.getAttribute("href");
         if (
           (campo === "fecha_pago" && href === "#id_fecha_pago" && fechaInput?.value) ||
           (campo === "banco" && href === "#id_comprobante_bancario" && estado.banco) ||
-          (campo === "atp" && href === "#id_constancia_atp" && (estado.atp || document.querySelector('input[name="atp_decision"]:checked')?.value === "despues"))
+          (campo === "atp" && href === "#id_constancia_atp" && !estado.atpError) ||
+          (campo === "referencia_atp" && href === "#id_referencia_atp")
         ) {
           item.remove();
         }
       });
-      if (errores.querySelectorAll("li").length === 0) {
+      if ((errores.querySelectorAll?.("li") || []).length === 0) {
         errores.hidden = true;
         errores.replaceChildren();
       }
@@ -669,18 +708,13 @@
           if (!estado.banco) {
             setEstadoDocumento(
               "banco",
-              "Seleccioná el comprobante bancario (PDF o imagen).",
+              estado.bancoError || "Seleccioná el comprobante bancario (PDF o imagen).",
               true
             );
           }
           const retencion = leerCentavosCampo(retencionInput, true);
-          const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
-          if (retencion !== null && retencion > 0 && decision === "ahora" && !estado.atp) {
-            setEstadoDocumento(
-              "atp",
-              "Seleccioná el PDF de la constancia ATP o elegí incorporarla después.",
-              true
-            );
+          if (retencion !== null && retencion > 0 && estado.atpError) {
+            setEstadoDocumento("atp", estado.atpError, true);
           }
         } else if (modo === "atp") {
           if (!estado.atp) {
@@ -693,15 +727,14 @@
       submitInvalidoOcurrido = false;
       mostrarProblemas([]);
 
-      const decision = document.querySelector('input[name="atp_decision"]:checked')?.value;
-      if (decision === "despues") {
-        const atpRef = $("id_referencia_atp");
-        if (atpRef) {
-          atpRef.value = "";
-          atpRef.disabled = true;
+      if (modo === "alta") {
+        const retencion = leerCentavosCampo(retencionInput, true);
+        if (!retencion || retencion === 0) {
+          const atpRef = $("id_referencia_atp");
+          if (atpRef) atpRef.disabled = true;
+          const atpFile = $("id_constancia_atp");
+          if (atpFile) atpFile.disabled = true;
         }
-        const atpFile = $("id_constancia_atp");
-        if (atpFile) atpFile.disabled = true;
       }
 
       if (brutoInput) {
@@ -735,8 +768,8 @@
     let primerCampo = null;
     const fallosServidor = [];
     errorContainers.forEach((errEl) => {
-      const container = errEl.closest("div, section");
-      const input = container?.querySelector("input, select, textarea");
+      const container = errEl.parentElement;
+      const input = container?.querySelector?.("input, select, textarea");
       const txt = errEl.textContent.trim();
       if (input && !primerCampo) primerCampo = input;
       if (input && txt) fallosServidor.push({ id: input.id, mensaje: txt });

@@ -195,16 +195,7 @@ class PagoExternoForm(forms.Form):
                 "data-doc": "atp",
             }
         ),
-    )
-    atp_decision = forms.ChoiceField(
-        label="Constancia ATP",
-        required=False,
-        initial="ahora",
-        choices=(
-            ("ahora", "Adjuntarla ahora"),
-            ("despues", "La incorporaré después"),
-        ),
-        widget=forms.RadioSelect(attrs={"class": "rp-radio"}),
+        error_messages={"empty": "El archivo de la constancia ATP está vacío."},
     )
 
     def __init__(
@@ -243,37 +234,39 @@ class PagoExternoForm(forms.Form):
         cleaned_data = super().clean()
         bruto_str = cleaned_data.get("monto_bruto")
         retencion_str = cleaned_data.get("monto_retencion_atp")
+        retencion = _parse_decimal_finito(retencion_str)
         if bruto_str and retencion_str:
             bruto = _parse_decimal_finito(bruto_str)
-            retencion = _parse_decimal_finito(retencion_str)
             if bruto is not None and retencion is not None and retencion >= bruto:
                 self.add_error(
                     "monto_retencion_atp",
                     "La retención debe ser menor que el monto bruto.",
                 )
 
-        atp_decision = cleaned_data.get("atp_decision")
         constancia_atp = cleaned_data.get("constancia_atp")
         referencia_atp = (cleaned_data.get("referencia_atp") or "").strip()
 
-        if atp_decision == "despues":
+        if retencion == Decimal("0.00"):
             if constancia_atp:
-                self.add_error(
-                    "constancia_atp",
-                    "Al diferir la constancia ATP no se debe adjuntar un archivo.",
-                )
-            if referencia_atp:
-                self.add_error(
-                    "referencia_atp",
-                    "Al diferir la constancia ATP no se debe informar una referencia.",
-                )
-        elif retencion_str:
-            retencion = _parse_decimal_finito(retencion_str)
-            if retencion == Decimal("0.00") and constancia_atp:
                 self.add_error(
                     "constancia_atp",
                     "Con retención cero no corresponde incorporar una constancia ATP.",
                 )
+            if referencia_atp:
+                self.add_error(
+                    "referencia_atp",
+                    "Con retención cero no corresponde informar una referencia ATP.",
+                )
+        elif constancia_atp is not None:
+            from gastos.payments import PaymentInvalidInputError, _validar_pdf
+
+            try:
+                _validar_pdf(constancia_atp, etiqueta="La constancia ATP")
+            except PaymentInvalidInputError as exc:
+                self.add_error("constancia_atp", str(exc))
+            finally:
+                if hasattr(constancia_atp, "seek"):
+                    constancia_atp.seek(0)
         return cleaned_data
 
 
@@ -366,14 +359,20 @@ class RectificacionPagoForm(forms.Form):
         cleaned_data = super().clean()
         bruto_str = cleaned_data.get("monto_bruto")
         retencion_str = cleaned_data.get("monto_retencion_atp")
+        retencion = _parse_decimal_finito(retencion_str)
         if bruto_str and retencion_str:
             bruto = _parse_decimal_finito(bruto_str)
-            retencion = _parse_decimal_finito(retencion_str)
             if bruto is not None and retencion is not None and retencion >= bruto:
                 self.add_error(
                     "monto_retencion_atp",
                     "La retención debe ser menor que el monto bruto.",
                 )
+        referencia_atp = (cleaned_data.get("referencia_atp") or "").strip()
+        if retencion == Decimal("0.00") and referencia_atp:
+            self.add_error(
+                "referencia_atp",
+                "Con retención cero no corresponde informar una referencia ATP.",
+            )
         return cleaned_data
 
 

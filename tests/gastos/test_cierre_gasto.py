@@ -143,7 +143,6 @@ def test_precondiciones_cierre_negativos_presupuesto_ticket_revisiones_y_atp(
         referencia_externa="OP-100",
         referencia_documental=str(presupuesto.referencia_version),
         comprobante_bancario=_pdf("banco.pdf"),
-        incorporar_atp_despues=True,
         document_provider=ProveedorDocumentalGastos(),
     )
 
@@ -803,3 +802,115 @@ def test_concurrencia_real_dos_cierres_y_cierre_vs_revision_postgresql(
     assert (res_cierre[0] == "ok" and res_rev[0] == "blocked") or (
         res_cierre[0] == "conflict" and res_rev[0] == "ok"
     )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cierre_bloqueado_sin_constancia_atp_aun_con_referencia_hasta_aporte_y_aprobacion(
+    demo_accounts: tuple[dict[str, Any], str],
+) -> None:
+    """#246 + SPEC-033: referencia_atp sin PDF no habilita cierre; aportar PDF y aprobar sí."""
+    accounts, _ = demo_accounts
+    user_a = accounts["demo_a"]
+    user_o = accounts["demo_o"]
+    actor_full = _actor_doc_full(user_o)
+    actor_a = _actor(
+        user_a,
+        {"gastos.presentar", "gastos.consultar_propias", "documentos.incorporar"},
+    )
+
+    gasto = crear_gasto_sintetico(
+        concepto="Compra con retención ATP y referencia sin PDF",
+        monto_estimado=Decimal("120000.00"),
+        unidad_requirente="Sistemas",
+        solicitante=user_a,
+        tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+    )
+    decide_expense(
+        actor=actor_full,
+        solicitud_id=gasto.pk,
+        action="aceptar",
+        expected_version=0,
+        motivo="",
+    )
+    gasto.refresh_from_db()
+
+    factura = incorporar(
+        actor=actor_a,
+        referencia=f"gastos:{gasto.pk}",
+        archivo=_pdf("factura_246.pdf"),
+        tipo=Documento.Tipo.FACTURA_PROVEEDOR,
+        procedencia=Documento.Procedencia.SOLICITANTE,
+    )
+    revisar(
+        actor=actor_full,
+        documento_id=factura.pk,
+        resultado=RevisionDocumento.Resultado.ACEPTADO,
+        motivo="",
+        revision_esperada=0,
+    )
+
+    pago = registrar_pago_externo(
+        actor=actor_full,
+        solicitud_id=gasto.pk,
+        monto_bruto=Decimal("120000.00"),
+        monto_retencion_atp=Decimal("4200.00"),
+        referencia_atp="CERT-ATP-246-SOLO-REF",
+        fecha_pago=date(2026, 11, 15),
+        referencia_externa="OP-246",
+        referencia_documental=str(factura.referencia_version),
+        comprobante_bancario=_pdf("banco_246.pdf"),
+        constancia_atp=None,
+        document_provider=ProveedorDocumentalGastos(),
+    )
+    assert pago.referencia_atp == "CERT-ATP-246-SOLO-REF"
+    assert pago.constancia_atp_pendiente is True
+
+    revisar(
+        actor=actor_full,
+        documento_id=pago.comprobante_bancario_id,
+        resultado=RevisionDocumento.Resultado.ACEPTADO,
+        motivo="",
+        revision_esperada=0,
+    )
+
+    # 1. Con factura aceptada, comprobante bancario aceptado y referencia_atp, sigue sin cerrar.
+    ev_sin_pdf = evaluar_requisitos_cierre(gasto)
+    assert ev_sin_pdf.puede_cerrar is False
+    assert [p.codigo for p in ev_sin_pdf.pendientes] == ["constancia_atp_faltante"]
+    with pytest.raises(InvalidTransitionError):
+        cerrar_solicitud_gasto(
+            actor=actor_full,
+            solicitud_id=gasto.pk,
+            expected_version=gasto.version,
+        )
+
+    # 2. Aportar constancia ATP posterior sin aprobar revisión sigue impidiendo el cierre.
+    pago_act = incorporar_constancia_atp_posterior(
+        actor=actor_full,
+        solicitud_id=gasto.pk,
+        version_esperada=pago.version,
+        motivo="Constancia recibida posteriormente",
+        constancia_atp=_pdf("constancia_246.pdf"),
+    )
+    assert pago_act.constancia_atp_pendiente is False
+    ev_sin_rev = evaluar_requisitos_cierre(gasto)
+    assert ev_sin_rev.puede_cerrar is False
+    assert [p.codigo for p in ev_sin_rev.pendientes] == ["constancia_atp_sin_revision"]
+
+    # 3. Aprobar revisión de constancia ATP habilita y ejecuta el cierre.
+    revisar(
+        actor=actor_full,
+        documento_id=pago_act.constancia_atp_id,
+        resultado=RevisionDocumento.Resultado.ACEPTADO,
+        motivo="",
+        revision_esperada=0,
+    )
+    ev_ok = evaluar_requisitos_cierre(gasto)
+    assert ev_ok.puede_cerrar is True
+    cierre = cerrar_solicitud_gasto(
+        actor=actor_full,
+        solicitud_id=gasto.pk,
+        expected_version=gasto.version,
+        huella_cierre=ev_ok.huella_cierre,
+    )
+    assert cierre.documento_constancia_atp_id == pago_act.constancia_atp_id

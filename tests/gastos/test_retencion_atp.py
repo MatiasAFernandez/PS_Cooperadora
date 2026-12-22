@@ -142,6 +142,22 @@ def test_validate_retencion_atp_input_casos() -> None:
             referencia_atp="CERT\x00123",
         )
 
+    # Referencia ATP no vacía con retención cero rechazada (#246)
+    with pytest.raises(PaymentInvalidInputError, match="retención cero"):
+        validate_retencion_atp_input(
+            importe=Decimal("100.00"),
+            monto_bruto=Decimal("100.00"),
+            monto_retencion_atp=Decimal("0.00"),
+            referencia_atp="CERT-NO-CORRESPONDE",
+        )
+    with pytest.raises(PaymentInvalidInputError, match="retención cero"):
+        validate_retencion_atp_input(
+            importe=Decimal("100.00"),
+            monto_bruto=None,
+            monto_retencion_atp=Decimal("0.00"),
+            referencia_atp="CERT-NO-CORRESPONDE",
+        )
+
 
 def test_pago_sin_retencion_retrocompatible(
     actor_factory: Any,
@@ -412,7 +428,6 @@ def test_vista_pago_post_con_retencion_y_desglose_en_detalle(
             "referencia_documental": "ref-doc-atp",
             "comprobante_bancario": pdf_comprobante(),
             "constancia_atp": pdf_constancia(),
-            "atp_decision": "ahora",
         },
     )
 

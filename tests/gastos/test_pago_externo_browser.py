@@ -1,6 +1,7 @@
 """Pruebas end-to-end en navegador aislado para los ajustes de UX de pago documentado #15."""
 
 import os
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -8,8 +9,8 @@ from django.test.client import Client
 from django.urls import reverse
 
 from gastos.contracts import OpcionDocumental
-from gastos.models import EstadoSolicitud
-from tests.soporte_pagos import pdf_comprobante
+from gastos.models import EstadoSolicitud, PagoExterno
+from tests.soporte_pagos import jpg_comprobante, pdf_comprobante, pdf_constancia
 
 sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
@@ -225,3 +226,234 @@ def test_recorrido_2_alta_interactiva_novalidate_y_correcciones(
         assert not submit_notice.is_visible()
 
         browser.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("ancho", "alto"), [(1280, 800), (390, 844)])
+def test_recorrido_3_atp_opcional_con_js_escritorio_movil_y_teclado(
+    live_server: Any,
+    ancho: int,
+    alto: int,
+    solicitud_factory: Any,
+    actor_pago: Any,
+    settings: Any,
+    fake_document_provider: Any,
+    opcion_pago: OpcionDocumental,
+    capacidad_registrar_pago: Any,
+    tmp_path: Any,
+) -> None:
+    """#246: con JS en 1280x800 y 390x844, teclado, sin PDF con referencia, con PDF y ret=0."""
+    settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(opciones=[opcion_pago])
+    user, _ = actor_pago
+    sol_sin_pdf = solicitud_factory(
+        estado=EstadoSolicitud.ACEPTADA, solicitante=user, monto="150000.00"
+    )
+    sol_con_pdf = solicitud_factory(
+        estado=EstadoSolicitud.ACEPTADA, solicitante=user, monto="150000.00"
+    )
+    sol_ret_cero = solicitud_factory(
+        estado=EstadoSolicitud.ACEPTADA, solicitante=user, monto="150000.00"
+    )
+
+    client = Client()
+    client.force_login(user)
+    session_cookie = client.cookies["sessionid"]
+    host = live_server.url.split("://")[1].split(":")[0]
+
+    banco_pdf = tmp_path / "banco_246.pdf"
+    banco_pdf.write_bytes(pdf_comprobante().read())
+    atp_pdf = tmp_path / "atp_246.pdf"
+    atp_pdf.write_bytes(pdf_constancia().read())
+    atp_jpg = tmp_path / "atp_invalido.jpg"
+    atp_jpg.write_bytes(jpg_comprobante().read())
+
+    with sync_playwright() as p:
+        browser = _lanzar_navegador(p)
+        context = browser.new_context(viewport={"width": ancho, "height": alto})
+        context.add_cookies(
+            [
+                {
+                    "name": "sessionid",
+                    "value": session_cookie.value,
+                    "domain": host,
+                    "path": "/",
+                }
+            ]
+        )
+        page = context.new_page()
+
+        # 1. Retención > 0 sin PDF pero con referencia ATP (D4-A) + teclado + cero overflow
+        page.goto(f"{live_server.url}{reverse('gastos:pagar', kwargs={'pk': sol_sin_pdf.pk})}")
+        page.wait_for_load_state("domcontentloaded")
+
+        overflow = page.evaluate(
+            "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+        )
+        assert overflow <= 0
+        assert page.locator('input[name="atp_decision"]').count() == 0
+        assert page.locator('[role="radiogroup"]').count() == 0
+        assert page.locator("a.btn:has-text('Cancelar')").is_visible()
+
+        atp_card = page.locator("#rp-atp-card")
+        assert not atp_card.is_visible()
+        assert page.locator("#id_referencia_atp").is_disabled()
+        assert page.locator("#id_constancia_atp").is_disabled()
+        assert page.locator("#rp-sum-atp").inner_text().strip() == "No aplica"
+
+        # Recorrido por teclado: enfocar retención, ingresar 5250 y tabular
+        ret_input = page.locator("#id_monto_retencion_atp")
+        ret_input.focus()
+        page.keyboard.press("Control+A")
+        page.keyboard.type("5250")
+        page.keyboard.press("Tab")
+
+        assert atp_card.is_visible()
+        assert not page.locator("#id_referencia_atp").is_disabled()
+        assert not page.locator("#id_constancia_atp").is_disabled()
+        assert page.locator("#rp-atp-pending").is_visible()
+        assert "Pendiente de aporte" in page.locator("#rp-sum-atp").inner_text()
+
+        page.locator("#id_referencia_atp").fill("CERT-246-BROWSER")
+        page.locator("#id_comprobante_bancario").set_input_files(str(banco_pdf))
+        page.wait_for_timeout(200)
+
+        page.locator("button[type='submit']:has-text('Registrar pago externo')").click()
+        page.wait_for_url(f"**{reverse('gastos:detalle', kwargs={'pk': sol_sin_pdf.pk})}**")
+
+        # 2. En escritorio: archivo ATP inválido bloquea, PDF válido muestra "Seleccionada" y guarda
+        if ancho == 1280:
+            page.goto(f"{live_server.url}{reverse('gastos:pagar', kwargs={'pk': sol_con_pdf.pk})}")
+            page.wait_for_load_state("domcontentloaded")
+            page.locator("#id_monto_retencion_atp").fill("5250")
+            page.locator("#id_referencia_atp").fill("CERT-246-CON-PDF")
+            page.locator("#id_comprobante_bancario").set_input_files(str(banco_pdf))
+            page.locator("#id_constancia_atp").set_input_files(str(atp_jpg))
+            page.wait_for_timeout(250)
+
+            assert page.locator("#rp-atp-status").is_visible()
+            assert "pdf" in page.locator("#rp-atp-status").inner_text().lower()
+            page.locator("button[type='submit']:has-text('Registrar pago externo')").click()
+            assert "/pagar/" in page.url
+            assert page.locator("#rp-submit-error-notice").is_visible()
+
+            page.locator("#id_constancia_atp").set_input_files(str(atp_pdf))
+            page.wait_for_timeout(250)
+            assert "Seleccionada" in page.locator("#rp-sum-atp").inner_text()
+            assert not page.locator("#rp-atp-pending").is_visible()
+
+            page.locator("button[type='submit']:has-text('Registrar pago externo')").click()
+            page.wait_for_url(f"**{reverse('gastos:detalle', kwargs={'pk': sol_con_pdf.pk})}**")
+
+            # 3. Retención > 0 -> carga referencia -> vuelve a 0: oculta/deshabilita y no envía ref
+            page.goto(f"{live_server.url}{reverse('gastos:pagar', kwargs={'pk': sol_ret_cero.pk})}")
+            page.wait_for_load_state("domcontentloaded")
+            page.locator("#id_monto_retencion_atp").fill("5250")
+            page.locator("#id_referencia_atp").fill("CERT-RESIDUAL")
+            page.locator("#id_monto_retencion_atp").fill("0")
+            assert not page.locator("#rp-atp-card").is_visible()
+            assert page.locator("#id_referencia_atp").is_disabled()
+            assert page.locator("#rp-sum-atp").inner_text().strip() == "No aplica"
+
+            page.locator("#id_comprobante_bancario").set_input_files(str(banco_pdf))
+            page.wait_for_timeout(200)
+            page.locator("button[type='submit']:has-text('Registrar pago externo')").click()
+            page.wait_for_url(f"**{reverse('gastos:detalle', kwargs={'pk': sol_ret_cero.pk})}**")
+
+        browser.close()
+
+    pago_sin_pdf = PagoExterno.objects.get(solicitud=sol_sin_pdf)
+    assert pago_sin_pdf.monto_retencion_atp == Decimal("5250.00")
+    assert pago_sin_pdf.referencia_atp == "CERT-246-BROWSER"
+    assert pago_sin_pdf.constancia_atp is None
+    assert pago_sin_pdf.constancia_atp_pendiente is True
+
+    if ancho == 1280:
+        pago_con_pdf = PagoExterno.objects.get(solicitud=sol_con_pdf)
+        assert pago_con_pdf.constancia_atp is not None
+        assert pago_con_pdf.constancia_atp_pendiente is False
+        assert pago_con_pdf.referencia_atp == "CERT-246-CON-PDF"
+
+        pago_cero = PagoExterno.objects.get(solicitud=sol_ret_cero)
+        assert pago_cero.monto_retencion_atp == Decimal("0.00")
+        assert pago_cero.referencia_atp == ""
+        assert pago_cero.constancia_atp is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recorrido_4_atp_opcional_sin_js(
+    live_server: Any,
+    solicitud_factory: Any,
+    actor_pago: Any,
+    settings: Any,
+    fake_document_provider: Any,
+    opcion_pago: OpcionDocumental,
+    capacidad_registrar_pago: Any,
+    tmp_path: Any,
+) -> None:
+    """#246 sin JS: #rp-atp-card accesible, guarda con retención > 0 sin PDF y con retención 0."""
+    settings.GASTOS_PAYMENT_DOCUMENT_PROVIDER = fake_document_provider(opciones=[opcion_pago])
+    user, _ = actor_pago
+    sol_con_ret = solicitud_factory(
+        estado=EstadoSolicitud.ACEPTADA, solicitante=user, monto="150000.00"
+    )
+    sol_sin_ret = solicitud_factory(
+        estado=EstadoSolicitud.ACEPTADA, solicitante=user, monto="150000.00"
+    )
+
+    client = Client()
+    client.force_login(user)
+    session_cookie = client.cookies["sessionid"]
+    host = live_server.url.split("://")[1].split(":")[0]
+
+    banco_pdf = tmp_path / "banco_nojs.pdf"
+    banco_pdf.write_bytes(pdf_comprobante().read())
+
+    with sync_playwright() as p:
+        browser = _lanzar_navegador(p)
+        context = browser.new_context(
+            viewport={"width": 1280, "height": 800},
+            java_script_enabled=False,
+        )
+        context.add_cookies(
+            [
+                {
+                    "name": "sessionid",
+                    "value": session_cookie.value,
+                    "domain": host,
+                    "path": "/",
+                }
+            ]
+        )
+        page = context.new_page()
+
+        # 1. Sin JS con retención > 0 sin PDF y con referencia ATP
+        page.goto(f"{live_server.url}{reverse('gastos:pagar', kwargs={'pk': sol_con_ret.pk})}")
+        assert page.locator("#rp-atp-card").is_visible()
+        assert page.locator("#id_referencia_atp").is_visible()
+        assert page.locator("#id_constancia_atp").is_visible()
+        assert page.locator('input[name="atp_decision"]').count() == 0
+
+        page.locator("#id_monto_retencion_atp").fill("5.250,00")
+        page.locator("#id_referencia_atp").fill("CERT-246-NOJS")
+        page.locator("#id_comprobante_bancario").set_input_files(str(banco_pdf))
+        page.locator("button[type='submit']:has-text('Registrar pago externo')").click()
+        page.wait_for_url(f"**{reverse('gastos:detalle', kwargs={'pk': sol_con_ret.pk})}**")
+
+        # 2. Sin JS con retención == 0 (sin constancia ni referencia)
+        page.goto(f"{live_server.url}{reverse('gastos:pagar', kwargs={'pk': sol_sin_ret.pk})}")
+        page.locator("#id_comprobante_bancario").set_input_files(str(banco_pdf))
+        page.locator("button[type='submit']:has-text('Registrar pago externo')").click()
+        page.wait_for_url(f"**{reverse('gastos:detalle', kwargs={'pk': sol_sin_ret.pk})}**")
+
+        browser.close()
+
+    pago_ret = PagoExterno.objects.get(solicitud=sol_con_ret)
+    assert pago_ret.monto_retencion_atp == Decimal("5250.00")
+    assert pago_ret.referencia_atp == "CERT-246-NOJS"
+    assert pago_ret.constancia_atp is None
+    assert pago_ret.constancia_atp_pendiente is True
+
+    pago_cero = PagoExterno.objects.get(solicitud=sol_sin_ret)
+    assert pago_cero.monto_retencion_atp == Decimal("0.00")
+    assert pago_cero.referencia_atp == ""
+    assert pago_cero.constancia_atp is None
