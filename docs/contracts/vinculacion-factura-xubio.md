@@ -2,6 +2,7 @@
 
 - Fecha: 19/12/2026. Estado: **contrato de diseño (sin implementación de código ni conexión activa)**.
 - Issue: [#247](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/247).
+- Manual operativo vigente para Sistemas UTN: [integracion-xubio-sistemas.md](../guides/integracion-xubio-sistemas.md).
 - Relación con fuentes vigentes: extiende [referencias-xubio.md](referencias-xubio.md) y conserva sin cambios las reglas de [SPEC-005](../specs/005-matias-facturas-notas.md), [SPEC-007](../specs/007-matias-seguimiento-cierre.md) y [SPEC-018](../specs/018-matias-registro-externo-simplificado.md).
 - Alcance técnico: lectura de comprobantes ya emitidos en Xubio, vinculación controlada a una `SolicitudFacturacion` y descarga privada del PDF en `documentos`. **No incluye** emisión, numeración, solicitud de CAE, envío automático de correos ni escrituras en Xubio.
 
