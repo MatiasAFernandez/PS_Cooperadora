@@ -20,6 +20,7 @@ from gastos.proyeccion_documental import proyectar_archivos_repetidos
 from identidad.services import has_capability, resolve_actor
 
 from .forms import RevisionDocumentoForm
+from .models import Documento
 from .policy import ArchivoInvalido
 from .revision import ConflictoRevision, consultar_revision, revisar, ultima_revision
 from .services import (
@@ -143,7 +144,11 @@ def documento_revision(request, documento_id: int):
         retirado_sin_uso = False
         if base.circuito == Circuito.FACTURACION:
             solicitud = base.solicitud_facturacion
-            terminal = solicitud.estado in {"CERRADA", "ANULADA"}
+            terminal = (
+                solicitud.estado == "ANULADA"
+                if documento.tipo == Documento.Tipo.COMPROBANTE_COBRO
+                else solicitud.estado in {"CERRADA", "ANULADA"}
+            )
             retirado_sin_uso = documento_retirado_sin_uso(solicitud, documento)
             numero_solicitud = (
                 base.numero_publico

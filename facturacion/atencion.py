@@ -4,7 +4,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db.models import CharField, DateTimeField, F, OuterRef, Prefetch, Subquery
+from django.db.models import CharField, DateTimeField, Exists, F, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Cast, Coalesce, Greatest
 from django.urls import reverse
 from django.utils import timezone
@@ -15,6 +15,7 @@ from documentos.services import documentos_visibles
 from identidad.services import has_capability
 
 from .models import (
+    ActualizacionRespaldo,
     CobroExterno,
     ComprobanteExterno,
     EventoFacturacion,
@@ -22,7 +23,6 @@ from .models import (
     VerificacionCobro,
 )
 from .seguimiento import (
-    TERMINALES,
     diagnostico_visible,
     importes_cobro,
     prefetch_actualizaciones_respaldo,
@@ -69,7 +69,18 @@ def puede_tener_atencion(actor) -> bool:
 
 
 def mensaje_espera(actor, solicitud, importes):
-    if solicitud.estado in TERMINALES:
+    if solicitud.estado == "ANULADA":
+        return ""
+    if solicitud.estado == "CERRADA":
+        if (
+            not has_capability(actor, "facturacion.consultar_todas")
+            and solicitud.tramite_base.solicitante_actor_id == str(actor.subject_id)
+            and importes["pendiente"]
+        ):
+            return (
+                "Cooperadora está validando tus cobros. "
+                "Podés consultar el avance desde esta pantalla."
+            )
         return ""
     if has_capability(actor, "facturacion.consultar_todas"):
         if solicitud.estado == "OBSERVADA":
@@ -94,7 +105,7 @@ def mensaje_espera(actor, solicitud, importes):
 
 def acciones_inmediatas(actor, solicitud, *, comprobantes=None, cobros=None, eventos=None):
     """Orden de trabajo vigente, limitado a acciones que esta cuenta puede ejecutar."""
-    if solicitud.estado in TERMINALES:
+    if solicitud.estado == "ANULADA":
         return []
 
     def capacidad(codigo):
@@ -111,6 +122,92 @@ def acciones_inmediatas(actor, solicitud, *, comprobantes=None, cobros=None, eve
             "documentos.revisar",
         )
     )
+    if solicitud.estado == "CERRADA":
+        cobros = list(solicitud.cobros.all()) if cobros is None else cobros
+        acciones = []
+        if operador:
+            if capacidad("documentos.consultar_metadatos") and capacidad("documentos.revisar"):
+                respaldos_ids = {
+                    respaldo.pk
+                    for cobro in cobros
+                    if cobro.resultado in {"PENDIENTE", "CONFIRMADO"}
+                    and (respaldo := respaldo_actual(cobro)) is not None
+                }
+                if respaldos_ids:
+                    for documento in (
+                        documentos_visibles(actor)
+                        .filter(
+                            pk__in=respaldos_ids,
+                            tramite_base=solicitud.tramite_base,
+                            tipo="COMPROBANTE_COBRO",
+                            sucesor__isnull=True,
+                        )
+                        .prefetch_related("revisiones")
+                    ):
+                        if ultima_revision(documento) is None:
+                            acciones.append(
+                                Accion(
+                                    f"Revisar {documento.get_tipo_display().lower()}",
+                                    reverse("documentos:revision", args=[documento.pk]),
+                                    f"{documento.nombre_original} · versión {documento.version}.",
+                                    etiqueta_fila="Revisar respaldo",
+                                )
+                            )
+            for cobro in cobros:
+                if cobro.resultado not in {"PENDIENTE", "CONFIRMADO"}:
+                    continue
+                anterior = respaldo_actual(cobro)
+                if (
+                    cobro.resultado == "PENDIENTE"
+                    and capacidad("facturacion.verificar_cobro")
+                    and version_aceptada(anterior)
+                ):
+                    acciones.append(
+                        Accion(
+                            "Verificar ingreso",
+                            reverse("facturacion:verificar_cobro", args=[solicitud.pk, cobro.pk]),
+                            f"Cotejá el movimiento de la operación {cobro.numero_operacion}.",
+                        )
+                    )
+                if puede_actualizar_respaldo(actor):
+                    revision = ultima_revision(anterior)
+                    if revision and revision.resultado in {"OBSERVADO", "RECHAZADO"}:
+                        acciones.append(
+                            Accion(
+                                "Modificar cobro",
+                                reverse(
+                                    "facturacion:corregir_cobro", args=[solicitud.pk, cobro.pk]
+                                ),
+                                "Vinculá un documento de respaldo válido a la operación "
+                                f"{cobro.numero_operacion}.",
+                            )
+                        )
+            return acciones
+        if (
+            titular
+            and capacidad("facturacion.informar_cobro")
+            and capacidad("documentos.incorporar")
+        ):
+            from .cobros import puede_corregir_cobro
+
+            for cobro in cobros:
+                if cobro.resultado != "PENDIENTE":
+                    continue
+                revision = ultima_revision(respaldo_actual(cobro))
+                if (
+                    puede_corregir_cobro(actor, cobro)
+                    and revision
+                    and revision.resultado in {"OBSERVADO", "RECHAZADO"}
+                ):
+                    acciones.append(
+                        Accion(
+                            "Modificar cobro",
+                            reverse("facturacion:corregir_cobro", args=[solicitud.pk, cobro.pk]),
+                            "Revisá los datos y el documento de la operación "
+                            f"{cobro.numero_operacion}.",
+                        )
+                    )
+        return acciones
     detalle = reverse("facturacion:detalle", args=[solicitud.pk])
     if solicitud.estado == "OBSERVADA":
         if titular and capacidad("facturacion.corregir"):
@@ -334,8 +431,23 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
         )
         for q, campo in fuentes
     ]
+    cobros_pendientes = CobroExterno.objects.filter(
+        solicitud_id=OuterRef("pk"),
+        verificacion__isnull=True,
+    )
+    actualizaciones_cobro = ActualizacionRespaldo.objects.filter(
+        cobro__solicitud_id=OuterRef("pk"),
+        cobro__sustituido=False,
+        nuevo__sucesor__isnull=True,
+        nuevo__revisiones__isnull=True,
+    )
     consulta = (
-        visibles.exclude(estado__in=TERMINALES)
+        visibles.exclude(estado="ANULADA")
+        .filter(
+            ~Q(estado="CERRADA")
+            | Exists(cobros_pendientes)
+            | Exists(actualizaciones_cobro)
+        )
         .annotate(ultima_atencion=Greatest(*fechas))
         .prefetch_related(
             Prefetch(

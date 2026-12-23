@@ -42,9 +42,9 @@ def autorizar_cobro(actor, numero, *, verificar=False):
     solicitud = filtrar_solicitudes_visibles(actor).filter(pk=numero).first()
     if solicitud is None:
         raise ObjetoNoVisibleError
-    from .seguimiento import exigir_abierta
+    from .seguimiento import exigir_no_anulada
 
-    exigir_abierta(solicitud)
+    exigir_no_anulada(solicitud)
     capacidades = (
         ("facturacion.verificar_cobro",)
         if verificar
@@ -283,7 +283,7 @@ def _puede_corregir_como_operador(actor, cobro):
 def puede_corregir_cobro(actor, cobro):
     if (
         cobro.sustituido
-        or cobro.solicitud.estado in {"CERRADA", "ANULADA"}
+        or cobro.solicitud.estado == "ANULADA"
         or not has_capability(actor, "documentos.incorporar")
     ):
         return False

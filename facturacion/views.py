@@ -386,9 +386,15 @@ class ListaSolicitudesView(FacturacionView):
             campos_con_error |= {"periodo", "dia", "mes", "anio"}
 
         estados_compatibles_atencion = (
-            {"PRESENTADA", "FACTURADA_PENDIENTE_COBRO", "COBRADA_EN_REVISION"}
+            {"PRESENTADA", "FACTURADA_PENDIENTE_COBRO", "COBRADA_EN_REVISION", "CERRADA"}
             if por_circuito
-            else {"PRESENTADA", "OBSERVADA", "FACTURADA_PENDIENTE_COBRO", "COBRADA_EN_REVISION"}
+            else {
+                "PRESENTADA",
+                "OBSERVADA",
+                "FACTURADA_PENDIENTE_COBRO",
+                "COBRADA_EN_REVISION",
+                "CERRADA",
+            }
         )
 
         base_url = reverse("facturacion:lista")
@@ -754,6 +760,20 @@ def _contexto_detalle(
             replace(accion, url=_url_con_bandeja(accion.url, bandeja_actual))
             for accion in acciones_lista
         ]
+    mostrar_acciones = not (
+        observacion_aviso is not None and tiene_observacion_pendiente and puede_corregir
+    )
+    mensaje_espera_actual = mensaje_espera(actor, solicitud, diagnostico_actual)
+    mostrar_bloque_acciones = (
+        mostrar_acciones
+        and solicitud.estado != Estado.ANULADA
+        and (
+            not diagnostico_actual["terminal"]
+            or bool(acciones_lista)
+            or bool(mensaje_espera_actual)
+        )
+    )
+    puede_operar_cobros = solicitud.estado != Estado.ANULADA
     return {
         "actor": actor,
         "solicitud": solicitud,
@@ -775,10 +795,9 @@ def _contexto_detalle(
             else None
         ),
         "acciones_inmediatas": acciones_lista,
-        "mostrar_acciones_inmediatas": not (
-            observacion_aviso is not None and tiene_observacion_pendiente and puede_corregir
-        ),
-        "mensaje_espera": mensaje_espera(actor, solicitud, diagnostico_actual),
+        "mostrar_acciones_inmediatas": mostrar_acciones,
+        "mostrar_bloque_acciones": mostrar_bloque_acciones,
+        "mensaje_espera": mensaje_espera_actual,
         "pendientes_revision": pendientes_revision,
         "diagnostico": diagnostico_actual,
         "datos_configurados": datos_configurados,
@@ -792,6 +811,7 @@ def _contexto_detalle(
         and has_capability(actor, "documentos.consultar_metadatos"),
         "cobros": cobros,
         "totales_cobros": totales_cobros,
+        "puede_operar_cobros": puede_operar_cobros,
         "puede_informar_cobro": any(
             has_capability(actor, c)
             for c in ("facturacion.informar_cobro", "facturacion.registrar_cobro")
@@ -829,6 +849,8 @@ def _contexto_detalle(
         "puede_descargar": puede_descargar,
         "puede_ver_revision": has_capability(actor, "documentos.consultar_metadatos"),
         "puede_revisar_documentos": not diagnostico_actual["terminal"]
+        and has_capability(actor, "documentos.revisar"),
+        "puede_revisar_cobros": puede_operar_cobros
         and has_capability(actor, "documentos.revisar"),
         "error_observacion": error_observacion,
         "motivo_observacion": motivo_observacion,

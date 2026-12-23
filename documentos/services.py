@@ -165,7 +165,13 @@ def incorporar(
     try:
         with transaction.atomic():
             base = registrar_cabecera_gasto(destino.gasto) if destino.gasto else destino.base
-            bloquear_facturacion_abierta(base)
+            bloquear_facturacion_abierta(
+                base,
+                permitir_cerrada=(
+                    destino.ref.circuito == Circuito.FACTURACION
+                    and tipo == Documento.Tipo.COMPROBANTE_COBRO
+                ),
+            )
             # La revalidación cubre cambios de titular entre consulta y bloqueo.
             destino_visible(actor, referencia)
             anterior = None
