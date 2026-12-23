@@ -17,6 +17,7 @@
         {% if puede_presentar or puede_registrar_comprobante %}
             <div class="bandeja-acciones">
                 {% if puede_registrar_comprobante %}
+                    <a class="btn btn-secondary" href="{% url 'facturacion:eventos_lista' %}"><svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg> Eventos</a>
                     <a class="btn btn-secondary" href="{% url 'facturacion:xubio_lotes' %}"><svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg> Xubio y lotes</a>
                 {% endif %}
                 {% if puede_presentar %}
@@ -64,6 +65,9 @@
                                     <span class="fac-fila-num">#{{ solicitud.numero_visible }}</span> · <span class="fac-fila-receptor">{{ solicitud.nombre_receptor }}</span>
                                 </a>
                                 <span class="fac-fila-sub">{{ solicitud.detalle_factura|truncatechars:72 }} · <span class="fac-nowrap">CUIT {{ solicitud.cuit_receptor|cuit }}</span> · <span class="fac-nowrap">{{ solicitud.fecha_presentacion|date:"d/m/Y H:i" }}</span></span>
+                                {% if solicitud.evento_publico %}
+                                    <span class="fac-evento-tag">Evento: {{ solicitud.evento_publico.nombre }}</span>
+                                {% endif %}
                                 {% if solicitud.cierre_mes_bandeja %}
                                     <span class="fac-cierre-tag">Se aproxima el cierre de mes: completá la acción pendiente.</span>
                                 {% endif %}
@@ -119,6 +123,8 @@
         <p class="bandeja-vacio">No se encontraron solicitudes visibles con el término buscado y los filtros seleccionados.</p>
     {% elif filtro_form.cleaned_data.estado %}
         <p class="bandeja-vacio">No se encontraron solicitudes visibles con el estado seleccionado.</p>
+    {% elif tiene_filtros_activos %}
+        <p class="bandeja-vacio">No se encontraron solicitudes visibles con los filtros seleccionados.</p>
     {% elif solo_atencion and not tiene_filtros_activos %}
         <p class="bandeja-vacio">No tenés solicitudes que requieran atención en este momento.</p>
     {% elif consulta_bandeja %}

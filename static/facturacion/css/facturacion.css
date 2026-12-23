@@ -2114,6 +2114,254 @@ html:not(.js) .facturacion .fac-lote-js-only {
     }
 }
 
+/* Gestión ABM de Eventos / Congresos (#289) */
+.facturacion .fac-ev-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin: 0 0 16px;
+}
+
+.facturacion .fac-ev-header-copy {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.facturacion .fac-ev-header h1 {
+    margin: 0 0 4px;
+    color: var(--ink-strong);
+    font-size: var(--text-2xl);
+    font-weight: var(--font-bold);
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+}
+
+.facturacion .fac-ev-header-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.facturacion .fac-ev-title-link {
+    display: inline-block;
+    color: var(--ink-strong);
+    font-weight: var(--font-semibold);
+    text-decoration: none;
+}
+
+.facturacion .fac-ev-title-link:hover,
+.facturacion .fac-ev-title-link:focus-visible {
+    color: var(--brand-link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.facturacion .fac-ev-url-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.facturacion .fac-ev-url {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-primary);
+    background: var(--bg-subtle);
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.facturacion .fac-ev-state-block {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.facturacion .fac-ev-state-actions,
+.facturacion .fac-ev-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.facturacion .fac-ev-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.facturacion .fac-ev-actions-col {
+    text-align: right;
+}
+
+.facturacion .fac-ev-row-actions {
+    justify-content: flex-end;
+}
+
+.facturacion .fac-ev-form-page {
+    max-width: 960px;
+}
+
+.facturacion .fac-ev-status-card {
+    margin-bottom: 16px;
+}
+
+.facturacion .fac-ev-status-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-hairline);
+}
+
+.facturacion .fac-ev-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.facturacion .fac-ev-fieldset {
+    margin: 0 0 18px;
+    padding: 0 0 16px;
+    border: 0;
+    border-bottom: 1px solid var(--border-hairline);
+    min-width: 0;
+}
+
+.facturacion .fac-ev-fieldset:last-of-type {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.facturacion .fac-ev-legend {
+    padding: 0;
+    margin: 0 0 12px;
+    color: var(--ink-strong);
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+}
+
+.facturacion .fac-ev-span-full {
+    grid-column: 1 / -1;
+}
+
+.facturacion .fac-ev-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 12px;
+}
+
+.facturacion .fac-ev-radio-row,
+.facturacion .fac-ev-inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ctrl-h-sm);
+    margin: 0;
+    color: var(--ink-strong);
+    font-size: var(--text-sm);
+    font-weight: var(--font-normal);
+    cursor: pointer;
+}
+
+.facturacion .fac-ev-radio-row input[type="radio"],
+.facturacion .fac-ev-inline-check input[type="checkbox"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--brand-primary);
+    cursor: pointer;
+}
+
+.facturacion .fac-ev-codigo-wrap {
+    margin-top: 8px;
+    max-width: 420px;
+}
+
+.facturacion .fac-ev-check-help {
+    display: block;
+    margin-top: 2px;
+    color: var(--ink-muted);
+    font-size: var(--text-xs);
+}
+
+.facturacion .fac-ev-cat-wrap {
+    margin-top: 10px;
+}
+
+.facturacion .fac-ev-cat-table input[type="text"],
+.facturacion .fac-ev-cat-table input[type="number"] {
+    width: 100%;
+    min-width: 0;
+}
+
+.facturacion .fac-ev-cat-orden {
+    width: 96px;
+}
+
+.facturacion .fac-ev-cat-check {
+    width: 108px;
+    white-space: nowrap;
+}
+
+.facturacion .fac-ev-cat-actions {
+    margin-top: 10px;
+}
+
+.facturacion .fac-ev-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    margin-top: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--brand-soft);
+    color: var(--brand-link);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+    .facturacion .fac-ev-header-actions,
+    .facturacion .fac-ev-header-actions .btn {
+        width: 100%;
+    }
+
+    .facturacion .fac-ev-cat-orden,
+    .facturacion .fac-ev-cat-check {
+        width: 100%;
+        white-space: normal;
+    }
+
+    .facturacion .fac-ev-state-actions .btn,
+    .facturacion .fac-ev-state-actions .fd-inline-action-form,
+    .facturacion .fac-ev-quick-links .btn {
+        flex: 1 1 auto;
+    }
+
+    .facturacion .fac-ev-state-actions .fd-inline-action-form .btn {
+        width: 100%;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .facturacion .fd-chevron,
     .facturacion .btn-copy {

@@ -1,0 +1,370 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}{{ titulo }} — Facturación — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}{{ titulo }} — Facturación — Cooperadora UTN FRRe{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
+{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-subpage fac-ev-form-page">
+    {% url 'facturacion:eventos_lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a eventos" only %}
+
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="fac-page-head">
+        <h1>{{ titulo }}</h1>
+        <p class="fac-page-subtitle">Definí vigencia, acceso, valores por defecto, modalidad de importe y si el comprobante de pago será obligatorio.</p>
+    </header>
+
+    {% if es_edicion %}
+    <section class="card fac-ev-status-card" aria-labelledby="titulo-estado-evento">
+        <div class="fac-ev-status-top">
+            <div>
+                <h2 id="titulo-estado-evento" class="fd-h2">Estado y accesos del evento</h2>
+                <div class="fac-ev-url-row">
+                    <span class="fac-lote-sub">URL pública proyectada:</span>
+                    <code class="fac-ev-url fd-break">{{ evento.url_publica_proyectada }}</code>
+                    <button type="button" class="btn-copy" data-copy="{{ evento.url_publica_proyectada }}" aria-label="Copiar URL pública proyectada"><span class="btn-copy-text">Copiar</span></button>
+                </div>
+                <p class="fac-lote-sub">Ruta pública reservada para el próximo incremento; el formulario público aún no está habilitado. Solicitudes vinculadas: <strong class="font-tabular">{{ solicitudes_count }}</strong>.</p>
+            </div>
+            <div class="fac-ev-status-pills">
+                {% if evento.estado == "ACTIVO" %}
+                <span class="status-pill status-success">Activo</span>
+                {% elif evento.estado == "CERRADO" %}
+                <span class="status-pill status-neutral">Cerrado</span>
+                {% else %}
+                <span class="status-pill status-warning">Borrador</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="fac-ev-status-bar">
+            <div class="fac-ev-state-actions">
+                {% if evento.estado != "ACTIVO" %}
+                <form method="post" action="{% url 'facturacion:eventos_cambiar_estado' evento.pk %}" class="fd-inline-action-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="estado" value="ACTIVO">
+                    <input type="hidden" name="volver" value="editar">
+                    <button type="submit" class="btn btn-secondary btn-row">Activar evento</button>
+                </form>
+                {% endif %}
+                {% if evento.estado != "CERRADO" %}
+                <form method="post" action="{% url 'facturacion:eventos_cambiar_estado' evento.pk %}" class="fd-inline-action-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="estado" value="CERRADO">
+                    <input type="hidden" name="volver" value="editar">
+                    <button type="submit" class="btn btn-secondary btn-row">Cerrar evento</button>
+                </form>
+                {% endif %}
+                {% if evento.estado != "BORRADOR" %}
+                <form method="post" action="{% url 'facturacion:eventos_cambiar_estado' evento.pk %}" class="fd-inline-action-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="estado" value="BORRADOR">
+                    <input type="hidden" name="volver" value="editar">
+                    <button type="submit" class="btn btn-ghost btn-row">Pasar a borrador</button>
+                </form>
+                {% endif %}
+            </div>
+            <div class="fac-ev-quick-links">
+                <a class="btn btn-ghost btn-row" href="{% url 'facturacion:lista' %}?origen=evento&amp;evento={{ evento.pk }}">Ver solicitudes</a>
+                <a class="btn btn-ghost btn-row" href="{% url 'facturacion:xubio_lotes' %}?origen=evento&amp;evento={{ evento.pk }}">Emitir lote</a>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if errores_estado or form.errors or formset.non_form_errors or formset.errors %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de continuar</strong>
+        <ul>
+            {% for error in errores_estado %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% for error in form.non_field_errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in form %}
+                {% if field.errors %}
+                    {% if field.is_hidden %}
+                        {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+                    {% else %}
+                        <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ field.errors|join:" " }}</a></li>
+                    {% endif %}
+                {% endif %}
+            {% endfor %}
+            {% for error in formset.non_form_errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% for cat_form in formset.forms %}
+                {% for error in cat_form.non_field_errors %}
+                <li>Categoría {{ forloop.parentloop.counter }}: {{ error }}</li>
+                {% endfor %}
+                {% for field in cat_form.visible_fields %}
+                    {% if field.errors %}
+                    <li><a href="#{{ field.id_for_label }}">Categoría {{ forloop.parentloop.counter }} · {{ field.label }}: {{ field.errors|join:" " }}</a></li>
+                    {% endif %}
+                {% endfor %}
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" class="fac-form fac-ev-form" data-evento-form data-evento-edicion="{% if es_edicion %}1{% else %}0{% endif %}" novalidate>
+        {% csrf_token %}
+
+        <fieldset class="fac-ev-fieldset">
+            <legend class="fac-ev-legend">Datos generales y vigencia</legend>
+            <div class="fac-form-fields">
+                <div class="form-group">
+                    <label for="{{ form.nombre.id_for_label }}">{{ form.nombre.label }}</label>
+                    {{ form.nombre }}
+                    {% if form.nombre.errors %}
+                    <div id="{{ form.nombre.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.nombre.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.slug.id_for_label }}">{{ form.slug.label }}{% if not es_edicion %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+                    {{ form.slug }}
+                    <small>{{ form.slug.help_text }}</small>
+                    {% if form.slug.errors %}
+                    <div id="{{ form.slug.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.slug.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group fac-ev-span-full">
+                    <label for="{{ form.descripcion.id_for_label }}">{{ form.descripcion.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.descripcion }}
+                    {% if form.descripcion.errors %}
+                    <div id="{{ form.descripcion.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.descripcion.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.estado.id_for_label }}">{{ form.estado.label }}</label>
+                    {{ form.estado }}
+                    {% if form.estado.errors %}
+                    <div id="{{ form.estado.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.estado.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.fecha_inicio.id_for_label }}">{{ form.fecha_inicio.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.fecha_inicio }}
+                    {% if form.fecha_inicio.errors %}
+                    <div id="{{ form.fecha_inicio.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.fecha_inicio.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.fecha_fin.id_for_label }}">{{ form.fecha_fin.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.fecha_fin }}
+                    {% if form.fecha_fin.errors %}
+                    <div id="{{ form.fecha_fin.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.fecha_fin.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="fac-ev-fieldset">
+            <legend class="fac-ev-legend">Valores por defecto de facturación</legend>
+            <div class="fac-form-fields">
+                <div class="form-group">
+                    <label for="{{ form.centro_costo_defecto.id_for_label }}">{{ form.centro_costo_defecto.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.centro_costo_defecto }}
+                    {% if form.centro_costo_defecto.errors %}
+                    <div id="{{ form.centro_costo_defecto.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.centro_costo_defecto.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.producto_servicio_defecto.id_for_label }}">{{ form.producto_servicio_defecto.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.producto_servicio_defecto }}
+                    {% if form.producto_servicio_defecto.errors %}
+                    <div id="{{ form.producto_servicio_defecto.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.producto_servicio_defecto.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group fac-ev-span-full">
+                    <label for="{{ form.prefijo_detalle.id_for_label }}">{{ form.prefijo_detalle.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.prefijo_detalle }}
+                    <small>{{ form.prefijo_detalle.help_text }}</small>
+                    {% if form.prefijo_detalle.errors %}
+                    <div id="{{ form.prefijo_detalle.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.prefijo_detalle.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="fac-ev-fieldset">
+            <legend class="fac-ev-legend">Código de acceso</legend>
+            {% if es_edicion %}
+            <p class="fac-field-help">
+                Estado actual:
+                {% if evento.requiere_codigo_acceso %}
+                <strong>Protegido con código de acceso</strong> (el valor guardado nunca se muestra).
+                {% else %}
+                <strong>Sin código de acceso</strong>.
+                {% endif %}
+            </p>
+            <div class="fac-ev-radio-group" role="radiogroup" aria-label="Acción sobre el código de acceso">
+                {% for opcion in form.accion_codigo %}
+                <label class="fac-ev-radio-row" for="{{ opcion.id_for_label }}">
+                    {{ opcion.tag }}
+                    <span>{{ opcion.choice_label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            {% else %}
+            {{ form.accion_codigo }}
+            {% endif %}
+
+            <div class="form-group fac-ev-codigo-wrap" data-evento-codigo-input>
+                <label for="{{ form.codigo_acceso.id_for_label }}">{{ form.codigo_acceso.label }}{% if not es_edicion %} <span class="field-optional">(Opcional)</span>{% endif %}</label>
+                {{ form.codigo_acceso }}
+                <small>{{ form.codigo_acceso.help_text }}</small>
+                {% if form.codigo_acceso.errors %}
+                <div id="{{ form.codigo_acceso.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.codigo_acceso.errors|join:" " }}</div>
+                {% endif %}
+            </div>
+        </fieldset>
+
+        <fieldset class="fac-ev-fieldset">
+            <legend class="fac-ev-legend">Importe y comprobante de pago</legend>
+            <div class="fac-form-fields">
+                <div class="form-group">
+                    <label for="{{ form.modo_importe.id_for_label }}">{{ form.modo_importe.label }}</label>
+                    {{ form.modo_importe }}
+                    {% if form.modo_importe.errors %}
+                    <div id="{{ form.modo_importe.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.modo_importe.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group" data-evento-bloque-fijo>
+                    <label for="{{ form.importe_fijo.id_for_label }}">{{ form.importe_fijo.label }}</label>
+                    {{ form.importe_fijo }}
+                    <small>Formato ARS (ej.: 25.000,00). Obligatorio para activar en modo Importe fijo.</small>
+                    {% if form.importe_fijo.errors %}
+                    <div id="{{ form.importe_fijo.id_for_label }}_error" class="fac-field-error" role="alert">{{ form.importe_fijo.errors|join:" " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <p class="fac-field-help" data-evento-bloque-libre hidden>En modo Importe libre, cada participante ingresará el importe correspondiente en formato ARS.</p>
+
+            <label class="fac-conc-check-row" for="{{ form.comprobante_pago_obligatorio.id_for_label }}">
+                {{ form.comprobante_pago_obligatorio }}
+                <span>{{ form.comprobante_pago_obligatorio.label }}</span>
+            </label>
+            <small class="fac-ev-check-help">{{ form.comprobante_pago_obligatorio.help_text }}</small>
+        </fieldset>
+
+        <fieldset class="fac-ev-fieldset" data-evento-bloque-categorias>
+            <legend class="fac-ev-legend">Categorías de importe</legend>
+            <p class="fac-field-help">Aplican cuando el modo de importe es <strong>Categorías predefinidas</strong>. Para activar el evento en este modo debés mantener al menos una categoría activa. Sin JavaScript podés cargar varias filas y marcar Eliminar o destildar Activa.</p>
+            {{ formset.management_form }}
+            <div class="table-container fac-ev-cat-wrap">
+                <table class="table-dense fac-lote-table fac-ev-cat-table" aria-label="Categorías de importe del evento">
+                    <thead>
+                        <tr>
+                            <th scope="col">Categoría</th>
+                            <th scope="col">Importe (ARS)</th>
+                            <th scope="col">Orden</th>
+                            <th scope="col">Activa</th>
+                            <th scope="col">Eliminar</th>
+                        </tr>
+                    </thead>
+                    <tbody data-evento-categorias-body>
+                        {% for cat_form in formset.forms %}
+                        <tr class="fac-ev-cat-row">
+                            <td data-label="Categoría">
+                                {% for hidden in cat_form.hidden_fields %}{{ hidden }}{% endfor %}
+                                {{ cat_form.nombre }}
+                                {% if cat_form.nombre.errors %}
+                                <div id="{{ cat_form.nombre.id_for_label }}_error" class="fac-field-error" role="alert">{{ cat_form.nombre.errors|join:" " }}</div>
+                                {% endif %}
+                            </td>
+                            <td data-label="Importe (ARS)">
+                                {{ cat_form.importe }}
+                                {% if cat_form.importe.errors %}
+                                <div id="{{ cat_form.importe.id_for_label }}_error" class="fac-field-error" role="alert">{{ cat_form.importe.errors|join:" " }}</div>
+                                {% endif %}
+                            </td>
+                            <td data-label="Orden" class="fac-ev-cat-orden">
+                                {{ cat_form.orden }}
+                                {% if cat_form.orden.errors %}
+                                <div id="{{ cat_form.orden.id_for_label }}_error" class="fac-field-error" role="alert">{{ cat_form.orden.errors|join:" " }}</div>
+                                {% endif %}
+                            </td>
+                            <td data-label="Activa" class="fac-ev-cat-check">
+                                <label class="fac-ev-inline-check" for="{{ cat_form.activa.id_for_label }}">
+                                    {{ cat_form.activa }}
+                                    <span>Activa</span>
+                                </label>
+                            </td>
+                            <td data-label="Eliminar" class="fac-ev-cat-check">
+                                {% if cat_form.DELETE %}
+                                <label class="fac-ev-inline-check" for="{{ cat_form.DELETE.id_for_label }}">
+                                    {{ cat_form.DELETE }}
+                                    <span>Eliminar</span>
+                                </label>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <template id="evento-categoria-empty-template">
+                <tr class="fac-ev-cat-row">
+                    <td data-label="Categoría">
+                        {% for hidden in formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+                        {{ formset.empty_form.nombre }}
+                    </td>
+                    <td data-label="Importe (ARS)">
+                        {{ formset.empty_form.importe }}
+                    </td>
+                    <td data-label="Orden" class="fac-ev-cat-orden">
+                        {{ formset.empty_form.orden }}
+                    </td>
+                    <td data-label="Activa" class="fac-ev-cat-check">
+                        <label class="fac-ev-inline-check" for="{{ formset.empty_form.activa.id_for_label }}">
+                            {{ formset.empty_form.activa }}
+                            <span>Activa</span>
+                        </label>
+                    </td>
+                    <td data-label="Eliminar" class="fac-ev-cat-check">
+                        {% if formset.empty_form.DELETE %}
+                        <label class="fac-ev-inline-check" for="{{ formset.empty_form.DELETE.id_for_label }}">
+                            {{ formset.empty_form.DELETE }}
+                            <span>Eliminar</span>
+                        </label>
+                        {% endif %}
+                    </td>
+                </tr>
+            </template>
+            <div class="fac-ev-cat-actions">
+                <button type="button" class="btn btn-secondary btn-row" data-evento-agregar-categoria hidden>
+                    <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    Agregar categoría
+                </button>
+            </div>
+        </fieldset>
+
+        <div class="fac-form-actions">
+            <button type="submit" class="btn btn-primary">{% if es_edicion %}Guardar cambios{% else %}Crear evento{% endif %}</button>
+            <a class="btn btn-ghost" href="{% url 'facturacion:eventos_lista' %}">Cancelar</a>
+        </div>
+    </form>
+</div>
+<script src="{% static 'facturacion/js/eventos_form.js' %}" defer></script>
+<script src="{% static 'js/copiar_portapapeles.js' %}" defer></script>
+{% if errores_estado or form.errors or formset.non_form_errors or formset.errors %}
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endif %}
+{% endblock %}

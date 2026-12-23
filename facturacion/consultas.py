@@ -48,6 +48,14 @@ def filtrar_solicitudes(consulta, form, *, por_circuito=False):
                 numero = Q(_numero_solicitante=int(digitos))
             criterio = numero if texto.startswith("#") else (numero | Q(cuit_receptor=digitos))
         consulta = consulta.filter(criterio)
+    origen = form.cleaned_data.get("origen")
+    if origen == "habitual":
+        consulta = consulta.filter(evento_publico__isnull=True)
+    elif origen == "evento":
+        consulta = consulta.filter(evento_publico__isnull=False)
+    evento = form.cleaned_data.get("evento")
+    if evento is not None:
+        consulta = consulta.filter(evento_publico=evento)
     estado = form.cleaned_data["estado"]
     if not estado:
         return consulta

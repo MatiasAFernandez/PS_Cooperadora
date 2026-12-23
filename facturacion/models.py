@@ -15,6 +15,12 @@ from comunes.templatetags.formato_ars import ars
 from .choices import MEDIOS_PAGO_EFECTIVOS, CondicionIVA, ModalidadCobro, ProductoServicio
 from .models_cierre import ActualizacionRespaldo  # noqa: F401
 from .models_cobros import CobroExterno, RectificacionCobro, VerificacionCobro  # noqa: F401
+from .models_eventos import (  # noqa: F401
+    CategoriaImporteEvento,
+    EstadoEventoPublico,
+    EventoPublicoFacturacion,
+    ModoImporteEvento,
+)
 from .models_historicos import RegistroFacturacionHistorica as RegistroFacturacionHistorica
 from .models_lotes_xubio import (  # noqa: F401
     EstadoItemLoteXubio,
@@ -120,6 +126,13 @@ class SolicitudFacturacion(models.Model):
     )
     documento_comprobante_inicial = models.ForeignKey(
         "documentos.Documento", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    evento_publico = models.ForeignKey(
+        EventoPublicoFacturacion,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="solicitudes",
     )
     observacion_vigente = models.TextField(blank=True)
 

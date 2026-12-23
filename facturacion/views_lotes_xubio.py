@@ -54,6 +54,7 @@ from .models import (
     EstadoItemLoteXubio,
     EstadoLoteXubio,
     EstadoSolicitudFacturacion,
+    EventoPublicoFacturacion,
     ItemLoteExportacionXubio,
     LoteExportacionXubio,
     ModoLoteXubio,
@@ -131,6 +132,8 @@ def _leer_filtros_cola(data) -> dict[str, Any]:
         "producto_servicio": (data.get("producto_servicio") or "").strip(),
         "modalidad_cobro": (data.get("modalidad_cobro") or "").strip(),
         "condicion_iva": (data.get("condicion_iva") or "").strip(),
+        "origen": (data.get("origen") or "").strip(),
+        "evento": (data.get("evento") or "").strip(),
         "solo_cobro_confirmado": consentimiento_explicito(data.get("solo_cobro_confirmado")),
     }
 
@@ -401,6 +404,8 @@ def _contexto_preparar_lotes(
             "producto_servicio",
             "modalidad_cobro",
             "condicion_iva",
+            "origen",
+            "evento",
             "solo_cobro_confirmado",
         )
     )
@@ -443,6 +448,8 @@ def _contexto_preparar_lotes(
         "opciones_producto": ProductoServicio.choices,
         "opciones_modalidad": ModalidadCobro.choices,
         "opciones_condicion_iva": CondicionIVA.choices,
+        "opciones_origen": (("habitual", "Habituales"), ("evento", "De evento")),
+        "opciones_eventos": list(EventoPublicoFacturacion.objects.order_by("nombre", "pk")),
         "opciones_modo_iva": MODOS_IVA_CHOICES,
         "parametros": params_activos,
         "resumen_parametros_lote": resumen_parametros_fiscales_linea(params_activos),

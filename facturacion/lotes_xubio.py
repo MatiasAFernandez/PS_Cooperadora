@@ -26,6 +26,7 @@ from .models import (
     EstadoItemLoteXubio,
     EstadoLoteXubio,
     EstadoSolicitudFacturacion,
+    EventoPublicoFacturacion,
     ItemLoteExportacionXubio,
     LoteExportacionXubio,
     ModoLoteXubio,
@@ -497,6 +498,31 @@ def solicitudes_aptas_exportacion(
     condicion_iva = str(filtros.get("condicion_iva") or "").strip()
     if condicion_iva:
         consulta = consulta.filter(condicion_iva=condicion_iva)
+
+    origen = str(filtros.get("origen") or "").strip().lower()
+    if origen == "habitual":
+        consulta = consulta.filter(evento_publico__isnull=True)
+    elif origen == "evento":
+        consulta = consulta.filter(evento_publico__isnull=False)
+    elif origen:
+        raise ValidationError({"origen": "Seleccioná un origen válido."})
+
+    evento_raw = filtros.get("evento")
+    if isinstance(evento_raw, EventoPublicoFacturacion):
+        consulta = consulta.filter(evento_publico=evento_raw)
+    elif evento_raw not in (None, ""):
+        if isinstance(evento_raw, bool):
+            raise ValidationError({"evento": "Seleccioná un evento válido."})
+        if isinstance(evento_raw, int):
+            evento_id = evento_raw
+        else:
+            texto_ev = str(evento_raw).strip()
+            if not texto_ev.isascii() or not texto_ev.isdigit():
+                raise ValidationError({"evento": "Seleccioná un evento válido."})
+            evento_id = int(texto_ev)
+        if evento_id < 1:
+            raise ValidationError({"evento": "Seleccioná un evento válido."})
+        consulta = consulta.filter(evento_publico_id=evento_id)
 
     if consentimiento_explicito(filtros.get("solo_cobro_confirmado")):
         consulta = consulta.filter(tiene_cobro_confirmado=True)

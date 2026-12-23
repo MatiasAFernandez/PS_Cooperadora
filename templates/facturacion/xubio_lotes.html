@@ -58,6 +58,12 @@
             {% if errores_campos.fecha_hasta %}
             <li><a href="#id_filtro_fecha_hasta">Fecha hasta: {{ errores_campos.fecha_hasta|join:" " }}</a></li>
             {% endif %}
+            {% if errores_campos.origen %}
+            <li><a href="#id_filtro_origen">Origen: {{ errores_campos.origen|join:" " }}</a></li>
+            {% endif %}
+            {% if errores_campos.evento %}
+            <li><a href="#id_filtro_evento">Evento: {{ errores_campos.evento|join:" " }}</a></li>
+            {% endif %}
             {% if errores_campos.etiqueta %}
             <li><a href="#id_etiqueta">Etiqueta del lote: {{ errores_campos.etiqueta|join:" " }}</a></li>
             {% endif %}
@@ -419,6 +425,24 @@
                         {% endfor %}
                     </select>
                 </div>
+                <div class="form-group">
+                    <label for="id_filtro_origen">Origen <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_origen" name="origen"{% if errores_campos.origen %} aria-invalid="true"{% endif %}>
+                        <option value="">Todos los orígenes</option>
+                        {% for val, etq in opciones_origen %}
+                        <option value="{{ val }}"{% if filtros.origen == val %} selected{% endif %}>{{ etq }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="id_filtro_evento">Evento <span class="field-optional">(Opcional)</span></label>
+                    <select id="id_filtro_evento" name="evento"{% if errores_campos.evento %} aria-invalid="true"{% endif %}>
+                        <option value="">Todos los eventos</option>
+                        {% for ev in opciones_eventos %}
+                        <option value="{{ ev.pk }}"{% if filtros.evento == ev.pk|stringformat:'s' %} selected{% endif %}>{{ ev.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
             <div class="fac-lote-filtros-bar">
                 <label class="fac-lote-check-inline" for="id_filtro_cobro">
@@ -483,6 +507,9 @@
                                     <a class="fac-lote-link-sm" href="{% url 'facturacion:detalle' sol.pk %}">Ver detalle</a>
                                 </span>
                                 <span class="fac-lote-sub fd-break">{{ sol.detalle_factura|truncatechars:84 }}</span>
+                                {% if sol.evento_publico %}
+                                <span class="fac-ev-badge-pill">Evento: {{ sol.evento_publico.nombre }}</span>
+                                {% endif %}
                             </td>
                             <td data-label="Condición IVA y envío">
                                 <span>{{ sol.get_condicion_iva_display }}</span>

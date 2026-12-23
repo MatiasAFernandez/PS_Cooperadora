@@ -16,7 +16,7 @@ from .choices import (
     ModalidadCobro,
     ProductoServicio,
 )
-from .models import ConfiguracionMoraFacturacion
+from .models import ConfiguracionMoraFacturacion, EventoPublicoFacturacion
 from .validation import validar_cuit
 
 
@@ -195,6 +195,26 @@ class FiltroFacturacionForm(FiltroFechaForm):
         ),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, incluir_eventos=False, **kwargs):
         super().__init__(*args, **kwargs)
-        self.order_fields(["q", "estado", "periodo", "dia", "mes", "anio"])
+        if incluir_eventos:
+            self.fields["origen"] = forms.ChoiceField(
+                label="Origen",
+                required=False,
+                choices=[
+                    ("", "Todos los orígenes"),
+                    ("habitual", "Habituales"),
+                    ("evento", "De evento"),
+                ],
+            )
+            self.fields["evento"] = forms.ModelChoiceField(
+                label="Evento",
+                required=False,
+                queryset=EventoPublicoFacturacion.objects.order_by("nombre", "pk"),
+                empty_label="Todos los eventos",
+            )
+            self.order_fields(
+                ["q", "estado", "origen", "evento", "periodo", "dia", "mes", "anio"]
+            )
+        else:
+            self.order_fields(["q", "estado", "periodo", "dia", "mes", "anio"])
