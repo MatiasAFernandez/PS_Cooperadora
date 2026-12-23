@@ -4,7 +4,7 @@
     </div>
 
     {% if diagnostico.terminal %}
-    <div class="message message-info" role="status">La resolución es definitiva. Podés consultarla en el historial.</div>
+    <div class="message message-info" role="status">La resolución es definitiva. Podés consultarla en el historial.{% if solicitud.estado == "CERRADA" %} Podés registrar y verificar cobros posteriores sin reabrir el trámite.{% endif %}</div>
     {% else %}
     <div class="fd-res-block">
         <h3 class="fd-h3">Para cerrar</h3>
@@ -19,6 +19,9 @@
         {% endif %}
         {% else %}
         <p class="fd-res-ready"><span class="status-pill status-success">Sin pendientes para el cierre normal</span></p>
+        {% if diagnostico.advertencia_cierre %}
+        <div class="message message-warning fd-mb-sm" role="status">{{ diagnostico.advertencia_cierre }}</div>
+        {% endif %}
         {% if puede_cerrar %}
         <details class="fd-details">
             <summary>
@@ -29,7 +32,7 @@
                 </span>
             </summary>
             <div class="fd-details-body">
-                <p class="fd-sub fd-mb-sm">El cierre es definitivo y conserva el historial y los respaldos.</p>
+                <p class="fd-sub fd-mb-sm">El cierre es definitivo y conserva el historial y los respaldos.{% if diagnostico.cierre_con_saldo_pendiente %} Los cobros posteriores podrán registrarse y verificarse sin reabrir el trámite.{% endif %}</p>
                 <form method="post" action="{% url 'facturacion:resolver' solicitud.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="revision" value="{{ diagnostico.revision }}">

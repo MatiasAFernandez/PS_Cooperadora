@@ -23,7 +23,7 @@ from .permissions import ObjetoNoVisibleError
 from .seguimiento import (
     actualizar_respaldo,
     diagnostico,
-    exigir_abierta,
+    exigir_no_anulada,
     importes_cobro,
     puede_actualizar_respaldo,
     respaldo_actual,
@@ -107,7 +107,7 @@ class RegistrarCobroView(FacturacionView):
 class ModificarCobroView(FacturacionView):
     def contexto(self, request, numero, cobro_id):
         solicitud = self.objeto(numero)
-        exigir_abierta(solicitud)
+        exigir_no_anulada(solicitud)
         cobro = solicitud.cobros.filter(pk=cobro_id).first()
         if cobro is None:
             raise ObjetoNoVisibleError

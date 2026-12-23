@@ -270,7 +270,9 @@ def test_http_corrige_factura_y_nota_preservando_historial_y_cobro(
     estado = diagnostico(solicitud)
     assert estado["neto"] == Decimal("110.25")
     assert estado["confirmado"] == ingreso.importe
-    assert "El total confirmado debe cubrir al menos el neto." in estado["faltas_cierre"]
+    assert estado["restante"] == Decimal("10.00")
+    assert estado["cierre_con_saldo_pendiente"] is True
+    assert any("Factura A 00001-00000009" in m for m in estado["faltas_cierre"])
     detalle = cliente.get(reverse("facturacion:detalle", args=[solicitud.pk]))
     assert "Vinculada a Factura A 00001-00000009" in detalle.content.decode()
     assert "Comprobante externo corregido" in detalle.content.decode()

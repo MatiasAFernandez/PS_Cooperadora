@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 
 from comunes.models import TramiteBase
+from comunes.templatetags.formato_ars import ars
 from documentos.acceso import documentos_visibles
 from documentos.models import Documento, RevisionDocumento
 from documentos.operaciones import operacion_documental
@@ -66,6 +67,11 @@ def estado_visible(solicitud):
 def exigir_abierta(solicitud):
     if solicitud.estado in TERMINALES:
         raise PermissionDenied("El trámite es terminal y sólo admite consulta.")
+
+
+def exigir_no_anulada(solicitud):
+    if solicitud.estado == "ANULADA":
+        raise PermissionDenied("El trámite fue anulado y sólo admite consulta.")
 
 
 def motivo_valido(motivo, *, obligatorio=True):
@@ -316,8 +322,6 @@ def diagnostico(solicitud):
         faltas_cierre["Falta registrar la factura."] = "#comprobantes-externos"
     if neto <= 0:
         faltas_cierre["El cierre normal exige neto positivo."] = "#comprobantes-externos"
-    if confirmado < neto:
-        faltas_cierre["El total confirmado debe cubrir al menos el neto."] = "#cobros-externos"
     if solicitud.estado == "OBSERVADA":
         mensaje = "La observación de la solicitud sigue pendiente de corrección."
         faltas_cierre[mensaje] = "#observacion-solicitud"
@@ -405,6 +409,14 @@ def diagnostico(solicitud):
             if neto >= 0 and confirmado >= neto
             else "FACTURADA_PENDIENTE_COBRO"
         )
+    cierre_con_saldo_pendiente = bool(factura and neto > 0 and importes["restante"] > 0)
+    advertencia_cierre = (
+        f"Saldo pendiente de cobro de {ars(importes['restante'])}. "
+        "Podés cerrar el trámite igualmente y registrar o verificar cobros posteriores "
+        "sin reabrirlo."
+        if cierre_con_saldo_pendiente
+        else ""
+    )
     return dict(
         **importes,
         diferencia=neto - confirmado,
@@ -413,6 +425,8 @@ def diagnostico(solicitud):
         faltas_cierre=list(faltas_cierre),
         faltas_anulacion=list(faltas_anulacion),
         destinos_pendientes=faltas_cierre | faltas_anulacion,
+        cierre_con_saldo_pendiente=cierre_con_saldo_pendiente,
+        advertencia_cierre=advertencia_cierre,
         revision=revision,
         terminal=solicitud.estado in TERMINALES,
         documentos=documentos,
@@ -438,7 +452,7 @@ def diagnostico_visible(actor, solicitud):
     return resultado
 
 
-def _bloquear(actor, numero, capacidad):
+def _bloquear_tramite(actor, numero, capacidad):
     if not filtrar_solicitudes_visibles(actor).filter(pk=numero).exists():
         raise ObjetoNoVisibleError
     if not has_capability(actor, capacidad):
@@ -448,7 +462,11 @@ def _bloquear(actor, numero, capacidad):
     base = TramiteBase.objects.select_for_update().get(
         circuito="FACTURACION", numero_publico=numero
     )
-    solicitud = SolicitudFacturacion.objects.select_for_update().get(tramite_base=base)
+    return SolicitudFacturacion.objects.select_for_update().get(tramite_base=base)
+
+
+def _bloquear(actor, numero, capacidad):
+    solicitud = _bloquear_tramite(actor, numero, capacidad)
     if solicitud.estado in TERMINALES:
         raise ConflictoConcurrenciaError("El trámite ya tiene una resolución definitiva.")
     return solicitud
@@ -480,13 +498,15 @@ def actualizar_respaldo(
     *, actor, numero, clase, objeto_id, nuevo_id=None, archivo=None, motivo, revision_esperada
 ):
     with operacion_documental() as escrituras:
-        solicitud = _bloquear(actor, numero, "facturacion.actualizar_respaldo")
-        if not has_capability(actor, "documentos.consultar_metadatos"):
-            raise PermissionDenied("Se requiere permiso de metadatos.")
-        if revision_esperada != diagnostico(solicitud)["revision"]:
-            raise ConflictoConcurrenciaError("El trámite cambió. Recargá el detalle.")
+        solicitud = _bloquear_tramite(actor, numero, "facturacion.actualizar_respaldo")
         if clase not in {"comprobante", "cobro"}:
             raise ValidationError("Tipo de registro inválido.")
+        if clase == "cobro":
+            exigir_no_anulada(solicitud)
+        else:
+            exigir_abierta(solicitud)
+        if revision_esperada != diagnostico(solicitud)["revision"]:
+            raise ConflictoConcurrenciaError("El trámite cambió. Recargá el detalle.")
         objeto = (
             (solicitud.comprobantes if clase == "comprobante" else solicitud.cobros)
             .filter(pk=objeto_id)

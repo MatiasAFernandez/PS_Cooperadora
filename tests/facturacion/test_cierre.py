@@ -149,16 +149,14 @@ def test_cierre_completo_historial_y_terminal_solo_consulta(escenario, solicitud
     with pytest.raises(PermissionDenied):
         factura(escenario, solicitud, tipo="NOTA_CREDITO", numero="2", importe="1.00")
     with pytest.raises(PermissionDenied):
-        cobro(escenario, solicitud, operacion="OTRA")
-    with pytest.raises(PermissionDenied):
-        aceptar(escenario, c.documento)
+        aceptar(escenario, f.documento)
     with pytest.raises(PermissionDenied):
         incorporar(
             actor=operador(escenario),
             referencia=f"facturacion:{solicitud.pk}",
             archivo=pdf(),
-            tipo="COMPROBANTE_COBRO",
-            procedencia="EXTERNO_BANCO",
+            tipo="FACTURA_EMITIDA_XUBIO",
+            procedencia="EXTERNO_XUBIO",
         )
     with pytest.raises(PermissionDenied):
         observar_solicitud_facturacion(
@@ -173,7 +171,7 @@ def test_cierre_completo_historial_y_terminal_solo_consulta(escenario, solicitud
     assert "Cerrada" in contenido and "CIERRE" in contenido
     assert 'id="titulo-acciones"' not in contenido
     assert 'id="titulo-motivo-anulacion"' not in contenido
-    assert "Informar cobro o anticipo" not in contenido
+    assert "Informar cobro o anticipo" in contenido
     assert "Registrar factura o nota externa" not in contenido
     respuesta = cliente.get(reverse("documentos:archivo", args=[f.documento_id]))
     assert respuesta.status_code == 200
@@ -181,16 +179,13 @@ def test_cierre_completo_historial_y_terminal_solo_consulta(escenario, solicitud
     assert ComprobanteExterno.objects.count() == CobroExterno.objects.count() == 1
 
 
-@pytest.mark.parametrize(
-    "caso", ["sin_factura", "faltante", "pendiente", "pdf", "observada"]
-)
+@pytest.mark.parametrize("caso", ["sin_factura", "pendiente", "pdf", "observada"])
 def test_cierre_con_pendientes_no_modifica_hechos(escenario, solicitud, caso):
     if caso != "sin_factura":
         f = factura(escenario, solicitud)
         if caso != "pdf":
             aceptar(escenario, f.documento)
-    importe = "99.25" if caso == "faltante" else "100.25"
-    c = cobro(escenario, solicitud, importe=importe, confirmar=caso != "pendiente")
+    c = cobro(escenario, solicitud, importe="100.25", confirmar=caso != "pendiente")
     if caso == "pendiente":
         aceptar(escenario, c.documento)
     if caso == "observada":
@@ -402,15 +397,11 @@ def test_rectificar_confirma_trazabilidad_y_recalcula_cierre(escenario, solicitu
     assert not list(cliente.get(lista, {"estado": "COBRADA_EN_REVISION"}).context["pagina"])
     cierre = reverse("facturacion:resolver", args=[solicitud.pk])
     assert cliente.post(cierre, {"accion": "cerrar", "revision": revision}).status_code == 409
-    with pytest.raises(IntegrityError, match="Resolucion con pendientes"), transaction.atomic():
-        type(solicitud).objects.filter(pk=solicitud.pk).update(
-            estado="CERRADA", version_concurrencia=2
-        )
     with pytest.raises(IntegrityError, match="Rectificacion inmutable"), transaction.atomic():
         RectificacionCobro.objects.filter(pk=rectificacion.pk).update(motivo="Modificar")
     html = cliente.get(reverse("facturacion:detalle", args=[solicitud.pk])).content.decode()
     assert "Ingreso rectificado" in html and "Ingreso verificado" in html
-    assert 'href="#cobros-externos">El total confirmado debe cubrir' in html
+    assert "Saldo pendiente de cobro" in html
     assert 'id="cobros-externos"' in html
 
 
@@ -478,11 +469,11 @@ def test_reversa_terminal_bloqueada_y_sql_terminal_inmutable(escenario, solicitu
         )
 
 
-@pytest.mark.parametrize("operacion", ["nota", "cobro", "revision"])
+@pytest.mark.parametrize("operacion", ["nota", "revision_factura", "cobro", "revision"])
 def test_resolucion_serializada_con_operaciones_documentales_y_financieras(
     escenario, solicitud, operacion
 ):
-    _, c = preparado(escenario, solicitud)
+    f, c = preparado(escenario, solicitud)
     revision = diagnostico(solicitud)["revision"]
     barrera = Barrier(2)
 
@@ -507,6 +498,14 @@ def test_resolucion_serializada_con_operaciones_documentales_y_financieras(
             barrera.wait(timeout=10)
             if operacion == "nota":
                 factura(escenario, solicitud, tipo="NOTA_CREDITO", numero="2", importe="1.00")
+            elif operacion == "revision_factura":
+                revisar(
+                    actor=operador(escenario),
+                    documento_id=f.documento_id,
+                    resultado="OBSERVADO",
+                    motivo="Revisión factura concurrente",
+                    revision_esperada=f.documento.revisiones.last().pk,
+                )
             elif operacion == "cobro":
                 cobro(
                     escenario, solicitud, importe="1.00", operacion="CONCURRENTE", confirmar=False
@@ -528,7 +527,12 @@ def test_resolucion_serializada_con_operaciones_documentales_y_financieras(
     with ThreadPoolExecutor(max_workers=2) as pool:
         a, b = pool.submit(cierre), pool.submit(mutacion)
         resultado = (a.result(timeout=15), b.result(timeout=15))
-    assert resultado in {("cerrado", "bloqueado"), ("obsoleto", "mutado")}
+    esperados = (
+        {("cerrado", "bloqueado"), ("obsoleto", "mutado")}
+        if operacion in {"nota", "revision_factura"}
+        else {("cerrado", "mutado"), ("obsoleto", "mutado")}
+    )
+    assert resultado in esperados
     solicitud.refresh_from_db()
     assert solicitud.eventos.filter(tipo_evento="CIERRE").count() == (solicitud.estado == "CERRADA")
 

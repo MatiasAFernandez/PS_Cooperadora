@@ -83,7 +83,7 @@
     <div class="fd-layout">
         <div class="fd-main">
 
-            {% if mostrar_acciones_inmediatas and not diagnostico.terminal and solicitud.estado != "ANULADA" %}
+            {% if mostrar_bloque_acciones %}
             <section class="card" aria-labelledby="titulo-acciones">
                 <div class="fd-card-head">
                     <h2 id="titulo-acciones" class="fd-h2">Acciones inmediatas</h2>
@@ -140,7 +140,7 @@
                                     <span>{{ documento.get_tipo_display }} — <strong>{{ documento.nombre_original }}</strong> (v{{ documento.version }})</span>
                                     <span class="fd-doc-meta">
                                         {% include "facturacion/estado.html" with estado=documento.resultado_revision|default:"PENDIENTE" only %}
-                                        <a href="{% url 'documentos:revision' documento.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">{% if puede_revisar_documentos and not documento.resultado_revision %}Abrir revisión{% else %}Ver revisión{% endif %}</a>
+                                        <a href="{% url 'documentos:revision' documento.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">{% if puede_revisar_documentos and not documento.resultado_revision or puede_revisar_cobros and documento.tipo == "COMPROBANTE_COBRO" and not documento.resultado_revision %}Abrir revisión{% else %}Ver revisión{% endif %}</a>
                                     </span>
                                 </li>
                                 {% empty %}

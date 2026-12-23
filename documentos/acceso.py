@@ -19,14 +19,20 @@ class DocumentoNoVisible(LookupError):
     """Error uniforme para objetos inexistentes o ajenos (HTTP 404)."""
 
 
-def bloquear_facturacion_abierta(base):
+def bloquear_facturacion_abierta(base, *, permitir_cerrada=False):
     """Orden común con resolución y cierre: cabecera/solicitud antes de raíz documental."""
     from django.core.exceptions import PermissionDenied
 
     if base.circuito == Circuito.FACTURACION:
         bloqueada = TramiteBase.objects.select_for_update().get(pk=base.pk)
-        if bloqueada.solicitud_facturacion.estado in {"CERRADA", "ANULADA"}:
-            raise PermissionDenied("El trámite es terminal y sólo admite consulta.")
+        bloqueados = {"ANULADA"} if permitir_cerrada else {"CERRADA", "ANULADA"}
+        if bloqueada.solicitud_facturacion.estado in bloqueados:
+            mensaje = (
+                "El trámite fue anulado y sólo admite consulta."
+                if permitir_cerrada
+                else "El trámite es terminal y sólo admite consulta."
+            )
+            raise PermissionDenied(mensaje)
     elif base.circuito == Circuito.GASTO:
         gasto = SolicitudGasto.objects.select_for_update().filter(pk=base.numero_publico).first()
         if gasto is not None and (

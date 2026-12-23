@@ -10,6 +10,7 @@ from .seguimiento import (
     diagnostico,
     diagnostico_visible,
     exigir_abierta,
+    exigir_no_anulada,
     puede_actualizar_respaldo,
     resolver_tramite,
     respaldo_actual,
@@ -84,15 +85,17 @@ class ResolverTramiteView(FacturacionView):
 
 class ActualizarRespaldoView(FacturacionView):
     def contexto(self, request, numero, clase, objeto_id):
+        from django.http import Http404
+
         solicitud = self.objeto(numero)
-        exigir_abierta(solicitud)
+        if clase not in {"comprobante", "cobro"}:
+            raise Http404
+        if clase == "cobro":
+            exigir_no_anulada(solicitud)
+        else:
+            exigir_abierta(solicitud)
         if not puede_actualizar_respaldo(self.actor):
             raise PermissionDenied
-        if clase not in {"comprobante", "cobro"}:
-            from django.http import Http404
-
-            raise Http404
-        from django.http import Http404
 
         objeto = (
             (solicitud.comprobantes if clase == "comprobante" else solicitud.cobros)

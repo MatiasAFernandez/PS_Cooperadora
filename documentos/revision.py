@@ -56,7 +56,13 @@ def revisar(*, actor, documento_id, resultado, motivo, revision_esperada):
         raise ValidationError("Recargá la página para obtener una revisión válida.")
     with transaction.atomic():
         # Facturación se serializa con cierre antes de tomar la raíz; gastos conserva su orden.
-        bloquear_facturacion_abierta(documento.tramite_base)
+        bloquear_facturacion_abierta(
+            documento.tramite_base,
+            permitir_cerrada=(
+                documento.tramite_base.circuito == Circuito.FACTURACION
+                and documento.tipo == Documento.Tipo.COMPROBANTE_COBRO
+            ),
+        )
         bloquear_serie(documento)
         if not documentos_visibles(actor).filter(pk=documento.pk).exists():
             from .acceso import DocumentoNoVisible
