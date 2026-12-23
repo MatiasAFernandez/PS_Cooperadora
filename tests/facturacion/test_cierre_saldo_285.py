@@ -715,10 +715,11 @@ def test_atencion_y_bandeja_muestran_pendiente_post_cierre_y_limpian_al_verifica
 
 def test_migracion_0033_reversa_a_0032_y_reaplicacion(escenario, datos):
     _preparar_grupos_operador(escenario)
+    s_32, _ = _solicitud_facturada(escenario, datos, importe_factura="100.25")
     executor = MigrationExecutor(connection)
     finales = executor.loader.graph.leaf_nodes()
     try:
-        # 1) Bajar de 0033 a 0032.
+        # 1) Bajar hasta 0032 (desaplicando 0034 y 0033).
         executor.migrate([("facturacion", "0032_cobro_automatico_declaracion")])
         with connection.cursor() as cur:
             cur.execute(
@@ -736,13 +737,15 @@ def test_migracion_0033_reversa_a_0032_y_reaplicacion(escenario, datos):
             assert "AND documento_id IS NOT NULL" in def_res
 
         # En 0032, cerrar con saldo pendiente vuelve a estar bloqueado en SQL.
-        s_32, _ = _solicitud_facturada(escenario, datos, importe_factura="100.25")
         with pytest.raises(IntegrityError, match="Resolucion con pendientes"), transaction.atomic():
-            SolicitudFacturacion.objects.filter(pk=s_32.pk).update(
-                estado="CERRADA", version_concurrencia=2
-            )
+            with connection.cursor() as cur:
+                cur.execute(
+                    "UPDATE facturacion_solicitudfacturacion "
+                    "SET estado = 'CERRADA', version_concurrencia = 2 WHERE id = %s",
+                    [s_32.pk],
+                )
 
-        # 2) Volver a aplicar 0033.
+        # 2) Volver a aplicar hasta finales (0033 y 0034).
         MigrationExecutor(connection).migrate(finales)
         with connection.cursor() as cur:
             cur.execute(

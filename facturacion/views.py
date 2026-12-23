@@ -220,7 +220,19 @@ def _version_visible(datos):
 
 
 _CLAVES_BANDEJA_FACTURACION = frozenset(
-    {"atencion", "q", "estado", "periodo", "dia", "mes", "anio", "page", "pagina"}
+    {
+        "atencion",
+        "q",
+        "estado",
+        "origen",
+        "evento",
+        "periodo",
+        "dia",
+        "mes",
+        "anio",
+        "page",
+        "pagina",
+    }
 )
 
 
@@ -298,7 +310,7 @@ def _construir_query_bandeja(
     limpios = QueryDict(mutable=True)
     if incluir_atencion:
         limpios["atencion"] = "1"
-    for campo in ("q", "estado", "periodo", "dia", "mes", "anio"):
+    for campo in ("q", "estado", "origen", "evento", "periodo", "dia", "mes", "anio"):
         if campo in excluidos:
             continue
         valor = parametros.get(campo, "")
@@ -335,7 +347,7 @@ class ListaSolicitudesView(FacturacionView):
         ofrece_atencion = puede_tener_atencion(self.actor)
         solo_atencion = request.GET.get("atencion") == "1"
 
-        filtro = FiltroFacturacionForm(request.GET)
+        filtro = FiltroFacturacionForm(request.GET, incluir_eventos=por_circuito)
         visibles = filtrar_solicitudes_visibles(self.actor)
         consulta = filtrar_solicitudes(visibles, filtro, por_circuito=por_circuito)
 
@@ -380,10 +392,16 @@ class ListaSolicitudesView(FacturacionView):
         parametros = request.GET.copy()
         parametros.pop("page", None)
         parametros.pop("pagina", None)
+        if not por_circuito:
+            parametros.pop("origen", None)
+            parametros.pop("evento", None)
 
         campos_con_error = set(filtro.errors.keys())
         if campos_con_error & {"periodo", "dia", "mes", "anio"}:
             campos_con_error |= {"periodo", "dia", "mes", "anio"}
+        campos_excluidos_tabs = set(campos_con_error)
+        if not por_circuito:
+            campos_excluidos_tabs |= {"origen", "evento"}
 
         estados_compatibles_atencion = (
             {"PRESENTADA", "FACTURADA_PENDIENTE_COBRO", "COBRADA_EN_REVISION", "CERRADA"}
@@ -398,18 +416,21 @@ class ListaSolicitudesView(FacturacionView):
         )
 
         base_url = reverse("facturacion:lista")
-        query_criterios = _construir_query_bandeja(parametros)
+        query_criterios = _construir_query_bandeja(
+            parametros,
+            campos_excluidos=set() if por_circuito else {"origen", "evento"},
+        )
         tiene_filtros_activos = bool(query_criterios) or bool(filtro.errors)
         limpiar_filtros_url = f"{base_url}?atencion=1" if solo_atencion else base_url
 
         query_tab_todas = _construir_query_bandeja(
-            parametros, campos_excluidos=campos_con_error
+            parametros, campos_excluidos=campos_excluidos_tabs
         )
         query_tab_atencion = _construir_query_bandeja(
             parametros,
             incluir_atencion=True,
             estados_compatibles=estados_compatibles_atencion,
-            campos_excluidos=campos_con_error,
+            campos_excluidos=campos_excluidos_tabs,
         )
         url_tab_todas = (
             f"{base_url}?{query_tab_todas.urlencode()}" if query_tab_todas else base_url

@@ -13,7 +13,9 @@ class ObjetoNoVisibleError(LookupError):
 
 
 def filtrar_solicitudes_visibles(actor):
-    qs = SolicitudFacturacion.objects.operativas().select_related("tramite_base")
+    qs = SolicitudFacturacion.objects.operativas().select_related(
+        "tramite_base", "evento_publico"
+    )
     if has_capability(actor, "facturacion.consultar_todas"):
         return qs.annotate(numero_visible=F("pk"))
     if has_capability(actor, "facturacion.consultar_propias"):

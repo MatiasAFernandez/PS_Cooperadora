@@ -24,6 +24,9 @@
                 {% include "facturacion/estado.html" with estado=solicitud.estado_seguimiento only %}
                 <span class="badge badge-neutral">{{ datos_configurados.modalidad_cobro|default:solicitud.get_modalidad_cobro_display }}</span>
                 <span class="badge badge-neutral">{{ datos_configurados.producto_servicio|default:solicitud.get_producto_servicio_display }}{% if datos_configurados.centro_costo or solicitud.centro_costo %} · {{ datos_configurados.centro_costo|default:solicitud.centro_costo }}{% endif %}</span>
+                {% if solicitud.evento_publico %}
+                <span class="badge badge-info">Evento: {{ solicitud.evento_publico.nombre }}</span>
+                {% endif %}
             </div>
             <p class="fd-meta-line">
                 <strong>Solicitante:</strong> {{ solicitud.nombre_solicitante }} ({{ solicitud.correo_solicitante }}) ·
@@ -281,6 +284,12 @@
                             <button type="button" class="btn-copy" data-copy="{{ solicitud.email_envio_factura }}" aria-label="Copiar correo de envío"><span class="btn-copy-text">Copiar</span></button>
                         </dd>
                     </div>
+                    {% if solicitud.evento_publico %}
+                    <div>
+                        <dt>Evento</dt>
+                        <dd>{{ solicitud.evento_publico.nombre }}</dd>
+                    </div>
+                    {% endif %}
                     <div>
                         <dt>Detalle</dt>
                         <dd>{{ solicitud.detalle_factura|linebreaksbr }}</dd>

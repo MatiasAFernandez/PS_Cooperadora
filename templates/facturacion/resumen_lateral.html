@@ -23,6 +23,9 @@
     </dl>
     <dl class="kv-list">
         <div><dt>Solicitante</dt><dd>{{ solicitud.nombre_solicitante }}</dd></div>
+        {% if solicitud.evento_publico %}
+            <div><dt>Evento</dt><dd>{{ solicitud.evento_publico.nombre }}</dd></div>
+        {% endif %}
         <div><dt>Correo de envío</dt><dd>{{ solicitud.email_envio_factura }}</dd></div>
         <div><dt>Receptor / CUIT</dt><dd>{{ solicitud.nombre_receptor }} · {{ solicitud.cuit_receptor|cuit }}</dd></div>
         <div><dt>Centro de costo</dt><dd>{{ solicitud.centro_costo|default:"—" }}</dd></div>

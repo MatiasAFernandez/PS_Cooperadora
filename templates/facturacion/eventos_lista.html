@@ -1,0 +1,180 @@
+{% extends "facturacion/base.html" %}
+{% load static formato_ars %}
+
+{% block title %}Eventos y congresos — Facturación — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}Eventos y congresos — Facturación — Cooperadora UTN FRRe{% endblock %}
+
+{% block facturacion_content %}
+<div class="fac-lote-page fac-ev-page">
+    {% url 'facturacion:lista' as url_volver %}
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver a solicitudes" only %}
+
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="fac-ev-header">
+        <div class="fac-ev-header-copy">
+            <h1>Eventos y congresos</h1>
+            <p class="fac-page-subtitle">Administrá eventos de facturación con vigencia, código de acceso opcional, reglas de importe y exigencia de comprobante.</p>
+        </div>
+        <div class="fac-ev-header-actions">
+            <a class="btn btn-primary" href="{% url 'facturacion:eventos_crear' %}">
+                <svg class="fd-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                Nuevo evento
+            </a>
+        </div>
+    </header>
+
+    {% if errores_estado %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>No se pudo cambiar el estado del evento</strong>
+        <ul>
+            {% for error in errores_estado %}
+            <li>{{ error }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if pagina %}
+    <p class="fac-lote-conteo font-tabular">Mostrando {{ total_eventos }} evento{{ total_eventos|pluralize:",s" }}</p>
+    <div class="table-container fac-lote-table-wrap">
+        <table class="table-dense fac-lote-table fac-ev-table" aria-label="Eventos de facturación">
+            <thead>
+                <tr>
+                    <th scope="col">Evento y URL pública</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Vigencia y acceso</th>
+                    <th scope="col">Importe y comprobante</th>
+                    <th scope="col" class="th-right">Solicitudes</th>
+                    <th scope="col" class="th-right">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for evento in pagina %}
+                <tr>
+                    <td data-label="Evento y URL pública">
+                        <a class="fac-ev-title-link fd-break" href="{% url 'facturacion:eventos_editar' evento.pk %}">{{ evento.nombre }}</a>
+                        <div class="fac-ev-url-row">
+                            <code class="fac-ev-url fd-break">{{ evento.url_publica_proyectada }}</code>
+                            <button type="button" class="btn-copy" data-copy="{{ evento.url_publica_proyectada }}" aria-label="Copiar URL pública proyectada de {{ evento.nombre }}"><span class="btn-copy-text">Copiar</span></button>
+                        </div>
+                        <span class="fac-lote-sub">Ruta pública reservada · formulario público aún no habilitado</span>
+                    </td>
+                    <td data-label="Estado">
+                        <div class="fac-ev-state-block">
+                            {% if evento.estado == "ACTIVO" %}
+                            <span class="status-pill status-success">Activo</span>
+                            {% elif evento.estado == "CERRADO" %}
+                            <span class="status-pill status-neutral">Cerrado</span>
+                            {% else %}
+                            <span class="status-pill status-warning">Borrador</span>
+                            {% endif %}
+                            <div class="fac-ev-state-actions">
+                                {% if evento.estado != "ACTIVO" %}
+                                <form method="post" action="{% url 'facturacion:eventos_cambiar_estado' evento.pk %}" class="fd-inline-action-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="estado" value="ACTIVO">
+                                    <input type="hidden" name="volver" value="lista">
+                                    <button type="submit" class="btn btn-secondary btn-row" aria-label="Activar {{ evento.nombre }}">Activar</button>
+                                </form>
+                                {% endif %}
+                                {% if evento.estado != "CERRADO" %}
+                                <form method="post" action="{% url 'facturacion:eventos_cambiar_estado' evento.pk %}" class="fd-inline-action-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="estado" value="CERRADO">
+                                    <input type="hidden" name="volver" value="lista">
+                                    <button type="submit" class="btn btn-ghost btn-row" aria-label="Cerrar {{ evento.nombre }}">Cerrar</button>
+                                </form>
+                                {% endif %}
+                                {% if evento.estado != "BORRADOR" %}
+                                <form method="post" action="{% url 'facturacion:eventos_cambiar_estado' evento.pk %}" class="fd-inline-action-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="estado" value="BORRADOR">
+                                    <input type="hidden" name="volver" value="lista">
+                                    <button type="submit" class="btn btn-ghost btn-row" aria-label="Pasar a borrador {{ evento.nombre }}">Borrador</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    <td data-label="Vigencia y acceso">
+                        <span class="font-tabular">
+                            {% if evento.fecha_inicio and evento.fecha_fin %}
+                                {{ evento.fecha_inicio|date:"d/m/Y" }} – {{ evento.fecha_fin|date:"d/m/Y" }}
+                            {% elif evento.fecha_inicio %}
+                                Desde {{ evento.fecha_inicio|date:"d/m/Y" }}
+                            {% elif evento.fecha_fin %}
+                                Hasta {{ evento.fecha_fin|date:"d/m/Y" }}
+                            {% else %}
+                                Sin fechas límite
+                            {% endif %}
+                        </span>
+                        <div class="fac-ev-badges">
+                            {% if evento.requiere_codigo_acceso %}
+                            <span class="badge badge-info">Con código</span>
+                            {% else %}
+                            <span class="badge badge-neutral">Sin código</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td data-label="Importe y comprobante">
+                        <div>
+                            <strong>{{ evento.get_modo_importe_display }}</strong>
+                            {% if evento.modo_importe == "FIJO" %}
+                                {% if evento.importe_fijo %}
+                                <span class="fac-lote-sub font-tabular">{{ evento.importe_fijo|ars }}</span>
+                                {% else %}
+                                <span class="fac-lote-sub fd-warn-text">Sin importe configurado</span>
+                                {% endif %}
+                            {% elif evento.modo_importe == "CATEGORIAS" %}
+                                <span class="fac-lote-sub font-tabular">{{ evento.categorias_activas_count }} categoría{{ evento.categorias_activas_count|pluralize:",s" }} activa{{ evento.categorias_activas_count|pluralize:",s" }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="fac-ev-badges">
+                            {% if evento.comprobante_pago_obligatorio %}
+                            <span class="badge badge-warning">Comprobante obligatorio</span>
+                            {% else %}
+                            <span class="badge badge-neutral">Comprobante opcional</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td data-label="Solicitudes" class="fac-lote-td-right font-tabular">
+                        <strong>{{ evento.solicitudes_count }}</strong>
+                    </td>
+                    <td data-label="Acciones" class="fac-ev-actions-col">
+                        <div class="fac-lote-row-actions fac-ev-row-actions">
+                            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:eventos_editar' evento.pk %}">Editar</a>
+                            <a class="btn btn-ghost btn-row" href="{% url 'facturacion:lista' %}?origen=evento&amp;evento={{ evento.pk }}">Ver solicitudes</a>
+                            <a class="btn btn-ghost btn-row" href="{% url 'facturacion:xubio_lotes' %}?origen=evento&amp;evento={{ evento.pk }}">Emitir lote</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if is_paginated %}
+    <nav class="fac-lote-paginacion" aria-label="Paginación de eventos">
+        <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        <div class="fac-lote-row-actions">
+            {% if pagina.has_previous %}
+            <a class="btn btn-secondary btn-row" href="?page={{ pagina.previous_page_number }}">Anterior</a>
+            {% endif %}
+            {% if pagina.has_next %}
+            <a class="btn btn-secondary btn-row" href="?page={{ pagina.next_page_number }}">Siguiente</a>
+            {% endif %}
+        </div>
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="fac-lote-vacio">
+        <p>Todavía no hay eventos de facturación creados.</p>
+        <p class="fac-field-help">Creá un evento para agrupar solicitudes de un congreso o jornada y emitirlas juntas en Xubio.</p>
+    </div>
+    {% endif %}
+</div>
+<script src="{% static 'js/copiar_portapapeles.js' %}" defer></script>
+{% if errores_estado %}
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endif %}
+{% endblock %}
