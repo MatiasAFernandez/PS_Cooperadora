@@ -1,0 +1,31 @@
+{% extends "facturacion/evento_publico_base.html" %}
+
+{% block evento_publico_title %}Enlace de seguimiento no disponible — Cooperadora UTN FRRe{% endblock %}
+
+{% block evento_publico_content %}
+<section class="card fac-evpub-card fac-evpub-state" aria-labelledby="evseg-unavail-title">
+    <div class="fac-evpub-state-icon fac-evpub-state-icon--muted" aria-hidden="true">
+        <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+    </div>
+    <h1 id="evseg-unavail-title">
+        {% if es_rate_limit %}
+            Demasiados intentos
+        {% else %}
+            Enlace de seguimiento no disponible o vencido
+        {% endif %}
+    </h1>
+    <p class="fac-evpub-lead">
+        {% if mensaje_estado %}
+            {{ mensaje_estado }}
+        {% else %}
+            El enlace privado que abriste no existe, venció o fue reemplazado por uno más reciente.
+        {% endif %}
+    </p>
+    <p class="fac-evpub-muted">
+        Revisá el último correo enviado por la Asociación Cooperadora o comunicate con el equipo de facturación para solicitar un nuevo enlace.
+    </p>
+</section>
+{% endblock %}

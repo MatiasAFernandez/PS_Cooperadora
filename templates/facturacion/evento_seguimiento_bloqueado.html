@@ -1,0 +1,20 @@
+{% extends "facturacion/evento_publico_base.html" %}
+
+{% block evento_publico_title %}Acción no disponible — Seguimiento — Cooperadora UTN FRRe{% endblock %}
+
+{% block evento_publico_content %}
+<section class="card fac-evpub-card fac-evpub-state" aria-labelledby="evseg-blocked-title">
+    <div class="fac-evpub-state-icon fac-evpub-state-icon--muted" aria-hidden="true">
+        <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" x2="12" y1="8" y2="12"/>
+            <line x1="12" x2="12.01" y1="16" y2="16"/>
+        </svg>
+    </div>
+    <h1 id="evseg-blocked-title">Acción no disponible</h1>
+    <p class="fac-evpub-lead">{{ mensaje_bloqueo }}</p>
+    <div class="fac-evpub-actions">
+        <a class="btn btn-secondary" href="{{ url_volver }}">Volver al seguimiento</a>
+    </div>
+</section>
+{% endblock %}

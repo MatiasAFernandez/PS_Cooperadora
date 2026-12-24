@@ -29,6 +29,7 @@ from .eventos_publicos import (
 )
 from .forms_eventos_publico import CodigoAccesoEventoForm, SolicitudEventoPublicoForm
 from .models_eventos import EventoPublicoFacturacion, ModoImporteEvento
+from .seguimiento_eventos import ruta_seguimiento
 from .views import _errores, _marcar_campos_invalidos
 from .workflow import PresentacionDuplicadaError
 
@@ -266,11 +267,17 @@ class EventoPublicoView(View):
                 status=503,
             )
 
+        token_seguimiento = getattr(solicitud, "_token_seguimiento_emitido", "")
+        vence_dt = getattr(solicitud, "_enlace_seguimiento_vence_en", None)
         guardar_confirmacion_sesion(
             request.session,
             evento=evento,
             solicitud=solicitud,
             categoria_nombre=categoria_nombre,
+            url_seguimiento=ruta_seguimiento(token_seguimiento) if token_seguimiento else "",
+            vence_seguimiento=(
+                timezone.localtime(vence_dt).strftime("%d/%m/%Y %H:%M") if vence_dt else ""
+            ),
         )
         destino = f"{reverse('facturacion:evento_publico', args=[evento.slug])}?confirmado=1"
         return redirect(destino)

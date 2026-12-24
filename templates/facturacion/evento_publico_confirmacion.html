@@ -18,6 +18,19 @@
         Tu pedido para <strong>{{ resumen.evento_nombre }}</strong> quedó registrado con el número público <strong class="font-tabular">#{{ resumen.numero_publico }}</strong>. Guardá este comprobante de envío para tu referencia.
     </p>
 
+    {% if resumen.url_seguimiento %}
+    <div class="fac-seg-confirm-link" aria-labelledby="evpub-seg-link-title">
+        <h2 id="evpub-seg-link-title" class="fac-evpub-h2">Enlace privado de seguimiento</h2>
+        <p class="fac-evpub-muted">
+            Usá este enlace personal para consultar el estado de tu solicitud, corregirla si Cooperadora la observa, informar pagos o descargar tu factura emitida.
+            {% if resumen.vence_seguimiento %}Vigente hasta el <strong class="font-tabular">{{ resumen.vence_seguimiento }}</strong>.{% endif %}
+        </p>
+        <div class="fac-evpub-actions">
+            <a class="btn btn-primary" href="{{ resumen.url_seguimiento }}">Abrir seguimiento de mi solicitud</a>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="fac-evpub-confirm-box">
         <h2 class="fac-evpub-h2">Resumen enviado</h2>
         <dl class="kv-list">

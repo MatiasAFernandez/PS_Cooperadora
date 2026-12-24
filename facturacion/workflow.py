@@ -405,7 +405,14 @@ def observar_solicitud_facturacion(*, actor, numero_publico, motivo, version_esp
         evento = _evento(solicitud, actor, "OBSERVACION", antes)
         from avisos.services import programar_aviso_observacion_facturacion
 
+        from .seguimiento_eventos import notificar_observacion_evento_externo
+
         programar_aviso_observacion_facturacion(evento.pk)
+        notificar_observacion_evento_externo(
+            solicitud=solicitud,
+            motivo=solicitud.observacion_vigente,
+            actor_id=actor.subject_id,
+        )
     return solicitud
 
 

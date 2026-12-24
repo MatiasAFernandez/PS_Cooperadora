@@ -215,9 +215,25 @@ def verificar_cobro(*, actor, numero, cobro_id, datos):
             raise ValidationError(
                 "Para confirmar el ingreso, primero aceptá el documento de respaldo vigente."
             )
-        return VerificacionCobro.objects.create(
+        verificacion = VerificacionCobro.objects.create(
             cobro=cobro, actor_id=actor.subject_id, **form.cleaned_data
         )
+        if verificacion.resultado == VerificacionCobro.Resultado.RECHAZADO:
+            from comunes.templatetags.formato_ars import ars
+
+            from .seguimiento_eventos import notificar_rechazo_cobro_evento_externo
+
+            notificar_rechazo_cobro_evento_externo(
+                solicitud=solicitud,
+                motivo=verificacion.motivo,
+                actor_id=actor.subject_id,
+                origen_rechazo="cobro_rechazado",
+                contexto_extra={
+                    "numero_operacion": cobro.numero_operacion,
+                    "importe_cobro": ars(cobro.importe),
+                },
+            )
+        return verificacion
 
 
 def cobro_rectificable(solicitud, cobro_id):

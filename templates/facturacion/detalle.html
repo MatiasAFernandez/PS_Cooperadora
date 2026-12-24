@@ -342,6 +342,53 @@
                 {% endif %}
             </section>
 
+            {% if puede_reenviar_enlace_seguimiento %}
+            <section class="card" id="seguimiento-evento" tabindex="-1" aria-labelledby="titulo-seguimiento-evento">
+                <div class="fd-card-head">
+                    <h2 id="titulo-seguimiento-evento" class="fd-h2">Seguimiento privado del participante</h2>
+                </div>
+                <p class="fd-sub">
+                    Esta solicitud fue presentada sin cuenta desde un evento público. El participante recibe un enlace privado temporal en <strong class="fd-break">{{ solicitud.correo_solicitante }}</strong>.
+                </p>
+                <dl class="kv-list">
+                    {% if enlace_seguimiento_vigente %}
+                    <div>
+                        <dt>Enlace vigente hasta</dt>
+                        <dd class="font-tabular">{{ enlace_seguimiento_vigente.vence_en|date:"d/m/Y H:i" }}</dd>
+                    </div>
+                    <div>
+                        <dt>Último acceso</dt>
+                        <dd class="font-tabular">
+                            {% if enlace_seguimiento_vigente.ultimo_acceso_en %}
+                                {{ enlace_seguimiento_vigente.ultimo_acceso_en|date:"d/m/Y H:i" }}
+                            {% else %}
+                                Sin accesos registrados
+                            {% endif %}
+                        </dd>
+                    </div>
+                    {% endif %}
+                    {% if ultimo_envio_seguimiento %}
+                    <div>
+                        <dt>Último correo</dt>
+                        <dd class="font-tabular">
+                            {{ ultimo_envio_seguimiento.get_estado_display }} · {{ ultimo_envio_seguimiento.creado_en|date:"d/m/Y H:i" }}
+                        </dd>
+                    </div>
+                    {% endif %}
+                </dl>
+                {% if not envio_correo_habilitado %}
+                <div class="message message-warning fd-notice-top" role="status">
+                    El envío de correos está deshabilitado en este entorno (<code>AVISOS_EMAIL_ENABLED=False</code>). Reenviar renovará el enlace pero no enviará un correo SMTP.
+                </div>
+                {% endif %}
+                <form method="post" action="{% url 'facturacion:reenviar_enlace_seguimiento' solicitud.pk %}" class="fd-inline-actions">
+                    {% csrf_token %}
+                    {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                    <button type="submit" class="btn btn-secondary btn-row">Reenviar enlace de seguimiento</button>
+                </form>
+            </section>
+            {% endif %}
+
             {% if "facturacion.consultar_todas" in actor.capabilities or puede_cerrar or puede_anular %}
                 {% include "facturacion/resolucion.html" %}
             {% endif %}

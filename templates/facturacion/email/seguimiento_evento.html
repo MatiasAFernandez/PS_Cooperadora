@@ -1,0 +1,120 @@
+{% comment %}Correo HTML institucional UTN FRRe para seguimiento privado temporal de eventos (#291).{% endcomment %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ titulo }} — Cooperadora UTN FRRe</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f7f7f5; font-family: Arial, Helvetica, sans-serif; color: #374151; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f7f7f5; margin: 0; padding: 24px 12px;">
+    <tr>
+      <td align="center" style="padding: 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 620px; background-color: #ffffff; border: 1px solid #e3e3de; border-radius: 8px; overflow: hidden;">
+          <tr>
+            <td style="background-color: #263251; padding: 18px 24px; color: #ffffff; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #d8e4f0;">
+                Universidad Tecnológica Nacional &middot; Facultad Regional Resistencia
+              </p>
+              <p style="margin: 4px 0 0 0; font-size: 17px; font-weight: 700; color: #ffffff;">
+                Asociación Cooperadora
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 24px; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.4px;">
+                Solicitud #{{ numero }} &middot; {{ evento_nombre }}
+              </p>
+              <h1 style="margin: 0 0 12px 0; font-size: 20px; line-height: 1.3; font-weight: 700; color: #111827;">
+                {{ titulo }}
+              </h1>
+              <p style="margin: 0 0 18px 0; font-size: 15px; line-height: 1.5; color: #374151;">
+                {{ intro }}
+              </p>
+
+              {% if motivo_texto %}
+              <div style="margin: 0 0 18px 0; padding: 14px 16px; background-color: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; font-size: 14px; line-height: 1.5; color: #78350f;">
+                <span style="display: block; font-size: 11px; font-weight: 700; color: #b45309; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 4px;">Motivo indicado por Cooperadora</span>
+                {{ motivo_texto|linebreaksbr }}
+              </div>
+              {% endif %}
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #fafaf8; border: 1px solid #e3e3de; border-radius: 6px; margin-bottom: 18px;">
+                <tr>
+                  <td colspan="2" style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Receptor</span>
+                    <span style="display: block; margin-top: 3px; font-size: 15px; font-weight: 700; color: #111827;">{{ nombre_receptor }}</span>
+                    <span style="display: block; margin-top: 2px; font-size: 13px; color: #4b5563;">CUIT / CUIL {{ cuit_receptor }}</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Evento</span>
+                    <span style="display: block; margin-top: 3px; font-size: 14px; font-weight: 700; color: #111827;">{{ evento_nombre }}</span>
+                  </td>
+                  <td style="padding: 12px 16px; border-bottom: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Importe solicitado</span>
+                    <span style="display: block; margin-top: 3px; font-size: 16px; font-weight: 700; color: #111827;">{{ importe_factura }}</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding: 12px 16px; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Detalle</span>
+                    <span style="display: block; margin-top: 3px; font-size: 14px; line-height: 1.5; color: #374151;">{{ detalle_factura }}</span>
+                  </td>
+                </tr>
+                {% if numero_operacion or nombre_documento %}
+                <tr>
+                  <td colspan="2" style="padding: 12px 16px; border-top: 1px solid #e3e3de; font-size: 14px;">
+                    <span style="display: block; font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;">Pago / comprobante revisado</span>
+                    <span style="display: block; margin-top: 3px; font-size: 14px; color: #374151;">
+                      {% if numero_operacion %}Operación {{ numero_operacion }}{% if importe_cobro %} ({{ importe_cobro }}){% endif %}{% endif %}
+                      {% if nombre_documento %}{% if numero_operacion %} &middot; {% endif %}{{ nombre_documento }}{% endif %}
+                    </span>
+                  </td>
+                </tr>
+                {% endif %}
+              </table>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px 0;">
+                <tr>
+                  <td style="background-color: #184c7b; border-radius: 6px;">
+                    <a href="{{ url_seguimiento }}" style="display: inline-block; padding: 11px 18px; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; font-family: Arial, Helvetica, sans-serif;">
+                      Abrir seguimiento de la solicitud #{{ numero }}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin: 0 0 12px 0; font-size: 13px; line-height: 1.5; color: #4b5563; word-break: break-all;">
+                Si el botón no funciona, copiá y pegá este enlace privado temporal (vigente hasta el <strong>{{ vence_en }}</strong>):<br>
+                <a href="{{ url_seguimiento }}" style="color: #184c7b;">{{ url_seguimiento }}</a>
+              </p>
+
+              {% if correos_distintos %}
+              <p style="margin: 0 0 12px 0; font-size: 13px; line-height: 1.5; color: #4b5563;">
+                La factura emitida se enviará al correo de facturación indicado (<strong>{{ email_envio_factura }}</strong>).
+              </p>
+              {% endif %}
+
+              <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6b7280;">
+                Este enlace es personal y da acceso únicamente a la solicitud #{{ numero }}. No lo compartas con terceros.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #fafaf8; border-top: 1px solid #e3e3de; padding: 14px 24px; font-family: Arial, Helvetica, sans-serif;">
+              <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #4b5563; font-weight: 700;">
+                Asociación Cooperadora &middot; UTN Facultad Regional Resistencia
+              </p>
+              <p style="margin: 2px 0 0 0; font-size: 12px; line-height: 1.5; color: #6b7280;">
+                Notificación automática del sistema de gestión. Por favor, no respondas a este correo.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

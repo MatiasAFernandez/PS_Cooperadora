@@ -616,7 +616,16 @@ def _contexto_detalle(
     comprobantes, _ = resumen_comprobantes(solicitud)
 
     from .envios import EnvioForm, envio_correo_plataforma_habilitado
-    from .models import ConfirmacionRecepcion, EnvioComprobante
+    from .models import (
+        ConfirmacionRecepcion,
+        EnlaceSeguimientoEvento,
+        EnvioComprobante,
+        EnvioCorreoSeguimientoEvento,
+    )
+    from .seguimiento_eventos import (
+        es_solicitud_evento_externa,
+        puede_reenviar_enlace_seguimiento,
+    )
 
     titular = solicitud.tramite_base.solicitante_actor_id == str(actor.subject_id)
     es_operador_interno = has_capability(actor, "facturacion.consultar_todas")
@@ -795,6 +804,24 @@ def _contexto_detalle(
         )
     )
     puede_operar_cobros = solicitud.estado != Estado.ANULADA
+    es_evento_externo = es_solicitud_evento_externa(solicitud)
+    puede_reenviar_enlace = es_evento_externo and puede_reenviar_enlace_seguimiento(actor)
+    enlace_seguimiento_vigente = (
+        EnlaceSeguimientoEvento.objects.filter(
+            solicitud=solicitud, revocado_en__isnull=True
+        )
+        .order_by("-creado_en", "-pk")
+        .first()
+        if puede_reenviar_enlace
+        else None
+    )
+    ultimo_envio_seguimiento = (
+        EnvioCorreoSeguimientoEvento.objects.filter(solicitud=solicitud)
+        .order_by("-creado_en", "-pk")
+        .first()
+        if puede_reenviar_enlace
+        else None
+    )
     return {
         "actor": actor,
         "solicitud": solicitud,
@@ -875,6 +902,10 @@ def _contexto_detalle(
         and has_capability(actor, "documentos.revisar"),
         "error_observacion": error_observacion,
         "motivo_observacion": motivo_observacion,
+        "es_evento_externo": es_evento_externo,
+        "puede_reenviar_enlace_seguimiento": puede_reenviar_enlace,
+        "enlace_seguimiento_vigente": enlace_seguimiento_vigente,
+        "ultimo_envio_seguimiento": ultimo_envio_seguimiento,
     }
 
 

@@ -1,0 +1,224 @@
+{% extends "facturacion/evento_publico_base.html" %}
+{% load formato_ars %}
+
+{% block evento_publico_title %}Seguimiento de solicitud #{{ solicitud.pk }} — Cooperadora UTN FRRe{% endblock %}
+
+{% block evento_publico_content %}
+<article class="fac-evpub-article fac-seg">
+    {% include "comunes/mensajes_flash.html" %}
+
+    <header class="card fac-evpub-card fac-seg-header">
+        <div class="fac-seg-header-main">
+            <p class="fac-evpub-eyebrow font-tabular">
+                Solicitud #{{ solicitud.pk }}
+                {% if evento %} · {{ evento.nombre }}{% endif %}
+            </p>
+            <h1>{{ solicitud.nombre_receptor }}</h1>
+            <div class="fac-evpub-summary-strip">
+                {% include "facturacion/estado.html" with estado=solicitud.estado_seguimiento only %}
+                <span class="badge badge-neutral">{{ solicitud.get_modalidad_cobro_display }}</span>
+            </div>
+            <p class="fac-evpub-meta font-tabular">
+                Presentada el {{ solicitud.fecha_presentacion|date:"d/m/Y H:i" }} ·
+                Enlace vigente hasta el {{ enlace.vence_en|date:"d/m/Y H:i" }}
+            </p>
+        </div>
+        <div class="fac-seg-header-amount">
+            <span class="fac-seg-amount-label">Importe solicitado</span>
+            <strong class="fac-seg-amount-value font-tabular">{{ solicitud.importe_factura|ars }}</strong>
+        </div>
+    </header>
+
+    {% if es_anulada %}
+    <section class="message message-error fac-seg-banner" aria-labelledby="seg-anulada-title" role="status">
+        <h2 id="seg-anulada-title" class="fac-seg-banner-title">Solicitud anulada</h2>
+        <p>{{ motivo_anulacion|default:"Esta solicitud fue anulada por Cooperadora y sólo admite consulta."|linebreaksbr }}</p>
+    </section>
+    {% elif puede_corregir_solicitud %}
+    <section class="message message-warning fac-seg-banner fac-seg-banner--action" aria-labelledby="seg-obs-title">
+        <div class="fac-seg-banner-copy">
+            <h2 id="seg-obs-title" class="fac-seg-banner-title">Observación de Cooperadora</h2>
+            <p>{{ solicitud.observacion_vigente|linebreaksbr }}</p>
+        </div>
+        <div class="fac-seg-banner-actions">
+            <a class="btn btn-primary" href="{% url 'facturacion:evento_seguimiento_corregir' token %}">Corregir solicitud</a>
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="card fac-evpub-card" aria-labelledby="seg-totales-title">
+        <h2 id="seg-totales-title" class="fac-evpub-h2">Resumen de cobro</h2>
+        <dl class="kv-list fac-seg-totales">
+            <div>
+                <dt>Neto facturado</dt>
+                <dd class="font-tabular">
+                    {% if importes.hay_factura %}{{ importes.neto|ars }}{% else %}Pendiente de factura{% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt>Cobrado y confirmado</dt>
+                <dd class="font-tabular">{{ importes.confirmado|ars }}</dd>
+            </div>
+            {% if importes.pendiente %}
+            <div>
+                <dt>Informado pendiente de verificación</dt>
+                <dd class="font-tabular">{{ importes.pendiente|ars }}</dd>
+            </div>
+            {% endif %}
+            <div class="fac-seg-total-restante">
+                <dt>Restante por cobrar</dt>
+                <dd class="font-tabular">
+                    {% if importes.hay_factura %}{{ importes.restante|ars }}{% else %}Por determinar{% endif %}
+                </dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="card fac-evpub-card" aria-labelledby="seg-comprobantes-title">
+        <div class="fac-seg-section-head">
+            <h2 id="seg-comprobantes-title" class="fac-evpub-h2">Comprobantes fiscales emitidos</h2>
+        </div>
+        {% if comprobantes %}
+        <ul class="fac-seg-list">
+            {% for comprobante in comprobantes %}
+            <li class="fac-seg-item">
+                <div class="fac-seg-item-body">
+                    <p class="fac-seg-item-title">{{ comprobante.identificacion }}</p>
+                    <p class="fac-seg-item-meta font-tabular">
+                        Emisión {{ comprobante.fecha_emision|date:"d/m/Y" }} ·
+                        <strong>{{ comprobante.importe|ars }}</strong>
+                    </p>
+                </div>
+                <div class="fac-seg-item-actions">
+                    {% if comprobante.respaldo_pdf %}
+                    <a class="btn btn-secondary btn-row" href="{% url 'facturacion:evento_seguimiento_documento' token comprobante.respaldo_pdf.pk %}">Descargar PDF</a>
+                    {% else %}
+                    <span class="fac-evpub-muted">PDF aún no disponible</span>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="fac-evpub-muted">Todavía no se registró una factura para esta solicitud.</p>
+        {% endif %}
+    </section>
+
+    <section class="card fac-evpub-card" aria-labelledby="seg-cobros-title">
+        <div class="fac-seg-section-head">
+            <h2 id="seg-cobros-title" class="fac-evpub-h2">Pagos y cobros informados</h2>
+            {% if puede_informar_cobro %}
+            <a class="btn btn-primary btn-row" href="{% url 'facturacion:evento_seguimiento_cobro_nuevo' token %}">Informar cobro</a>
+            {% endif %}
+        </div>
+        {% if cobros %}
+        <ul class="fac-seg-list">
+            {% for cobro in cobros %}
+            <li class="fac-seg-item">
+                <div class="fac-seg-item-body">
+                    <div class="fac-seg-item-top">
+                        <p class="fac-seg-item-title font-tabular">
+                            Cobro #{{ cobro.numero_en_solicitud }} · {{ cobro.importe|ars }}
+                        </p>
+                        {% include "facturacion/estado.html" with estado=cobro.resultado only %}
+                    </div>
+                    <p class="fac-seg-item-meta font-tabular">
+                        {{ cobro.medio_mostrado }} · Operación <span class="font-mono">{{ cobro.numero_operacion }}</span> · {{ cobro.fecha_operacion|date:"d/m/Y" }}
+                    </p>
+                    {% if cobro.estado_revision %}
+                    <p class="fac-seg-item-meta">
+                        Comprobante adjunto:
+                        {% include "facturacion/estado.html" with estado=cobro.estado_revision only %}
+                    </p>
+                    {% endif %}
+                    {% if cobro.motivo_verificacion %}
+                    <p class="fac-seg-item-alert" role="status">
+                        <strong>Motivo del rechazo:</strong> {{ cobro.motivo_verificacion }}
+                    </p>
+                    {% endif %}
+                    {% if cobro.motivo_revision %}
+                    <p class="fac-seg-item-alert" role="status">
+                        <strong>Revisión del comprobante:</strong> {{ cobro.motivo_revision }}
+                    </p>
+                    {% endif %}
+                </div>
+                <div class="fac-seg-item-actions">
+                    {% if cobro.respaldo_vinculado %}
+                    <a class="btn btn-secondary btn-row" href="{% url 'facturacion:evento_seguimiento_documento' token cobro.respaldo_vinculado.pk %}">Descargar comprobante</a>
+                    {% endif %}
+                    {% if cobro.puede_corregir %}
+                    <a class="btn btn-primary btn-row" href="{% url 'facturacion:evento_seguimiento_cobro_corregir' token cobro.pk %}">Corregir cobro</a>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="fac-evpub-muted">No hay cobros informados para esta solicitud.</p>
+        {% endif %}
+    </section>
+
+    <section class="card fac-evpub-card" aria-labelledby="seg-datos-title">
+        <h2 id="seg-datos-title" class="fac-evpub-h2">Datos presentados</h2>
+        <dl class="kv-list">
+            <div>
+                <dt>Participante</dt>
+                <dd>{{ solicitud.nombre_solicitante }}</dd>
+            </div>
+            <div>
+                <dt>Correo de contacto</dt>
+                <dd class="fac-evpub-break">{{ solicitud.correo_solicitante }}</dd>
+            </div>
+            <div>
+                <dt>Correo para envío de factura</dt>
+                <dd class="fac-evpub-break">{{ solicitud.email_envio_factura }}</dd>
+            </div>
+            <div>
+                <dt>Receptor</dt>
+                <dd>{{ solicitud.nombre_receptor }}</dd>
+            </div>
+            <div>
+                <dt>CUIT / CUIL</dt>
+                <dd class="font-mono">{{ solicitud.cuit_receptor|cuit }}</dd>
+            </div>
+            <div>
+                <dt>Condición ante el IVA</dt>
+                <dd>{{ solicitud.get_condicion_iva_display }}</dd>
+            </div>
+            <div>
+                <dt>Detalle</dt>
+                <dd>{{ solicitud.detalle_factura|linebreaksbr }}</dd>
+            </div>
+            <div>
+                <dt>Producto o servicio</dt>
+                <dd>{{ solicitud.get_producto_servicio_display }}</dd>
+            </div>
+            <div>
+                <dt>Medio o cuenta</dt>
+                <dd>{{ solicitud.get_modalidad_cobro_display }}</dd>
+            </div>
+            {% if solicitud.observaciones %}
+            <div>
+                <dt>Observaciones</dt>
+                <dd>{{ solicitud.observaciones|linebreaksbr }}</dd>
+            </div>
+            {% endif %}
+            {% if solicitud.documento_comprobante_inicial_id %}
+            <div>
+                <dt>Comprobante inicial</dt>
+                <dd>
+                    <a class="btn btn-secondary btn-row" href="{% url 'facturacion:evento_seguimiento_documento' token solicitud.documento_comprobante_inicial_id %}">
+                        Descargar comprobante inicial
+                    </a>
+                </dd>
+            </div>
+            {% endif %}
+        </dl>
+    </section>
+
+    <section class="card fac-evpub-card" aria-labelledby="seg-historial-title">
+        <h2 id="seg-historial-title" class="fac-evpub-h2">Historial del trámite</h2>
+        {% include "facturacion/historial.html" %}
+    </section>
+</article>
+{% endblock %}
