@@ -73,6 +73,20 @@
 
     {% if solicitud.tipo_flujo == "REINTEGRO" %}
         <p class="sd-muted sd-small">Podés informar tu propia cuenta o la de un beneficiario distinto; la titularidad del trámite se conserva siempre a tu nombre.</p>
+        {% if datos_bancarios_personales %}
+            <div class="sd-precarga-bar" data-precarga-bancarios-bloque data-precarga-script="sd-datos-bancarios-personales"{% if precarga_bancarios_aplicada %} data-precarga-aplicada="1"{% endif %}>
+                <div class="sd-precarga-row">
+                    <a class="btn btn-secondary btn-row" href="{{ url_precarga_bancarios_detalle }}" data-precarga-bancarios-trigger>Usar mis datos bancarios guardados</a>
+                    <a class="sd-precarga-link" href="{% url 'cuentas:estado' %}#datos-bancarios-personales">Administrar en Mi cuenta</a>
+                </div>
+                <p class="sd-precarga-status" role="status" aria-live="polite" data-precarga-bancarios-status>{% if precarga_bancarios_aplicada %}{% if datos_bancarios_personales.correo_comprobante %}Se precargaron tus datos bancarios guardados. Son editables para este trámite y los cambios no modifican Mi cuenta.{% else %}Se precargaron tus datos bancarios guardados (sin correo para el comprobante). Son editables para este trámite y los cambios no modifican Mi cuenta.{% endif %}{% endif %}</p>
+                {{ datos_bancarios_personales|json_script:"sd-datos-bancarios-personales" }}
+            </div>
+        {% else %}
+            <p class="sd-precarga-empty">
+                Opcional: podés guardar tus datos bancarios personales en <a href="{% url 'cuentas:datos_bancarios' %}">Mi cuenta</a> para precargarlos en futuros reintegros.
+            </p>
+        {% endif %}
     {% endif %}
 
     <div class="sd-form-grid" data-transfer-manual>

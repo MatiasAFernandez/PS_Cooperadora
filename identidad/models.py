@@ -247,3 +247,52 @@ class InvitacionCuentaLocal(models.Model):
 
     def __str__(self) -> str:
         return f"InvitacionCuentaLocal(cuenta={self.cuenta_id}, estado={self.estado_envio})"
+
+
+class DatosBancariosPersonales(models.Model):
+    """Datos bancarios personales guardados voluntariamente por el usuario en Mi cuenta.
+
+    Se utilizan únicamente como precarga editable en reintegros de gastos. No
+    tienen clave foránea desde revisiones ni pagos: editarlos o eliminarlos
+    nunca altera trámites históricos ya registrados.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="datos_bancarios_personales",
+    )
+    titular_nombre = models.CharField(max_length=200)
+    identificacion = models.CharField(max_length=100)
+    cbu_alias = models.CharField(max_length=128)
+    correo_comprobante = models.CharField(max_length=254, blank=True, default="")
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Datos bancarios personales"
+        verbose_name_plural = "Datos bancarios personales"
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(titular_nombre="")
+                & ~models.Q(titular_nombre__regex=r"^\s*$"),
+                name="identidad_dbp_titular_no_vacio",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(identificacion="")
+                & ~models.Q(identificacion__regex=r"^\s*$"),
+                name="identidad_dbp_identificacion_no_vacia",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(cbu_alias="")
+                & ~models.Q(cbu_alias__regex=r"^\s*$"),
+                name="identidad_dbp_cbu_alias_no_vacio",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(cbu_alias__iregex=r"^\s*frecuente\s*$"),
+                name="identidad_dbp_cbu_alias_no_frecuente",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"DatosBancariosPersonales(user={self.user_id})"

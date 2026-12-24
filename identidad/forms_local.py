@@ -14,6 +14,12 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 
 from identidad.cuentas import normalizar_correo
+from identidad.datos_bancarios import (
+    CAMPOS_DATOS_BANCARIOS_PERSONALES,
+    ETIQUETAS_DATOS_BANCARIOS_PERSONALES,
+    LONGITUDES_DATOS_BANCARIOS_PERSONALES,
+    validar_datos_bancarios_personales,
+)
 from identidad.forms_invitaciones import AYUDA_NUEVA_CLAVE
 from identidad.models import CuentaLocal
 from identidad.tokens_local import token_recuperacion_local
@@ -251,3 +257,136 @@ class RecuperacionLocalForm(PasswordResetForm):
             html_email_template_name=html_email_template_name,
             extra_email_context=ctx,
         )
+
+
+class DatosBancariosPersonalesForm(forms.Form):
+    """Formulario voluntario para cargar o actualizar datos bancarios personales."""
+
+    titular_nombre = forms.CharField(
+        label=ETIQUETAS_DATOS_BANCARIOS_PERSONALES["titular_nombre"],
+        max_length=LONGITUDES_DATOS_BANCARIOS_PERSONALES["titular_nombre"],
+        required=True,
+        error_messages={
+            "required": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['titular_nombre']}» "
+                "es obligatorio."
+            ),
+            "max_length": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['titular_nombre']}» "
+                f"supera el máximo de {LONGITUDES_DATOS_BANCARIOS_PERSONALES['titular_nombre']} "
+                "caracteres."
+            ),
+        },
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "off",
+                "placeholder": "Nombre y apellido de la persona titular",
+            }
+        ),
+    )
+    identificacion = forms.CharField(
+        label=ETIQUETAS_DATOS_BANCARIOS_PERSONALES["identificacion"],
+        max_length=LONGITUDES_DATOS_BANCARIOS_PERSONALES["identificacion"],
+        required=True,
+        error_messages={
+            "required": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['identificacion']}» "
+                "es obligatorio."
+            ),
+            "max_length": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['identificacion']}» "
+                f"supera el máximo de {LONGITUDES_DATOS_BANCARIOS_PERSONALES['identificacion']} "
+                "caracteres."
+            ),
+        },
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "off",
+                "placeholder": "Ej: 20-12345678-9",
+            }
+        ),
+    )
+    cbu_alias = forms.CharField(
+        label=ETIQUETAS_DATOS_BANCARIOS_PERSONALES["cbu_alias"],
+        max_length=LONGITUDES_DATOS_BANCARIOS_PERSONALES["cbu_alias"],
+        required=True,
+        error_messages={
+            "required": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['cbu_alias']}» "
+                "es obligatorio."
+            ),
+            "max_length": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['cbu_alias']}» "
+                f"supera el máximo de {LONGITUDES_DATOS_BANCARIOS_PERSONALES['cbu_alias']} "
+                "caracteres."
+            ),
+        },
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "off",
+                "placeholder": "CBU de 22 dígitos o alias bancario",
+            }
+        ),
+    )
+    correo_comprobante = forms.CharField(
+        label=ETIQUETAS_DATOS_BANCARIOS_PERSONALES["correo_comprobante"],
+        max_length=LONGITUDES_DATOS_BANCARIOS_PERSONALES["correo_comprobante"],
+        required=False,
+        help_text=(
+            "Si lo dejás vacío, no se autocompleta con el correo de tu cuenta; "
+            "podrás completarlo en cada reintegro."
+        ),
+        error_messages={
+            "max_length": (
+                f"El campo «{ETIQUETAS_DATOS_BANCARIOS_PERSONALES['correo_comprobante']}» "
+                "supera el máximo de "
+                f"{LONGITUDES_DATOS_BANCARIOS_PERSONALES['correo_comprobante']} caracteres."
+            ),
+        },
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "off",
+                "inputmode": "email",
+                "placeholder": "Ej: comprobantes@dominio.test",
+            }
+        ),
+    )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.datos_validados: dict[str, str] | None = None
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean()
+        self.datos_validados = None
+
+        datos_entrada: dict[str, Any] = {}
+        for campo in CAMPOS_DATOS_BANCARIOS_PERSONALES:
+            if campo in cleaned:
+                datos_entrada[campo] = cleaned[campo]
+            elif self.is_bound:
+                datos_entrada[campo] = self.data.get(self.add_prefix(campo), "")
+            else:
+                datos_entrada[campo] = ""
+
+        try:
+            validados = validar_datos_bancarios_personales(datos_entrada)
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for campo, mensajes in exc.message_dict.items():
+                    if campo in self.fields and campo in self.errors:
+                        continue
+                    for mensaje in mensajes:
+                        self.add_error(campo if campo in self.fields else None, mensaje)
+            else:
+                self.add_error(None, exc)
+            return cleaned
+
+        if not self.errors:
+            self.datos_validados = validados
+            cleaned.update(validados)
+        return cleaned
