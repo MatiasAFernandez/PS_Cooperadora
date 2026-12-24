@@ -58,6 +58,7 @@ from gastos.deuda_documental import (
     _vencimiento_factura_definitiva,
     evaluar_mora_gastos_en_lote,
     obtener_deuda_documental_por_titular,
+    vencimiento_para_pago,
     verificar_deuda_documental_solicitante,
 )
 from gastos.models import (
@@ -76,14 +77,18 @@ from gastos.parametros import (
     MAX_TRAMITES_MORA_PERMITIDOS,
     MIN_PARAMETRO_DECIMAL,
     VALOR_DEFECTO_ATP_BASE,
+    PlazosRendicionGastos,
     _validar_actor_parametros,
     _validar_valor_parametro_decimal,
     actualizar_base_imponible_atp,
     actualizar_parametro_decimal,
+    calcular_vencimiento_rendicion,
     cambiar_limite_mora_gastos,
+    cambiar_plazos_rendicion_gastos,
     limite_mora_gastos,
     obtener_base_imponible_atp,
     obtener_parametro_decimal,
+    plazos_rendicion_gastos,
 )
 from gastos.proyeccion_documental import (
     EstadoRespaldoReintegro,
@@ -114,6 +119,7 @@ __all__ = [
     "MAX_TRAMITES_MORA_PERMITIDOS",
     "MIN_PARAMETRO_DECIMAL",
     "PendienteCierreDTO",
+    "PlazosRendicionGastos",
     "ResumenDeudaDocumentalDTO",
     "TRANSICIONES_DECISION_GASTO",
     "TramiteDeudaDocumentalDTO",
@@ -129,7 +135,9 @@ __all__ = [
     "_vencimiento_factura_definitiva",
     "actualizar_base_imponible_atp",
     "actualizar_parametro_decimal",
+    "calcular_vencimiento_rendicion",
     "cambiar_limite_mora_gastos",
+    "cambiar_plazos_rendicion_gastos",
     "can_decide_expense",
     "cerrar_solicitud_gasto",
     "corregir_solicitud_gasto",
@@ -144,9 +152,11 @@ __all__ = [
     "obtener_deuda_documental_por_titular",
     "obtener_observacion_pendiente",
     "obtener_parametro_decimal",
+    "plazos_rendicion_gastos",
     "puede_cerrar_solicitud",
     "puede_corregir_solicitud",
     "validate_decision_content",
+    "vencimiento_para_pago",
     "verificar_deuda_documental_solicitante",
 ]
 

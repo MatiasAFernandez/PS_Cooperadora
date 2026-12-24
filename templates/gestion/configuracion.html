@@ -165,6 +165,66 @@
           {% endif %}
         </section>
 
+        <section class="card gestion-card" id="plazos-rendicion-gastos" aria-labelledby="hub-plazos-gastos-titulo">
+          <header class="gestion-section-head">
+            <div>
+              <h2 id="hub-plazos-gastos-titulo">Plazos de rendición y recordatorio — Gastos</h2>
+              <p class="gestion-section-sub">Plazo para rendir la factura definitiva en compras directas y días previos del aviso por correo. Los cambios sólo aplican a pagos nuevos y siempre prevalece la fecha más favorable para el titular.</p>
+            </div>
+            <span class="badge badge-neutral font-tabular gestion-plazos-badge">{{ plazos_rendicion_gastos_actual.dias_gracia }} d · últimos {{ plazos_rendicion_gastos_actual.ultimos_dias_mes }} d → día {{ plazos_rendicion_gastos_actual.dia_mes_siguiente }} · aviso {{ plazos_rendicion_gastos_actual.dias_recordatorio }} d</span>
+          </header>
+
+          <form method="post" action="{% url 'gestion:configuracion' 'GASTO' %}?seccion=parametros#plazos-rendicion-gastos" class="gestion-form gestion-plazos-form" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="actualizar_plazos_rendicion_gastos">
+            {% if plazos_gastos_form.non_field_errors %}
+              <div class="catalog-field-error" role="alert">{{ plazos_gastos_form.non_field_errors }}</div>
+            {% endif %}
+            <div class="gestion-plazos-grid">
+              {% for campo in plazos_gastos_form %}
+                <div class="form-group gestion-form-group gestion-param-field">
+                  <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                  {{ campo }}
+                  {% if campo.help_text %}
+                    <p class="gestion-help">{{ campo.help_text }}</p>
+                  {% endif %}
+                  {% if campo.errors %}
+                    <div id="{{ campo.id_for_label }}_error" class="catalog-field-error" role="alert">{{ campo.errors }}</div>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+            <div class="gestion-actions">
+              <button class="btn btn-primary" type="submit">Guardar plazos de Gastos</button>
+            </div>
+          </form>
+
+          {% if historial_plazos_gastos %}
+            <details class="ui-details gestion-param-historial"{% if abrir_historial_plazos_gastos %} open{% endif %}>
+              <summary class="gestion-param-historial-summary">
+                <span>Historial de cambios</span>
+                <span class="gestion-count-pill font-tabular">{{ historial_plazos_gastos.paginator.count }} cambio{{ historial_plazos_gastos.paginator.count|pluralize }}</span>
+              </summary>
+              <ul class="gestion-param-historial-lista">
+                {% for cambio in historial_plazos_gastos %}
+                  <li class="gestion-param-historial-item">
+                    <strong class="font-tabular">
+                      De {{ cambio.dias_gracia_anterior }} d (últimos {{ cambio.ultimos_dias_mes_anterior }} d → día {{ cambio.dia_mes_siguiente_anterior }} · aviso {{ cambio.dias_recordatorio_anterior }} d)
+                      a {{ cambio.dias_gracia_nuevo }} d (últimos {{ cambio.ultimos_dias_mes_nuevo }} d → día {{ cambio.dia_mes_siguiente_nuevo }} · aviso {{ cambio.dias_recordatorio_nuevo }} d)
+                    </strong>
+                    <span class="gestion-param-historial-meta">
+                      <time class="font-tabular" datetime="{{ cambio.fecha|date:'c' }}">{{ cambio.fecha|date:"d/m/Y H:i" }}</time>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ cambio.autor.get_full_name|default:cambio.autor.username }}</span>
+                    </span>
+                  </li>
+                {% endfor %}
+              </ul>
+              {% include "gestion/_paginacion_permisos.html" with pagina=historial_plazos_gastos enlaces=enlaces_plazos_gastos etiqueta="Páginas del historial de plazos de rendición en Gastos" ancla="#plazos-rendicion-gastos" %}
+            </details>
+          {% endif %}
+        </section>
+
         <section class="card gestion-card" id="bloqueo-mora-facturacion" aria-labelledby="hub-mora-facturacion-titulo">
           <header class="gestion-section-head">
             <div>

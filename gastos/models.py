@@ -5,7 +5,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models
 from django.db.models import Q
 from django.db.models.functions import Lower
@@ -477,8 +477,17 @@ class DecisionGasto(models.Model):
         )
 
 
+_PAGO_EXTERNO_REGLAS_RENDICION = (
+    "rendicion_dias_gracia",
+    "rendicion_ultimos_dias_mes",
+    "rendicion_dia_mes_siguiente",
+    "rendicion_dias_recordatorio",
+)
+_PAGO_EXTERNO_REGLAS_RENDICION_SET = frozenset(_PAGO_EXTERNO_REGLAS_RENDICION)
+
+
 class PagoExternoQuerySet(models.QuerySet):
-    """QuerySet para PagoExterno que impide la reasignación de vínculos por update()."""
+    """QuerySet para PagoExterno que impide reasignar vínculos o reglas congeladas."""
 
     def update(self, **kwargs: Any) -> int:
         restringidos = {
@@ -494,6 +503,11 @@ class PagoExternoQuerySet(models.QuerySet):
             raise IntegrityError(
                 "No se permite reasignar solicitud, referencia_documental ni vínculos "
                 "documentales del pago mediante update()."
+            )
+        if _PAGO_EXTERNO_REGLAS_RENDICION_SET.intersection(kwargs):
+            raise IntegrityError(
+                "No se permite sobrescribir las reglas congeladas de rendición del pago "
+                "mediante update()."
             )
         return super().update(**kwargs)
 
@@ -511,6 +525,11 @@ class PagoExternoQuerySet(models.QuerySet):
             raise IntegrityError(
                 "No se permite reasignar solicitud, referencia_documental ni vínculos "
                 "documentales del pago mediante bulk_update()."
+            )
+        if _PAGO_EXTERNO_REGLAS_RENDICION_SET.intersection(fields):
+            raise IntegrityError(
+                "No se permite sobrescribir las reglas congeladas de rendición del pago "
+                "mediante bulk_update()."
             )
         return super().bulk_update(objs, fields, **kwargs)
 
@@ -654,6 +673,46 @@ class PagoExterno(models.Model):
             "reenvíos idénticos o conflictos."
         ),
     )
+    rendicion_dias_gracia = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Snapshot congelado del plazo general de rendición (días corridos) vigente "
+            "al registrar el pago."
+        ),
+    )
+    rendicion_ultimos_dias_mes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Snapshot congelado de la ventana de últimos días del mes vigente al "
+            "registrar el pago."
+        ),
+    )
+    rendicion_dia_mes_siguiente = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Snapshot congelado del día límite del mes siguiente vigente al registrar "
+            "el pago."
+        ),
+    )
+    rendicion_dias_recordatorio = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Snapshot congelado de la anticipación de recordatorio (días) vigente al "
+            "registrar el pago."
+        ),
+    )
+    fecha_vencimiento_rendicion = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Fecha límite de rendición documental preservada para este pago; sólo se "
+            "recalcula con sus propias reglas congeladas si se rectifica fecha_pago."
+        ),
+    )
 
     objects = PagoExternoQuerySet.as_manager()
 
@@ -687,6 +746,34 @@ class PagoExterno(models.Model):
             models.CheckConstraint(
                 condition=Q(version__gt=0),
                 name="pago_externo_version_positiva",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        rendicion_dias_gracia__isnull=True,
+                        rendicion_ultimos_dias_mes__isnull=True,
+                        rendicion_dia_mes_siguiente__isnull=True,
+                        rendicion_dias_recordatorio__isnull=True,
+                        fecha_vencimiento_rendicion__isnull=True,
+                    )
+                    | Q(
+                        rendicion_dias_gracia__isnull=False,
+                        rendicion_ultimos_dias_mes__isnull=False,
+                        rendicion_dia_mes_siguiente__isnull=False,
+                        rendicion_dias_recordatorio__isnull=False,
+                        fecha_vencimiento_rendicion__isnull=False,
+                        rendicion_dias_gracia__gte=1,
+                        rendicion_dias_gracia__lte=365,
+                        rendicion_ultimos_dias_mes__gte=1,
+                        rendicion_ultimos_dias_mes__lte=28,
+                        rendicion_dia_mes_siguiente__gte=1,
+                        rendicion_dia_mes_siguiente__lte=28,
+                        rendicion_dias_recordatorio__gte=1,
+                        rendicion_dias_recordatorio__lte=30,
+                        fecha_vencimiento_rendicion__gte=models.F("fecha_pago"),
+                    )
+                ),
+                name="pago_externo_snapshot_rendicion_valido",
             ),
         ]
 
@@ -733,7 +820,11 @@ class PagoExterno(models.Model):
         if self.pk is not None and not self._state.adding:
             original = (
                 PagoExterno.objects.filter(pk=self.pk)
-                .values("solicitud_id", "referencia_documental")
+                .values(
+                    "solicitud_id",
+                    "referencia_documental",
+                    *_PAGO_EXTERNO_REGLAS_RENDICION,
+                )
                 .first()
             )
             if original is not None:
@@ -754,6 +845,16 @@ class PagoExterno(models.Model):
                             )
                         }
                     )
+                for campo in _PAGO_EXTERNO_REGLAS_RENDICION:
+                    if original[campo] is not None and getattr(self, campo) != original[campo]:
+                        raise ValidationError(
+                            {
+                                campo: (
+                                    "No se permite sobrescribir las reglas congeladas de "
+                                    "rendición de un pago externo existente."
+                                )
+                            }
+                        )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         if (
@@ -766,7 +867,11 @@ class PagoExterno(models.Model):
         if self.pk is not None and not self._state.adding:
             original = (
                 PagoExterno.objects.filter(pk=self.pk)
-                .values("solicitud_id", "referencia_documental")
+                .values(
+                    "solicitud_id",
+                    "referencia_documental",
+                    *_PAGO_EXTERNO_REGLAS_RENDICION,
+                )
                 .first()
             )
             if original is not None:
@@ -779,6 +884,18 @@ class PagoExterno(models.Model):
                         "No se permite reasignar la referencia documental "
                         "de un pago externo existente."
                     )
+                diferidos = self.get_deferred_fields()
+                update_fields = kwargs.get("update_fields")
+                for campo in _PAGO_EXTERNO_REGLAS_RENDICION:
+                    if campo in diferidos and (
+                        update_fields is None or campo not in update_fields
+                    ):
+                        continue
+                    if original[campo] is not None and getattr(self, campo) != original[campo]:
+                        raise IntegrityError(
+                            "No se permite sobrescribir las reglas congeladas de "
+                            "rendición de un pago externo existente."
+                        )
         super().save(*args, **kwargs)
 
     @property
@@ -1670,5 +1787,98 @@ class CambioLimiteMoraGastos(models.Model):
     class Meta:
         verbose_name = "Cambio de límite de mora de gastos"
         verbose_name_plural = "Cambios de límite de mora de gastos"
+        ordering = ["-pk"]
+
+
+class ConfiguracionPlazosRendicionGastos(models.Model):
+    """Configuración singleton de plazos de rendición y recordatorio para nuevos pagos."""
+
+    DIAS_GRACIA_PREDETERMINADO = 15
+    DIAS_GRACIA_MIN = 1
+    DIAS_GRACIA_MAX = 365
+    ULTIMOS_DIAS_MES_PREDETERMINADO = 7
+    ULTIMOS_DIAS_MES_MIN = 1
+    ULTIMOS_DIAS_MES_MAX = 28
+    DIA_MES_SIGUIENTE_PREDETERMINADO = 15
+    DIA_MES_SIGUIENTE_MIN = 1
+    DIA_MES_SIGUIENTE_MAX = 28
+    DIAS_RECORDATORIO_PREDETERMINADO = 3
+    DIAS_RECORDATORIO_MIN = 1
+    DIAS_RECORDATORIO_MAX = 30
+
+    dias_gracia = models.PositiveIntegerField(
+        default=DIAS_GRACIA_PREDETERMINADO,
+        validators=[MinValueValidator(DIAS_GRACIA_MIN), MaxValueValidator(DIAS_GRACIA_MAX)],
+    )
+    ultimos_dias_mes = models.PositiveIntegerField(
+        default=ULTIMOS_DIAS_MES_PREDETERMINADO,
+        validators=[
+            MinValueValidator(ULTIMOS_DIAS_MES_MIN),
+            MaxValueValidator(ULTIMOS_DIAS_MES_MAX),
+        ],
+    )
+    dia_mes_siguiente = models.PositiveIntegerField(
+        default=DIA_MES_SIGUIENTE_PREDETERMINADO,
+        validators=[
+            MinValueValidator(DIA_MES_SIGUIENTE_MIN),
+            MaxValueValidator(DIA_MES_SIGUIENTE_MAX),
+        ],
+    )
+    dias_recordatorio = models.PositiveIntegerField(
+        default=DIAS_RECORDATORIO_PREDETERMINADO,
+        validators=[
+            MinValueValidator(DIAS_RECORDATORIO_MIN),
+            MaxValueValidator(DIAS_RECORDATORIO_MAX),
+        ],
+    )
+
+    class Meta:
+        verbose_name = "Configuración de plazos de rendición de gastos"
+        verbose_name_plural = "Configuración de plazos de rendición de gastos"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(pk=1),
+                name="gastos_plazos_rendicion_config_unica",
+            ),
+            models.CheckConstraint(
+                condition=Q(dias_gracia__gte=1, dias_gracia__lte=365),
+                name="gastos_plazos_dias_gracia_rango",
+            ),
+            models.CheckConstraint(
+                condition=Q(ultimos_dias_mes__gte=1, ultimos_dias_mes__lte=28),
+                name="gastos_plazos_ultimos_dias_mes_rango",
+            ),
+            models.CheckConstraint(
+                condition=Q(dia_mes_siguiente__gte=1, dia_mes_siguiente__lte=28),
+                name="gastos_plazos_dia_mes_siguiente_rango",
+            ),
+            models.CheckConstraint(
+                condition=Q(dias_recordatorio__gte=1, dias_recordatorio__lte=30),
+                name="gastos_plazos_dias_recordatorio_rango",
+            ),
+        ]
+
+
+class CambioPlazosRendicionGastos(models.Model):
+    """Registro de auditoría por cambios en los plazos de rendición y recordatorio."""
+
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cambios_plazos_rendicion_gastos",
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+    dias_gracia_anterior = models.PositiveIntegerField()
+    dias_gracia_nuevo = models.PositiveIntegerField()
+    ultimos_dias_mes_anterior = models.PositiveIntegerField()
+    ultimos_dias_mes_nuevo = models.PositiveIntegerField()
+    dia_mes_siguiente_anterior = models.PositiveIntegerField()
+    dia_mes_siguiente_nuevo = models.PositiveIntegerField()
+    dias_recordatorio_anterior = models.PositiveIntegerField()
+    dias_recordatorio_nuevo = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "Cambio de plazos de rendición de gastos"
+        verbose_name_plural = "Cambios de plazos de rendición de gastos"
         ordering = ["-pk"]
 

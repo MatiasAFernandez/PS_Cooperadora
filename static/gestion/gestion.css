@@ -221,6 +221,23 @@
   max-width: 440px;
 }
 
+.gestion-plazos-form {
+  max-width: 680px;
+}
+
+.gestion-plazos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  align-items: start;
+}
+
+.gestion-plazos-badge {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.35;
+}
+
 .gestion-param-field input[type="number"] {
   max-width: 180px;
 }
@@ -269,6 +286,7 @@
 .gestion-param-historial-item strong {
   color: var(--ink-strong);
   font-weight: var(--font-medium);
+  overflow-wrap: anywhere;
 }
 
 .gestion-param-historial-meta {
@@ -1024,7 +1042,8 @@
     align-items: stretch;
   }
 
-  .gestion-field-row {
+  .gestion-field-row,
+  .gestion-plazos-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
