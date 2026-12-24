@@ -329,6 +329,9 @@ AVISOS_PUBLIC_BASE_URL = os.getenv(
     "AVISOS_PUBLIC_BASE_URL",
     "http://127.0.0.1:8000" if DEBUG else "",
 )
+EVENTO_SEGUIMIENTO_TTL_DIAS = env_positive_int(
+    "EVENTO_SEGUIMIENTO_TTL_DIAS", 30, max_value=365
+)
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 

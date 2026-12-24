@@ -1,0 +1,111 @@
+{% extends "facturacion/evento_publico_base.html" %}
+{% load static formato_ars %}
+
+{% block evento_publico_title %}{{ titulo_pagina }} — Solicitud #{{ solicitud.pk }} — Cooperadora UTN FRRe{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
+{% endblock %}
+
+{% block evento_publico_content %}
+<article class="fac-evpub-article">
+    {% include "comunes/_page_back.html" with url=url_volver texto="Volver al seguimiento" only %}
+
+    <header class="fac-evpub-header">
+        <p class="fac-evpub-eyebrow font-tabular">
+            Solicitud #{{ solicitud.pk }}{% if evento %} · {{ evento.nombre }}{% endif %}
+        </p>
+        <h1>{{ titulo_pagina }}</h1>
+        <p class="fac-evpub-lead">
+            {% if es_correccion %}
+                Reemplazá los datos o el comprobante de tu cobro. El nuevo registro quedará pendiente de verificación por Cooperadora.
+            {% else %}
+                Informá los datos del pago realizado y adjuntá su comprobante. Cooperadora revisará el respaldo y verificará el ingreso.
+            {% endif %}
+        </p>
+    </header>
+
+    {% if form.errors or error_general %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de enviar</strong>
+        <ul>
+            {% if error_general %}
+            <li>{{ error_general }}</li>
+            {% endif %}
+            {% for error in form.non_field_errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in form %}
+                {% if field.errors %}
+                <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ field.errors|join:" " }}</a></li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="card fac-evpub-card fac-evpub-form" novalidate>
+        {% csrf_token %}
+        <div class="fac-evpub-grid">
+            <div class="form-group">
+                <label for="{{ form.medio.id_for_label }}">{{ form.medio.label }}</label>
+                {{ form.medio }}
+                {% if form.medio.errors %}<div id="{{ form.medio.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.medio.errors|join:" " }}</div>{% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.fecha_operacion.id_for_label }}">{{ form.fecha_operacion.label }}</label>
+                {{ form.fecha_operacion }}
+                {% if form.fecha_operacion.errors %}<div id="{{ form.fecha_operacion.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.fecha_operacion.errors|join:" " }}</div>{% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.numero_operacion.id_for_label }}">{{ form.numero_operacion.label }}</label>
+                {{ form.numero_operacion }}
+                {% if form.numero_operacion.errors %}<div id="{{ form.numero_operacion.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.numero_operacion.errors|join:" " }}</div>{% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.importe.id_for_label }}">{{ form.importe.label }}</label>
+                {{ form.importe }}
+                {% if form.importe.errors %}<div id="{{ form.importe.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.importe.errors|join:" " }}</div>{% endif %}
+            </div>
+
+            <div class="form-group fac-evpub-span-full">
+                <label for="{{ form.archivo.id_for_label }}">
+                    {{ form.archivo.label }}
+                    {% if es_correccion %}<span class="field-optional">(Opcional)</span>{% endif %}
+                </label>
+                {% if es_correccion and respaldo_actual %}
+                <p class="fac-evpub-help fac-evpub-mb">Comprobante actual: <strong>{{ respaldo_actual.nombre_original }}</strong> (versión {{ respaldo_actual.version }}).</p>
+                {% endif %}
+                {% include "comunes/selector_comprobante.html" with field=form.archivo component_id="fac-seg-cobro-archivo" titulo_visor="Comprobante de cobro" texto_arrastre="Arrastrá el comprobante acá o elegilo desde tu dispositivo." formatos="pdf-imagen" only %}
+                {% if form.archivo.help_text %}<p class="fac-evpub-help" id="{{ form.archivo.auto_id }}_helptext">{{ form.archivo.help_text }}</p>{% endif %}
+                {% if form.archivo.errors %}<div id="{{ form.archivo.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.archivo.errors|join:" " }}</div>{% endif %}
+            </div>
+
+            {% if form.motivo %}
+            <div class="form-group fac-evpub-span-full">
+                <label for="{{ form.motivo.id_for_label }}">{{ form.motivo.label }}</label>
+                {{ form.motivo }}
+                {% if form.motivo.errors %}<div id="{{ form.motivo.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.motivo.errors|join:" " }}</div>{% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="fac-evpub-actions">
+            <button type="submit" class="btn btn-primary">{{ texto_boton }}</button>
+        </div>
+    </form>
+</article>
+
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}" defer></script>
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
+{% if form.errors or error_general %}
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endif %}
+{% endblock %}

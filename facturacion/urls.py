@@ -38,6 +38,14 @@ from .views_lotes_xubio import (
     ReintentarEmisionLoteXubioView,
 )
 from .views_seguimiento import ActualizarRespaldoView, ResolverTramiteView
+from .views_seguimiento_eventos import (
+    ReenviarEnlaceSeguimientoView,
+    SeguimientoEventoCorregirCobroView,
+    SeguimientoEventoCorregirView,
+    SeguimientoEventoDetalleView,
+    SeguimientoEventoDocumentoView,
+    SeguimientoEventoInformarCobroView,
+)
 from .views_xubio import ReintentarPdfXubioView, VincularXubioView
 
 app_name = "facturacion"
@@ -64,6 +72,36 @@ urlpatterns = [
          name="verificar_cobro"),
     path("", views.ListaSolicitudesView.as_view(), name="lista"),
     path("eventos/<slug:slug>/", EventoPublicoView.as_view(), name="evento_publico"),
+    path(
+        "seguimiento/<str:token>/",
+        SeguimientoEventoDetalleView.as_view(),
+        name="evento_seguimiento",
+    ),
+    path(
+        "seguimiento/<str:token>/corregir/",
+        SeguimientoEventoCorregirView.as_view(),
+        name="evento_seguimiento_corregir",
+    ),
+    path(
+        "seguimiento/<str:token>/cobros/nuevo/",
+        SeguimientoEventoInformarCobroView.as_view(),
+        name="evento_seguimiento_cobro_nuevo",
+    ),
+    path(
+        "seguimiento/<str:token>/cobros/<int:cobro_id>/corregir/",
+        SeguimientoEventoCorregirCobroView.as_view(),
+        name="evento_seguimiento_cobro_corregir",
+    ),
+    path(
+        "seguimiento/<str:token>/documentos/<int:documento_id>/",
+        SeguimientoEventoDocumentoView.as_view(),
+        name="evento_seguimiento_documento",
+    ),
+    path(
+        "<int:numero>/seguimiento-evento/reenviar/",
+        ReenviarEnlaceSeguimientoView.as_view(),
+        name="reenviar_enlace_seguimiento",
+    ),
     path("eventos-gestion/", ListaEventosPublicosView.as_view(), name="eventos_lista"),
     path("eventos-gestion/nuevo/", CrearEventoPublicoView.as_view(), name="eventos_crear"),
     path(

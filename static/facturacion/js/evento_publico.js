@@ -20,6 +20,7 @@
     const modoImporte = formulario.dataset.modoImporte || "";
     const importeFijoCentavos = parseInt(formulario.dataset.importeFijoCentavos || "", 10);
     const pagoObligatorio = formulario.dataset.pagoObligatorio === "1";
+    const documentoActual = formulario.dataset.documentoActual === "1";
 
     let importeEditadoPorUsuario = Boolean(
         inputImporteOperacion && inputImporteOperacion.value.trim()
@@ -83,7 +84,7 @@
             grupo.hidden = !visible;
             grupo.querySelectorAll("input, select").forEach(function (campo) {
                 campo.disabled = !visible;
-                campo.required = visible;
+                campo.required = visible && !(documentoActual && campo === inputArchivo);
             });
         });
         if (sugerirValores && visible) {

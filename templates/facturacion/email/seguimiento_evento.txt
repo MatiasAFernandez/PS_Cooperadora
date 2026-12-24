@@ -1,0 +1,30 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+{{ titulo }}
+
+{{ intro }}
+{% if motivo_texto %}
+Motivo indicado por Cooperadora:
+{{ motivo_texto }}
+{% endif %}
+Resumen de la solicitud:
+- Número de trámite: #{{ numero }}
+- Evento: {{ evento_nombre }}
+- Participante: {{ nombre_solicitante }}
+- Receptor: {{ nombre_receptor }} (CUIT / CUIL {{ cuit_receptor }})
+{% if categoria_nombre %}- Categoría: {{ categoria_nombre }}
+{% endif %}- Importe solicitado: {{ importe_factura }}
+- Detalle: {{ detalle_factura }}
+- Correo para envío de factura: {{ email_envio_factura }}
+{% if numero_operacion %}- Operación observada/rechazada: {{ numero_operacion }}{% if importe_cobro %} ({{ importe_cobro }}){% endif %}
+{% endif %}{% if nombre_documento %}- Comprobante revisado: {{ nombre_documento }}
+{% endif %}
+Enlace privado temporal de seguimiento (vigente hasta el {{ vence_en }}):
+{{ url_seguimiento }}
+
+Este enlace es personal y permite ver y gestionar únicamente la solicitud #{{ numero }}. No lo compartas con terceros.
+{% if correos_distintos %}Nota: la factura emitida se enviará al correo de facturación indicado ({{ email_envio_factura }}).
+{% endif %}
+--
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática del sistema de gestión. Por favor, no respondas a este correo.

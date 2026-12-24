@@ -17,9 +17,13 @@ from .models_cierre import ActualizacionRespaldo  # noqa: F401
 from .models_cobros import CobroExterno, RectificacionCobro, VerificacionCobro  # noqa: F401
 from .models_eventos import (  # noqa: F401
     CategoriaImporteEvento,
+    EnlaceSeguimientoEvento,
+    EnvioCorreoSeguimientoEvento,
+    EstadoEnvioCorreoSeguimiento,
     EstadoEventoPublico,
     EventoPublicoFacturacion,
     ModoImporteEvento,
+    MotivoEmisionEnlaceEvento,
 )
 from .models_historicos import RegistroFacturacionHistorica as RegistroFacturacionHistorica
 from .models_lotes_xubio import (  # noqa: F401

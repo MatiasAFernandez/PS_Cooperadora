@@ -7,6 +7,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from .choices import CentroCosto, ProductoServicio
 
@@ -222,3 +223,137 @@ class CategoriaImporteEvento(models.Model):
 
     def __str__(self) -> str:
         return f"{self.nombre} ({self.evento})"
+
+
+class MotivoEmisionEnlaceEvento(models.TextChoices):
+    PRESENTACION = "PRESENTACION", "Presentación"
+    OBSERVACION = "OBSERVACION", "Observación de solicitud"
+    RECHAZO_COBRO = "RECHAZO_COBRO", "Rechazo u observación de cobro"
+    REENVIO_MANUAL = "REENVIO_MANUAL", "Reenvío manual"
+
+
+class EstadoEnvioCorreoSeguimiento(models.TextChoices):
+    ENVIADO = "ENVIADO", "Enviado"
+    FALLIDO = "FALLIDO", "Fallido"
+    OMITIDO_DESHABILITADO = "OMITIDO_DESHABILITADO", "Omitido (correo deshabilitado)"
+
+
+class EnlaceSeguimientoEvento(models.Model):
+    """Enlace privado temporal (token hasheado SHA-256) para solicitudes de eventos (#291)."""
+
+    MotivoEmision = MotivoEmisionEnlaceEvento
+
+    solicitud = models.ForeignKey(
+        "facturacion.SolicitudFacturacion",
+        on_delete=models.PROTECT,
+        related_name="enlaces_seguimiento",
+    )
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    creado_en = models.DateTimeField(default=timezone.now, editable=False)
+    vence_en = models.DateTimeField()
+    revocado_en = models.DateTimeField(null=True, blank=True)
+    motivo_emision = models.CharField(
+        max_length=24,
+        choices=MotivoEmisionEnlaceEvento.choices,
+    )
+    emitido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="enlaces_seguimiento_emitidos",
+    )
+    ultimo_acceso_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-id"]
+        indexes = [
+            models.Index(
+                fields=["solicitud", "-creado_en"],
+                name="fac_enlace_sol_creado_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(token_hash__regex=r"^[0-9a-f]{64}$"),  # noqa: S106
+                name="ck_fac_enlace_token_hash_sha256",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(motivo_emision__in=MotivoEmisionEnlaceEvento.values),
+                name="ck_fac_enlace_motivo_valido",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(vence_en__gt=models.F("creado_en")),
+                name="ck_fac_enlace_vigencia_coherente",
+            ),
+            models.UniqueConstraint(
+                fields=["solicitud"],
+                condition=models.Q(revocado_en__isnull=True),
+                name="uq_fac_enlace_activo_por_solicitud",
+            ),
+        ]
+
+    @property
+    def esta_vigente(self) -> bool:
+        return self.revocado_en is None and self.vence_en > timezone.now()
+
+    def __str__(self) -> str:
+        return f"Enlace solicitud #{self.solicitud_id} ({self.motivo_emision})"
+
+
+class EnvioCorreoSeguimientoEvento(models.Model):
+    """Registro auditable de envíos de correo de seguimiento sin guardar tokens en claro."""
+
+    Estado = EstadoEnvioCorreoSeguimiento
+    Tipo = MotivoEmisionEnlaceEvento
+
+    enlace = models.ForeignKey(
+        EnlaceSeguimientoEvento,
+        on_delete=models.PROTECT,
+        related_name="envios_correo",
+    )
+    solicitud = models.ForeignKey(
+        "facturacion.SolicitudFacturacion",
+        on_delete=models.PROTECT,
+        related_name="envios_correo_seguimiento",
+    )
+    destinatario = models.EmailField()
+    tipo = models.CharField(
+        max_length=24,
+        choices=MotivoEmisionEnlaceEvento.choices,
+    )
+    estado = models.CharField(
+        max_length=24,
+        choices=EstadoEnvioCorreoSeguimiento.choices,
+    )
+    detalle_error = models.CharField(max_length=255, blank=True, default="")
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="envios_correo_seguimiento_emitidos",
+    )
+
+    class Meta:
+        ordering = ["-creado_en", "-id"]
+        indexes = [
+            models.Index(
+                fields=["solicitud", "-creado_en"],
+                name="fac_envio_seg_sol_fecha_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(tipo__in=MotivoEmisionEnlaceEvento.values),
+                name="ck_fac_envio_seg_tipo_valido",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(estado__in=EstadoEnvioCorreoSeguimiento.values),
+                name="ck_fac_envio_seg_estado_valido",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Envío seguimiento #{self.solicitud_id} ({self.tipo} · {self.estado})"

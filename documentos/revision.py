@@ -106,4 +106,36 @@ def revisar(*, actor, documento_id, resultado, motivo, revision_esperada):
             from avisos.services import programar_aviso_factura_observada
 
             programar_aviso_factura_observada(revision.pk)
+        elif (
+            documento.tramite_base.circuito == Circuito.FACTURACION
+            and documento.tipo == Documento.Tipo.COMPROBANTE_COBRO
+            and resultado
+            in {
+                RevisionDocumento.Resultado.OBSERVADO,
+                RevisionDocumento.Resultado.RECHAZADO,
+            }
+            and documento.tramite_base.solicitante_actor_id.startswith("evento:")
+        ):
+            from facturacion.models import SolicitudFacturacion
+            from facturacion.seguimiento_eventos import (
+                notificar_rechazo_cobro_evento_externo,
+            )
+
+            solicitud_ext = (
+                SolicitudFacturacion.objects.select_related("tramite_base")
+                .filter(tramite_base_id=documento.tramite_base_id)
+                .first()
+            )
+            if solicitud_ext is not None:
+                notificar_rechazo_cobro_evento_externo(
+                    solicitud=solicitud_ext,
+                    motivo=motivo,
+                    actor_id=actor.subject_id,
+                    origen_rechazo=(
+                        "respaldo_observado"
+                        if resultado == RevisionDocumento.Resultado.OBSERVADO
+                        else "respaldo_rechazado"
+                    ),
+                    contexto_extra={"nombre_documento": documento.nombre_original},
+                )
         return revision

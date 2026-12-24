@@ -137,6 +137,8 @@ def guardar_confirmacion_sesion(
     evento: EventoPublicoFacturacion,
     solicitud: SolicitudFacturacion,
     categoria_nombre: str = "",
+    url_seguimiento: str = "",
+    vence_seguimiento: str = "",
 ) -> None:
     """Guarda un resumen acotado de la solicitud recién enviada en la sesión del participante."""
     confirmaciones = dict(session.get(SESION_CLAVE_CONFIRMACION) or {})
@@ -169,6 +171,8 @@ def guardar_confirmacion_sesion(
             else ""
         ),
         "observaciones": solicitud.observaciones,
+        "url_seguimiento": url_seguimiento,
+        "vence_seguimiento": vence_seguimiento,
     }
     session[SESION_CLAVE_CONFIRMACION] = confirmaciones
     session.modified = True
@@ -305,8 +309,9 @@ def presentar_solicitud_evento_publico(
 ) -> tuple[SolicitudFacturacion, str]:
     """Crea una solicitud pública de evento sin cuenta de forma atómica y trazable.
 
-    NO envía correos al participante externo (eso corresponde a #291); sí programa
-    el aviso interno a Cooperadora (`NUEVA_SOLICITUD_FACTURACION`).
+    Emite un enlace privado temporal de seguimiento (#291), programa el correo de
+    confirmación al participante (fuera de la transacción, con degradación controlada)
+    y programa el aviso interno a Cooperadora (`NUEVA_SOLICITUD_FACTURACION`).
     """
     if not evento_esta_vigente(evento):
         raise EventoNoDisponibleError("El evento no está disponible.")
@@ -497,6 +502,28 @@ def presentar_solicitud_evento_publico(
 
             from avisos.models import TipoAviso
             from avisos.services import programar_aviso_facturacion
+
+            from .models_eventos import MotivoEmisionEnlaceEvento
+            from .seguimiento_eventos import (
+                emitir_enlace_seguimiento,
+                programar_correo_seguimiento,
+            )
+
+            enlace, token_seguimiento = emitir_enlace_seguimiento(
+                solicitud=solicitud,
+                motivo=MotivoEmisionEnlaceEvento.PRESENTACION,
+                emitido_por_id=None,
+            )
+            programar_correo_seguimiento(
+                enlace_id=enlace.pk,
+                solicitud_id=solicitud.pk,
+                destinatario=solicitud.correo_solicitante,
+                tipo=MotivoEmisionEnlaceEvento.PRESENTACION,
+                token_plano=token_seguimiento,
+                contexto_extra={"categoria_nombre": categoria_nombre},
+            )
+            solicitud._token_seguimiento_emitido = token_seguimiento
+            solicitud._enlace_seguimiento_vence_en = enlace.vence_en
 
             programar_aviso_facturacion(
                 TipoAviso.NUEVA_SOLICITUD_FACTURACION, evento_fact.pk
