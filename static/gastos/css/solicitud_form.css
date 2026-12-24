@@ -186,7 +186,7 @@
   margin-bottom: 0;
 }
 
-.nueva-solicitud .ns-prov-picker ~ [data-transfer-manual] {
+.nueva-solicitud .ns-prov-section:not([hidden]) ~ [data-transfer-manual] {
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--border-hairline);
@@ -194,16 +194,40 @@
 
 .nueva-solicitud .ns-prov-note {
   display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  margin: 0.55rem 0 0;
-  padding: 0.5rem 0.75rem;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0.65rem 0 0;
+  padding: 0.75rem 0.9rem;
   border-radius: var(--radius-md);
   background: var(--bg-surface-muted);
   border: 1px solid var(--border-subtle);
   color: var(--ink-primary);
   font-size: var(--text-xs);
   line-height: 1.45;
+}
+
+.nueva-solicitud .ns-prov-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--ink-strong);
+  font-weight: var(--font-medium);
+}
+
+.nueva-solicitud .ns-prov-kv {
+  margin: 0;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--text-sm);
+}
+
+.nueva-solicitud .ns-prov-kv dt {
+  flex: 0 0 185px;
+}
+
+.nueva-solicitud .ns-prov-kv dd {
+  overflow-wrap: anywhere;
 }
 
 .nueva-solicitud .ns-prov-note-icon {

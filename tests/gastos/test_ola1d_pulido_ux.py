@@ -107,8 +107,9 @@ def test_detalle_transferencia_permite_proveedor_frecuente_y_protege_spec013(
     assert "solicitud_proveedor.js" in html_det
     assert "Se usarán los datos bancarios registrados para este proveedor." in html_det
     assert "no se expone en el selector" not in html_det
-    assert prov.cbu_alias not in html_det
-    assert prov.correo_comprobante not in html_det
+    # Decisión G04 (#296): en compra directa editable el titular recibe datos de verificación
+    assert prov.cbu_alias in html_det
+    assert prov.correo_comprobante in html_det
 
     collector = _IdCollector()
     collector.feed(html_det)
@@ -139,15 +140,15 @@ def test_detalle_transferencia_permite_proveedor_frecuente_y_protege_spec013(
     assert rev.correo_comprobante == prov.correo_comprobante
     assert rev.centro_costo == cc.nombre
 
-    # Solicitante ve nombre y CUIT, pero nunca CBU ni correo (SPEC-013)
+    # Solicitante verifica nombre, CUIT, CBU/alias y correo de su propia solicitud (G04 / #296)
     html_sol_tras_guardar = sol_client.get(
         reverse("gastos:detalle", kwargs={"pk": gasto.pk})
     ).content.decode("utf-8")
     assert prov.nombre in html_sol_tras_guardar
     assert prov.identificacion in html_sol_tras_guardar
-    assert "Resguardado en el catálogo de Cooperadora" in html_sol_tras_guardar
-    assert prov.cbu_alias not in html_sol_tras_guardar
-    assert prov.correo_comprobante not in html_sol_tras_guardar
+    assert prov.cbu_alias in html_sol_tras_guardar
+    assert prov.correo_comprobante in html_sol_tras_guardar
+    assert "Resguardado en el catálogo de Cooperadora" not in html_sol_tras_guardar
 
     # Tesorería con gastos.registrar_pago sí ve CBU y correo
     html_tes = tes_client.get(

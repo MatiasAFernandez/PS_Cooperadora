@@ -39,6 +39,12 @@ from gastos.cierre import (
     puede_cerrar_solicitud,
 )
 from gastos.datos_transferencia import (
+    CAMPOS_BANCARIOS_TRANSFERENCIA,
+    MENSAJE_CBU_ALIAS_FRECUENTE,
+    MENSAJE_CORREO_COMPROBANTE_INVALIDO,
+    MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA,
+    MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_REENVIO,
+    DatosTransferenciaInvalidInputError,
     ultima_revision_datos_transferencia_posterior,
     validar_datos_transferencia,
 )
@@ -542,6 +548,60 @@ def _preparar_respaldo_alta(
     return validado, tipo_norm
 
 
+def _validar_transferencia_alta_reintegro(
+    *,
+    tipo_flujo: str,
+    datos_transferencia: Mapping[str, Any] | None,
+    origen_proveedor_frecuente: bool,
+    centro_costo_nombre: str,
+) -> None:
+    """Exige transferencia completa y manual en reintegros, prohibiendo el catálogo."""
+    if tipo_flujo != TipoFlujoGasto.REINTEGRO:
+        return
+    if origen_proveedor_frecuente:
+        raise ValidationError(
+            {"proveedor_frecuente": [MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA]}
+        )
+
+    datos_normalizados = datos_transferencia
+    if isinstance(datos_transferencia, Mapping):
+        tiene_bancarios = any(
+            isinstance(datos_transferencia.get(k), str)
+            and datos_transferencia.get(k).strip()
+            for k in CAMPOS_BANCARIOS_TRANSFERENCIA
+        )
+        if tiene_bancarios and not (datos_transferencia.get("centro_costo") or "").strip():
+            datos_normalizados = {
+                **datos_transferencia,
+                "centro_costo": centro_costo_nombre,
+            }
+
+    try:
+        datos_validos = validar_datos_transferencia(datos_normalizados)
+    except DatosTransferenciaInvalidInputError as exc:
+        if exc.campos_faltantes:
+            raise ValidationError(
+                {
+                    campo: ["Este dato es obligatorio en un reintegro."]
+                    for campo in exc.campos_faltantes
+                }
+            ) from exc
+        mensaje = str(exc)
+        if mensaje == MENSAJE_CBU_ALIAS_FRECUENTE:
+            raise ValidationError({"cbu_alias": [mensaje]}) from exc
+        if mensaje == MENSAJE_CORREO_COMPROBANTE_INVALIDO:
+            raise ValidationError({"correo_comprobante": [mensaje]}) from exc
+        raise ValidationError({"__all__": [mensaje]}) from exc
+
+    if datos_validos is None:
+        raise ValidationError(
+            {
+                campo: ["Este dato es obligatorio en un reintegro."]
+                for campo in CAMPOS_BANCARIOS_TRANSFERENCIA
+            }
+        )
+
+
 def crear_solicitud_gasto(
     *,
     actor: Any,
@@ -582,6 +642,12 @@ def crear_solicitud_gasto(
         tipo_flujo=tipo_flujo,
         respaldo_archivo=respaldo_archivo,
         tipo_respaldo=tipo_respaldo,
+    )
+    _validar_transferencia_alta_reintegro(
+        tipo_flujo=tipo_flujo,
+        datos_transferencia=datos_transferencia,
+        origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
+        centro_costo_nombre=centro_costo_pre.nombre,
     )
 
     from gastos.forms import SolicitudGastoForm
@@ -685,6 +751,12 @@ def _guardar_solicitud_gasto(
         datos_transferencia = dict(datos_transferencia)
         datos_transferencia["centro_costo"] = centro_costo_obj.nombre
 
+    _validar_transferencia_alta_reintegro(
+        tipo_flujo=tipo_flujo,
+        datos_transferencia=datos_transferencia,
+        origen_proveedor_frecuente=bool(origen_proveedor_frecuente),
+        centro_costo_nombre=centro_costo_obj.nombre,
+    )
     datos_validos = validar_datos_transferencia(datos_transferencia)
 
     numero = _reservar_numero_solicitud_gasto()
@@ -772,6 +844,7 @@ class EvidenciaReenvioObservada:
     revision_transferencia: RevisionDatosTransferencia | None = None
     respaldos_comerciales: tuple[Documento, ...] = ()
     estado_factura_reintegro: EstadoRespaldoReintegro | None = None
+    falta_transferencia_reintegro: bool = False
 
     @property
     def tiene_transferencia(self) -> bool:
@@ -793,11 +866,16 @@ class EvidenciaReenvioObservada:
         )
 
     @property
+    def bloqueada_por_transferencia_reintegro(self) -> bool:
+        return self.falta_transferencia_reintegro
+
+    @property
     def puede_reenviar(self) -> bool:
         return (
             self.observacion is not None
             and self.tiene_evidencia
             and not self.bloqueada_por_factura_reintegro
+            and not self.bloqueada_por_transferencia_reintegro
         )
 
 
@@ -814,7 +892,7 @@ def evaluar_evidencia_reenvio_observada(
     bloqueo. Admite una revisión de transferencia del mismo gasto posterior a la
     observación vigente, un respaldo comercial vigente y válido posterior, o ambos.
     En ``REINTEGRO`` comprueba además que exista una factura del proveedor vigente
-    aceptada o pendiente de revisión.
+    aceptada o pendiente de revisión y al menos una revisión de datos de transferencia.
     """
     if observacion is None:
         observacion = obtener_observacion_pendiente(solicitud)
@@ -826,6 +904,12 @@ def evaluar_evidencia_reenvio_observada(
         if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
         else None
     )
+    falta_transferencia = (
+        solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+        and not RevisionDatosTransferencia.objects.filter(
+            solicitud_id=solicitud.pk
+        ).exists()
+    )
     revision_transferencia = ultima_revision_datos_transferencia_posterior(
         solicitud, observacion.fecha
     )
@@ -835,6 +919,7 @@ def evaluar_evidencia_reenvio_observada(
         revision_transferencia=revision_transferencia,
         respaldos_comerciales=respaldos,
         estado_factura_reintegro=estado_factura,
+        falta_transferencia_reintegro=falta_transferencia,
     )
 
 
@@ -982,6 +1067,10 @@ def corregir_solicitud_gasto(
             raise InvalidSubsanacionInputError(
                 evidencia.estado_factura_reintegro.mensaje_error
             )
+        if evidencia.bloqueada_por_transferencia_reintegro:
+            raise InvalidSubsanacionInputError(
+                MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_REENVIO
+            )
         if not evidencia.tiene_evidencia:
             raise InvalidTransitionError(
                 "Actualizá los datos de transferencia o cargá o reemplazá un respaldo "
@@ -991,6 +1080,12 @@ def corregir_solicitud_gasto(
         estado_factura = evaluar_respaldo_vigente_reintegro(solicitud, bloquear=True)
         if not estado_factura.valido_para_subsanar:
             raise InvalidSubsanacionInputError(estado_factura.mensaje_error)
+        if not RevisionDatosTransferencia.objects.filter(
+            solicitud_id=solicitud.pk
+        ).exists():
+            raise InvalidSubsanacionInputError(
+                MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_REENVIO
+            )
 
     solicitud.estado = EstadoSolicitud.PRESENTADA
     solicitud.version += 1

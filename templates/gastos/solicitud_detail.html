@@ -113,7 +113,17 @@
                     <a href="{{ url_detalle }}?abrir=respaldo{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#cargar-respaldo" data-abrir-respaldo>Cargar respaldo comercial</a>.
                     {% endif %}
                 </p>
-                {% elif not resumen_cambios_observada %}
+                {% endif %}
+                {% if bloqueo_transferencia_reintegro_observada %}
+                <p class="sd-small sd-obs-requisito">
+                    <strong>Datos de transferencia requeridos para reenviar:</strong>
+                    Este reintegro no tiene datos de transferencia registrados. Completalos antes de reenviar la solicitud.
+                    {% if puede_editar_datos_transferencia %}
+                    <a href="{{ url_detalle }}?abrir=transferencia{% if bandeja_actual %}&amp;bandeja={{ bandeja_actual|urlencode }}{% endif %}#editar-datos-transferencia" data-abrir-transferencia>Agregar datos de transferencia</a>.
+                    {% endif %}
+                </p>
+                {% endif %}
+                {% if not bloqueo_factura_reintegro_observada and not bloqueo_transferencia_reintegro_observada and not resumen_cambios_observada %}
                 <p class="sd-small">Si sólo necesitás actualizar los datos de transferencia o el respaldo comercial, guardalos desde su sección en esta pantalla y después confirmá el reenvío acá.</p>
                 {% endif %}
                 <div class="sd-actions sd-obs-actions">
@@ -791,6 +801,14 @@
                         {% else %}
                             <p class="sd-muted sd-small">Acción no disponible: falta permiso de incorporación documental.</p>
                         {% endif %}
+                    {% elif pago_falta_transferencia_reintegro %}
+                        <div class="sd-actions">
+                            <span class="status-pill status-warning">Faltan datos de transferencia</span>
+                        </div>
+                        <p class="sd-note sd-note-warning">Este reintegro no tiene datos de transferencia registrados. El titular debe completar los datos de transferencia antes de registrar el pago.</p>
+                        <div class="sd-actions">
+                            <a class="btn btn-secondary btn-row" href="#datos-transferencia">Ver datos de transferencia</a>
+                        </div>
                     {% else %}
                         <div class="sd-actions">
                             <a class="btn btn-primary" href="{% url 'gastos:pagar' pk=solicitud.pk %}">Registrar pago externo</a>

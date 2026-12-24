@@ -99,9 +99,11 @@ def test_selector_proveedor_frecuente_no_expone_cbu_ni_correo_en_html_spec_013(
     assert prov_activo.nombre in html
     assert prov_activo.identificacion in html
     assert "Proveedor Inactivo Sintético" not in html
-    # Garantía SPEC-013: jamás exponer CBU/alias ni correo bancario en el selector del solicitante
-    assert "CBU.SECRETO.NO.EXPONER.9999" not in html
-    assert "tesoreria.secreta@proveedor.test" not in html
+    assert "CBU.INACTIVO.0000" not in html
+    assert "inactivo@proveedor.test" not in html
+    # Decisión G04 (#296): en compra directa el solicitante verifica CBU/alias y correo del activo
+    assert "CBU.SECRETO.NO.EXPONER.9999" in html
+    assert "tesoreria.secreta@proveedor.test" in html
 
 
 @pytest.mark.django_db
@@ -409,17 +411,17 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     rev1 = RevisionDatosTransferencia.objects.get(solicitud=solicitud, numero_revision=1)
     assert rev1.origen_proveedor_frecuente is True
 
-    # 1. Solicitante en detalle (y su formulario inline de corrección): NO ve CBU ni correo
+    # 1. Solicitante en detalle propio (G04 / #296): verifica nombre, CUIT, CBU/alias y correo
     resp_sol_det = sol_client.get(reverse("gastos:detalle", kwargs={"pk": solicitud.pk}))
     assert resp_sol_det.status_code == 200
     html_sol_det = resp_sol_det.content.decode("utf-8")
     assert "Distribuidora Técnica Reservada S.A." in html_sol_det
     assert "30-71122334-5" in html_sol_det
-    assert "Resguardado en el catálogo de Cooperadora" in html_sol_det
-    assert cbu_secreto not in html_sol_det
-    assert correo_secreto not in html_sol_det
+    assert cbu_secreto in html_sol_det
+    assert correo_secreto in html_sol_det
+    assert "Resguardado en el catálogo de Cooperadora" not in html_sol_det
 
-    # 2. Solicitante en /datos-transferencia/: redirige 302 al detalle y NO ve CBU ni correo
+    # 2. Solicitante en /datos-transferencia/: redirige 302 al detalle y ve sus propios datos
     url_edit = reverse("gastos:datos-transferencia", kwargs={"pk": solicitud.pk})
     resp_sol_edit_redir = sol_client.get(url_edit)
     assert resp_sol_edit_redir.status_code == 302
@@ -430,10 +432,10 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     resp_sol_edit = sol_client.get(url_edit, follow=True)
     assert resp_sol_edit.status_code == 200
     html_sol_edit = resp_sol_edit.content.decode("utf-8")
-    assert cbu_secreto not in html_sol_edit
-    assert correo_secreto not in html_sol_edit
+    assert cbu_secreto in html_sol_edit
+    assert correo_secreto in html_sol_edit
 
-    # 3. Solicitante guarda una revisión manual posterior: ve su revisión 2, pero rev 1 sigue oculta
+    # 3. Solicitante guarda revisión manual posterior: ve ambas revisiones de su solicitud
     resp_rev2 = sol_client.post(
         url_edit,
         {
@@ -453,13 +455,13 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     ).content.decode("utf-8")
     assert "alias.manual.titular" in html_sol_det2
     assert "manual@titular.test" in html_sol_det2
-    assert cbu_secreto not in html_sol_det2
-    assert correo_secreto not in html_sol_det2
+    assert cbu_secreto in html_sol_det2
+    assert correo_secreto in html_sol_det2
 
     html_sol_edit2 = sol_client.get(url_edit, follow=True).content.decode("utf-8")
     assert "alias.manual.titular" in html_sol_edit2
-    assert cbu_secreto not in html_sol_edit2
-    assert correo_secreto not in html_sol_edit2
+    assert cbu_secreto in html_sol_edit2
+    assert correo_secreto in html_sol_edit2
 
     # 4. Tesorería (gastos.registrar_pago) sí accede al CBU/alias y correo de ambas revisiones
     html_tes_det = tes_client.get(
@@ -468,6 +470,15 @@ def test_proveedor_frecuente_oculta_cbu_y_correo_tras_guardar_en_detalle_y_edici
     assert "alias.manual.titular" in html_tes_det
     assert cbu_secreto in html_tes_det
     assert correo_secreto in html_tes_det
+
+    # 5. Lector global sin gastos.registrar_pago sigue sin ver NINGÚN dato bancario
+    lec_user, lec_actor = create_actor("lec_prov_post", ["gastos.consultar_todas"])
+    html_lec_det = auth_client(lec_user, lec_actor).get(
+        reverse("gastos:detalle", kwargs={"pk": solicitud.pk})
+    ).content.decode("utf-8")
+    assert cbu_secreto not in html_lec_det
+    assert correo_secreto not in html_lec_det
+    assert "alias.manual.titular" not in html_lec_det
 
 
 @pytest.mark.django_db

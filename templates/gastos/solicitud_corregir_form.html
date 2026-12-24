@@ -80,6 +80,13 @@
                 </div>
             {% endif %}
         {% endif %}
+        {% if falta_transferencia_reintegro %}
+            <div class="ns-banner ns-banner--warning" role="alert">
+                <div class="ns-banner-copy">
+                    <p><strong>Datos de transferencia requeridos para reenviar:</strong> Este reintegro no tiene datos de transferencia registrados. Completalos desde Datos de transferencia antes de reenviar. <a href="{{ url_datos_transferencia }}">Ir a Datos de transferencia</a>.</p>
+                </div>
+            </div>
+        {% endif %}
         <p class="sd-muted sd-small">
             Si necesitás corregir datos bancarios o archivos respaldatorios, hacelo desde
             <a href="{{ url_datos_transferencia }}">Datos de transferencia</a>

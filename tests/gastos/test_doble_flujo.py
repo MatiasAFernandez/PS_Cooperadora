@@ -42,6 +42,15 @@ User = get_user_model()
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+DATOS_TRF_REINTEGRO = {
+    "titular_nombre": "Docente Reintegro Sintético",
+    "identificacion": "20-30111222-3",
+    "cbu_alias": "docente.reintegro.sintetico",
+    "correo_comprobante": "docente.reintegro@frre.utn.edu.ar",
+    "centro_costo": "",
+}
+
+
 def _con_aporte(user: Any) -> Any:
     """Otorga documentos_aporte al solicitante y recalcula su Actor."""
     user.groups.add(Group.objects.get_or_create(name="documentos_aporte")[0])
@@ -108,6 +117,7 @@ def test_crear_solicitud_gasto_con_flujo_y_centro_costo(create_actor: Any) -> No
         unidad_requirente="Área de Infraestructura",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=centro,
+        datos_transferencia=DATOS_TRF_REINTEGRO,
         respaldo_archivo=pdf_comprobante("factura-sistemas.pdf"),
     )
 
@@ -204,9 +214,8 @@ def test_sincronizacion_en_nueva_revision_posterior(create_actor: Any) -> None:
         concepto="Material didáctico",
         monto_estimado=Decimal("25000.00"),
         unidad_requirente="CADI",
-        tipo_flujo=TipoFlujoGasto.REINTEGRO,
+        tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
         centro_costo=centro,
-        respaldo_archivo=pdf_comprobante("factura-cadi.pdf"),
     )
 
     revision = registrar_revision_datos_transferencia(
@@ -330,6 +339,7 @@ def test_reintegro_exige_factura_proveedor_y_rechaza_presupuesto_gast_r03(
         unidad_requirente="Mantenimiento",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=asegurar_centro_costo_activo(),
+        datos_transferencia=DATOS_TRF_REINTEGRO,
         respaldo_archivo=pdf_comprobante("factura-tornillos.pdf"),
     )
     solicitud.estado = EstadoSolicitud.ACEPTADA
@@ -381,6 +391,7 @@ def test_reintegro_admite_pago_con_factura_proveedor_gast_r03(
         unidad_requirente="Cátedra Vías de Comunicación",
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=asegurar_centro_costo_activo(),
+        datos_transferencia=DATOS_TRF_REINTEGRO,
         respaldo_archivo=pdf_comprobante("factura-combustible.pdf"),
     )
     solicitud.estado = EstadoSolicitud.ACEPTADA
@@ -537,6 +548,10 @@ def test_view_presentar_solicitud_con_doble_flujo_y_centro_costo(
             "tipo_flujo": TipoFlujoGasto.REINTEGRO,
             "centro_costo": str(centro.pk),
             "respaldo_archivo": pdf_comprobante("factura-microscopio.pdf"),
+            "titular_nombre": DATOS_TRF_REINTEGRO["titular_nombre"],
+            "identificacion": DATOS_TRF_REINTEGRO["identificacion"],
+            "cbu_alias": DATOS_TRF_REINTEGRO["cbu_alias"],
+            "correo_comprobante": DATOS_TRF_REINTEGRO["correo_comprobante"],
         },
     )
 

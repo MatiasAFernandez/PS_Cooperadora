@@ -499,9 +499,10 @@ def test_ux06_combobox_en_presentar_sin_exponer_cbu_ni_correo_spec_013(
     assert 'data-keywords="rrhh recursos humanos' in html
     assert 'data-keywords="Insumos del Nordeste S.A. 30-70965354-3 30709653543"' in html
 
-    # Estricto SPEC-013: jamás exponer cbu_alias ni correo_comprobante en HTML
-    assert cbu_secreto not in html
-    assert correo_secreto not in html
+    # Decisión G04 (#296): data-keywords conserva nombre+CUIT y el JSON de verificación
+    # expone CBU/alias y correo al solicitante en compra directa para verificar el destino.
+    assert cbu_secreto in html
+    assert correo_secreto in html
 
 
 def test_ux06_combobox_en_corregir_solicitud(

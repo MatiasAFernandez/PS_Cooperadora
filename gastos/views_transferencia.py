@@ -25,7 +25,7 @@ from gastos.datos_transferencia import (
     registrar_revision_datos_transferencia,
 )
 from gastos.forms import DatosTransferenciaForm
-from gastos.models import EstadoSolicitud
+from gastos.models import EstadoSolicitud, TipoFlujoGasto
 from gastos.queries import visible_expenses
 from gastos.views_comunes import (
     _bandeja_param,
@@ -115,10 +115,13 @@ class SolicitudGastoDatosTransferenciaView(View):
         centro_costo_default = ""
         if not request.POST.get("centro_costo", "").strip():
             centro_costo_default = centro_costo_transferencia_por_defecto(solicitud)
+        admite_proveedor_frecuente = (
+            solicitud.tipo_flujo == TipoFlujoGasto.COMPRA_DIRECTA
+        )
         form = DatosTransferenciaForm(
             request.POST,
             centro_costo_default=centro_costo_default,
-            incluir_proveedor_frecuente=True,
+            incluir_proveedor_frecuente=admite_proveedor_frecuente,
         )
         status = 400
         if form.is_valid():

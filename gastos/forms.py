@@ -22,6 +22,7 @@ from gastos.datos_transferencia import (
     LONGITUDES_DATOS_TRANSFERENCIA,
     MENSAJE_CBU_ALIAS_FRECUENTE,
     MENSAJE_CORREO_COMPROBANTE_INVALIDO,
+    MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA,
     DatosTransferenciaInvalidInputError,
     es_cbu_alias_frecuente,
     validar_datos_transferencia,
@@ -507,11 +508,13 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
         *args: Any,
         centro_costo_default: str = "",
         incluir_proveedor_frecuente: bool = False,
+        obligatorio: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.centro_costo_default = centro_costo_default
         self.incluir_proveedor_frecuente = incluir_proveedor_frecuente
+        self.obligatorio = obligatorio
         self.datos_transferencia: dict[str, str] | None = None
         self.origen_proveedor_frecuente: bool = False
         self.configurar("GASTO", solo_base=True, solo_textos=True)
@@ -590,6 +593,14 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
             if "proveedor_frecuente" in self.errors:
                 self.datos_transferencia = None
                 return datos
+        elif self.is_bound:
+            proveedor_inyectado = (
+                self.data.get(self.add_prefix("proveedor_frecuente")) or ""
+            ).strip()
+            if proveedor_inyectado:
+                self.add_error(None, MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA)
+                self.datos_transferencia = None
+                return datos
 
         if (
             tiene_datos_bancarios
@@ -600,23 +611,44 @@ class DatosTransferenciaForm(FormularioConfigurableMixin, forms.Form):
             self.cleaned_data["centro_costo"] = self.centro_costo_default
 
         if not any(datos.get(campo) for campo in CAMPOS_DATOS_TRANSFERENCIA):
+            if self.obligatorio:
+                for campo in CAMPOS_BANCARIOS_TRANSFERENCIA:
+                    if campo not in self.errors:
+                        self.add_error(
+                            campo,
+                            "Este dato es obligatorio en un reintegro.",
+                        )
+                self.add_error(
+                    None,
+                    "En un reintegro debés informar los datos completos de transferencia "
+                    "bancaria.",
+                )
             self.datos_transferencia = None
             return datos
 
         # Un error de campo (correo inválido, «frecuente» o longitud excedida)
-        # ya explica el problema; no se duplica como dato faltante del bloque.
+        # ya explica el problema; en reintegro también marcamos los faltantes.
         if self.errors:
+            if self.obligatorio:
+                for campo in CAMPOS_BANCARIOS_TRANSFERENCIA:
+                    if campo not in self.errors and not (datos.get(campo) or "").strip():
+                        self.add_error(
+                            campo,
+                            "Este dato es obligatorio en un reintegro.",
+                        )
             self.datos_transferencia = None
             return datos
 
         try:
             self.datos_transferencia = validar_datos_transferencia(datos)
         except DatosTransferenciaInvalidInputError as exc:
+            mensaje_faltante = (
+                "Este dato es obligatorio en un reintegro."
+                if self.obligatorio
+                else "Este dato es obligatorio si completás el bloque de transferencia."
+            )
             for campo in exc.campos_faltantes:
-                self.add_error(
-                    campo,
-                    "Este dato es obligatorio si completás el bloque de transferencia.",
-                )
+                self.add_error(campo, mensaje_faltante)
             self.add_error(None, str(exc))
             self.datos_transferencia = None
         return datos

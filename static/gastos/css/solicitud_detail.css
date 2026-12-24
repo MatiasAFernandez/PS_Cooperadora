@@ -718,16 +718,40 @@ html:not([data-ps-copy-init="1"]) .solicitud-detalle .sd-copy-row > .btn-copy {
 
 .solicitud-detalle .sd-prov-note {
   display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  margin: 0.45rem 0 0;
-  padding: 0.5rem 0.75rem;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.55rem 0 0;
+  padding: 0.75rem 0.85rem;
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   color: var(--ink-primary);
   font-size: var(--text-xs);
   line-height: 1.45;
+}
+
+.solicitud-detalle .sd-prov-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--ink-strong);
+  font-weight: var(--font-medium);
+}
+
+.solicitud-detalle .sd-prov-kv {
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--text-sm);
+}
+
+.solicitud-detalle .sd-prov-kv dt {
+  flex: 0 0 156px;
+}
+
+.solicitud-detalle .sd-prov-kv dd {
+  overflow-wrap: anywhere;
 }
 
 .solicitud-detalle .sd-prov-note-icon {

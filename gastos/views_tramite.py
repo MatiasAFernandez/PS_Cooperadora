@@ -30,6 +30,7 @@ from gastos.models import (
     CierreGasto,
     EstadoSolicitud,
     PagoExterno,
+    RevisionDatosTransferencia,
     SolicitudGasto,
     TipoFlujoGasto,
     formatear_importe_es_ar,
@@ -116,6 +117,12 @@ class SolicitudGastoCorregirView(View):
             if solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
             else None
         )
+        falta_transferencia_reintegro = (
+            solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+            and not RevisionDatosTransferencia.objects.filter(
+                solicitud_id=solicitud.pk
+            ).exists()
+        )
         return render(
             request,
             self.template_name,
@@ -125,6 +132,7 @@ class SolicitudGastoCorregirView(View):
                 "form": form,
                 "ultima_observacion": observacion,
                 "estado_factura_reintegro": estado_factura_reintegro,
+                "falta_transferencia_reintegro": falta_transferencia_reintegro,
                 "conflicto_subsanacion": conflicto_subsanacion,
                 "puede_editar_subsanacion": puede_editar,
                 "bandeja_actual": bandeja,

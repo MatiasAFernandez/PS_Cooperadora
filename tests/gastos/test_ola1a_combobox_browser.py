@@ -214,18 +214,19 @@ def test_e2e_presentar_bordes_error_combobox_teclado_y_cuit(
             assert page.locator("#id_proveedor_frecuente").input_value() == str(prov.pk)
             assert not page.locator("[data-transfer-manual]").is_visible()
             assert page.locator("[data-prov-note]").is_visible()
+            panel_texto = page.locator("[data-prov-note]").inner_text()
+            assert "Ferretería Norte S.R.L." in panel_texto
+            assert "30-70965354-3" in panel_texto
+            assert cbu_secreto in panel_texto
+            assert correo_secreto in panel_texto
 
-            # Limpiar con × restaura los campos manuales
+            # Limpiar con × restaura los campos manuales y oculta el panel de verificación
             page.locator(
                 "#ns-transfer-details .ns-prov-picker .gcb-clear"
             ).click()
             assert page.locator("#id_proveedor_frecuente").input_value() == ""
             assert page.locator("[data-transfer-manual]").is_visible()
             assert not page.locator("[data-prov-note]").is_visible()
-
-            html_final = page.content()
-            assert cbu_secreto not in html_final
-            assert correo_secreto not in html_final
             context.close()
 
             # 2. Móvil 390×844: paddingRight 46px / 90px y .gcb-native 1px×1px

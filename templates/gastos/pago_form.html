@@ -71,6 +71,12 @@
         </details>
     </div>
 
+    {% if falta_transferencia_reintegro %}
+    <div id="rp-banner-transferencia-faltante" class="form-error-summary rp-error-summary" role="alert">
+        <p><strong>Faltan datos de transferencia en este reintegro:</strong> el titular debe completar los datos de transferencia desde <a href="{% url 'gastos:detalle' pk=solicitud.pk %}#datos-transferencia">el detalle de la solicitud</a> antes de registrar el pago.</p>
+    </div>
+    {% endif %}
+
     <div id="rp-errores" class="form-error-summary rp-error-summary" role="alert" tabindex="-1" {% if not form.non_field_errors %}hidden{% endif %}>
         {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
     </div>
@@ -231,6 +237,11 @@
                         {% if not opciones_documentales %}
                             <div class="rp-error rp-submit-notice" id="rp-aviso-respaldo-faltante" role="status">
                                 Se necesita un respaldo comercial vigente para registrar el pago.
+                            </div>
+                        {% endif %}
+                        {% if falta_transferencia_reintegro %}
+                            <div class="rp-error rp-submit-notice" id="rp-aviso-transferencia-faltante" role="status">
+                                El titular debe completar los datos de transferencia de este reintegro antes de registrar el pago.
                             </div>
                         {% endif %}
                         <button type="submit" class="btn btn-primary"

@@ -19,6 +19,7 @@ from gastos.auth import has_capability
 from gastos.datos_transferencia import (
     CAMPOS_BANCARIOS_TRANSFERENCIA,
     CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR,
+    MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA,
     DatosTransferenciaInvalidInputError,
 )
 from gastos.forms import (
@@ -29,11 +30,13 @@ from gastos.forms import (
 )
 from gastos.models import (
     CentroCosto,
-    ProveedorFrecuente,
     TipoFlujoGasto,
 )
 from gastos.pendientes_solicitante import mensaje_confirmacion_presentacion
-from gastos.proveedores_frecuentes import datos_transferencia_desde_proveedor
+from gastos.proveedores_frecuentes import (
+    catalogo_proveedores_verificacion,
+    datos_transferencia_desde_proveedor,
+)
 from gastos.services import (
     DeudaDocumentalBloqueoError,
     crear_solicitud_gasto,
@@ -65,6 +68,7 @@ class SolicitudGastoCreateView(View):
         modalidad_actual = (
             form["tipo_flujo"].value() or TipoFlujoGasto.COMPRA_DIRECTA
         )
+        proveedores_datos = catalogo_proveedores_verificacion()
         return {
             "form": form,
             "datos_form": datos_form,
@@ -77,9 +81,8 @@ class SolicitudGastoCreateView(View):
             ),
             "tiene_centros_activos": tiene_centros_activos,
             "modalidad_seleccionada": modalidad_actual,
-            "tiene_proveedores_frecuentes": ProveedorFrecuente.objects.filter(
-                activo=True
-            ).exists(),
+            "tiene_proveedores_frecuentes": bool(proveedores_datos),
+            "proveedores_frecuentes_datos": proveedores_datos,
         }
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -181,9 +184,34 @@ class SolicitudGastoCreateView(View):
 
         form = SolicitudGastoForm(solicitud_post, request.FILES)
 
+        tipo_flujo_raw = (
+            (request.POST.get("tipo_flujo") or "").strip() or TipoFlujoGasto.COMPRA_DIRECTA
+        )
+        es_reintegro = tipo_flujo_raw == TipoFlujoGasto.REINTEGRO
         proveedor_raw = (request.POST.get("proveedor_frecuente") or "").strip()
-        conflicto_proveedor_manual = bool(proveedor_raw and tiene_datos_bancarios)
-        if tiene_datos_bancarios and not conflicto_proveedor_manual:
+        proveedor_prohibido_reintegro = bool(es_reintegro and proveedor_raw)
+        conflicto_proveedor_manual = bool(
+            not es_reintegro and proveedor_raw and tiene_datos_bancarios
+        )
+        if es_reintegro:
+            datos_post = request.POST.copy()
+            if tiene_datos_bancarios:
+                if cc_transfer_raw and (cc is None or cc_transfer_raw != str(cc.pk)):
+                    datos_post["centro_costo"] = cc_transfer_raw
+                elif cc is not None:
+                    datos_post["centro_costo"] = cc.nombre
+                else:
+                    datos_post["centro_costo"] = ""
+            else:
+                datos_post["centro_costo"] = ""
+            datos_form = DatosTransferenciaForm(
+                datos_post,
+                centro_costo_default=(
+                    centro_costo_nombre or CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR
+                ),
+                obligatorio=True,
+            )
+        elif tiene_datos_bancarios and not conflicto_proveedor_manual:
             datos_post = request.POST.copy()
             if cc_transfer_raw and (cc is None or cc_transfer_raw != str(cc.pk)):
                 datos_post["centro_costo"] = cc_transfer_raw
@@ -203,9 +231,6 @@ class SolicitudGastoCreateView(View):
         else:
             datos_form = DatosTransferenciaForm({})
 
-        tipo_flujo_raw = (
-            (request.POST.get("tipo_flujo") or "").strip() or TipoFlujoGasto.COMPRA_DIRECTA
-        )
         respaldo_form = RespaldoSolicitudForm(
             request.POST,
             request.FILES,
@@ -278,6 +303,11 @@ class SolicitudGastoCreateView(View):
                 )
             form_valido = False
 
+        if proveedor_prohibido_reintegro:
+            form.add_error(
+                "proveedor_frecuente",
+                MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA,
+            )
         if conflicto_proveedor_manual:
             form.add_error(
                 "proveedor_frecuente",
@@ -287,9 +317,20 @@ class SolicitudGastoCreateView(View):
             datos_valido = False
         else:
             datos_valido = datos_form.is_valid()
+        archivo = None
+        if respaldo_valido:
+            archivo_subido = respaldo_form.cleaned_data.get("respaldo_archivo")
+            if archivo_subido:
+                try:
+                    archivo = validar_archivo(archivo_subido)
+                except ArchivoInvalido as exc:
+                    respaldo_form.add_error("respaldo_archivo", str(exc))
+                    respaldo_valido = False
+
         if (
             error_carga
             or conflicto_proveedor_manual
+            or proveedor_prohibido_reintegro
             or not (form_valido and datos_valido and respaldo_valido)
         ):
             return render(
@@ -306,28 +347,14 @@ class SolicitudGastoCreateView(View):
                 status=400,
             )
 
-        archivo_subido = respaldo_form.cleaned_data.get("respaldo_archivo")
-        archivo = None
-        if archivo_subido:
-            try:
-                archivo = validar_archivo(archivo_subido)
-            except ArchivoInvalido as exc:
-                respaldo_form.add_error("respaldo_archivo", str(exc))
-                return render(
-                    request,
-                    "gastos/solicitud_form.html",
-                    self._contexto(
-                        actor,
-                        form,
-                        datos_form,
-                        respaldo_form,
-                        resumen_deuda,
-                        tiene_centros_activos=tiene_centros_activos,
-                    ),
-                    status=400,
-                )
-
-        proveedor_elegido = form.cleaned_data.get("proveedor_frecuente")
+        tipo_flujo_validado = form.cleaned_data.get(
+            "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
+        )
+        proveedor_elegido = (
+            None
+            if tipo_flujo_validado == TipoFlujoGasto.REINTEGRO
+            else form.cleaned_data.get("proveedor_frecuente")
+        )
         cc_validado = form.cleaned_data.get("centro_costo")
         datos_transferencia_final = (
             datos_transferencia_desde_proveedor(
@@ -344,9 +371,7 @@ class SolicitudGastoCreateView(View):
                 concepto=form.cleaned_data["concepto"],
                 monto_estimado=form.cleaned_data["monto_estimado"],
                 unidad_requirente="",
-                tipo_flujo=form.cleaned_data.get(
-                    "tipo_flujo", TipoFlujoGasto.COMPRA_DIRECTA
-                ),
+                tipo_flujo=tipo_flujo_validado,
                 centro_costo=cc_validado,
                 datos_transferencia=datos_transferencia_final,
                 origen_proveedor_frecuente=proveedor_elegido is not None,
@@ -363,6 +388,8 @@ class SolicitudGastoCreateView(View):
                             respaldo_form.add_error(campo, error)
                         elif campo in form.fields:
                             form.add_error(campo, error)
+                        elif campo in datos_form.fields:
+                            datos_form.add_error(campo, error)
                         else:
                             form.add_error(None, error)
             else:

@@ -29,7 +29,7 @@
 
     {% if tiene_proveedores_frecuentes and detalle_datos_transferencia_form.proveedor_frecuente %}
         {% with prov_field=detalle_datos_transferencia_form.proveedor_frecuente %}
-        <div class="form-group sd-form-group sd-prov-picker{% if prov_field.errors %} has-error{% endif %}">
+        <div class="form-group sd-form-group sd-prov-picker{% if prov_field.errors %} has-error{% endif %}" data-prov-catalog="sd-proveedores-frecuentes-datos">
             <label for="{{ prov_field.id_for_label }}" class="sd-form-label">
                 {{ prov_field.label }} <span class="field-optional">(Opcional)</span>
             </label>
@@ -39,15 +39,40 @@
                     {% for error in prov_field.errors %}<p>{{ error }}</p>{% endfor %}
                 </div>
             {% endif %}
-            <p class="sd-prov-note" data-prov-note hidden>
-                <svg class="sd-prov-note-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <circle cx="12" cy="12" r="10"/>
-                    <path d="m9 12 2 2 4-4"/>
-                </svg>
-                <span>Se usarán los datos bancarios registrados para este proveedor.</span>
-            </p>
+            <div class="sd-prov-note sd-prov-panel" data-prov-note data-prov-panel role="region" aria-label="Datos del proveedor frecuente seleccionado" aria-live="polite" hidden>
+                <p class="sd-prov-panel-head">
+                    <svg class="sd-prov-note-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="m9 12 2 2 4-4"/>
+                    </svg>
+                    <span>Se usarán los datos bancarios registrados para este proveedor. Verificá el destino antes de guardar:</span>
+                </p>
+                <dl class="kv-list sd-prov-kv">
+                    <div>
+                        <dt>Nombre o razón social</dt>
+                        <dd class="sd-break" data-prov-field="nombre">—</dd>
+                    </div>
+                    <div>
+                        <dt>CUIT / CUIL</dt>
+                        <dd class="font-mono sd-break" data-prov-field="identificacion">—</dd>
+                    </div>
+                    <div>
+                        <dt>CBU o alias</dt>
+                        <dd class="font-mono sd-break" data-prov-field="cbu_alias">—</dd>
+                    </div>
+                    <div>
+                        <dt>Correo para comprobantes</dt>
+                        <dd class="sd-break" data-prov-field="correo_comprobante">—</dd>
+                    </div>
+                </dl>
+            </div>
+            {{ proveedores_frecuentes_datos|json_script:"sd-proveedores-frecuentes-datos" }}
         </div>
         {% endwith %}
+    {% endif %}
+
+    {% if solicitud.tipo_flujo == "REINTEGRO" %}
+        <p class="sd-muted sd-small">Podés informar tu propia cuenta o la de un beneficiario distinto; la titularidad del trámite se conserva siempre a tu nombre.</p>
     {% endif %}
 
     <div class="sd-form-grid" data-transfer-manual>
