@@ -18,9 +18,14 @@ from facturacion.mora import (
 )
 from facturacion.views import FacturacionView
 from facturacion.xubio_mapeos import resumen_configuracion_xubio
-from gastos.forms import LimiteMoraGastosForm
-from gastos.models import CambioLimiteMoraGastos
-from gastos.services import cambiar_limite_mora_gastos, limite_mora_gastos
+from gastos.forms import LimiteMoraGastosForm, PlazosRendicionGastosForm
+from gastos.models import CambioLimiteMoraGastos, CambioPlazosRendicionGastos
+from gastos.services import (
+    cambiar_limite_mora_gastos,
+    cambiar_plazos_rendicion_gastos,
+    limite_mora_gastos,
+    plazos_rendicion_gastos,
+)
 from identidad.services import has_capability
 
 from .formularios import (
@@ -92,6 +97,7 @@ def contexto_hub_configuracion(
     seccion,
     overrides=None,
     mora_gastos_form=None,
+    plazos_gastos_form=None,
     mora_facturacion_form=None,
 ):
     """Arma el contexto mínimo del Hub de Configuración para la sección activa."""
@@ -139,19 +145,33 @@ def contexto_hub_configuracion(
         contexto.update(extra)
 
         limite_gastos = limite_mora_gastos()
+        plazos_gastos = plazos_rendicion_gastos()
         mora_facturacion = configuracion_mora_facturacion()
         if mora_gastos_form is None:
             mora_gastos_form = LimiteMoraGastosForm(
                 initial={"max_tramites_vencidos": limite_gastos}
             )
+        if plazos_gastos_form is None:
+            plazos_gastos_form = PlazosRendicionGastosForm(
+                initial={
+                    "dias_gracia": plazos_gastos.dias_gracia,
+                    "ultimos_dias_mes": plazos_gastos.ultimos_dias_mes,
+                    "dia_mes_siguiente": plazos_gastos.dia_mes_siguiente,
+                    "dias_recordatorio": plazos_gastos.dias_recordatorio,
+                }
+            )
         if mora_facturacion_form is None:
             mora_facturacion_form = ConfiguracionMoraFacturacionForm(instance=mora_facturacion)
         _marcar_errores_form(mora_gastos_form)
+        _marcar_errores_form(plazos_gastos_form)
         _marcar_errores_form(mora_facturacion_form)
 
         hist_gastos = Paginator(
             CambioLimiteMoraGastos.objects.select_related("autor"), 10
         ).get_page(request.GET.get("mora_gastos_page"))
+        hist_plazos_gastos = Paginator(
+            CambioPlazosRendicionGastos.objects.select_related("autor"), 10
+        ).get_page(request.GET.get("plazos_gastos_page"))
         hist_facturacion = Paginator(
             CambioLimiteMoraFacturacion.objects.select_related("autor"), 10
         ).get_page(request.GET.get("mora_facturacion_page"))
@@ -159,12 +179,19 @@ def contexto_hub_configuracion(
         contexto.update(
             limite_mora_gastos_actual=limite_gastos,
             mora_gastos_form=mora_gastos_form,
+            plazos_rendicion_gastos_actual=plazos_gastos,
+            plazos_gastos_form=plazos_gastos_form,
             mora_facturacion_form=mora_facturacion_form,
             historial_mora_gastos=hist_gastos,
             enlaces_mora_gastos=_enlaces_paginacion_hub(
                 request, hist_gastos, "mora_gastos_page", seccion="parametros"
             ),
             abrir_historial_mora_gastos=bool(request.GET.get("mora_gastos_page")),
+            historial_plazos_gastos=hist_plazos_gastos,
+            enlaces_plazos_gastos=_enlaces_paginacion_hub(
+                request, hist_plazos_gastos, "plazos_gastos_page", seccion="parametros"
+            ),
+            abrir_historial_plazos_gastos=bool(request.GET.get("plazos_gastos_page")),
             historial_mora_facturacion=hist_facturacion,
             enlaces_mora_facturacion=_enlaces_paginacion_hub(
                 request, hist_facturacion, "mora_facturacion_page", seccion="parametros"
@@ -254,6 +281,39 @@ class ConfiguracionView(FacturacionView):
             cambiar_limite_mora_gastos(self.actor, form.cleaned_data["max_tramites_vencidos"])
             messages.success(request, "Guardaste el límite de trámites vencidos de Gastos.")
             return redirect(f"{destino_parametros}#bloqueo-mora-gastos")
+
+        if action == "actualizar_plazos_rendicion_gastos":
+            form = PlazosRendicionGastosForm(request.POST)
+            if not form.is_valid():
+                contexto = contexto_hub_configuracion(
+                    request,
+                    self.actor,
+                    "GASTO",
+                    seccion="parametros",
+                    plazos_gastos_form=form,
+                )
+                response = render(request, "gestion/configuracion.html", contexto, status=400)
+                add_never_cache_headers(response)
+                return response
+            hubo_cambios = cambiar_plazos_rendicion_gastos(
+                self.actor,
+                dias_gracia=form.cleaned_data["dias_gracia"],
+                ultimos_dias_mes=form.cleaned_data["ultimos_dias_mes"],
+                dia_mes_siguiente=form.cleaned_data["dia_mes_siguiente"],
+                dias_recordatorio=form.cleaned_data["dias_recordatorio"],
+            )
+            if hubo_cambios:
+                messages.success(
+                    request,
+                    "Guardaste los plazos de rendición y recordatorio de Gastos "
+                    "(aplican sólo a pagos nuevos).",
+                )
+            else:
+                messages.info(
+                    request,
+                    "No hubo cambios en los plazos de rendición y recordatorio de Gastos.",
+                )
+            return redirect(f"{destino_parametros}#plazos-rendicion-gastos")
 
         if action == "actualizar_mora_facturacion":
             form = ConfiguracionMoraFacturacionForm(request.POST)

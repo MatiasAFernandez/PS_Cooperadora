@@ -33,6 +33,11 @@ from gastos.models import (
     TipoFlujoGasto,
     formatear_importe_es_ar,
 )
+from gastos.parametros import (
+    PlazosRendicionGastos,
+    calcular_vencimiento_rendicion,
+    plazos_rendicion_gastos,
+)
 from gastos.queries import visible_expenses
 
 # Formato decimal ASCII estricto admitido para importes: sin exponente, sin
@@ -927,6 +932,10 @@ def registrar_pago_externo(
                 _escrituras=escrituras,
             )
 
+        plazos_vigentes = plazos_rendicion_gastos()
+        fecha_vencimiento_rendicion = calcular_vencimiento_rendicion(
+            valid_fecha, plazos_vigentes
+        )
         pago = PagoExterno.objects.create(
             solicitud=solicitud,
             importe=neto,
@@ -951,6 +960,11 @@ def registrar_pago_externo(
                 monto_retencion_atp=valid_retencion,
                 referencia_atp=valid_ref_atp,
             ),
+            rendicion_dias_gracia=plazos_vigentes.dias_gracia,
+            rendicion_ultimos_dias_mes=plazos_vigentes.ultimos_dias_mes,
+            rendicion_dia_mes_siguiente=plazos_vigentes.dia_mes_siguiente,
+            rendicion_dias_recordatorio=plazos_vigentes.dias_recordatorio,
+            fecha_vencimiento_rendicion=fecha_vencimiento_rendicion,
         )
         evento = EventoPagoExterno.objects.create(
             pago=pago,
@@ -1167,6 +1181,7 @@ def rectificar_pago_externo(
             )
             pago.comprobante_bancario = documento_nuevo
 
+        fecha_pago_cambio = pago.fecha_pago != valid_fecha
         pago.fecha_pago = valid_fecha
         pago.monto_bruto = bruto
         pago.monto_retencion_atp = retencion
@@ -1174,19 +1189,29 @@ def rectificar_pago_externo(
         pago.referencia_externa = valid_ref_ext
         pago.referencia_atp = valid_ref_atp
         pago.version = pago.version + 1
-        pago.save(
-            update_fields=[
-                "fecha_pago",
-                "monto_bruto",
-                "monto_retencion_atp",
-                "importe",
-                "referencia_externa",
-                "referencia_atp",
-                "comprobante_bancario",
-                "constancia_atp",
-                "version",
-            ]
-        )
+        update_fields = [
+            "fecha_pago",
+            "monto_bruto",
+            "monto_retencion_atp",
+            "importe",
+            "referencia_externa",
+            "referencia_atp",
+            "comprobante_bancario",
+            "constancia_atp",
+            "version",
+        ]
+        if fecha_pago_cambio and pago.rendicion_dias_gracia is not None:
+            plazos_pago = PlazosRendicionGastos(
+                dias_gracia=pago.rendicion_dias_gracia,
+                ultimos_dias_mes=pago.rendicion_ultimos_dias_mes,
+                dia_mes_siguiente=pago.rendicion_dia_mes_siguiente,
+                dias_recordatorio=pago.rendicion_dias_recordatorio,
+            )
+            pago.fecha_vencimiento_rendicion = calcular_vencimiento_rendicion(
+                valid_fecha, plazos_pago
+            )
+            update_fields.append("fecha_vencimiento_rendicion")
+        pago.save(update_fields=update_fields)
         datos_despues = _snapshot_pago(pago)
         PagoExternoCambio.objects.create(
             pago=pago,

@@ -2,7 +2,6 @@
 
 from datetime import date
 
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from gastos.recordatorios_deuda import ejecutar_recordatorios_deuda
@@ -25,9 +24,9 @@ class Command(BaseCommand):
             type=int,
             default=None,
             help=(
-                "Días de anticipación previos al vencimiento "
-                f"(por defecto: GASTOS_RENDICION_RECORDATORIO_DIAS="
-                f"{getattr(settings, 'GASTOS_RENDICION_RECORDATORIO_DIAS', 3)})."
+                "Override explícito de días de anticipación previos al vencimiento para "
+                "todos los pagos evaluados (si se omite, se usa la regla congelada de cada "
+                "pago o la configuración vigente de plazos)."
             ),
         )
         parser.add_argument(

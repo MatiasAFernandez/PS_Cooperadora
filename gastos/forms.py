@@ -32,6 +32,7 @@ from gastos.forms_catalogos import (
     CentroCostoForm,
     LimiteMoraGastosForm,
     ParametrosATPForm,
+    PlazosRendicionGastosForm,
 )
 from gastos.forms_pagos import (
     ConstanciaATPForm,
@@ -67,6 +68,7 @@ __all__ = [
     "OptionalProveedorFrecuenteChoiceField",
     "PagoExternoForm",
     "ParametrosATPForm",
+    "PlazosRendicionGastosForm",
     "RectificacionPagoForm",
     "RespaldoSolicitudForm",
     "ReversionDecisionGastoForm",

@@ -8,7 +8,12 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from gastos.forms_pagos import MontoMonetarioField
-from gastos.models import CentroCosto, ConfiguracionMoraGastos, generar_codigo_centro_costo
+from gastos.models import (
+    CentroCosto,
+    ConfiguracionMoraGastos,
+    ConfiguracionPlazosRendicionGastos,
+    generar_codigo_centro_costo,
+)
 
 
 class CentroCostoForm(forms.ModelForm):
@@ -203,5 +208,76 @@ class LimiteMoraGastosForm(forms.ModelForm):
                 "invalid": "Ingresá un número entero válido.",
                 "min_value": "Ingresá un valor mayor o igual a 0.",
                 "max_value": "Ingresá un valor menor o igual a 2.147.483.647.",
+            },
+        }
+
+
+class PlazosRendicionGastosForm(forms.ModelForm):
+    """Configuración de plazos de rendición documental y recordatorio de Gastos."""
+
+    class Meta:
+        model = ConfiguracionPlazosRendicionGastos
+        fields = (
+            "dias_gracia",
+            "ultimos_dias_mes",
+            "dia_mes_siguiente",
+            "dias_recordatorio",
+        )
+        labels = {
+            "dias_gracia": "Plazo general de rendición (días)",
+            "ultimos_dias_mes": "Ventana de fin de mes (últimos días)",
+            "dia_mes_siguiente": "Día límite del mes siguiente",
+            "dias_recordatorio": "Anticipación del recordatorio (días)",
+        }
+        help_texts = {
+            "dias_gracia": "Días corridos desde la fecha de pago (entre 1 y 365).",
+            "ultimos_dias_mes": (
+                "Últimos días del mes que habilitan el plazo ampliado (entre 1 y 28)."
+            ),
+            "dia_mes_siguiente": (
+                "Día del mes siguiente para pagos en fin de mes (entre 1 y 28)."
+            ),
+            "dias_recordatorio": (
+                "Días previos al vencimiento para el aviso por correo (entre 1 y 30)."
+            ),
+        }
+        widgets = {
+            "dias_gracia": forms.NumberInput(
+                attrs={"min": 1, "max": 365, "step": 1, "inputmode": "numeric"}
+            ),
+            "ultimos_dias_mes": forms.NumberInput(
+                attrs={"min": 1, "max": 28, "step": 1, "inputmode": "numeric"}
+            ),
+            "dia_mes_siguiente": forms.NumberInput(
+                attrs={"min": 1, "max": 28, "step": 1, "inputmode": "numeric"}
+            ),
+            "dias_recordatorio": forms.NumberInput(
+                attrs={"min": 1, "max": 30, "step": 1, "inputmode": "numeric"}
+            ),
+        }
+        error_messages = {
+            "dias_gracia": {
+                "required": "Ingresá un número entero entre 1 y 365.",
+                "invalid": "Ingresá un número entero válido.",
+                "min_value": "Ingresá un valor mayor o igual a 1.",
+                "max_value": "Ingresá un valor menor o igual a 365.",
+            },
+            "ultimos_dias_mes": {
+                "required": "Ingresá un número entero entre 1 y 28.",
+                "invalid": "Ingresá un número entero válido.",
+                "min_value": "Ingresá un valor mayor o igual a 1.",
+                "max_value": "Ingresá un valor menor o igual a 28.",
+            },
+            "dia_mes_siguiente": {
+                "required": "Ingresá un número entero entre 1 y 28.",
+                "invalid": "Ingresá un número entero válido.",
+                "min_value": "Ingresá un valor mayor o igual a 1.",
+                "max_value": "Ingresá un valor menor o igual a 28.",
+            },
+            "dias_recordatorio": {
+                "required": "Ingresá un número entero entre 1 y 30.",
+                "invalid": "Ingresá un número entero válido.",
+                "min_value": "Ingresá un valor mayor o igual a 1.",
+                "max_value": "Ingresá un valor menor o igual a 30.",
             },
         }

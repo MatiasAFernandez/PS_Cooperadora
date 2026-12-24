@@ -20,9 +20,10 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from gastos.deuda_documental import vencimiento_para_pago
 from gastos.models import RecordatorioDeudaEnviado
+from gastos.parametros import plazos_rendicion_gastos
 from gastos.queries import compras_directas_con_deuda_documental
-from gastos.services import _vencimiento_factura_definitiva
 from identidad.services import actor_para_usuario
 
 logger = logging.getLogger(__name__)
@@ -125,10 +126,14 @@ def ejecutar_recordatorios_deuda(
     - ``dias_antes = 0`` cuando vence hoy o ya se encuentra en mora (``dias_restantes <= 0``).
     Cada combinación ``(solicitud, dias_antes)`` se envía como máximo una vez.
     """
+    if dias_anticipacion is not None and dias_anticipacion < 1:
+        raise ValueError("dias_anticipacion debe ser un entero positivo.")
+
+    plazos_vigentes = plazos_rendicion_gastos()
     dias_ventana = (
         dias_anticipacion
         if dias_anticipacion is not None
-        else int(getattr(settings, "GASTOS_RENDICION_RECORDATORIO_DIAS", 3))
+        else plazos_vigentes.dias_recordatorio
     )
     if dias_ventana < 1:
         raise ValueError("dias_anticipacion debe ser un entero positivo.")
@@ -150,13 +155,23 @@ def ejecutar_recordatorios_deuda(
     base_url = _base_url_publica()
 
     for solicitud in solicitudes:
-        vencimiento = _vencimiento_factura_definitiva(solicitud.pago_externo.fecha_pago)
+        pago = solicitud.pago_externo
+        vencimiento = vencimiento_para_pago(pago, plazos_fallback=plazos_vigentes)
         dias_restantes = (vencimiento - fecha_actual).days
+        ventana_pago = (
+            dias_anticipacion
+            if dias_anticipacion is not None
+            else (
+                pago.rendicion_dias_recordatorio
+                if pago.rendicion_dias_recordatorio is not None
+                else plazos_vigentes.dias_recordatorio
+            )
+        )
 
         if dias_restantes <= 0:
             hito_dias = 0
-        elif dias_restantes <= dias_ventana:
-            hito_dias = dias_ventana
+        elif dias_restantes <= ventana_pago:
+            hito_dias = ventana_pago
         else:
             continue
 

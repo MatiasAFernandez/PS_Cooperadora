@@ -1,12 +1,10 @@
 """Vencimientos y consultas de mora documental de compras directas."""
 
-from calendar import monthrange
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
-from django.conf import settings
 from django.db.models import Subquery
 from django.utils import timezone
 
@@ -16,8 +14,19 @@ from gastos.excepciones_deuda import (
     excepcion_deuda_vigente,
     excepciones_deuda_vigentes_en_lote,
 )
-from gastos.models import ConfiguracionMoraGastos, SolicitudGasto
-from gastos.parametros import MAX_TRAMITES_MORA_PERMITIDOS, limite_mora_gastos
+from gastos.models import (
+    ConfiguracionMoraGastos,
+    ConfiguracionPlazosRendicionGastos,
+    SolicitudGasto,
+)
+from gastos.parametros import (
+    MAX_TRAMITES_MORA_PERMITIDOS,
+    PlazosRendicionGastos,
+    calcular_vencimiento_rendicion,
+    limite_mora_gastos,
+    plazos_rendicion_desde_settings,
+    plazos_rendicion_gastos,
+)
 from gastos.queries import compras_directas_con_deuda_documental
 from identidad.bloqueos_presentacion import PermisoPresentacion, observar_mora, permiso_para_actor
 from identidad.services import Actor
@@ -124,23 +133,61 @@ class DeudaDocumentalTitularDTO:
         return sum(tramite.en_mora for tramite in self.tramites)
 
 
-def _vencimiento_factura_definitiva(fecha_pago: date) -> date:
-    vencimiento = fecha_pago + timedelta(days=settings.GASTOS_RENDICION_DIAS_GRACIA)
-    ultimo_dia = monthrange(fecha_pago.year, fecha_pago.month)[1]
-    if fecha_pago.day > ultimo_dia - settings.GASTOS_RENDICION_ULTIMOS_DIAS_MES:
-        inicio_mes_siguiente = fecha_pago.replace(day=ultimo_dia) + timedelta(days=1)
-        vencimiento_fin_de_mes = inicio_mes_siguiente.replace(
-            day=settings.GASTOS_RENDICION_DIA_MES_SIGUIENTE
+def _anotar_plazos_fallback(qs: Any) -> Any:
+    """Agrega los plazos vigentes vía Subquery sin emitir una consulta SQL adicional."""
+    cfg = ConfiguracionPlazosRendicionGastos.objects.filter(pk=1)
+    return qs.annotate(
+        _cfg_dias_gracia=Subquery(cfg.values("dias_gracia")[:1]),
+        _cfg_ultimos_dias_mes=Subquery(cfg.values("ultimos_dias_mes")[:1]),
+        _cfg_dia_mes_siguiente=Subquery(cfg.values("dia_mes_siguiente")[:1]),
+        _cfg_dias_recordatorio=Subquery(cfg.values("dias_recordatorio")[:1]),
+    )
+
+
+def _plazos_desde_anotacion(solicitud: Any) -> PlazosRendicionGastos:
+    dias_gracia = getattr(solicitud, "_cfg_dias_gracia", None)
+    if dias_gracia is not None:
+        return PlazosRendicionGastos(
+            dias_gracia=dias_gracia,
+            ultimos_dias_mes=solicitud._cfg_ultimos_dias_mes,
+            dia_mes_siguiente=solicitud._cfg_dia_mes_siguiente,
+            dias_recordatorio=solicitud._cfg_dias_recordatorio,
         )
-        vencimiento = max(vencimiento, vencimiento_fin_de_mes)
-    return vencimiento
+    return plazos_rendicion_desde_settings()
+
+
+def vencimiento_para_pago(
+    pago: Any,
+    *,
+    plazos_fallback: PlazosRendicionGastos | None = None,
+) -> date:
+    """Usa el vencimiento preservado del pago; sólo calcula si es nulo (fixtures legados)."""
+    vencimiento = getattr(pago, "fecha_vencimiento_rendicion", None)
+    if vencimiento is not None:
+        return vencimiento
+    plazos = plazos_fallback if plazos_fallback is not None else plazos_rendicion_gastos()
+    return calcular_vencimiento_rendicion(pago.fecha_pago, plazos)
+
+
+def _vencimiento_factura_definitiva(
+    fecha_pago: date,
+    *,
+    plazos: PlazosRendicionGastos | None = None,
+) -> date:
+    return calcular_vencimiento_rendicion(
+        fecha_pago, plazos if plazos is not None else plazos_rendicion_gastos()
+    )
 
 
 def _tramite_deuda_documental(
-    solicitud: SolicitudGasto, fecha_actual: date
+    solicitud: SolicitudGasto,
+    fecha_actual: date,
+    *,
+    plazos_fallback: PlazosRendicionGastos | None = None,
 ) -> TramiteDeudaDocumentalDTO:
-    fecha_pago = solicitud.pago_externo.fecha_pago
-    vencimiento = _vencimiento_factura_definitiva(fecha_pago)
+    pago = solicitud.pago_externo
+    fecha_pago = pago.fecha_pago
+    vencimiento = vencimiento_para_pago(pago, plazos_fallback=plazos_fallback)
     return TramiteDeudaDocumentalDTO(
         solicitud=solicitud,
         fecha_pago=fecha_pago,
@@ -182,13 +229,17 @@ def verificar_deuda_documental_solicitante(
                 ConfiguracionMoraGastos.objects.filter(pk=1).values("max_tramites_vencidos")[:1]
             )
         )
+    solicitudes_qs = _anotar_plazos_fallback(solicitudes_qs)
     solicitudes = list(solicitudes_qs)
+    plazos_fallback = _plazos_desde_anotacion(solicitudes[0]) if solicitudes else None
 
     pendientes: list[TramiteDeudaDocumentalDTO] = []
     en_mora: list[TramiteDeudaDocumentalDTO] = []
 
     for solicitud in solicitudes:
-        item = _tramite_deuda_documental(solicitud, fecha_actual)
+        item = _tramite_deuda_documental(
+            solicitud, fecha_actual, plazos_fallback=plazos_fallback
+        )
         pendientes.append(item)
         if item.en_mora:
             en_mora.append(item)
@@ -256,12 +307,24 @@ def evaluar_mora_gastos_en_lote(
     filas = (
         compras_directas_con_deuda_documental()
         .filter(solicitante_id__in=titulares_ids)
-        .values_list("solicitante_id", "pago_externo__fecha_pago", "tramite_base__creado_en")
+        .values_list(
+            "solicitante_id",
+            "pago_externo__fecha_pago",
+            "pago_externo__fecha_vencimiento_rendicion",
+            "tramite_base__creado_en",
+        )
     )
+    plazos_fallback: PlazosRendicionGastos | None = None
     total_en_mora: dict[int, int] = {}
     computables: dict[int, int] = {}
-    for solicitante_id, fecha_pago, creado_en in filas:
-        if fecha_actual > _vencimiento_factura_definitiva(fecha_pago):
+    for solicitante_id, fecha_pago, fecha_vencimiento, creado_en in filas:
+        if fecha_vencimiento is not None:
+            vencimiento = fecha_vencimiento
+        else:
+            if plazos_fallback is None:
+                plazos_fallback = plazos_rendicion_gastos()
+            vencimiento = calcular_vencimiento_rendicion(fecha_pago, plazos_fallback)
+        if fecha_actual > vencimiento:
             total_en_mora[solicitante_id] = total_en_mora.get(solicitante_id, 0) + 1
             permiso = permisos_por_titular[solicitante_id]
             if permiso.perdon_desde is None or creado_en > permiso.perdon_desde:
@@ -291,11 +354,21 @@ def obtener_deuda_documental_por_titular(
 ) -> tuple[DeudaDocumentalTitularDTO, ...]:
     """Proyección para la consulta global, ordenada por el primer vencimiento."""
     fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
-    solicitudes = compras_directas_con_deuda_documental().select_related(
-        "solicitante", "pago_externo"
+    solicitudes = list(
+        _anotar_plazos_fallback(
+            compras_directas_con_deuda_documental().select_related(
+                "solicitante", "pago_externo"
+            )
+        )
     )
+    plazos_fallback = _plazos_desde_anotacion(solicitudes[0]) if solicitudes else None
     tramites_ordenados = sorted(
-        (_tramite_deuda_documental(solicitud, fecha_actual) for solicitud in solicitudes),
+        (
+            _tramite_deuda_documental(
+                solicitud, fecha_actual, plazos_fallback=plazos_fallback
+            )
+            for solicitud in solicitudes
+        ),
         key=lambda tramite: (tramite.fecha_vencimiento, tramite.solicitud_id),
     )
     por_titular: dict[int, list[TramiteDeudaDocumentalDTO]] = {}
