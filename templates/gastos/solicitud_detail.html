@@ -339,47 +339,6 @@
             </div>
             {% endif %}
 
-            {% if reversion_form %}
-            <section class="sd-card" aria-labelledby="reversion-heading">
-                <details id="revertir-decision" class="ui-details sd-details sd-details-flush"{% if reversion_form.is_bound %} open{% endif %}>
-                    <summary id="reversion-heading">Revertir decisión</summary>
-                    {% if error_reversion %}
-                    <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_reversion }}</p></div>
-                    {% endif %}
-                    <div class="notice sd-card-lead" id="decision-ayuda-revertir">
-                        <p class="sd-small">La solicitud volverá a <strong>Presentada</strong> y quedará pendiente de decisión.</p>
-                        <p class="sd-muted sd-small">Podés revertir mientras no haya un pago externo registrado ni un cierre administrativo.</p>
-                    </div>
-                    {% url 'gastos:decidir' pk=solicitud.pk as url_revertir %}
-                    <form method="post" action="{{ url_revertir }}">
-                        {% csrf_token %}
-                        {{ reversion_form.version }}
-                        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
-                        <div class="sd-field">
-                            {{ reversion_form.motivo.label_tag }}
-                            {{ reversion_form.motivo }}
-                            {% if reversion_form.motivo.errors %}
-                            <div id="{{ reversion_form.motivo.auto_id }}_error" class="sd-field-error" role="alert" data-detail-decision-error tabindex="-1">
-                                <p>{{ reversion_form.motivo.errors.0 }}</p>
-                            </div>
-                            {% endif %}
-                        </div>
-                        <div class="sd-actions">
-                            <a href="{{ url_detalle_con_bandeja }}" class="btn btn-secondary">Cancelar</a>
-                            <button class="btn btn-danger" type="submit" name="action" value="revertir" aria-describedby="decision-ayuda-revertir">Confirmar reversión</button>
-                        </div>
-                    </form>
-                </details>
-            </section>
-            {% elif error_reversion %}
-            <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1">
-                <p>{{ error_reversion }}</p>
-                {% if motivo_reversion_ingresado %}
-                <p class="sd-break"><strong>Motivo ingresado</strong><br>{{ motivo_reversion_ingresado|linebreaksbr }}</p>
-                {% endif %}
-            </div>
-            {% endif %}
-
             <!-- Respaldo comercial: versiones y seguimiento -->
             <section id="respaldo-documental" class="sd-card" tabindex="-1" aria-labelledby="respaldo-documental-heading">
                 <div class="sd-section-head">
@@ -582,6 +541,47 @@
                     {% endfor %}
                 </details>
             </section>
+
+            {% if reversion_form %}
+            <section class="sd-card" aria-labelledby="reversion-heading">
+                <details id="revertir-decision" class="ui-details sd-details sd-details-flush"{% if reversion_form.is_bound %} open{% endif %}>
+                    <summary id="reversion-heading">Revertir decisión</summary>
+                    {% if error_reversion %}
+                    <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1"><p>{{ error_reversion }}</p></div>
+                    {% endif %}
+                    <div class="notice sd-card-lead" id="decision-ayuda-revertir">
+                        <p class="sd-small">La solicitud volverá a <strong>Presentada</strong> y quedará pendiente de decisión.</p>
+                        <p class="sd-muted sd-small">Podés revertir mientras no haya un pago externo registrado ni un cierre administrativo.</p>
+                    </div>
+                    {% url 'gastos:decidir' pk=solicitud.pk as url_revertir %}
+                    <form method="post" action="{{ url_revertir }}">
+                        {% csrf_token %}
+                        {{ reversion_form.version }}
+                        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                        <div class="sd-field">
+                            {{ reversion_form.motivo.label_tag }}
+                            {{ reversion_form.motivo }}
+                            {% if reversion_form.motivo.errors %}
+                            <div id="{{ reversion_form.motivo.auto_id }}_error" class="sd-field-error" role="alert" data-detail-decision-error tabindex="-1">
+                                <p>{{ reversion_form.motivo.errors.0 }}</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="sd-actions">
+                            <a href="{{ url_detalle_con_bandeja }}" class="btn btn-secondary">Cancelar</a>
+                            <button class="btn btn-danger" type="submit" name="action" value="revertir" aria-describedby="decision-ayuda-revertir">Confirmar reversión</button>
+                        </div>
+                    </form>
+                </details>
+            </section>
+            {% elif error_reversion %}
+            <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1">
+                <p>{{ error_reversion }}</p>
+                {% if motivo_reversion_ingresado %}
+                <p class="sd-break"><strong>Motivo ingresado</strong><br>{{ motivo_reversion_ingresado|linebreaksbr }}</p>
+                {% endif %}
+            </div>
+            {% endif %}
         </div>
 
         <aside class="sd-side">
