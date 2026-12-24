@@ -34,7 +34,12 @@ class CobroExterno(models.Model):
     moneda = models.CharField(max_length=3, default="ARS", editable=False)
     procedencia = models.CharField(max_length=30, editable=False)
     documento = models.OneToOneField("documentos.Documento", on_delete=models.PROTECT)
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
     fecha_registro = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -124,7 +129,7 @@ class CobroExterno(models.Model):
             evento_id=self.pk,
             tramite_ref=f"facturacion:{self.solicitud_id}",
             tipo_evento="cobro_corregido" if self.reemplaza_id else "cobro_informado",
-            actor_id=str(self.actor_id),
+            actor_id="" if self.actor_id is None else str(self.actor_id),
             fecha_hora=self.fecha_registro,
             estado_resultante="RETIRADO" if self.retirado else "PENDIENTE",
             motivo_o_detalle=detalle,

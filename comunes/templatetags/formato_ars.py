@@ -109,10 +109,17 @@ def cuit(valor):
     return texto
 
 
+PARTICIPANTE_EXTERNO = "Participante externo"
+
+
 @register.filter(name="actor_visible")
 def actor_visible(actor_id, mapa=None):
     """Resuelve el rótulo visible del actor desde un mapa opcional; cae en `actor #<id>`."""
-    clave = str(actor_id)
+    if actor_id is None:
+        return PARTICIPANTE_EXTERNO
+    clave = str(actor_id).strip()
+    if not clave or clave.startswith("evento:"):
+        return PARTICIPANTE_EXTERNO
     if isinstance(mapa, dict) and clave in mapa and mapa[clave]:
         return mapa[clave]
     return f"actor #{clave}"

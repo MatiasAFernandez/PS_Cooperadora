@@ -9,6 +9,7 @@ from datetime import datetime
 from django.contrib.auth import get_user_model
 
 from comunes.contracts import EventoHistorialDTO
+from comunes.templatetags.formato_ars import PARTICIPANTE_EXTERNO
 from comunes.templatetags.formato_ars import actor_visible as _actor_visible
 from comunes.templatetags.formato_ars import estado_historial as _estado_historial
 
@@ -41,26 +42,33 @@ def resolver_actores_visibles(
     - Solicitantes (`puede_ver_internos=False`): devuelve `Titular` para el actor
       propietario del trámite y `Cooperadora` para cualquier otro actor.
     """
-    ids_texto = {str(raw) for raw in actor_ids if raw is not None and str(raw).strip()}
+    ids_texto = {str(raw).strip() for raw in actor_ids if raw is not None and str(raw).strip()}
     if not ids_texto:
         return {}
 
     if puede_ver_internos:
+        mapa: dict[str, str] = {
+            clave: PARTICIPANTE_EXTERNO
+            for clave in ids_texto
+            if clave.startswith("evento:")
+        }
         ids_int = [int(clave) for clave in ids_texto if clave.isdigit()]
-        if not ids_int:
-            return {}
-        user_model = get_user_model()
-        mapa: dict[str, str] = {}
-        for usuario in user_model.objects.filter(pk__in=ids_int).only(
-            "id", "username", "first_name", "last_name"
-        ):
-            nombre = usuario.get_full_name().strip() or usuario.get_username()
-            mapa[str(usuario.pk)] = nombre
+        if ids_int:
+            user_model = get_user_model()
+            for usuario in user_model.objects.filter(pk__in=ids_int).only(
+                "id", "username", "first_name", "last_name"
+            ):
+                nombre = usuario.get_full_name().strip() or usuario.get_username()
+                mapa[str(usuario.pk)] = nombre
         return mapa
 
     titular_clave = str(titular_actor_id) if titular_actor_id is not None else ""
     return {
-        clave: ("Titular" if titular_clave and clave == titular_clave else "Cooperadora")
+        clave: (
+            PARTICIPANTE_EXTERNO
+            if clave.startswith("evento:")
+            else ("Titular" if titular_clave and clave == titular_clave else "Cooperadora")
+        )
         for clave in ids_texto
     }
 

@@ -27,11 +27,11 @@
             <div>
                 <h2 id="titulo-estado-evento" class="fd-h2">Estado y accesos del evento</h2>
                 <div class="fac-ev-url-row">
-                    <span class="fac-lote-sub">URL pública proyectada:</span>
+                    <span class="fac-lote-sub">URL pública:</span>
                     <code class="fac-ev-url fd-break">{{ evento.url_publica_proyectada }}</code>
-                    <button type="button" class="btn-copy" data-copy="{{ evento.url_publica_proyectada }}" aria-label="Copiar URL pública proyectada"><span class="btn-copy-text">Copiar</span></button>
+                    <button type="button" class="btn-copy" data-copy="{{ evento.url_publica_proyectada }}" aria-label="Copiar URL pública"><span class="btn-copy-text">Copiar</span></button>
                 </div>
-                <p class="fac-lote-sub">Ruta pública reservada para el próximo incremento; el formulario público aún no está habilitado. Solicitudes vinculadas: <strong class="font-tabular">{{ solicitudes_count }}</strong>.</p>
+                <p class="fac-lote-sub">El formulario público ya opera en esta ruta cuando el evento está Activo y dentro de su vigencia. Solicitudes vinculadas: <strong class="font-tabular">{{ solicitudes_count }}</strong>.</p>
             </div>
             <div class="fac-ev-status-pills">
                 {% if evento.estado == "ACTIVO" %}

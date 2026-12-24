@@ -38,7 +38,7 @@ class EventoPublicoForm(forms.ModelForm):
         max_length=120,
         required=False,
         help_text=(
-            "Define la URL pública futura (/facturacion/eventos/<slug>/). "
+            "Define la URL pública (/facturacion/eventos/<slug>/). "
             "Si lo dejás vacío al crear, se genera automáticamente desde el nombre."
         ),
     )
@@ -142,7 +142,7 @@ class EventoPublicoForm(forms.ModelForm):
         if es_edicion:
             self.fields["slug"].required = True
             self.fields["slug"].help_text = (
-                "Define la URL pública proyectada (/facturacion/eventos/<slug>/)."
+                "Define la URL pública (/facturacion/eventos/<slug>/)."
             )
             if self.instance.requiere_codigo_acceso:
                 self.fields["accion_codigo"].choices = [

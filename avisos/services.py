@@ -463,7 +463,9 @@ def generar_aviso_facturacion(
         return 0
 
     if fuente.capacidades_operador:
-        usuarios = usuarios_con_capacidad("facturacion.consultar_todas").exclude(pk=hecho.actor_id)
+        usuarios = usuarios_con_capacidad("facturacion.consultar_todas")
+        if hecho.actor_id is not None:
+            usuarios = usuarios.exclude(pk=hecho.actor_id)
     else:
         try:
             titular_id = int(hecho.titular_aviso_id)

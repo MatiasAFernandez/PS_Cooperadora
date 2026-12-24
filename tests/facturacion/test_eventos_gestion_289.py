@@ -190,6 +190,8 @@ def test_abm_evento_modos_fijo_categorias_y_libre(escenario):
             nombre="Seminario Libre UTN",
             slug="",
             estado=EstadoEventoPublico.ACTIVO,
+            fecha_inicio="",
+            fecha_fin="",
             modo_importe=ModoImporteEvento.LIBRE,
         ),
     )
@@ -199,12 +201,14 @@ def test_abm_evento_modos_fijo_categorias_y_libre(escenario):
     assert ev_libre.importe_fijo is None
     assert ev_libre.comprobante_pago_obligatorio is False
 
-    # Listado muestra URL pública proyectada, accesos y la ruta pública aún no existe (404)
+    # Listado muestra URL pública, accesos y la ruta pública opera para eventos activos vigentes
     html_lista = op.get(lista_url).content.decode()
     assert "/facturacion/eventos/jornada-fijo-2026/" in html_lista
     assert "Ver solicitudes" in html_lista
     assert "Emitir lote" in html_lista
-    assert op.get("/facturacion/eventos/jornada-fijo-2026/").status_code == 404
+    # El evento fijo tiene fechas 2026-08-10..2026-08-12 (fuera de vigencia hoy -> 404),
+    # mientras que el evento libre sin fechas límite está ACTIVO y vigente (-> 200).
+    assert op.get("/facturacion/eventos/seminario-libre-utn/").status_code == 200
 
 
 def test_codigo_acceso_hasheado_establecer_mantener_quitar_nunca_en_claro(escenario):
