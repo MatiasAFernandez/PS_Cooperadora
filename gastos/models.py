@@ -374,6 +374,23 @@ class RevisionDatosTransferencia(models.Model):
             f"del gasto #{self.solicitud_id}"
         )
 
+    def como_historial(self) -> EventoHistorialDTO:
+        """Adapta la revisión al historial común sin exponer datos bancarios ni de contacto."""
+        tipo_evento = (
+            "datos_transferencia_registrados"
+            if self.numero_revision == 1
+            else "datos_transferencia_actualizados"
+        )
+        return EventoHistorialDTO(
+            evento_id=self.pk,
+            tramite_ref=f"gastos:{self.solicitud_id}",
+            tipo_evento=tipo_evento,
+            actor_id=str(self.actor_id),
+            fecha_hora=self.fecha_hora,
+            estado_resultante=None,
+            motivo_o_detalle=f"Revisión {self.numero_revision}.",
+        )
+
 
 class DecisionGasto(models.Model):
     """Registro de un evento de decisión sobre una solicitud de gasto."""

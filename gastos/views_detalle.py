@@ -41,6 +41,7 @@ from gastos.models import (
     EventoPagoExterno,
     PagoExterno,
     ProveedorFrecuente,
+    RevisionDatosTransferencia,
 )
 from gastos.payments import (
     consultar_cambios_pago,
@@ -223,13 +224,6 @@ def _solicitud_detail_context(
     tiene_cierre = cierre is not None
     if cierre is not None:
         cronologia.append(cierre.como_historial())
-    cronologia.sort(
-        key=lambda evento: (
-            evento.fecha_hora is None,
-            evento.fecha_hora,
-            evento.evento_id,
-        )
-    )
 
     tiene_pago_persistido = pago_obj is not None
     acciones_decision = {
@@ -313,6 +307,25 @@ def _solicitud_detail_context(
 
     revisiones_datos_transferencia = consultar_revisiones_datos_transferencia(
         actor, solicitud.pk
+    )
+    revisiones_transferencia_historial = (
+        revisiones_datos_transferencia
+        if revisiones_datos_transferencia is not None
+        else tuple(
+            RevisionDatosTransferencia.objects.filter(solicitud_id=solicitud.pk)
+            .only("id", "solicitud_id", "numero_revision", "actor_id", "fecha_hora")
+            .order_by("numero_revision")
+        )
+    )
+    cronologia.extend(
+        revision.como_historial() for revision in revisiones_transferencia_historial
+    )
+    cronologia.sort(
+        key=lambda evento: (
+            evento.fecha_hora is None,
+            evento.fecha_hora,
+            evento.evento_id,
+        )
     )
     datos_transferencia_actual = (
         revisiones_datos_transferencia[-1] if revisiones_datos_transferencia else None
