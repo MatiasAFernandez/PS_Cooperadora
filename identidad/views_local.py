@@ -19,6 +19,8 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.cache import add_never_cache_headers
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, TemplateView, View
 
 from identidad.cuentas import (
@@ -29,9 +31,15 @@ from identidad.cuentas import (
     registrar_cuenta,
     verificar_correo,
 )
+from identidad.datos_bancarios import (
+    eliminar_datos_bancarios_personales,
+    guardar_datos_bancarios_personales,
+    obtener_datos_bancarios_personales,
+)
 from identidad.forms_invitaciones import AYUDA_CONFIRMAR_CLAVE, AYUDA_NUEVA_CLAVE
 from identidad.forms_local import (
     AccesoLocalForm,
+    DatosBancariosPersonalesForm,
     DecisionForm,
     RecuperacionLocalForm,
     ReenvioForm,
@@ -349,6 +357,11 @@ class EstadoView(LocalOnlyMixin, View):
                 raise PermissionDenied("No posee una cuenta local registrada.")
 
             actor = resolve_actor(request)
+            datos_bancarios = (
+                obtener_datos_bancarios_personales(request.user.pk)
+                if actor is not None
+                else None
+            )
             title = "Estado de cuenta"
             mensaje = "Información sobre el estado administrativo de tu cuenta local."
 
@@ -359,7 +372,7 @@ class EstadoView(LocalOnlyMixin, View):
                     "La cuenta queda pendiente de aprobación administrativa."
                 )
 
-            return render(
+            response = render(
                 request,
                 "cuentas/estado.html",
                 {
@@ -368,9 +381,12 @@ class EstadoView(LocalOnlyMixin, View):
                     "mensaje": mensaje,
                     "cuenta": cuenta,
                     "actor": actor,
+                    "datos_bancarios": datos_bancarios,
                     "acceso_local": True,
                 },
             )
+            add_never_cache_headers(response)
+            return response
 
         # Estados y confirmaciones públicas no autenticadas
         mensajes_modo = {
@@ -696,3 +712,143 @@ class ClaveCambiadaView(LocalOnlyMixin, TemplateView):
         context["mensaje"] = "Tu contraseña se modificó con éxito."
         context["acceso_local"] = True
         return context
+
+
+def _resolver_cuenta_propia_activa(
+    request: HttpRequest,
+    *,
+    redirigir_sin_aprobar: bool,
+) -> tuple[CuentaLocal, Any] | HttpResponse:
+    """Exige sesión autenticada, CuentaLocal propia y actor aprobado/activo."""
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path(), reverse("cuentas:login"))
+
+    cuenta = CuentaLocal.objects.filter(user_id=request.user.pk).first()
+    if cuenta is None:
+        raise PermissionDenied("No posee una cuenta local registrada.")
+
+    actor = resolve_actor(request)
+    if actor is None:
+        if redirigir_sin_aprobar:
+            return redirect("cuentas:estado")
+        raise PermissionDenied(
+            "Tu cuenta debe estar aprobada y activa para gestionar datos bancarios personales."
+        )
+
+    return cuenta, actor
+
+
+def _marcar_errores_formulario(form: DatosBancariosPersonalesForm) -> None:
+    for nombre, field in form.fields.items():
+        if nombre in form.errors:
+            field.widget.attrs["aria-invalid"] = "true"
+
+
+@method_decorator(never_cache, name="dispatch")
+class DatosBancariosPersonalesView(LocalOnlyMixin, View):
+    """Alta o edición voluntaria de datos bancarios personales en Mi cuenta."""
+
+    template_name = "cuentas/datos_bancarios.html"
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        res = _resolver_cuenta_propia_activa(request, redirigir_sin_aprobar=True)
+        if isinstance(res, HttpResponse):
+            return res
+        cuenta, actor = res
+        existente = obtener_datos_bancarios_personales(request.user.pk)
+        initial = (
+            {
+                "titular_nombre": existente.titular_nombre,
+                "identificacion": existente.identificacion,
+                "cbu_alias": existente.cbu_alias,
+                "correo_comprobante": existente.correo_comprobante,
+            }
+            if existente is not None
+            else {}
+        )
+        form = DatosBancariosPersonalesForm(initial=initial)
+        return render(
+            request,
+            self.template_name,
+            {
+                "title": (
+                    "Editar datos bancarios personales"
+                    if existente is not None
+                    else "Cargar datos bancarios personales"
+                ),
+                "form": form,
+                "existente": existente,
+                "cuenta": cuenta,
+                "actor": actor,
+                "acceso_local": True,
+            },
+        )
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        res = _resolver_cuenta_propia_activa(request, redirigir_sin_aprobar=False)
+        if isinstance(res, HttpResponse):
+            return res
+        cuenta, actor = res
+        existente = obtener_datos_bancarios_personales(request.user.pk)
+        form = DatosBancariosPersonalesForm(request.POST)
+        if form.is_valid() and form.datos_validados is not None:
+            try:
+                guardar_datos_bancarios_personales(
+                    user=request.user,
+                    datos=form.datos_validados,
+                )
+            except ValidationError as exc:
+                if hasattr(exc, "message_dict"):
+                    for campo, mensajes in exc.message_dict.items():
+                        for mensaje in mensajes:
+                            form.add_error(campo if campo in form.fields else None, mensaje)
+                else:
+                    form.add_error(None, exc)
+            else:
+                messages.success(
+                    request,
+                    "Datos bancarios personales guardados. Sólo se usan como precarga editable "
+                    "en solicitudes de reintegro.",
+                )
+                return redirect("cuentas:estado")
+
+        _marcar_errores_formulario(form)
+        return render(
+            request,
+            self.template_name,
+            {
+                "title": (
+                    "Editar datos bancarios personales"
+                    if existente is not None
+                    else "Cargar datos bancarios personales"
+                ),
+                "form": form,
+                "existente": existente,
+                "cuenta": cuenta,
+                "actor": actor,
+                "acceso_local": True,
+            },
+            status=400,
+        )
+
+
+@method_decorator(never_cache, name="dispatch")
+class DatosBancariosPersonalesEliminarView(LocalOnlyMixin, View):
+    """Eliminación explícita por POST de los datos bancarios personales propios."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        res = _resolver_cuenta_propia_activa(request, redirigir_sin_aprobar=False)
+        if isinstance(res, HttpResponse):
+            return res
+        eliminado = eliminar_datos_bancarios_personales(user=request.user)
+        if eliminado:
+            messages.success(
+                request,
+                "Se eliminaron tus datos bancarios personales. Los trámites ya registrados no se "
+                "modificaron.",
+            )
+        else:
+            messages.info(request, "No tenías datos bancarios personales guardados.")
+        return redirect("cuentas:estado")

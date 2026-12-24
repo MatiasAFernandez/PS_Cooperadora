@@ -10,6 +10,7 @@
 
 {% block content %}
 <div class="cuentas-container">
+    {% include "comunes/mensajes_flash.html" %}
     <div class="cuentas-card">
         {% if not actor %}
         {% include "comunes/_marca_institucional.html" %}
@@ -98,6 +99,59 @@
                 </form>
                 {% endif %}
             </div>
+
+            {% if actor %}
+            <section id="datos-bancarios-personales" class="cuentas-section" aria-labelledby="datos-bancarios-titulo">
+                <h2 id="datos-bancarios-titulo" class="cuentas-section-title">
+                    Datos bancarios personales <span class="field-optional">(Opcional)</span>
+                </h2>
+                {% if datos_bancarios %}
+                    <p class="cuentas-section-note">
+                        Se usan sólo como precarga editable en solicitudes de reintegro. Editarlos o eliminarlos no modifica trámites ya registrados.
+                    </p>
+                    <dl class="kv-list" aria-label="Datos bancarios personales guardados">
+                        <div>
+                            <dt>Titular de la cuenta</dt>
+                            <dd>{{ datos_bancarios.titular_nombre }}</dd>
+                        </div>
+                        <div>
+                            <dt>CUIT / CUIL</dt>
+                            <dd class="font-mono">{{ datos_bancarios.identificacion }}</dd>
+                        </div>
+                        <div>
+                            <dt>CBU o alias</dt>
+                            <dd class="font-mono">{{ datos_bancarios.cbu_alias }}</dd>
+                        </div>
+                        <div>
+                            <dt>Correo para comprobantes</dt>
+                            <dd>{% if datos_bancarios.correo_comprobante %}{{ datos_bancarios.correo_comprobante }}{% else %}<span class="cuentas-muted">Sin informar</span>{% endif %}</dd>
+                        </div>
+                    </dl>
+                    <div class="cuentas-actions cuentas-bank-actions">
+                        <a href="{% url 'cuentas:datos_bancarios' %}" class="btn btn-secondary">Editar datos bancarios</a>
+                        <details class="cuentas-delete-details" id="eliminar-datos-bancarios">
+                            <summary class="btn btn-danger">Eliminar datos bancarios</summary>
+                            <div class="cuentas-delete-box">
+                                <p class="cuentas-delete-text">
+                                    ¿Confirmás que querés eliminar tus datos bancarios personales? Los reintegros y pagos ya registrados no se modifican.
+                                </p>
+                                <form method="post" action="{% url 'cuentas:datos_bancarios_eliminar' %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-danger-solid">Confirmar eliminación</button>
+                                </form>
+                            </div>
+                        </details>
+                    </div>
+                {% else %}
+                    <p class="cuentas-section-note">
+                        Todavía no guardaste datos bancarios personales. Son opcionales y sólo se usan como precarga editable en solicitudes de reintegro.
+                    </p>
+                    <div class="cuentas-actions">
+                        <a href="{% url 'cuentas:datos_bancarios' %}" class="btn btn-secondary">Cargar datos bancarios</a>
+                    </div>
+                {% endif %}
+            </section>
+            {% endif %}
 
         {% else %}
             <div class="cuentas-status{% if modo == 'error' %} cuentas-status--error{% elif modo == 'reset_completo' or modo == 'clave_cambiada' or modo == 'verificado' or modo == 'invitacion_completa' %} cuentas-status--success{% else %} cuentas-status--pending{% endif %}" role="status">

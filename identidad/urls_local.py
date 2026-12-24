@@ -25,6 +25,16 @@ urlpatterns = [
         name="invitacion_completa",
     ),
     path("estado/", views_local.EstadoView.as_view(), name="estado"),
+    path(
+        "datos-bancarios/",
+        views_local.DatosBancariosPersonalesView.as_view(),
+        name="datos_bancarios",
+    ),
+    path(
+        "datos-bancarios/eliminar/",
+        views_local.DatosBancariosPersonalesEliminarView.as_view(),
+        name="datos_bancarios_eliminar",
+    ),
     path("administracion/altas/", views_local.AltasView.as_view(), name="altas"),
     path(
         "administracion/usuarios/",

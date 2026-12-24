@@ -1001,4 +1001,7 @@
 <script src="{% static 'gastos/js/solicitud_proveedor.js' %}" defer></script>
 <script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endif %}
+{% if puede_editar_datos_transferencia and datos_bancarios_personales %}
+<script src="{% static 'gastos/js/precarga_bancarios.js' %}" defer></script>
+{% endif %}
 {% endblock %}

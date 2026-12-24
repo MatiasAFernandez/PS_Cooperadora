@@ -77,6 +77,7 @@ from gastos.views_comunes import (
     _marcar_campos_invalidos,
     _url_detalle_gasto,
 )
+from identidad.datos_bancarios import datos_bancarios_para_precarga
 
 
 def _resumen_cambios_observada(
@@ -157,6 +158,7 @@ def _solicitud_detail_context(
     detalle_datos_transferencia_con_error: bool = False,
     abrir_transferencia: bool = False,
     abrir_respaldo: bool = False,
+    precargar_bancarios: bool = False,
     bandeja: str = "",
 ) -> dict[str, Any]:
     """Construye el contexto compartido por el detalle y sus errores de decisión."""
@@ -636,18 +638,33 @@ def _solicitud_detail_context(
         )
 
     admite_proveedor_frecuente = solicitud.tipo_flujo == TipoFlujoGasto.COMPRA_DIRECTA
+    es_reintegro_editable = bool(
+        puede_editar_datos and solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+    )
+    datos_bancarios_personales = (
+        datos_bancarios_para_precarga(actor) if es_reintegro_editable else None
+    )
+    precarga_bancarios_aplicada = False
     if detalle_datos_transferencia_form is None and puede_editar_datos:
+        if (
+            precargar_bancarios
+            and es_reintegro_editable
+            and datos_bancarios_personales is not None
+        ):
+            initial_transferencia = dict(datos_bancarios_personales)
+            abrir_transferencia = True
+            precarga_bancarios_aplicada = True
+        elif datos_transferencia_actual is not None:
+            initial_transferencia = datos_de_revision(
+                datos_transferencia_actual,
+                incluir_bancarios=puede_ver_bancarios_revision(
+                    actor, datos_transferencia_actual
+                ),
+            )
+        else:
+            initial_transferencia = {}
         detalle_datos_transferencia_form = DatosTransferenciaForm(
-            initial=(
-                datos_de_revision(
-                    datos_transferencia_actual,
-                    incluir_bancarios=puede_ver_bancarios_revision(
-                        actor, datos_transferencia_actual
-                    ),
-                )
-                if datos_transferencia_actual is not None
-                else {}
-            ),
+            initial=initial_transferencia,
             incluir_proveedor_frecuente=admite_proveedor_frecuente,
         )
 
@@ -823,6 +840,14 @@ def _solicitud_detail_context(
             detalle_es_solicitante or detalle_actor_registra_pago
         ),
         "puede_editar_datos_transferencia": puede_editar_datos,
+        "datos_bancarios_personales": datos_bancarios_personales,
+        "precarga_bancarios_aplicada": precarga_bancarios_aplicada,
+        "url_precarga_bancarios_detalle": (
+            f"{url_base_detalle}{sep_detalle}abrir=transferencia&precargar_bancarios=1"
+            "#editar-datos-transferencia"
+            if es_reintegro_editable
+            else ""
+        ),
         "tiene_proveedores_frecuentes": tiene_proveedores_frecuentes,
         "proveedores_frecuentes_datos": proveedores_frecuentes_datos,
         "detalle_datos_transferencia_form": detalle_datos_transferencia_form,
@@ -910,6 +935,7 @@ class SolicitudGastoDetailView(View):
         )
         reemplaza_param = request.GET.get("reemplaza")
         abrir_param = (request.GET.get("abrir") or "").strip().lower()
+        precargar_param = (request.GET.get("precargar_bancarios") or "").strip() == "1"
         return render(
             request,
             "gastos/solicitud_detail.html",
@@ -919,6 +945,7 @@ class SolicitudGastoDetailView(View):
                 preseleccionar_reemplaza_id=reemplaza_param,
                 abrir_transferencia=(abrir_param == "transferencia"),
                 abrir_respaldo=(abrir_param == "respaldo"),
+                precargar_bancarios=precargar_param,
                 bandeja=_bandeja_param(request),
             ),
         )

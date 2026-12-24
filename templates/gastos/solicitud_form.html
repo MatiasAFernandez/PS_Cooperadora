@@ -15,6 +15,7 @@
 <script src="{% static 'js/selector_comprobante.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_respaldo.js' %}" defer></script>
 <script src="{% static 'gastos/js/solicitud_proveedor.js' %}" defer></script>
+<script src="{% static 'gastos/js/precarga_bancarios.js' %}" defer></script>
 <script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 {% endblock %}
 
@@ -353,6 +354,31 @@
                 {% endif %}
 
                 <div data-transfer-manual>
+                    {% if datos_bancarios_personales %}
+                        <div class="ns-precarga-bar" data-precarga-bancarios-bloque data-precarga-script="ns-datos-bancarios-personales"{% if precarga_bancarios_aplicada %} data-precarga-aplicada="1"{% endif %}{% if modalidad_seleccionada != "REINTEGRO" %} hidden{% endif %}>
+                            <div class="ns-precarga-row">
+                                <a class="btn btn-secondary btn-row" href="{% url 'gastos:presentar' %}?tipo_flujo=REINTEGRO&amp;precargar_bancarios=1#ns-transfer-details" data-precarga-bancarios-trigger>Usar mis datos bancarios guardados</a>
+                                <a class="ns-precarga-link" href="{% url 'cuentas:estado' %}#datos-bancarios-personales">Administrar en Mi cuenta</a>
+                            </div>
+                            <p class="ns-precarga-status" role="status" aria-live="polite" data-precarga-bancarios-status>{% if precarga_bancarios_aplicada %}{% if datos_bancarios_personales.correo_comprobante %}Se precargaron tus datos bancarios guardados. Son editables para este trámite y los cambios no modifican Mi cuenta.{% else %}Se precargaron tus datos bancarios guardados (sin correo para el comprobante). Son editables para este trámite y los cambios no modifican Mi cuenta.{% endif %}{% endif %}</p>
+                            {{ datos_bancarios_personales|json_script:"ns-datos-bancarios-personales" }}
+                        </div>
+                        {% if modalidad_seleccionada != "REINTEGRO" %}
+                        <noscript>
+                            <div class="ns-precarga-bar ns-precarga-bar--nojs">
+                                <div class="ns-precarga-row">
+                                    <a class="btn btn-secondary btn-row" href="{% url 'gastos:presentar' %}?tipo_flujo=REINTEGRO&amp;precargar_bancarios=1#ns-transfer-details">Usar mis datos bancarios guardados (sólo Reintegro)</a>
+                                    <a class="ns-precarga-link" href="{% url 'cuentas:estado' %}#datos-bancarios-personales">Administrar en Mi cuenta</a>
+                                </div>
+                            </div>
+                        </noscript>
+                        {% endif %}
+                    {% else %}
+                        <p class="ns-precarga-empty" data-precarga-bancarios-bloque{% if modalidad_seleccionada != "REINTEGRO" %} hidden{% endif %}>
+                            Opcional: podés guardar tus datos bancarios personales en <a href="{% url 'cuentas:datos_bancarios' %}">Mi cuenta</a> para precargarlos en futuros reintegros.
+                        </p>
+                    {% endif %}
+
                     <p class="ns-transfer-context" data-transfer-manual-contexto>{% if modalidad_seleccionada == "REINTEGRO" %}Completá los cuatro campos de la cuenta del solicitante o de un beneficiario distinto. La titularidad de la solicitud se conserva siempre en tu cuenta.{% else %}El titular o beneficiario de la cuenta puede ser distinto de quien solicita. Si informás estos datos manualmente, completá los cuatro campos.{% endif %}</p>
 
                     {% if datos_form.non_field_errors %}

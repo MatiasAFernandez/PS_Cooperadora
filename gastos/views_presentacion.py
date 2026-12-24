@@ -11,7 +11,9 @@ from django.http import (
 )
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.decorators import method_decorator
 from django.views import View
+from django.views.decorators.cache import never_cache
 
 from comunes.models import Circuito
 from documentos.policy import ArchivoInvalido, validar_archivo
@@ -49,8 +51,10 @@ from gastos.views_comunes import (
     _puede_adjuntar_respaldo,
 )
 from identidad.bloqueos_presentacion import permiso_para_actor
+from identidad.datos_bancarios import datos_bancarios_para_precarga
 
 
+@method_decorator(never_cache, name="dispatch")
 class SolicitudGastoCreateView(View):
     """Presentación de una nueva solicitud de gasto."""
 
@@ -63,12 +67,16 @@ class SolicitudGastoCreateView(View):
         resumen_deuda: Any,
         *,
         tiene_centros_activos: bool,
+        datos_bancarios_personales: dict[str, str] | None = None,
+        precarga_bancarios_aplicada: bool = False,
     ) -> dict[str, Any]:
         _marcar_campos_invalidos(form, datos_form, respaldo_form)
         modalidad_actual = (
             form["tipo_flujo"].value() or TipoFlujoGasto.COMPRA_DIRECTA
         )
         proveedores_datos = catalogo_proveedores_verificacion()
+        if datos_bancarios_personales is None:
+            datos_bancarios_personales = datos_bancarios_para_precarga(actor)
         return {
             "form": form,
             "datos_form": datos_form,
@@ -83,6 +91,12 @@ class SolicitudGastoCreateView(View):
             "modalidad_seleccionada": modalidad_actual,
             "tiene_proveedores_frecuentes": bool(proveedores_datos),
             "proveedores_frecuentes_datos": proveedores_datos,
+            "datos_bancarios_personales": datos_bancarios_personales,
+            "precarga_bancarios_aplicada": bool(
+                precarga_bancarios_aplicada
+                and modalidad_actual == TipoFlujoGasto.REINTEGRO
+                and datos_bancarios_personales is not None
+            ),
         }
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -107,10 +121,27 @@ class SolicitudGastoCreateView(View):
             }, status=403)
         tiene_centros_activos = CentroCosto.objects.filter(activo=True).exists()
         puede_adjuntar = _puede_adjuntar_respaldo(actor)
-        form = SolicitudGastoForm()
-        datos_form = DatosTransferenciaForm()
+        tipo_flujo_get = (request.GET.get("tipo_flujo") or "").strip()
+        modalidad_inicial = (
+            TipoFlujoGasto.REINTEGRO
+            if tipo_flujo_get == TipoFlujoGasto.REINTEGRO
+            else TipoFlujoGasto.COMPRA_DIRECTA
+        )
+        datos_bancarios_personales = datos_bancarios_para_precarga(actor)
+        precargar_solicitado = (
+            (request.GET.get("precargar_bancarios") or "").strip() == "1"
+        )
+        aplicar_precarga = bool(
+            modalidad_inicial == TipoFlujoGasto.REINTEGRO
+            and precargar_solicitado
+            and datos_bancarios_personales is not None
+        )
+        form = SolicitudGastoForm(initial={"tipo_flujo": modalidad_inicial})
+        datos_form = DatosTransferenciaForm(
+            initial=dict(datos_bancarios_personales) if aplicar_precarga else None
+        )
         respaldo_form = RespaldoSolicitudForm(
-            tipo_flujo=TipoFlujoGasto.COMPRA_DIRECTA,
+            tipo_flujo=modalidad_inicial,
             puede_adjuntar=puede_adjuntar,
         )
         return render(
@@ -123,6 +154,8 @@ class SolicitudGastoCreateView(View):
                 respaldo_form,
                 resumen_deuda,
                 tiene_centros_activos=tiene_centros_activos,
+                datos_bancarios_personales=datos_bancarios_personales,
+                precarga_bancarios_aplicada=aplicar_precarga,
             ),
         )
 
