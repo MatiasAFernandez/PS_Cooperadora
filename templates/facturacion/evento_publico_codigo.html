@@ -1,0 +1,71 @@
+{% extends "facturacion/evento_publico_base.html" %}
+{% load static %}
+
+{% block evento_publico_title %}Acceso al evento: {{ evento.nombre }} — Cooperadora UTN FRRe{% endblock %}
+
+{% block evento_publico_content %}
+<section class="card fac-evpub-card fac-evpub-gate" aria-labelledby="evpub-gate-title">
+    <p class="fac-evpub-eyebrow">Formulario público de facturación</p>
+    <h1 id="evpub-gate-title">{{ evento.nombre }}</h1>
+    {% if evento.descripcion %}
+    <p class="fac-evpub-lead">{{ evento.descripcion }}</p>
+    {% endif %}
+    {% if evento.fecha_inicio or evento.fecha_fin %}
+    <p class="fac-evpub-meta font-tabular">
+        Vigencia:
+        {% if evento.fecha_inicio and evento.fecha_fin %}
+            {{ evento.fecha_inicio|date:"d/m/Y" }} al {{ evento.fecha_fin|date:"d/m/Y" }}
+        {% elif evento.fecha_inicio %}
+            desde el {{ evento.fecha_inicio|date:"d/m/Y" }}
+        {% else %}
+            hasta el {{ evento.fecha_fin|date:"d/m/Y" }}
+        {% endif %}
+    </p>
+    {% endif %}
+
+    {% if form.errors or error_general %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>No pudimos validar el acceso</strong>
+        <ul>
+            {% if error_general %}
+            <li>{{ error_general }}</li>
+            {% endif %}
+            {% for error in form.non_field_errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in form %}
+                {% if field.errors and field.name != "sitio_web" %}
+                <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ field.errors|join:" " }}</a></li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" class="fac-evpub-form" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="paso" value="codigo">
+
+        <div class="form-group">
+            <label for="{{ form.codigo_acceso.id_for_label }}">{{ form.codigo_acceso.label }}</label>
+            {{ form.codigo_acceso }}
+            <p class="fac-evpub-help">Este evento requiere un código de acceso provisto por la organización.</p>
+            {% if form.codigo_acceso.errors %}
+            <div id="{{ form.codigo_acceso.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.codigo_acceso.errors|join:" " }}</div>
+            {% endif %}
+        </div>
+
+        <div class="fac-evpub-hp" aria-hidden="true">
+            <label for="{{ form.sitio_web.id_for_label }}">{{ form.sitio_web.label }}</label>
+            {{ form.sitio_web }}
+        </div>
+
+        <div class="fac-evpub-actions">
+            <button type="submit" class="btn btn-primary">Continuar al formulario</button>
+        </div>
+    </form>
+</section>
+{% if form.errors or error_general %}
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endif %}
+{% endblock %}

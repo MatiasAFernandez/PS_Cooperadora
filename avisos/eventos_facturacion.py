@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from django.db import models
-from django.db.models import F, OuterRef, QuerySet, Subquery
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Cast
 
 from avisos.models import Aviso, TipoAviso
@@ -78,7 +78,11 @@ def hechos_facturacion(tipo: str) -> QuerySet:
     ).exclude(**{f"{fuente.solicitud}__estado": EstadoSolicitudFacturacion.BORRADOR_TECNICO})
     if fuente.capacidades_operador:
         hechos = hechos.alias(actor_texto=Cast("actor_id", models.CharField())).filter(
-            actor_texto=F(f"{cabecera}__solicitante_actor_id"),
+            Q(actor_texto=F(f"{cabecera}__solicitante_actor_id"))
+            | Q(
+                actor_id__isnull=True,
+                **{f"{cabecera}__solicitante_actor_id__startswith": "evento:"},
+            )
         )
     return hechos.annotate(
         solicitud_aviso_id=F(fuente.solicitud_id), fecha_evento=F(fuente.fecha),
@@ -100,7 +104,7 @@ def hechos_facturacion_visibles(tipo: str, actor: Actor) -> QuerySet:
     if fuente.capacidades_operador:
         if not puede_recibir_aviso_operador(tipo, actor):
             return hechos.none()
-        hechos = hechos.exclude(actor_id=actor.subject_id)
+        hechos = hechos.filter(Q(actor_id__isnull=True) | ~Q(actor_id=actor.subject_id))
     else:
         solicitudes = solicitudes.filter(tramite_base__solicitante_actor_id=str(actor.subject_id))
     return hechos.filter(solicitud_aviso_id__in=solicitudes.values("pk")).annotate(

@@ -61,6 +61,8 @@ class Documento(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="documentos_incorporados",
+        null=True,
+        blank=True,
     )
     fecha_incorporacion = models.DateTimeField(auto_now_add=True)
 

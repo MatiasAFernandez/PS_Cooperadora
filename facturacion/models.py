@@ -268,7 +268,12 @@ class EventoFacturacion(models.Model):
         SolicitudFacturacion, on_delete=models.PROTECT, related_name="eventos"
     )
     tipo_evento = models.CharField(max_length=40)
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
     fecha_hora = models.DateTimeField(auto_now_add=True)
     estado_resultante = models.CharField(max_length=40)
     motivo_o_detalle = models.TextField(blank=True)
@@ -290,7 +295,7 @@ class EventoFacturacion(models.Model):
             evento_id=self.pk,
             tramite_ref=str(self.solicitud.tramite_base.referencia),
             tipo_evento=self.tipo_evento,
-            actor_id=str(self.actor_id),
+            actor_id="" if self.actor_id is None else str(self.actor_id),
             fecha_hora=self.fecha_hora,
             estado_resultante=self.estado_resultante,
             motivo_o_detalle=self.motivo_o_detalle,

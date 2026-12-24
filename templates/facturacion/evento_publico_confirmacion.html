@@ -1,0 +1,97 @@
+{% extends "facturacion/evento_publico_base.html" %}
+{% load formato_ars %}
+
+{% block evento_publico_title %}Solicitud #{{ resumen.numero_publico }} recibida — {{ evento.nombre }} — Cooperadora UTN FRRe{% endblock %}
+
+{% block evento_publico_content %}
+<section class="card fac-evpub-card fac-evpub-confirm" aria-labelledby="evpub-confirm-title">
+    <div class="fac-evpub-state-icon fac-evpub-state-icon--success" aria-hidden="true">
+        <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+    </div>
+
+    <p class="fac-evpub-eyebrow font-tabular">Solicitud #{{ resumen.numero_publico }} · {{ resumen.fecha_presentacion }}</p>
+    <h1 id="evpub-confirm-title">Recibimos tu solicitud de facturación</h1>
+    <p class="fac-evpub-lead">
+        Tu pedido para <strong>{{ resumen.evento_nombre }}</strong> quedó registrado con el número público <strong class="font-tabular">#{{ resumen.numero_publico }}</strong>. Guardá este comprobante de envío para tu referencia.
+    </p>
+
+    <div class="fac-evpub-confirm-box">
+        <h2 class="fac-evpub-h2">Resumen enviado</h2>
+        <dl class="kv-list">
+            <div>
+                <dt>Número de trámite</dt>
+                <dd class="font-tabular"><strong>#{{ resumen.numero_publico }}</strong></dd>
+            </div>
+            <div>
+                <dt>Evento</dt>
+                <dd>{{ resumen.evento_nombre }}</dd>
+            </div>
+            <div>
+                <dt>Participante</dt>
+                <dd>{{ resumen.nombre_solicitante }}</dd>
+            </div>
+            <div>
+                <dt>Correo de contacto</dt>
+                <dd class="fac-evpub-break">{{ resumen.correo_solicitante }}</dd>
+            </div>
+            <div>
+                <dt>Correo para envío de factura</dt>
+                <dd class="fac-evpub-break">{{ resumen.email_envio_factura }}</dd>
+            </div>
+            <div>
+                <dt>Receptor</dt>
+                <dd>{{ resumen.nombre_receptor }}</dd>
+            </div>
+            <div>
+                <dt>CUIT / CUIL</dt>
+                <dd class="font-mono">{{ resumen.cuit_receptor|cuit }}</dd>
+            </div>
+            <div>
+                <dt>Condición ante el IVA</dt>
+                <dd>{{ resumen.condicion_iva }}</dd>
+            </div>
+            {% if resumen.categoria_nombre %}
+            <div>
+                <dt>Categoría</dt>
+                <dd>{{ resumen.categoria_nombre }}</dd>
+            </div>
+            {% endif %}
+            <div>
+                <dt>Importe solicitado</dt>
+                <dd class="font-tabular"><strong>{{ resumen.importe_factura }}</strong></dd>
+            </div>
+            <div>
+                <dt>Detalle</dt>
+                <dd>{{ resumen.detalle_factura }}</dd>
+            </div>
+            <div>
+                <dt>Medio o cuenta</dt>
+                <dd>{{ resumen.modalidad_cobro }}</dd>
+            </div>
+            <div>
+                <dt>Comprobante de pago adjunto</dt>
+                <dd>{% if resumen.presento_comprobante_pago %}Sí (pendiente de verificación por Cooperadora){% else %}No{% endif %}</dd>
+            </div>
+            {% if resumen.presento_comprobante_pago %}
+            <div>
+                <dt>Operación declarada</dt>
+                <dd class="font-tabular">{{ resumen.fecha_operacion_declarada }} · <span class="font-mono">{{ resumen.numero_operacion_declarado }}</span> · {{ resumen.importe_operacion_declarado }}</dd>
+            </div>
+            {% endif %}
+            {% if resumen.observaciones %}
+            <div>
+                <dt>Observaciones</dt>
+                <dd>{{ resumen.observaciones }}</dd>
+            </div>
+            {% endif %}
+        </dl>
+    </div>
+
+    <div class="fac-evpub-actions">
+        <a class="btn btn-secondary" href="{% url 'facturacion:evento_publico' evento.slug %}">Enviar otra solicitud</a>
+    </div>
+</section>
+{% endblock %}

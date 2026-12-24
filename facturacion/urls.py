@@ -24,6 +24,7 @@ from .views_eventos import (
     EditarEventoPublicoView,
     ListaEventosPublicosView,
 )
+from .views_eventos_publico import EventoPublicoView
 from .views_importacion import (
     DescargarPlantillaImportacionView,
     ImportarSolicitudesView,
@@ -62,6 +63,7 @@ urlpatterns = [
     path("<int:numero>/cobros/<int:cobro_id>/verificar/", VerificarCobroView.as_view(),
          name="verificar_cobro"),
     path("", views.ListaSolicitudesView.as_view(), name="lista"),
+    path("eventos/<slug:slug>/", EventoPublicoView.as_view(), name="evento_publico"),
     path("eventos-gestion/", ListaEventosPublicosView.as_view(), name="eventos_lista"),
     path("eventos-gestion/nuevo/", CrearEventoPublicoView.as_view(), name="eventos_crear"),
     path(

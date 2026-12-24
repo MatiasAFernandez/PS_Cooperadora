@@ -1,0 +1,263 @@
+{% extends "facturacion/evento_publico_base.html" %}
+{% load static formato_ars %}
+
+{% block evento_publico_title %}{{ evento.nombre }} — Solicitud de facturación — Cooperadora UTN FRRe{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/visor_documentos.css' %}">
+<link rel="stylesheet" href="{% static 'css/selector_comprobante.css' %}">
+<script src="{% static 'js/importe_monetario.js' %}" defer></script>
+{% endblock %}
+
+{% block evento_publico_content %}
+<article class="fac-evpub-article">
+    <header class="fac-evpub-header">
+        <p class="fac-evpub-eyebrow">Solicitud de facturación · Evento público</p>
+        <h1>{{ evento.nombre }}</h1>
+        {% if evento.descripcion %}
+        <p class="fac-evpub-lead">{{ evento.descripcion }}</p>
+        {% endif %}
+        <div class="fac-evpub-summary-strip">
+            {% if evento.fecha_inicio or evento.fecha_fin %}
+            <span class="badge badge-neutral font-tabular">
+                {% if evento.fecha_inicio and evento.fecha_fin %}
+                    Vigente del {{ evento.fecha_inicio|date:"d/m/Y" }} al {{ evento.fecha_fin|date:"d/m/Y" }}
+                {% elif evento.fecha_inicio %}
+                    Vigente desde el {{ evento.fecha_inicio|date:"d/m/Y" }}
+                {% else %}
+                    Vigente hasta el {{ evento.fecha_fin|date:"d/m/Y" }}
+                {% endif %}
+            </span>
+            {% endif %}
+            {% if es_modo_fijo and evento.importe_fijo %}
+            <span class="badge badge-info font-tabular">Importe fijo: {{ evento.importe_fijo|ars }}</span>
+            {% endif %}
+            {% if evento.comprobante_pago_obligatorio %}
+            <span class="badge badge-warning">Comprobante de pago obligatorio</span>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if form.errors or error_general %}
+    <div class="form-error-summary" role="alert" tabindex="-1" data-auto-focus-error>
+        <strong>Revisá los datos antes de enviar</strong>
+        <ul>
+            {% if error_general %}
+            <li>{{ error_general }}</li>
+            {% endif %}
+            {% for error in form.non_field_errors %}
+            <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in form %}
+                {% if field.errors and field.name != "sitio_web" %}
+                <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ field.errors|join:" " }}</a></li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post"
+          enctype="multipart/form-data"
+          class="card fac-evpub-card fac-evpub-form"
+          data-evpub-form
+          data-fecha-hoy="{{ fecha_hoy_local }}"
+          data-modo-importe="{{ modo_importe }}"
+          data-importe-fijo-centavos="{{ importe_fijo_centavos }}"
+          data-pago-obligatorio="{% if evento.comprobante_pago_obligatorio %}1{% else %}0{% endif %}"
+          novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="token_presentacion" value="{{ token }}">
+
+        <fieldset class="fac-evpub-fieldset">
+            <legend class="fac-evpub-legend">Datos de contacto y facturación</legend>
+            <div class="fac-evpub-grid">
+                <div class="form-group fac-evpub-span-full">
+                    <label for="{{ form.correo_solicitante.id_for_label }}">{{ form.correo_solicitante.label }}</label>
+                    {{ form.correo_solicitante }}
+                    {% if form.correo_solicitante.help_text %}<p class="fac-evpub-help" id="{{ form.correo_solicitante.auto_id }}_helptext">{{ form.correo_solicitante.help_text }}</p>{% endif %}
+                    {% if form.correo_solicitante.errors %}<div id="{{ form.correo_solicitante.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.correo_solicitante.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group fac-evpub-span-full">
+                    <label class="fac-evpub-check-row" for="{{ form.mismo_correo_factura.id_for_label }}">
+                        {{ form.mismo_correo_factura }}
+                        <span>{{ form.mismo_correo_factura.label }}</span>
+                    </label>
+                </div>
+
+                <div class="form-group fac-evpub-span-full" data-evpub-email-factura>
+                    <label for="{{ form.email_envio_factura.id_for_label }}">{{ form.email_envio_factura.label }} <span class="field-optional">(Opcional si coincide con el de contacto)</span></label>
+                    {{ form.email_envio_factura }}
+                    {% if form.email_envio_factura.help_text %}<p class="fac-evpub-help" id="{{ form.email_envio_factura.auto_id }}_helptext">{{ form.email_envio_factura.help_text }}</p>{% endif %}
+                    {% if form.email_envio_factura.errors %}<div id="{{ form.email_envio_factura.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.email_envio_factura.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.nombre_solicitante.id_for_label }}">{{ form.nombre_solicitante.label }}</label>
+                    {{ form.nombre_solicitante }}
+                    {% if form.nombre_solicitante.errors %}<div id="{{ form.nombre_solicitante.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.nombre_solicitante.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.cuit_receptor.id_for_label }}">{{ form.cuit_receptor.label }}</label>
+                    {{ form.cuit_receptor }}
+                    {% if form.cuit_receptor.help_text %}<p class="fac-evpub-help" id="{{ form.cuit_receptor.auto_id }}_helptext">{{ form.cuit_receptor.help_text }}</p>{% endif %}
+                    {% if form.cuit_receptor.errors %}<div id="{{ form.cuit_receptor.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.cuit_receptor.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.nombre_receptor.id_for_label }}">{{ form.nombre_receptor.label }}</label>
+                    {{ form.nombre_receptor }}
+                    {% if form.nombre_receptor.errors %}<div id="{{ form.nombre_receptor.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.nombre_receptor.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.condicion_iva.id_for_label }}">{{ form.condicion_iva.label }}</label>
+                    {{ form.condicion_iva }}
+                    {% if form.condicion_iva.errors %}<div id="{{ form.condicion_iva.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.condicion_iva.errors|join:" " }}</div>{% endif %}
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="fac-evpub-fieldset">
+            <legend class="fac-evpub-legend">Importe y detalle de la factura</legend>
+            <div class="fac-evpub-grid">
+                {% if es_modo_fijo %}
+                <div class="form-group fac-evpub-span-full">
+                    <div class="fac-evpub-fixed-box" aria-label="Importe fijo del evento">
+                        <span class="fac-evpub-fixed-label">Importe definido por el evento</span>
+                        <strong class="fac-evpub-fixed-value font-tabular">{{ evento.importe_fijo|ars }}</strong>
+                    </div>
+                </div>
+                {% elif es_modo_categorias %}
+                <div class="form-group fac-evpub-span-full">
+                    <label for="{{ form.categoria_importe.id_for_label }}">{{ form.categoria_importe.label }}</label>
+                    {{ form.categoria_importe }}
+                    <p class="fac-evpub-help">El importe se asigna automáticamente según la categoría elegida.</p>
+                    {% if form.categoria_importe.errors %}<div id="{{ form.categoria_importe.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.categoria_importe.errors|join:" " }}</div>{% endif %}
+                </div>
+                {% elif es_modo_libre %}
+                <div class="form-group">
+                    <label for="{{ form.importe_factura.id_for_label }}">{{ form.importe_factura.label }}</label>
+                    {{ form.importe_factura }}
+                    {% if form.importe_factura.help_text %}<p class="fac-evpub-help" id="{{ form.importe_factura.auto_id }}_helptext">{{ form.importe_factura.help_text }}</p>{% endif %}
+                    {% if form.importe_factura.errors %}<div id="{{ form.importe_factura.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.importe_factura.errors|join:" " }}</div>{% endif %}
+                </div>
+                {% endif %}
+
+                <div class="form-group fac-evpub-span-full">
+                    <label for="{{ form.detalle_factura.id_for_label }}">{{ form.detalle_factura.label }}</label>
+                    {{ form.detalle_factura }}
+                    {% if form.detalle_factura.help_text %}<p class="fac-evpub-help" id="{{ form.detalle_factura.auto_id }}_helptext">{{ form.detalle_factura.help_text }}</p>{% endif %}
+                    {% if form.detalle_factura.errors %}<div id="{{ form.detalle_factura.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.detalle_factura.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                {% if form.producto_servicio %}
+                <div class="form-group">
+                    <label for="{{ form.producto_servicio.id_for_label }}">{{ form.producto_servicio.label }}</label>
+                    {{ form.producto_servicio }}
+                    {% if form.producto_servicio.errors %}<div id="{{ form.producto_servicio.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.producto_servicio.errors|join:" " }}</div>{% endif %}
+                </div>
+                {% endif %}
+
+                {% if form.centro_costo %}
+                <div class="form-group">
+                    <label for="{{ form.centro_costo.id_for_label }}">{{ form.centro_costo.label }}</label>
+                    {{ form.centro_costo }}
+                    {% if form.centro_costo.errors %}<div id="{{ form.centro_costo.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.centro_costo.errors|join:" " }}</div>{% endif %}
+                </div>
+                {% endif %}
+
+                {% if producto_fijado or centro_costo_fijado %}
+                <p class="fac-evpub-help fac-evpub-span-full">
+                    Configuración fijada por el evento:
+                    {% if producto_fijado %}<strong>{{ producto_fijado }}</strong>{% endif %}
+                    {% if producto_fijado and centro_costo_fijado %} · {% endif %}
+                    {% if centro_costo_fijado %}Centro de costo <strong>{{ centro_costo_fijado }}</strong>{% endif %}.
+                </p>
+                {% endif %}
+
+                <div class="form-group fac-evpub-span-full">
+                    <label for="{{ form.observaciones.id_for_label }}">{{ form.observaciones.label }} <span class="field-optional">(Opcional)</span></label>
+                    {{ form.observaciones }}
+                    {% if form.observaciones.errors %}<div id="{{ form.observaciones.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.observaciones.errors|join:" " }}</div>{% endif %}
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="fac-evpub-fieldset">
+            <legend class="fac-evpub-legend">Pago y comprobante</legend>
+            {% if evento.comprobante_pago_obligatorio %}
+            <p class="fac-evpub-help fac-evpub-mb">
+                Este evento exige informar el pago y adjuntar el comprobante. Cooperadora verificará el ingreso antes de confirmarlo.
+            </p>
+            {% endif %}
+
+            <div class="fac-evpub-grid">
+                {% if form.presento_comprobante_pago %}
+                <div class="form-group fac-evpub-span-full">
+                    <label for="{{ form.presento_comprobante_pago.id_for_label }}">{{ form.presento_comprobante_pago.label }}</label>
+                    {{ form.presento_comprobante_pago }}
+                    {% if form.presento_comprobante_pago.help_text %}<p class="fac-evpub-help" id="{{ form.presento_comprobante_pago.auto_id }}_helptext">{{ form.presento_comprobante_pago.help_text }}</p>{% endif %}
+                    {% if form.presento_comprobante_pago.errors %}<div id="{{ form.presento_comprobante_pago.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.presento_comprobante_pago.errors|join:" " }}</div>{% endif %}
+                </div>
+                {% endif %}
+
+                <div class="form-group">
+                    <label for="{{ form.modalidad_cobro.id_for_label }}">{{ form.modalidad_cobro.label }}</label>
+                    {{ form.modalidad_cobro }}
+                    {% if form.modalidad_cobro.errors %}<div id="{{ form.modalidad_cobro.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.modalidad_cobro.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group" data-evpub-pago-declarado>
+                    <label for="{{ form.fecha_operacion_declarada.id_for_label }}">{{ form.fecha_operacion_declarada.label }}</label>
+                    {{ form.fecha_operacion_declarada }}
+                    {% if form.fecha_operacion_declarada.errors %}<div id="{{ form.fecha_operacion_declarada.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.fecha_operacion_declarada.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group" data-evpub-pago-declarado>
+                    <label for="{{ form.numero_operacion_declarado.id_for_label }}">{{ form.numero_operacion_declarado.label }}</label>
+                    {{ form.numero_operacion_declarado }}
+                    {% if form.numero_operacion_declarado.errors %}<div id="{{ form.numero_operacion_declarado.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.numero_operacion_declarado.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group" data-evpub-pago-declarado>
+                    <label for="{{ form.importe_operacion_declarado.id_for_label }}">{{ form.importe_operacion_declarado.label }}</label>
+                    {{ form.importe_operacion_declarado }}
+                    <p class="fac-evpub-help">Podés editarlo si el monto abonado difiere del importe facturado.</p>
+                    {% if form.importe_operacion_declarado.errors %}<div id="{{ form.importe_operacion_declarado.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.importe_operacion_declarado.errors|join:" " }}</div>{% endif %}
+                </div>
+
+                <div class="form-group fac-evpub-span-full" data-evpub-pago-declarado>
+                    <label for="{{ form.archivo_comprobante.id_for_label }}">{{ form.archivo_comprobante.label }}</label>
+                    {% include "comunes/selector_comprobante.html" with field=form.archivo_comprobante component_id="fac-evpub-comprobante" titulo_visor="Comprobante de pago" texto_arrastre="Arrastrá el comprobante acá o elegilo desde tu dispositivo." formatos="pdf-imagen" only %}
+                    {% if form.archivo_comprobante.errors %}<div id="{{ form.archivo_comprobante.id_for_label }}_error" class="fac-evpub-field-error" role="alert">{{ form.archivo_comprobante.errors|join:" " }}</div>{% endif %}
+                </div>
+            </div>
+        </fieldset>
+
+        <div class="fac-evpub-hp" aria-hidden="true">
+            <label for="{{ form.sitio_web.id_for_label }}">{{ form.sitio_web.label }}</label>
+            {{ form.sitio_web }}
+        </div>
+
+        {% if form.errors %}
+        <p class="sc-notice" role="status">Si habías seleccionado un comprobante de pago, volvé a adjuntarlo antes de reenviar.</p>
+        {% endif %}
+
+        <div class="fac-evpub-actions">
+            <button type="submit" class="btn btn-primary">Enviar solicitud</button>
+        </div>
+    </form>
+</article>
+
+{% include "comunes/visor_documento_dialogo.html" only %}
+<script src="{% static 'js/visor_documentos.js' %}" defer></script>
+<script src="{% static 'js/selector_comprobante.js' %}" defer></script>
+<script src="{% static 'facturacion/js/evento_publico.js' %}" defer></script>
+{% if form.errors or error_general %}
+<script src="{% static 'js/foco_errores.js' %}" defer></script>
+{% endif %}
+{% endblock %}

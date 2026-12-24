@@ -1,0 +1,25 @@
+{% extends "facturacion/evento_publico_base.html" %}
+
+{% block evento_publico_title %}Evento no disponible — Cooperadora UTN FRRe{% endblock %}
+
+{% block evento_publico_content %}
+<section class="card fac-evpub-card fac-evpub-state" aria-labelledby="evpub-unavail-title">
+    <div class="fac-evpub-state-icon fac-evpub-state-icon--muted" aria-hidden="true">
+        <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+            <line x1="16" x2="16" y1="2" y2="6"/>
+            <line x1="8" x2="8" y1="2" y2="6"/>
+            <line x1="3" x2="21" y1="10" y2="10"/>
+            <path d="m14.5 14.5-5 5"/>
+            <path d="m9.5 14.5 5 5"/>
+        </svg>
+    </div>
+    <h1 id="evpub-unavail-title">Evento no disponible</h1>
+    <p class="fac-evpub-lead">
+        El formulario público para este evento no está habilitado o se encuentra fuera de su período de vigencia.
+    </p>
+    <p class="fac-evpub-muted">
+        Verificá el enlace recibido o consultá con la organización del evento para confirmar las fechas de inscripción y facturación.
+    </p>
+</section>
+{% endblock %}

@@ -394,13 +394,16 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
     cobros = CobroExterno.objects.filter(solicitud_id=OuterRef("pk"))
     if operador:
         eventos = eventos.annotate(sujeto=Cast("actor_id", CharField())).filter(
-            sujeto=OuterRef("tramite_base__solicitante_actor_id")
+            Q(sujeto=OuterRef("tramite_base__solicitante_actor_id"))
+            | Q(actor_id__isnull=True)
         )
         documentos = documentos.annotate(sujeto=Cast("autor_id", CharField())).filter(
-            sujeto=OuterRef("tramite_base__solicitante_actor_id")
+            Q(sujeto=OuterRef("tramite_base__solicitante_actor_id"))
+            | Q(autor_id__isnull=True)
         )
         cobros = cobros.annotate(sujeto=Cast("actor_id", CharField())).filter(
-            sujeto=OuterRef("tramite_base__solicitante_actor_id")
+            Q(sujeto=OuterRef("tramite_base__solicitante_actor_id"))
+            | Q(actor_id__isnull=True)
         )
     fuentes = [
         (eventos, "fecha_hora"),

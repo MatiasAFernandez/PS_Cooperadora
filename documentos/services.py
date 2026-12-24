@@ -7,7 +7,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import Storage
 from django.db import transaction
 
-from comunes.models import Circuito
+from comunes.models import Circuito, TramiteBase
 from comunes.services import registrar_cabecera_gasto
 from gastos.models import TipoFlujoGasto
 from gastos.proyeccion_documental import TIPOS_RESPALDO_COMERCIAL
@@ -82,6 +82,12 @@ TIPOS_ELEGIBLES_PAGO_GASTOS = frozenset(
     {
         Documento.Tipo.FACTURA_PROVEEDOR,
         Documento.Tipo.PRESUPUESTO_PROFORMA,
+    }
+)
+TIPOS_EXTERNO_EVENTO = frozenset(
+    {
+        Documento.Tipo.COMPROBANTE_COBRO,
+        Documento.Tipo.ANEXO_SOLICITUD,
     }
 )
 
@@ -241,6 +247,95 @@ def incorporar(
     except Exception as exc:
         if _escrituras is not None:
             # La operación exterior conserva la excepción y compensa tras rollback.
+            raise
+        for nombre in {ruta, guardado} - {None}:
+            try:
+                storage.delete(nombre)
+            except OSError:
+                pass
+        if isinstance(exc, OSError):
+            raise AlmacenamientoNoDisponible("No se pudo guardar el archivo.") from exc
+        raise
+
+
+def incorporar_externo_evento(
+    *,
+    tramite_base: TramiteBase,
+    archivo: object,
+    tipo: str = Documento.Tipo.COMPROBANTE_COBRO,
+    reemplaza_id: int | None = None,
+    _escrituras=None,
+) -> Documento:
+    """Incorpora respaldo de participante externo en un trámite de evento sin cuenta.
+
+    Conserva las validaciones de `policy.py`, el almacenamiento privado y el rollback
+    de `operacion_documental()`, sin abrir `incorporar()` a actores anónimos.
+    """
+    if (
+        not isinstance(tramite_base, TramiteBase)
+        or tramite_base.circuito != Circuito.FACTURACION
+        or not tramite_base.solicitante_actor_id.startswith("evento:")
+        or len(tramite_base.solicitante_actor_id) <= 7
+    ):
+        raise PermissionDenied("Solo se admite incorporación externa para trámites de evento.")
+    tipo = TIPOS_ANTERIORES.get(tipo, tipo)
+    if tipo not in TIPOS_EXTERNO_EVENTO:
+        raise ArchivoInvalido("Tipo documental no admitido para participante externo de evento.")
+    validado = archivo if isinstance(archivo, ArchivoValidado) else validar_archivo(archivo)
+    ruta = f"documentos/{uuid.uuid4().hex}"
+    storage = almacenamiento()
+    guardado = None
+    try:
+        with transaction.atomic():
+            base = TramiteBase.objects.select_for_update().get(pk=tramite_base.pk)
+            if (
+                base.circuito != Circuito.FACTURACION
+                or not base.solicitante_actor_id.startswith("evento:")
+                or len(base.solicitante_actor_id) <= 7
+            ):
+                raise PermissionDenied(
+                    "Solo se admite incorporación externa para trámites de evento."
+                )
+            bloquear_facturacion_abierta(
+                base,
+                permitir_cerrada=(tipo == Documento.Tipo.COMPROBANTE_COBRO),
+            )
+            anterior = None
+            if reemplaza_id is not None:
+                anterior = Documento.objects.filter(
+                    pk=reemplaza_id,
+                    tramite_base=base,
+                    tipo=tipo,
+                    procedencia=Documento.Procedencia.SOLICITANTE,
+                    autor__isnull=True,
+                ).first()
+                if anterior is None:
+                    raise ArchivoInvalido("El reemplazo debe conservar trámite, tipo y autoría.")
+                bloquear_serie(anterior)
+                if Documento.objects.filter(reemplaza=anterior).exists():
+                    raise ArchivoInvalido("La versión ya fue reemplazada.")
+            if _escrituras is not None:
+                _escrituras.registrar(storage, ruta)
+            guardado = storage.save(ruta, ContentFile(validado.contenido))
+            if _escrituras is not None:
+                _escrituras.registrar(storage, guardado)
+            return Documento.objects.create(
+                solicitud_gasto=None,
+                tramite_base=base,
+                tipo=tipo,
+                procedencia=Documento.Procedencia.SOLICITANTE,
+                archivo=guardado,
+                nombre_original=validado.nombre,
+                formato=validado.formato,
+                tamano=len(validado.contenido),
+                sha256=validado.sha256,
+                autor=None,
+                serie=anterior.serie if anterior else uuid.uuid4(),
+                version=anterior.version + 1 if anterior else 1,
+                reemplaza=anterior,
+            )
+    except Exception as exc:
+        if _escrituras is not None:
             raise
         for nombre in {ruta, guardado} - {None}:
             try:
