@@ -40,8 +40,8 @@ from gastos.models import (
     EstadoSolicitud,
     EventoPagoExterno,
     PagoExterno,
-    ProveedorFrecuente,
     RevisionDatosTransferencia,
+    TipoFlujoGasto,
 )
 from gastos.payments import (
     consultar_cambios_pago,
@@ -53,6 +53,7 @@ from gastos.pendientes_solicitante import (
     ETIQUETA_FALTAN_DATOS_TRANSFERENCIA,
     evaluar_informacion_pendiente_solicitante,
 )
+from gastos.proveedores_frecuentes import catalogo_proveedores_verificacion
 from gastos.proyeccion_documental import (
     TIPOS_RESPALDO_COMERCIAL,
     proyectar_documentos,
@@ -129,8 +130,8 @@ def _borrador_datos_transferencia_conflicto(
             "proveedor_etiqueta": str(proveedor),
             "titular_nombre": proveedor.nombre,
             "identificacion": proveedor.identificacion,
-            "cbu_alias": "",
-            "correo_comprobante": "",
+            "cbu_alias": proveedor.cbu_alias,
+            "correo_comprobante": proveedor.correo_comprobante,
         }
     datos = {
         campo: (form.data.get(form.add_prefix(campo)) or "").strip()
@@ -634,6 +635,7 @@ def _solicitud_detail_context(
             }
         )
 
+    admite_proveedor_frecuente = solicitud.tipo_flujo == TipoFlujoGasto.COMPRA_DIRECTA
     if detalle_datos_transferencia_form is None and puede_editar_datos:
         detalle_datos_transferencia_form = DatosTransferenciaForm(
             initial=(
@@ -646,14 +648,15 @@ def _solicitud_detail_context(
                 if datos_transferencia_actual is not None
                 else {}
             ),
-            incluir_proveedor_frecuente=True,
+            incluir_proveedor_frecuente=admite_proveedor_frecuente,
         )
 
-    tiene_proveedores_frecuentes = (
-        ProveedorFrecuente.objects.filter(activo=True).exists()
-        if puede_editar_datos
-        else False
+    proveedores_frecuentes_datos = (
+        catalogo_proveedores_verificacion()
+        if (admite_proveedor_frecuente and puede_editar_datos)
+        else {}
     )
+    tiene_proveedores_frecuentes = bool(proveedores_frecuentes_datos)
     _marcar_campos_invalidos(detalle_aporte_form, detalle_datos_transferencia_form)
 
     cambios_pago = consultar_cambios_pago(actor, solicitud.pk) if pago_consulta else ()
@@ -726,6 +729,14 @@ def _solicitud_detail_context(
         if evidencia_reenvio_observada.bloqueada_por_factura_reintegro
         else None
     )
+    bloqueo_transferencia_reintegro_observada = (
+        evidencia_reenvio_observada.bloqueada_por_transferencia_reintegro
+    )
+    pago_falta_transferencia_reintegro = bool(
+        puede_registrar_pago
+        and solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+        and datos_transferencia_actual is None
+    )
 
     documentos_zip = (
         documentos_descargables_solicitud(actor, solicitud)
@@ -778,6 +789,7 @@ def _solicitud_detail_context(
         "pago_permiso_consulta_global": pago_permiso_consulta_global,
         "pago_provider_configurado": pago_provider_configurado,
         "pago_sin_respaldo_confirmado": pago_sin_respaldo_confirmado,
+        "pago_falta_transferencia_reintegro": pago_falta_transferencia_reintegro,
         "puede_rectificar_pago": (
             pago_consulta is not None
             and not tiene_cierre
@@ -807,9 +819,12 @@ def _solicitud_detail_context(
         "datos_transferencia_autorizado": revisiones_datos_transferencia is not None,
         "datos_transferencia_actual": datos_transferencia_actual,
         "datos_transferencia_historial": datos_transferencia_historial,
-        "puede_ver_bancarios_catalogo": detalle_actor_registra_pago,
+        "puede_ver_bancarios_catalogo": (
+            detalle_es_solicitante or detalle_actor_registra_pago
+        ),
         "puede_editar_datos_transferencia": puede_editar_datos,
         "tiene_proveedores_frecuentes": tiene_proveedores_frecuentes,
+        "proveedores_frecuentes_datos": proveedores_frecuentes_datos,
         "detalle_datos_transferencia_form": detalle_datos_transferencia_form,
         "detalle_datos_transferencia_con_error": bool(
             detalle_datos_transferencia_con_error
@@ -842,6 +857,7 @@ def _solicitud_detail_context(
         "puede_reenviar_observada": puede_reenviar_observada,
         "resumen_cambios_observada": resumen_cambios_observada,
         "bloqueo_factura_reintegro_observada": bloqueo_factura_reintegro_observada,
+        "bloqueo_transferencia_reintegro_observada": bloqueo_transferencia_reintegro_observada,
         "es_titular_observada_sin_permiso": (
             solicitud.estado == EstadoSolicitud.OBSERVADA
             and detalle_es_solicitante

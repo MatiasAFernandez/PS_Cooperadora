@@ -42,6 +42,14 @@
                 PRESUPUESTO_PROFORMA: 'Presupuesto o proforma',
                 FACTURA_PROVEEDOR: 'Factura del proveedor',
             },
+            transferenciaRequisito: '(Opcional al solicitar)',
+            transferenciaObligatoria: false,
+            transferenciaContexto:
+                'Presentar la solicitud no implica pago inmediato. Si resulta aprobada, ' +
+                'estos datos serán obligatorios para realizar la transferencia.',
+            transferenciaManualContexto:
+                'El titular o beneficiario de la cuenta puede ser distinto de quien solicita. ' +
+                'Si informás estos datos manualmente, completá los cuatro campos.',
         },
         REINTEGRO: {
             titulo: 'Factura del proveedor',
@@ -54,6 +62,15 @@
             etiquetaTipo: {
                 FACTURA_PROVEEDOR: 'Factura del proveedor',
             },
+            transferenciaRequisito: '(Obligatorios)',
+            transferenciaObligatoria: true,
+            transferenciaContexto:
+                'En un reintegro es obligatorio informar los datos completos de la cuenta destino. ' +
+                'Podés cargar tu propia cuenta o la de un beneficiario distinto; la titularidad ' +
+                'del trámite se conserva siempre a tu nombre.',
+            transferenciaManualContexto:
+                'Completá los cuatro campos de la cuenta del solicitante o de un beneficiario ' +
+                'distinto. La titularidad de la solicitud se conserva siempre en tu cuenta.',
         },
     };
 
@@ -114,8 +131,73 @@
 
         var avisoSinPermiso = documento.querySelector('[data-reintegro-sin-permiso]');
         var panel = documento.querySelector('[data-respaldo-details]');
-        if (!panel && !avisoSinPermiso) {
+        var transferPanel = documento.querySelector('#ns-transfer-details, [data-transfer-details]');
+        if (!panel && !avisoSinPermiso && !transferPanel) {
             return;
+        }
+
+        var transferRequisitoEl = transferPanel
+            ? transferPanel.querySelector('[data-transfer-requisito]') ||
+              transferPanel.querySelector('[data-transfer-summary-left] > span:nth-child(2)')
+            : null;
+        var transferContextoEl = transferPanel
+            ? transferPanel.querySelector('[data-transfer-contexto]')
+            : null;
+        var transferManualContextoEl = transferPanel
+            ? transferPanel.querySelector('[data-transfer-manual-contexto]')
+            : null;
+        var provSectionEl = transferPanel
+            ? transferPanel.querySelector('[data-prov-section]')
+            : null;
+        var selectProveedor = transferPanel
+            ? transferPanel.querySelector('select[name="proveedor_frecuente"]')
+            : null;
+
+        if (transferPanel) {
+            var transferNoJsEls = transferPanel.querySelectorAll('[data-transfer-nojs]');
+            for (var k = 0; k < transferNoJsEls.length; k += 1) {
+                setVisibilidad(transferNoJsEls[k], false);
+            }
+        }
+
+        function dispararChange(el) {
+            if (!el) {
+                return;
+            }
+            if (typeof Event === 'function') {
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            } else {
+                el.dispatchEvent('change');
+            }
+        }
+
+        function aplicarModalidadTransferencia(modalidad) {
+            if (!transferPanel) {
+                return;
+            }
+            var cfg = configuracionModalidad(modalidad);
+            if (transferRequisitoEl) {
+                transferRequisitoEl.textContent = cfg.transferenciaRequisito;
+                transferRequisitoEl.className = cfg.transferenciaObligatoria
+                    ? 'ns-field-required-note'
+                    : 'field-optional';
+            }
+            if (transferContextoEl) {
+                transferContextoEl.textContent = cfg.transferenciaContexto;
+            }
+            if (transferManualContextoEl) {
+                transferManualContextoEl.textContent = cfg.transferenciaManualContexto;
+            }
+            if (modalidad === 'REINTEGRO') {
+                transferPanel.open = true;
+                setVisibilidad(provSectionEl, false);
+                if (selectProveedor && selectProveedor.value) {
+                    selectProveedor.value = '';
+                    dispararChange(selectProveedor);
+                }
+            } else {
+                setVisibilidad(provSectionEl, true);
+            }
         }
 
         function sincronizarSinPermiso(modalidad) {
@@ -126,9 +208,13 @@
         }
 
         if (!panel) {
-            sincronizarSinPermiso(selectModalidad.value || 'COMPRA_DIRECTA');
+            var modalidadInicialSinPanel = selectModalidad.value || 'COMPRA_DIRECTA';
+            sincronizarSinPermiso(modalidadInicialSinPanel);
+            aplicarModalidadTransferencia(modalidadInicialSinPanel);
             selectModalidad.addEventListener('change', function () {
-                sincronizarSinPermiso(selectModalidad.value || 'COMPRA_DIRECTA');
+                var nueva = selectModalidad.value || 'COMPRA_DIRECTA';
+                sincronizarSinPermiso(nueva);
+                aplicarModalidadTransferencia(nueva);
             });
             return;
         }
@@ -226,6 +312,7 @@
 
         var modalidadActual = selectModalidad.value || 'COMPRA_DIRECTA';
         aplicarModalidad(modalidadActual, { porCambio: false });
+        aplicarModalidadTransferencia(modalidadActual);
 
         if (selectTipoRespaldo) {
             selectTipoRespaldo.addEventListener('change', function () {
@@ -238,6 +325,7 @@
             var cambioModalidad = nuevaModalidad !== modalidadActual;
             modalidadActual = nuevaModalidad;
             var textoRequerido = aplicarModalidad(nuevaModalidad, { porCambio: cambioModalidad });
+            aplicarModalidadTransferencia(nuevaModalidad);
 
             if (cambioModalidad && tieneArchivoSeleccionado(wrapper)) {
                 panel.open = true;

@@ -978,8 +978,8 @@ def test_borrador_datos_transferencia_conflicto_sin_bd() -> None:
     assert borrador_catalogo["origen_proveedor_frecuente"] is True
     assert borrador_catalogo["titular_nombre"] == proveedor.nombre
     assert borrador_catalogo["identificacion"] == proveedor.identificacion
-    assert borrador_catalogo["cbu_alias"] == ""
-    assert borrador_catalogo["correo_comprobante"] == ""
+    assert borrador_catalogo["cbu_alias"] == proveedor.cbu_alias
+    assert borrador_catalogo["correo_comprobante"] == proveedor.correo_comprobante
 
 
 @pytest.mark.django_db(transaction=True)
@@ -1079,9 +1079,8 @@ def test_post_correccion_409_proveedor_frecuente_no_expone_bancarios_protegidos(
     assert "Borrador ingresado (sólo lectura)" in html
     assert proveedor.nombre in html
     assert proveedor.identificacion in html
-    assert "Resguardado en el catálogo de Cooperadora (proveedor frecuente)" in html
-    assert proveedor.cbu_alias not in html
-    assert proveedor.correo_comprobante not in html
+    assert proveedor.cbu_alias in html
+    assert proveedor.correo_comprobante in html
     assert f'action="{url_transfer}"' not in html
     esperadas = 1 if motivo_bloqueo == "pagada" else 0
     assert RevisionDatosTransferencia.objects.filter(solicitud_id=gasto.pk).count() == esperadas

@@ -93,6 +93,15 @@ def test_personal_con_perfil_solicitante_presenta_gasto_propio_con_respaldo(
     }
     if tipo_respaldo:
         payload["tipo_respaldo"] = tipo_respaldo
+    if tipo_flujo == TipoFlujoGasto.REINTEGRO:
+        payload.update(
+            {
+                "titular_nombre": "Operario Solicitante Sintético",
+                "identificacion": "20-30111222-3",
+                "cbu_alias": "operario.reintegro.sintetico",
+                "correo_comprobante": "operario.reintegro@example.test",
+            }
+        )
     respuesta = cliente.post(reverse("gastos:presentar"), payload)
     assert respuesta.status_code == 302
     gasto = SolicitudGasto.objects.get(solicitante=personal)

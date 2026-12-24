@@ -6,6 +6,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
+from django.db.models.functions import Lower
 
 from gastos.datos_transferencia import (
     CENTRO_COSTO_TRANSFERENCIA_SIN_ASIGNAR,
@@ -116,6 +117,21 @@ class ProveedorFrecuenteEdicionForm(_BaseProveedorFrecuenteForm):
     class Meta:
         model = ProveedorFrecuente
         fields = ["nombre", "identificacion", "cbu_alias", "correo_comprobante"]
+
+
+def catalogo_proveedores_verificacion() -> dict[str, dict[str, str]]:
+    """Devuelve datos de verificación de proveedores activos para compras directas (G04)."""
+    return {
+        str(proveedor.pk): {
+            "nombre": proveedor.nombre,
+            "identificacion": proveedor.identificacion,
+            "cbu_alias": proveedor.cbu_alias,
+            "correo_comprobante": proveedor.correo_comprobante,
+        }
+        for proveedor in ProveedorFrecuente.objects.filter(activo=True).order_by(
+            Lower("nombre"), "pk"
+        )
+    }
 
 
 def datos_transferencia_desde_proveedor(

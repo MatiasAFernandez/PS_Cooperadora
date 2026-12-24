@@ -21,6 +21,7 @@ from gastos.models import (
     PagoExterno,
     RevisionDatosTransferencia,
     SolicitudGasto,
+    TipoFlujoGasto,
 )
 from gastos.queries import visible_expenses
 
@@ -60,6 +61,18 @@ MENSAJE_CBU_ALIAS_FRECUENTE = (
 )
 MENSAJE_CORREO_COMPROBANTE_INVALIDO = (
     "Ingresá un correo de destino válido, por ejemplo nombre@dominio.test."
+)
+MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA = (
+    "El catálogo de proveedores frecuentes sólo está disponible en compras directas; "
+    "en un reintegro cargá manualmente los datos de transferencia."
+)
+MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_REENVIO = (
+    "Este reintegro no tiene datos de transferencia registrados. "
+    "Completá los datos de transferencia en el detalle antes de reenviar la solicitud."
+)
+MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_PAGO = (
+    "Este reintegro no tiene datos de transferencia registrados. "
+    "El titular debe completar los datos de transferencia antes de registrar el pago."
 )
 
 
@@ -161,17 +174,20 @@ def validar_datos_transferencia(
 def puede_ver_bancarios_revision(
     actor: Any, revision: RevisionDatosTransferencia | None
 ) -> bool:
-    """Autoriza lectura de CBU/alias y correo bancario de una revisión (SPEC-013).
+    """Autoriza lectura de CBU/alias y correo bancario de una revisión (SPEC-013 / G04).
 
-    Tesorería (``gastos.registrar_pago``) siempre accede. El titular propio ve
-    CBU/alias y correo únicamente cuando fueron cargados manualmente, nunca
-    cuando provienen del catálogo reservado de proveedores frecuentes.
+    Tesorería (``gastos.registrar_pago``) y el titular de la propia solicitud
+    acceden tanto a cargas manuales como a revisiones originadas desde el
+    catálogo de proveedores frecuentes, para poder verificar la cuenta destino.
+    Lectores globales sin ``gastos.registrar_pago`` ni terceros nunca acceden.
     """
-    if revision is None:
+    if actor is None or revision is None:
         return False
-    if not revision.origen_proveedor_frecuente:
+    if has_capability(actor, "gastos.registrar_pago"):
         return True
-    return has_capability(actor, "gastos.registrar_pago")
+    solicitud = getattr(revision, "solicitud", None)
+    solicitante_id = getattr(solicitud, "solicitante_id", None)
+    return solicitante_id is not None and solicitante_id == actor.subject_id
 
 
 def datos_de_revision(
@@ -222,9 +238,9 @@ def consultar_revisiones_datos_transferencia(
         return None
 
     return tuple(
-        RevisionDatosTransferencia.objects.filter(solicitud_id=gasto.pk).order_by(
-            "numero_revision"
-        )
+        RevisionDatosTransferencia.objects.select_related("solicitud")
+        .filter(solicitud_id=gasto.pk)
+        .order_by("numero_revision")
     )
 
 
@@ -319,6 +335,13 @@ def registrar_revision_datos_transferencia(
         raise DatosTransferenciaBloqueadaError(
             "La solicitud ya tiene un pago registrado; no se corrigen datos "
             "posteriores en esta demo."
+        )
+    if (
+        solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+        and origen_proveedor_frecuente
+    ):
+        raise DatosTransferenciaInvalidInputError(
+            MENSAJE_PROVEEDOR_FRECUENTE_SOLO_COMPRA_DIRECTA
         )
 
     if datos and isinstance(datos, Mapping):

@@ -17,7 +17,12 @@ from documentos.c01 import ProveedorDocumentalGastos
 from documentos.models import Documento, RevisionDocumento
 from documentos.revision import revisar
 from documentos.services import incorporar
-from gastos.models import CierreGasto, EstadoSolicitud, TipoFlujoGasto
+from gastos.models import (
+    CierreGasto,
+    EstadoSolicitud,
+    RevisionDatosTransferencia,
+    TipoFlujoGasto,
+)
 from gastos.payments import (
     PaymentConflictError,
     incorporar_constancia_atp_posterior,
@@ -327,6 +332,16 @@ def test_cierre_conforme_ambos_flujos_inmutabilidad_mora_y_reportes(
         solicitante=user_a,
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
     )
+    RevisionDatosTransferencia.objects.create(
+        solicitud=gasto_re,
+        numero_revision=1,
+        actor=user_a,
+        titular_nombre="Titular Reintegro Taller",
+        identificacion="20-30111222-3",
+        cbu_alias="taller.reintegro.sint",
+        correo_comprobante="taller@ejemplo.test",
+        centro_costo="Taller",
+    )
     decide_expense(
         actor=actor_full,
         solicitud_id=gasto_re.pk,
@@ -390,6 +405,16 @@ def test_permisos_metadatos_vistas_historial_privado_y_mutaciones_posteriores(
         unidad_requirente="Redes",
         solicitante=user_a,
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
+    )
+    RevisionDatosTransferencia.objects.create(
+        solicitud=gasto,
+        numero_revision=1,
+        actor=user_a,
+        titular_nombre="Titular Equipamiento Red",
+        identificacion="20-30111222-4",
+        cbu_alias="redes.reintegro.sint",
+        correo_comprobante="redes@ejemplo.test",
+        centro_costo="Redes",
     )
     decide_expense(
         actor=actor_full,
@@ -650,6 +675,16 @@ def test_concurrencia_real_dos_cierres_y_cierre_vs_revision_postgresql(
             unidad_requirente="Laboratorio",
             solicitante=user_a,
             tipo_flujo=TipoFlujoGasto.REINTEGRO,
+        )
+        RevisionDatosTransferencia.objects.create(
+            solicitud=gasto,
+            numero_revision=1,
+            actor=user_a,
+            titular_nombre=f"Titular Concurrencia {sufijo}",
+            identificacion="20-30111222-5",
+            cbu_alias=f"concurrencia.{sufijo}.sint",
+            correo_comprobante=f"conc.{sufijo}@ejemplo.test",
+            centro_costo="Laboratorio",
         )
         decide_expense(
             actor=actor_full,

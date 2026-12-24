@@ -24,7 +24,10 @@ from gastos.contracts import (
     DocumentVerificationError,
     OpcionDocumental,
 )
-from gastos.datos_transferencia import consultar_revisiones_datos_transferencia
+from gastos.datos_transferencia import (
+    MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_PAGO,
+    consultar_revisiones_datos_transferencia,
+)
 from gastos.forms import (
     PagoExternoForm,
     RectificacionPagoForm,
@@ -33,6 +36,8 @@ from gastos.models import (
     CierreGasto,
     EstadoSolicitud,
     PagoExterno,
+    RevisionDatosTransferencia,
+    TipoFlujoGasto,
 )
 from gastos.payments import (
     PaymentConflictError,
@@ -94,9 +99,17 @@ class SolicitudGastoPagoView(View):
             raise PermissionDenied(
                 "No posee capacidad para consultar metadatos documentales."
             )
-        formulario_habilitado = has_capability(
-            actor, "documentos.incorporar"
-        ) and has_capability(actor, "gastos.consultar_todas")
+        falta_transferencia_reintegro = (
+            solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+            and not RevisionDatosTransferencia.objects.filter(
+                solicitud_id=solicitud.pk
+            ).exists()
+        )
+        formulario_habilitado = (
+            has_capability(actor, "documentos.incorporar")
+            and has_capability(actor, "gastos.consultar_todas")
+            and not falta_transferencia_reintegro
+        )
         carga = _cargar_opciones_documentales(actor, solicitud)
         if carga is None:
             return _servicio_pago_no_disponible()
@@ -166,6 +179,30 @@ class SolicitudGastoPagoView(View):
             return _servicio_pago_no_disponible()
         proveedor, opciones = carga
 
+        falta_transferencia_reintegro = (
+            solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+            and not RevisionDatosTransferencia.objects.filter(
+                solicitud_id=solicitud.pk
+            ).exists()
+        )
+        if falta_transferencia_reintegro:
+            form = PagoExternoForm(
+                request.POST, request.FILES, opciones_documentales=opciones
+            )
+            form.add_error(None, MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_PAGO)
+            return render(
+                request,
+                self.template_name,
+                self._contexto_pago(
+                    actor,
+                    solicitud,
+                    form,
+                    opciones,
+                    formulario_habilitado=False,
+                ),
+                status=409,
+            )
+
         form = PagoExternoForm(
             request.POST, request.FILES, opciones_documentales=opciones
         )
@@ -220,10 +257,13 @@ class SolicitudGastoPagoView(View):
                 self._contexto_pago(actor, solicitud, form, opciones),
                 status=400,
             )
-        except PaymentInvalidExpenseStateError:
+        except PaymentInvalidExpenseStateError as exc:
+            msg_estado = str(exc)
             form.add_error(
                 None,
-                "La solicitud ya no está en un estado que permita registrar un pago.",
+                msg_estado
+                if "transferencia" in msg_estado.lower()
+                else "La solicitud ya no está en un estado que permita registrar un pago.",
             )
             return render(
                 request,
@@ -498,6 +538,10 @@ class SolicitudGastoPagoView(View):
             "resumen_atp_inicial": resumen_atp,
             "constancia_atp_enviada": bool(form.files.get("constancia_atp")),
             "datos_transferencia_actual": datos_actuales,
+            "falta_transferencia_reintegro": bool(
+                solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+                and datos_actuales is None
+            ),
             "beneficiario": (
                 datos_actuales.titular_nombre if datos_actuales is not None else ""
             ),

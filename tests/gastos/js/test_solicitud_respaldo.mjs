@@ -335,3 +335,57 @@ test('Sin permiso de aporte documental muestra aviso operativo sólo al elegir R
     ui.selectModalidad.dispatchEvent('change');
     assert.equal(ui.avisoSinPermiso.hidden, true);
 });
+
+test('Al cambiar a Reintegro abre transferencia obligatoria, oculta/limpia proveedor frecuente y restaura al volver a Compra directa', () => {
+    const ui = crearEscenario({ modalidadInicial: 'COMPRA_DIRECTA' });
+    const transferPanel = new FakeElement('details', { id: 'ns-transfer-details' });
+    const transferRequisitoEl = new FakeElement('span', { classes: ['field-optional'] });
+    const transferContextoEl = new FakeElement('p');
+    const transferManualContextoEl = new FakeElement('p');
+    const transferNoJsEl = new FakeElement('p');
+    const provSectionEl = new FakeElement('div', { hidden: false });
+    const selectProveedor = new FakeElement('select', {
+        name: 'proveedor_frecuente',
+        value: '7',
+    });
+    let cambiosProveedor = 0;
+    selectProveedor.addEventListener('change', () => {
+        cambiosProveedor += 1;
+    });
+
+    transferPanel._queries.set('[data-transfer-requisito]', transferRequisitoEl);
+    transferPanel._queries.set('[data-transfer-contexto]', transferContextoEl);
+    transferPanel._queries.set('[data-transfer-manual-contexto]', transferManualContextoEl);
+    transferPanel._queries.set('[data-prov-section]', provSectionEl);
+    transferPanel._queries.set('select[name="proveedor_frecuente"]', selectProveedor);
+    transferPanel._queryAll.set('[data-transfer-nojs]', [transferNoJsEl]);
+    ui.doc._queries.set('#ns-transfer-details, [data-transfer-details]', transferPanel);
+
+    solicitudRespaldo.init(ui.doc);
+
+    assert.equal(transferNoJsEl.hidden, true);
+    assert.equal(transferRequisitoEl.textContent, '(Opcional al solicitar)');
+    assert.equal(transferRequisitoEl.className, 'field-optional');
+    assert.equal(provSectionEl.hidden, false);
+    assert.equal(selectProveedor.value, '7');
+
+    // Cambiar a REINTEGRO
+    ui.selectModalidad.value = 'REINTEGRO';
+    ui.selectModalidad.dispatchEvent('change');
+
+    assert.equal(transferPanel.open, true);
+    assert.equal(transferRequisitoEl.textContent, '(Obligatorios)');
+    assert.equal(transferRequisitoEl.className, 'ns-field-required-note');
+    assert.match(transferContextoEl.textContent, /beneficiario distinto/i);
+    assert.equal(provSectionEl.hidden, true);
+    assert.equal(selectProveedor.value, '');
+    assert.equal(cambiosProveedor, 1);
+
+    // Volver a COMPRA_DIRECTA
+    ui.selectModalidad.value = 'COMPRA_DIRECTA';
+    ui.selectModalidad.dispatchEvent('change');
+
+    assert.equal(transferRequisitoEl.textContent, '(Opcional al solicitar)');
+    assert.equal(transferRequisitoEl.className, 'field-optional');
+    assert.equal(provSectionEl.hidden, false);
+});

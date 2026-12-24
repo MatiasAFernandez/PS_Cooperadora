@@ -879,6 +879,7 @@ def test_g02_reintegro_exige_factura_valida_y_permiso_documental(
             "tipo_flujo": TipoFlujoGasto.REINTEGRO,
             "centro_costo": str(centro.pk),
             "respaldo_archivo": pdf_comprobante("factura-reintegro-ok.pdf"),
+            **DATOS_BANCARIOS,
         },
     )
     assert resp_ok.status_code == 302
@@ -976,6 +977,13 @@ def test_g02_subsanacion_reintegro_observado_distingue_los_6_estados_documentale
         tipo_flujo=TipoFlujoGasto.REINTEGRO,
         centro_costo=centro,
         estado=EstadoSolicitud.PRESENTADA,
+    )
+    RevisionDatosTransferencia.objects.create(
+        solicitud=sol,
+        numero_revision=1,
+        actor=sol_user,
+        centro_costo=centro.nombre,
+        **DATOS_BANCARIOS,
     )
     decide_expense(
         actor=op_actor,

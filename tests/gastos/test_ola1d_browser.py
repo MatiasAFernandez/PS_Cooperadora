@@ -194,9 +194,11 @@ def test_e2e_ola1d_flujos_visuales_claro_oscuro_y_movil(
             page.locator("#id_proveedor_frecuente_combobox").press("Enter")
             note_ns = page.locator("#ns-transfer-details [data-prov-note]")
             note_ns.wait_for(state="visible")
-            assert note_ns.inner_text().strip() == (
-                "Se usarán los datos bancarios registrados para este proveedor."
-            )
+            texto_ns = note_ns.inner_text()
+            assert "Se usarán los datos bancarios registrados para este proveedor." in texto_ns
+            assert "Distribuidora E2E 1D S.A." in texto_ns
+            assert cbu_secreto in texto_ns
+            assert correo_secreto in texto_ns
             assert "no se expone en el selector" not in page.content()
 
             # 2b. GET /datos-transferencia/ redirige 302 y abre #editar-datos-transferencia
@@ -217,17 +219,19 @@ def test_e2e_ola1d_flujos_visuales_claro_oscuro_y_movil(
             assert not manual_box.is_visible()
             note_sd = page.locator("#editar-datos-transferencia [data-prov-note]")
             assert note_sd.is_visible()
-            assert note_sd.inner_text().strip() == (
-                "Se usarán los datos bancarios registrados para este proveedor."
-            )
+            texto_sd = note_sd.inner_text()
+            assert "Se usarán los datos bancarios registrados para este proveedor." in texto_sd
+            assert "Distribuidora E2E 1D S.A." in texto_sd
+            assert cbu_secreto in texto_sd
+            assert correo_secreto in texto_sd
             page.locator("#editar-datos-transferencia button[type='submit']").click()
             page.wait_for_load_state("domcontentloaded")
 
             html_tras_guardar = page.content()
             assert "Distribuidora E2E 1D S.A." in html_tras_guardar
-            assert "Resguardado en el catálogo de Cooperadora" in html_tras_guardar
-            assert cbu_secreto not in html_tras_guardar
-            assert correo_secreto not in html_tras_guardar
+            assert cbu_secreto in html_tras_guardar
+            assert correo_secreto in html_tras_guardar
+            assert "Resguardado en el catálogo de Cooperadora" not in html_tras_guardar
 
             # 2c. GET /documentos/ redirige 302 y abre #cargar-respaldo
             page.goto(url_docs)
@@ -385,9 +389,10 @@ def test_e2e_ola1d_mejora_progresiva_sin_javascript(
             # 2b. Limpiar manual y guardar solo proveedor frecuente funciona 100% sin JS
             page.locator("#editar-datos-transferencia input[name='titular_nombre']").fill("")
             page.locator("#editar-datos-transferencia button[type='submit']").click()
-            assert "Proveedor Sin JS 1D S.R.L." in page.content()
-            assert prov.cbu_alias not in page.content()
-            assert prov.correo_comprobante not in page.content()
+            html_final_nojs = page.content()
+            assert "Proveedor Sin JS 1D S.R.L." in html_final_nojs
+            assert prov.cbu_alias in html_final_nojs
+            assert prov.correo_comprobante in html_final_nojs
             ctx.close()
         finally:
             browser.close()

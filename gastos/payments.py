@@ -21,6 +21,7 @@ from gastos.contracts import (
     DocumentVerificationPort,
     tipos_documento_admitidos_para_flujo,
 )
+from gastos.datos_transferencia import MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_PAGO
 from gastos.models import (
     CierreGasto,
     EstadoSolicitud,
@@ -28,6 +29,8 @@ from gastos.models import (
     PagoExterno,
     PagoExternoCambio,
     PagoExternoOriginal,
+    RevisionDatosTransferencia,
+    TipoFlujoGasto,
     formatear_importe_es_ar,
 )
 from gastos.queries import visible_expenses
@@ -860,6 +863,16 @@ def registrar_pago_externo(
             raise PaymentConflictError(
                 f"Ya existe un pago registrado para la solicitud #{solicitud_id} "
                 "con datos diferentes."
+            )
+
+        if (
+            solicitud.tipo_flujo == TipoFlujoGasto.REINTEGRO
+            and not RevisionDatosTransferencia.objects.filter(
+                solicitud_id=solicitud.pk
+            ).exists()
+        ):
+            raise PaymentInvalidExpenseStateError(
+                MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_PAGO
             )
 
         if validado_banco is None:

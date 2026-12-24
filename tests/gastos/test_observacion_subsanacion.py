@@ -1059,9 +1059,13 @@ def test_reenvio_por_transferencia_proveedor_frecuente_no_expone_bancarios(
     detalle_titular = cliente_titular.get(reverse("gastos:detalle", args=[gasto.pk]))
     html_titular = detalle_titular.content.decode("utf-8")
     assertContains(detalle_titular, "Reenviar a revisión", count=1)
-    assert "informados (revisión 1)" in _seccion_observacion_html(html_titular)
-    assert proveedor.cbu_alias not in html_titular
-    assert proveedor.correo_comprobante not in html_titular
+    seccion_obs = _seccion_observacion_html(html_titular)
+    assert "informados (revisión 1)" in seccion_obs
+    assert proveedor.cbu_alias not in seccion_obs
+    assert proveedor.correo_comprobante not in seccion_obs
+    # Decisión G04 (#296): el titular verifica CBU/alias y correo de su propia solicitud en detalle
+    assert proveedor.cbu_alias in html_titular
+    assert proveedor.correo_comprobante in html_titular
 
     # Operador sin gastos.registrar_pago no ve datos bancarios ni el bloque de cambios del titular.
     cliente_op = Client()
