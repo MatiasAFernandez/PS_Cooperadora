@@ -219,7 +219,10 @@ def test_consulta_por_titular_ordena_y_distingue_homonimos(
     assert respuesta.context["total_pendientes"] == 3
     assert respuesta.context["total_vencidas"] == 1
     html = respuesta.content.decode()
-    assert html.count('<details class="sd-card sd-details sd-details-flush ui-details">') == 2
+    assert html.count('class="sd-card sd-details sd-details-flush ui-details"') == 2
+    details_cls = 'class="sd-card sd-details sd-details-flush ui-details"'
+    assert f'<details id="titular-{con_mora.pk}" {details_cls}>' in html
+    assert f'<details id="titular-{en_plazo.pk}" {details_cls}>' in html
     assert "Falta cargar" in html and "Para corregir" in html
     assert presentada.concepto not in html
     for solicitud in (vencida, corregir, otra):

@@ -120,6 +120,41 @@ def _formatear_motivo_bloqueo_gastos(cantidad_en_mora: int, limite: int) -> str:
     )
 
 
+def _etiqueta_rendiciones_vencidas(cantidad: int) -> str:
+    return "1 rendición vencida" if cantidad == 1 else f"{cantidad} rendiciones vencidas"
+
+
+def contar_rendiciones_vencidas_solicitante(
+    solicitante_id: int | None,
+    *,
+    excluir_solicitud_id: int | None = None,
+    fecha_referencia: date | None = None,
+) -> int:
+    """Cuenta rendiciones estrictamente vencidas del solicitante en 1 query con snapshots."""
+    if solicitante_id is None:
+        return 0
+    fecha_actual = fecha_referencia if fecha_referencia is not None else timezone.localdate()
+    qs = compras_directas_con_deuda_documental().filter(solicitante_id=solicitante_id)
+    if excluir_solicitud_id is not None:
+        qs = qs.exclude(pk=excluir_solicitud_id)
+    filas = qs.values_list(
+        "pago_externo__fecha_pago",
+        "pago_externo__fecha_vencimiento_rendicion",
+    )
+    plazos_fallback: PlazosRendicionGastos | None = None
+    vencidas = 0
+    for fecha_pago, fecha_vencimiento in filas:
+        if fecha_vencimiento is not None:
+            vencimiento = fecha_vencimiento
+        else:
+            if plazos_fallback is None:
+                plazos_fallback = plazos_rendicion_gastos()
+            vencimiento = calcular_vencimiento_rendicion(fecha_pago, plazos_fallback)
+        if fecha_actual > vencimiento:
+            vencidas += 1
+    return vencidas
+
+
 @dataclass(frozen=True)
 class DeudaDocumentalTitularDTO:
     """Rendiciones pendientes de la cuenta titular de las solicitudes."""

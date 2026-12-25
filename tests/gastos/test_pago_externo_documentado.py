@@ -723,6 +723,7 @@ def test_alta_comprobante_imagen_jpg_y_png_escribe_documento_y_pago(
         solicitud2,
         fake_document_provider(),
         comprobante_bancario=png_comprobante("recibo.png"),
+        confirmar_con_mora=True,
     )
     assert pago2.comprobante_bancario.formato == "image/png"
     assert pago2.comprobante_bancario.nombre_original == "recibo.png"
@@ -779,6 +780,7 @@ def test_alta_atp_sin_pdf_admite_referencia_opcional_y_rechaza_con_retencion_cer
         referencia_atp="CERT-ATP-246-LEGADO",
         constancia_atp=None,
         incorporar_atp_despues=True,
+        confirmar_con_mora=True,
     )
     assert pago_legado.constancia_atp is None
     assert pago_legado.constancia_atp_pendiente is True

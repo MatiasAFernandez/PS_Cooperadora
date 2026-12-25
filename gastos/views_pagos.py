@@ -52,7 +52,10 @@ from gastos.payments import (
     registrar_pago_externo,
 )
 from gastos.queries import visible_expenses
-from gastos.services import obtener_base_imponible_atp
+from gastos.services import (
+    contar_rendiciones_vencidas_solicitante,
+    obtener_base_imponible_atp,
+)
 from gastos.views_comunes import (
     _bandeja_param,
     _cargar_opciones_documentales,
@@ -221,6 +224,11 @@ class SolicitudGastoPagoView(View):
         if reenvio is not None:
             return reenvio
 
+        confirmar_con_mora = (
+            (request.POST.get("confirmar_con_mora") or "").strip().lower()
+            in ("1", "true", "on", "si")
+        )
+
         try:
             registrar_pago_externo(
                 actor=actor,
@@ -234,6 +242,7 @@ class SolicitudGastoPagoView(View):
                 comprobante_bancario=form.cleaned_data.get("comprobante_bancario"),
                 constancia_atp=form.cleaned_data.get("constancia_atp"),
                 document_provider=proveedor,
+                confirmar_con_mora=confirmar_con_mora,
             )
         except PaymentExpenseNotFoundError as exc:
             raise Http404("Solicitud inexistente o no visible.") from exc
@@ -243,7 +252,9 @@ class SolicitudGastoPagoView(View):
             msg = str(exc)
             form.add_error(None, msg)
             msg_lower = msg.lower()
-            if "retención debe ser menor" in msg_lower:
+            if getattr(exc, "campo", None) == "confirmar_con_mora":
+                form.add_error("confirmar_con_mora", msg)
+            elif "retención debe ser menor" in msg_lower:
                 form.add_error("monto_retencion_atp", msg)
             elif "constancia atp" in msg_lower:
                 form.add_error("constancia_atp", msg)
@@ -426,6 +437,11 @@ class SolicitudGastoPagoView(View):
         formulario_habilitado: bool = True,
     ) -> dict[str, Any]:
         base_imponible = obtener_base_imponible_atp()
+        mora_solicitante_vencidas = contar_rendiciones_vencidas_solicitante(
+            solicitud.solicitante_id,
+            excluir_solicitud_id=solicitud.pk,
+        )
+        puede_consultar_deuda_documental = has_capability(actor, "gastos.consultar_todas")
         revisiones = consultar_revisiones_datos_transferencia(actor, solicitud.pk) or ()
         datos_actuales = revisiones[-1] if revisiones else None
 
@@ -546,6 +562,8 @@ class SolicitudGastoPagoView(View):
                 datos_actuales.titular_nombre if datos_actuales is not None else ""
             ),
             "puede_ver_datos_banco": datos_actuales is not None,
+            "mora_solicitante_vencidas": mora_solicitante_vencidas,
+            "puede_consultar_deuda_documental": puede_consultar_deuda_documental,
         }
 
 

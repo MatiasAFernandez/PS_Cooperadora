@@ -1852,6 +1852,7 @@ def test_post_retencion_positiva_sin_pdf_con_y_sin_referencia_atp_registra_pendi
             "monto_bruto": "120.000,00",
             "monto_retencion_atp": "4.200,00",
             "referencia_atp": "",
+            "confirmar_con_mora": "1",
         },
     )
     assert resp_sin_ref.status_code == 302

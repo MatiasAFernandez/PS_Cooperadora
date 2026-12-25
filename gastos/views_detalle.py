@@ -64,6 +64,7 @@ from gastos.rendicion_mensual import documentos_descargables_solicitud
 from gastos.services import (
     EvidenciaReenvioObservada,
     can_decide_expense,
+    contar_rendiciones_vencidas_solicitante,
     evaluar_evidencia_reenvio_observada,
     evaluar_requisitos_cierre,
     puede_cerrar_solicitud,
@@ -371,6 +372,26 @@ def _solicitud_detail_context(
     solicitante = solicitud.solicitante
     detalle_es_solicitante = actor.subject_id == solicitud.solicitante_id
     detalle_actor_registra_pago = has_capability(actor, "gastos.registrar_pago")
+    puede_consultar_todas_gastos = has_capability(actor, "gastos.consultar_todas")
+    solicitud_activa = (
+        solicitud.estado != EstadoSolicitud.RECHAZADA and not tiene_cierre
+    )
+    mora_solicitante_vencidas = (
+        contar_rendiciones_vencidas_solicitante(
+            solicitud.solicitante_id,
+            excluir_solicitud_id=solicitud.pk,
+        )
+        if (
+            solicitud_activa
+            and not detalle_es_solicitante
+            and (
+                can_decide
+                or detalle_actor_registra_pago
+                or puede_consultar_todas_gastos
+            )
+        )
+        else 0
+    )
     detalle_solicitante = {
         "nombre": solicitante.get_full_name().strip() or solicitante.get_username(),
         "correo": (
@@ -768,6 +789,8 @@ def _solicitud_detail_context(
         "detalle_solicitante": detalle_solicitante,
         "detalle_es_solicitante": detalle_es_solicitante,
         "detalle_actor_registra_pago": detalle_actor_registra_pago,
+        "mora_solicitante_vencidas": mora_solicitante_vencidas,
+        "puede_consultar_deuda_documental": puede_consultar_todas_gastos,
         "detalle_al_dia": detalle_al_dia,
         "detalle_importes": {
             "estimado": importe_ars(solicitud.monto_estimado),

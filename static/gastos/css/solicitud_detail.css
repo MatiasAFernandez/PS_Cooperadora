@@ -50,7 +50,7 @@
   stroke-linejoin: round;
 }
 
-.solicitud-detalle :is(#observacion-solicitud, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
+.solicitud-detalle :is(#observacion-solicitud, #advertencia-mora-solicitante, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia, details[id^="titular-"]) {
   scroll-margin-top: 24px;
 }
 
@@ -61,7 +61,7 @@
 }
 
 @media (max-width: 1279px) {
-  .solicitud-detalle :is(#observacion-solicitud, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia) {
+  .solicitud-detalle :is(#observacion-solicitud, #advertencia-mora-solicitante, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia, details[id^="titular-"]) {
     scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
   }
 }
@@ -228,6 +228,64 @@
   padding-bottom: 0;
   margin-bottom: 0.3rem;
   color: inherit;
+}
+
+.solicitud-detalle .sd-mora-banner-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+}
+
+.solicitud-detalle .sd-mora-banner-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.solicitud-detalle .sd-mora-banner-actions {
+  flex: none;
+}
+
+.solicitud-detalle .sd-confirm-mora {
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+}
+
+.solicitud-detalle .sd-confirm-mora--error {
+  border-color: var(--color-error-border);
+}
+
+.solicitud-detalle .sd-field .sd-confirm-mora-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0;
+  min-height: var(--ctrl-h);
+  padding: 0.2rem 0;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  line-height: 1.4;
+  color: var(--ink-strong);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.solicitud-detalle .sd-confirm-mora-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0.1rem 0 0;
+  accent-color: var(--brand-primary);
+  cursor: pointer;
+}
+
+.solicitud-detalle .sd-confirm-mora-label input[type="checkbox"][aria-invalid="true"] {
+  outline: 2px solid var(--st-danger-dot);
+  outline-offset: 2px;
 }
 
 .solicitud-detalle .sd-observacion-error {
@@ -955,5 +1013,13 @@ html:not([data-ps-copy-init="1"]) .solicitud-detalle .sd-copy-row > .btn-copy {
     display: inline-flex;
     align-items: center;
     min-height: var(--ctrl-h);
+  }
+
+  .solicitud-detalle .sd-mora-banner-actions {
+    width: 100%;
+  }
+
+  .solicitud-detalle .sd-mora-banner-actions .btn {
+    width: 100%;
   }
 }

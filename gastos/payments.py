@@ -22,6 +22,10 @@ from gastos.contracts import (
     tipos_documento_admitidos_para_flujo,
 )
 from gastos.datos_transferencia import MENSAJE_REINTEGRO_SIN_TRANSFERENCIA_PAGO
+from gastos.deuda_documental import (
+    _etiqueta_rendiciones_vencidas,
+    contar_rendiciones_vencidas_solicitante,
+)
 from gastos.models import (
     CierreGasto,
     EstadoSolicitud,
@@ -750,6 +754,7 @@ def registrar_pago_externo(
     incorporar_atp_despues: bool = False,
     importe: Any = None,
     document_provider: DocumentVerificationPort | None = None,
+    confirmar_con_mora: bool = False,
 ) -> PagoExterno:
     """Registra un pago externo documentado y compensa archivos si algo falla.
 
@@ -886,6 +891,18 @@ def registrar_pago_externo(
             )
         _exigir_capacidades_documentales(actor)
         _exigir_proveedor(document_provider)
+
+        mora_vencidas = contar_rendiciones_vencidas_solicitante(
+            solicitud.solicitante_id,
+            excluir_solicitud_id=solicitud.pk,
+        )
+        if mora_vencidas >= 1 and not bool(confirmar_con_mora):
+            err = PaymentInvalidInputError(
+                f"El solicitante registra {_etiqueta_rendiciones_vencidas(mora_vencidas)}. "
+                "Debés marcar la confirmación explícita para registrar el pago igual."
+            )
+            err.campo = "confirmar_con_mora"
+            raise err
 
         tipos_admitidos = tipos_documento_admitidos_para_flujo(
             getattr(solicitud, "tipo_flujo", None)

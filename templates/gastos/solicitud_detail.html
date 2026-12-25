@@ -169,6 +169,31 @@
     </section>
     {% endif %}
 
+    {% if mora_solicitante_vencidas > 0 %}
+    <section id="advertencia-mora-solicitante" class="sd-decision-banner sd-decision-banner--warning sd-mora-banner" role="region" aria-labelledby="advertencia-mora-heading">
+        <div class="sd-mora-banner-head">
+            <div class="sd-mora-banner-copy">
+                <h2 id="advertencia-mora-heading" class="sd-h2">Advertencia: mora documental del solicitante</h2>
+                <p class="sd-small">
+                    El solicitante registra <strong class="font-tabular">{{ mora_solicitante_vencidas }}</strong>
+                    rendici{{ mora_solicitante_vencidas|pluralize:"ón,ones" }} vencida{{ mora_solicitante_vencidas|pluralize }}
+                    en compras directas anteriores.
+                    {% if can_decide and 'aceptar' in acciones_decision %}
+                    Para aceptar esta solicitud igual, debés marcar la confirmación explícita en el bloque de decisión.
+                    {% elif puede_registrar_pago %}
+                    Para registrar el pago igual, debés marcar la confirmación explícita en el formulario de pago.
+                    {% endif %}
+                </p>
+            </div>
+            {% if puede_consultar_deuda_documental %}
+            <div class="sd-mora-banner-actions">
+                <a class="btn btn-secondary btn-row" href="{% url 'gastos:deuda_documental' %}?titular={{ solicitud.solicitante_id|unlocalize }}#titular-{{ solicitud.solicitante_id|unlocalize }}">Consultar rendiciones vencidas</a>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+
     <div class="sd-layout">
         <div class="sd-main">
 
@@ -311,8 +336,8 @@
                         {% endif %}
                     </ul>
                 </div>
-                {% with field_error=decision_form.motivo.errors.0 %}
-                {% if error_decision and error_decision != field_error %}
+                {% with field_error=decision_form.motivo.errors.0 mora_error=decision_form.confirmar_con_mora.errors.0 %}
+                {% if error_decision and error_decision != field_error and error_decision != mora_error %}
                 <div class="form-error-summary" role="alert" data-detail-decision-error tabindex="-1" autofocus><p>{{ error_decision }}</p></div>
                 {% endif %}
                 <form method="post" action="{% url 'gastos:decidir' pk=solicitud.pk %}">
@@ -327,6 +352,23 @@
                             <div id="id_motivo_error" class="sd-field-error" role="alert"{% if not error_decision or error_decision == field_error %} data-detail-decision-error tabindex="-1"{% endif %}>{{ field_error }}</div>
                         {% endif %}
                     </div>
+                    {% if mora_solicitante_vencidas > 0 and 'aceptar' in acciones_decision %}
+                    <div class="sd-field sd-confirm-mora{% if mora_error %} sd-confirm-mora--error{% endif %}">
+                        <label class="sd-confirm-mora-label" for="id_confirmar_con_mora">
+                            <input
+                                type="checkbox"
+                                id="id_confirmar_con_mora"
+                                name="confirmar_con_mora"
+                                value="1"
+                                {% if mora_error %}aria-invalid="true" aria-describedby="id_confirmar_con_mora_error"{% endif %}
+                            >
+                            <span>Confirmo aceptar esta solicitud aun con <strong class="font-tabular">{{ mora_solicitante_vencidas }}</strong> rendici{{ mora_solicitante_vencidas|pluralize:"ón,ones" }} vencida{{ mora_solicitante_vencidas|pluralize }} del solicitante.</span>
+                        </label>
+                        {% if mora_error %}
+                            <div id="id_confirmar_con_mora_error" class="sd-field-error" role="alert" data-detail-decision-error tabindex="-1">{{ mora_error }}</div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
                     <div class="sd-actions sd-decision-actions">
                         <button type="submit" name="action" value="aceptar" class="btn btn-primary">Aceptar</button>
                         {% if 'observar' in acciones_decision %}

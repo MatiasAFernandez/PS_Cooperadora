@@ -85,6 +85,7 @@ def _crear_gasto_pagado(
         comprobante_bancario=pdf_comprobante("comprobante_banco.pdf"),
         constancia_atp=pdf_comprobante("constancia_atp.pdf") if con_constancia_atp else None,
         document_provider=fake_document_provider(),
+        confirmar_con_mora=True,
     )
     return gasto, pago, actor_pago_full
 

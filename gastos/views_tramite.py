@@ -570,6 +570,10 @@ class SolicitudGastoDecidirView(View):
         action = request.POST.get("action")
         version = request.POST.get("version")
         motivo = request.POST.get("motivo")
+        confirmar_con_mora = (
+            (request.POST.get("confirmar_con_mora") or "").strip().lower()
+            in ("1", "true", "on", "si")
+        )
 
         try:
             decide_expense(
@@ -578,6 +582,7 @@ class SolicitudGastoDecidirView(View):
                 action=action,
                 expected_version=version,
                 motivo=motivo,
+                confirmar_con_mora=confirmar_con_mora,
             )
             if action == "revertir":
                 messages.success(request, "Decisión revertida.")
@@ -593,17 +598,28 @@ class SolicitudGastoDecidirView(View):
             solicitud = visible_expenses(actor).filter(pk=pk).first()
             if solicitud:
                 msg = str(exc)
-                es_error_motivo = "motivo" in msg.lower()
-                form = DecisionGastoForm(data=request.POST)
+                es_error_mora = getattr(exc, "campo", None) == "confirmar_con_mora"
+                es_error_motivo = not es_error_mora and "motivo" in msg.lower()
+                datos_form = request.POST.copy()
+                if es_error_mora:
+                    datos_form.pop("confirmar_con_mora", None)
+                form = DecisionGastoForm(data=datos_form)
                 form.is_valid()
-                form.add_error("motivo" if es_error_motivo else None, msg)
+                if es_error_mora:
+                    form.add_error("confirmar_con_mora", msg)
+                elif es_error_motivo:
+                    form.add_error("motivo", msg)
+                else:
+                    form.add_error(None, msg)
                 context = _solicitud_detail_context(
                     actor, solicitud, bandeja=_bandeja_param(request)
                 )
                 context.update(
                     {
                         "decision_form": form,
-                        "error_decision": None if es_error_motivo else msg,
+                        "error_decision": (
+                            None if (es_error_motivo or es_error_mora) else msg
+                        ),
                     }
                 )
                 return render(
