@@ -1,0 +1,18 @@
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+
+Recordatorio de acción pendiente — Solicitud #{{ numero }}
+
+Desde Cooperadora te recordamos que la solicitud de gasto #{{ numero }} («{{ concepto }}») tiene el siguiente pendiente vigente:
+
+- Pendiente: {{ motivo_etiqueta }}
+- Acción sugerida: {{ motivo_descripcion }}
+{% if nota_opcional %}
+Mensaje de Cooperadora:
+{{ nota_opcional }}
+{% endif %}
+Ingresá directamente al trámite para completarlo:
+{{ enlace }}
+
+--
+Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación del sistema de gestión. Por favor, no respondas a este correo.

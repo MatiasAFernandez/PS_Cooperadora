@@ -6,7 +6,7 @@ from avisos.models import Aviso, TipoAviso
 from comunes.models import Circuito
 from documentos.acceso import documentos_visibles
 from documentos.models import Documento
-from gastos.models import EstadoSolicitud, SubsanacionGasto
+from gastos.models import EstadoSolicitud, RecordatorioManualGasto, SubsanacionGasto
 from gastos.proyeccion_documental import CAPACIDAD_CONSULTA_DOCUMENTAL, TIPOS_RESPALDO_COMERCIAL
 from gastos.queries import visible_expenses
 from identidad.services import Actor, has_capability
@@ -74,3 +74,14 @@ def titulo_evento_gasto(tipo: str, *, es_reemplazo: bool) -> str:
     if es_reemplazo:
         return "Respaldo comercial reemplazado"
     return "Respaldo comercial incorporado"
+
+
+def recordatorios_manuales_gasto_visibles(actor: Actor | None) -> QuerySet:
+    """Recordatorios manuales de Gastos autorizados exclusivamente para el titular."""
+    if actor is None:
+        return RecordatorioManualGasto.objects.none()
+    return RecordatorioManualGasto.objects.filter(
+        destinatario_id=actor.subject_id,
+        solicitud__solicitante_id=actor.subject_id,
+        solicitud_id__in=visible_expenses(actor).values("pk"),
+    )

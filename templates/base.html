@@ -14,6 +14,13 @@
     <link rel="stylesheet" href="{% static 'css/navegacion.css' %}">
     <link rel="stylesheet" href="{% static 'css/tema.css' %}">
     <link rel="stylesheet" href="{% static 'css/ayuda_contextual.css' %}">
+    {% if actor and request.resolver_match.namespace != "avisos" %}
+    {% with caps=actor.capabilities %}
+    {% if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps or "facturacion.consultar_propias" in caps or "facturacion.consultar_todas" in caps %}
+    <link rel="stylesheet" href="{% static 'avisos/panel.css' %}">
+    {% endif %}
+    {% endwith %}
+    {% endif %}
     <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('navRail')==='1'){document.documentElement.setAttribute('data-nav-rail','true');}var t=localStorage.getItem('theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}</script>
     {% block extra_css %}{% endblock %}
     {% block extra_head %}{% endblock %}
@@ -32,7 +39,17 @@
                     <span class="brand-sub">UTN · FRRe</span>
                 </span>
             </a>
+            {% with caps=actor.capabilities ns=request.resolver_match.namespace %}
+            {% if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps or "facturacion.consultar_propias" in caps or "facturacion.consultar_todas" in caps %}
+            <a href="{% url 'avisos:lista' %}" class="btn-icon app-topbar-avisos" aria-label="Avisos" title="Avisos" data-avisos-panel-trigger data-avisos-recientes-url="{% url 'avisos:recientes' %}"{% if ns == "avisos" %} aria-current="page"{% endif %}>
+                <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                <span class="app-topbar-avisos-badge" data-avisos-contador hidden></span>
+                <span class="app-topbar-avisos-dot" data-avisos-dot hidden aria-hidden="true"></span>
+            </a>
+            {% else %}
             <span class="app-topbar-balance" aria-hidden="true"></span>
+            {% endif %}
+            {% endwith %}
             <h2 class="visually-hidden-module-title">{% block titulo_modulo %}Cooperadora UTN FRRe — Circuito de Gastos{% endblock %}</h2>
         </div>
     </header>
@@ -85,6 +102,10 @@
     {% with caps=actor.capabilities %}
     {% if "gastos.consultar_propias" in caps or "gastos.consultar_todas" in caps or "facturacion.consultar_propias" in caps or "facturacion.consultar_todas" in caps %}
     <script src="{% static 'avisos/contador.js' %}" defer></script>
+    {% if request.resolver_match.namespace != "avisos" %}
+    {% include "avisos/_panel_dialog.html" %}
+    <script src="{% static 'avisos/panel.js' %}" defer></script>
+    {% endif %}
     {% endif %}
     {% endwith %}
     {% endif %}

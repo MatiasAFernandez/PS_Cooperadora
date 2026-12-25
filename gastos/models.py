@@ -1882,3 +1882,136 @@ class CambioPlazosRendicionGastos(models.Model):
         verbose_name_plural = "Cambios de plazos de rendición de gastos"
         ordering = ["-pk"]
 
+
+class MotivoRecordatorioManualGasto(models.TextChoices):
+    """Pendientes reales vigentes del solicitante elegibles para recordatorio manual."""
+
+    SOLICITUD_OBSERVADA = (
+        "solicitud_observada",
+        "Solicitud observada pendiente de corrección",
+    )
+    DATOS_TRANSFERENCIA = (
+        "datos_transferencia",
+        "Datos de transferencia pendientes",
+    )
+    FACTURA_DEFINITIVA = (
+        "factura_definitiva",
+        "Factura definitiva pendiente de rendición",
+    )
+    DOCUMENTACION_RECHAZADA = (
+        "documentacion_rechazada",
+        "Documentación rechazada u observada pendiente de reenvío",
+    )
+
+
+class EstadoCorreoRecordatorioManual(models.TextChoices):
+    """Resultado del envío complementario por correo electrónico de un recordatorio manual."""
+
+    DESHABILITADO = "deshabilitado", "Correo deshabilitado"
+    SIN_CORREO = "sin_correo", "Solicitante sin correo válido"
+    ENVIADO = "enviado", "Correo enviado"
+    FALLIDO = "fallido", "Error al enviar correo"
+
+
+class RecordatorioManualGasto(models.Model):
+    """Registro auditable de un recordatorio manual enviado desde Cooperadora en Gastos."""
+
+    solicitud = models.ForeignKey(
+        SolicitudGasto,
+        on_delete=models.CASCADE,
+        related_name="recordatorios_manuales",
+        help_text="Solicitud de gasto con un pendiente vigente del solicitante.",
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recordatorios_manuales_gasto_enviados",
+        help_text="Usuario de Cooperadora que envió el recordatorio.",
+    )
+    destinatario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recordatorios_manuales_gasto_recibidos",
+        help_text="Solicitante titular destinatario del recordatorio.",
+    )
+    motivo_pendiente = models.CharField(
+        max_length=40,
+        choices=MotivoRecordatorioManualGasto.choices,
+        help_text="Pendiente real verificado en servidor al momento del envío.",
+    )
+    nota_opcional = models.CharField(
+        max_length=300,
+        blank=True,
+        default="",
+        help_text="Aclaración breve opcional ingresada por Cooperadora.",
+    )
+    estado_correo = models.CharField(
+        max_length=20,
+        choices=EstadoCorreoRecordatorioManual.choices,
+        default=EstadoCorreoRecordatorioManual.DESHABILITADO,
+        help_text="Resultado del canal complementario de correo electrónico.",
+    )
+    creado_en = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Fecha y hora de servidor en que se envió el recordatorio.",
+    )
+
+    class Meta:
+        verbose_name = "Recordatorio manual de gasto"
+        verbose_name_plural = "Recordatorios manuales de gastos"
+        ordering = ["-creado_en", "-pk"]
+        indexes = [
+            models.Index(
+                fields=["solicitud", "-creado_en"],
+                name="idx_gasto_rec_man_sol_fecha",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(autor=models.F("destinatario")),
+                name="gasto_rec_manual_autor_distinto_destinatario",
+            ),
+            models.CheckConstraint(
+                condition=Q(motivo_pendiente__in=MotivoRecordatorioManualGasto.values),
+                name="gasto_rec_manual_motivo_valido",
+            ),
+            models.CheckConstraint(
+                condition=Q(estado_correo__in=EstadoCorreoRecordatorioManual.values),
+                name="gasto_rec_manual_estado_correo_valido",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"Recordatorio manual #{self.pk} solicitud #{self.solicitud_id} "
+            f"({self.motivo_pendiente})"
+        )
+
+    def como_historial(self) -> EventoHistorialDTO:
+        """Proyecta el recordatorio en la cronología común sin exponer correos ni bancarios."""
+        etiqueta_canal = {
+            EstadoCorreoRecordatorioManual.ENVIADO: "Aviso interno y correo enviados.",
+            EstadoCorreoRecordatorioManual.DESHABILITADO: (
+                "Aviso interno enviado (canal de correo deshabilitado)."
+            ),
+            EstadoCorreoRecordatorioManual.SIN_CORREO: (
+                "Aviso interno enviado (solicitante sin correo registrado)."
+            ),
+            EstadoCorreoRecordatorioManual.FALLIDO: (
+                "Aviso interno enviado (no se pudo entregar el correo)."
+            ),
+        }.get(self.estado_correo, "Aviso interno enviado.")
+        detalle = f"Pendiente: {self.get_motivo_pendiente_display()}. {etiqueta_canal}"
+        nota = (self.nota_opcional or "").strip()
+        if nota:
+            detalle = f"{detalle} Nota: {nota}"
+        return EventoHistorialDTO(
+            evento_id=self.pk,
+            tramite_ref=f"gastos:{self.solicitud_id}",
+            tipo_evento="recordatorio_manual_gasto",
+            actor_id=str(self.autor_id),
+            fecha_hora=self.creado_en,
+            estado_resultante="ENVIADO",
+            motivo_o_detalle=detalle,
+        )
+

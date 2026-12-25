@@ -3,12 +3,15 @@
 from decimal import Decimal
 from typing import Any
 
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import (
+    Http404,
     HttpRequest,
     HttpResponse,
 )
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
@@ -37,6 +40,7 @@ from gastos.forms import (
 from gastos.models import (
     CierreGasto,
     EnvioComprobanteProveedor,
+    EstadoCorreoRecordatorioManual,
     EstadoSolicitud,
     EventoPagoExterno,
     PagoExterno,
@@ -60,9 +64,18 @@ from gastos.proyeccion_documental import (
     proyectar_respaldos_titular,
 )
 from gastos.queries import visible_expenses
+from gastos.recordatorio_manual import (
+    RecordatorioManualCooldownError,
+    RecordatorioManualInputError,
+    RecordatorioManualNoElegibleError,
+    enviar_recordatorio_manual_gasto,
+    evaluar_contexto_recordatorio_manual,
+)
 from gastos.rendicion_mensual import documentos_descargables_solicitud
 from gastos.services import (
     EvidenciaReenvioObservada,
+    ExpenseNotFoundError,
+    ExpensePermissionDeniedError,
     can_decide_expense,
     contar_rendiciones_vencidas_solicitante,
     evaluar_evidencia_reenvio_observada,
@@ -161,6 +174,10 @@ def _solicitud_detail_context(
     abrir_respaldo: bool = False,
     precargar_bancarios: bool = False,
     bandeja: str = "",
+    error_recordatorio_manual: str = "",
+    abrir_recordatorio_manual: bool = False,
+    motivo_recordatorio_ingresado: str = "",
+    nota_recordatorio_ingresada: str = "",
 ) -> dict[str, Any]:
     """Construye el contexto compartido por el detalle y sus errores de decisión."""
     decisiones = list(solicitud.decisiones.order_by("fecha", "id"))
@@ -323,6 +340,12 @@ def _solicitud_detail_context(
     )
     cronologia.extend(
         revision.como_historial() for revision in revisiones_transferencia_historial
+    )
+    recordatorios_manuales = list(
+        solicitud.recordatorios_manuales.order_by("creado_en", "pk")
+    )
+    cronologia.extend(
+        recordatorio.como_historial() for recordatorio in recordatorios_manuales
     )
     cronologia.sort(
         key=lambda evento: (
@@ -783,6 +806,20 @@ def _solicitud_detail_context(
     )
     cantidad_documentos_zip = len(documentos_zip)
     puede_descargar_zip_solicitud = cantidad_documentos_zip > 0
+    recordatorio_manual = evaluar_contexto_recordatorio_manual(
+        actor,
+        solicitud,
+        recordatorios_manuales=recordatorios_manuales,
+        ya_visible=True,
+        tiene_pago=tiene_pago_persistido,
+        tiene_cierre=tiene_cierre,
+        tiene_datos_transferencia=bool(revisiones_transferencia_historial),
+        versiones_documentales_con_revision=(
+            versiones_vigentes
+            if (proyeccion_documental is not None and puede_ver_revision_documental)
+            else None
+        ),
+    )
 
     return {
         "solicitud": solicitud,
@@ -925,7 +962,32 @@ def _solicitud_detail_context(
         "puede_cerrar_solicitud": puede_cerrar,
         "tiene_permiso_cerrar": tiene_permiso_cerrar,
         "tiene_permiso_metadatos_cierre": tiene_permiso_metadatos_cierre,
+        "recordatorio_manual": recordatorio_manual,
+        "error_recordatorio_manual": error_recordatorio_manual,
+        "abrir_recordatorio_manual": bool(abrir_recordatorio_manual or error_recordatorio_manual),
+        "motivo_recordatorio_ingresado": motivo_recordatorio_ingresado,
+        "nota_recordatorio_ingresada": nota_recordatorio_ingresada,
     }
+
+
+def _cargar_solicitud_detalle(actor: Any, pk: int) -> Any:
+    return get_object_or_404(
+        visible_expenses(actor).select_related(
+            "solicitante",
+            "centro_costo",
+            "tramite_base",
+            "pago_externo",
+            "cierre",
+            "cierre__actor",
+            "cierre__documento_fiscal",
+            "cierre__revision_fiscal",
+            "cierre__documento_comprobante_pago",
+            "cierre__revision_comprobante_pago",
+            "cierre__documento_constancia_atp",
+            "cierre__revision_constancia_atp",
+        ),
+        pk=pk,
+    )
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -939,23 +1001,7 @@ class SolicitudGastoDetailView(View):
         actor = result
 
         # Aislamiento estricto: 404 para inexistentes o ajenas no visibles
-        solicitud = get_object_or_404(
-            visible_expenses(actor).select_related(
-                "solicitante",
-                "centro_costo",
-                "tramite_base",
-                "pago_externo",
-                "cierre",
-                "cierre__actor",
-                "cierre__documento_fiscal",
-                "cierre__revision_fiscal",
-                "cierre__documento_comprobante_pago",
-                "cierre__revision_comprobante_pago",
-                "cierre__documento_constancia_atp",
-                "cierre__revision_constancia_atp",
-            ),
-            pk=pk,
-        )
+        solicitud = _cargar_solicitud_detalle(actor, pk)
         reemplaza_param = request.GET.get("reemplaza")
         abrir_param = (request.GET.get("abrir") or "").strip().lower()
         precargar_param = (request.GET.get("precargar_bancarios") or "").strip() == "1"
@@ -971,4 +1017,96 @@ class SolicitudGastoDetailView(View):
                 precargar_bancarios=precargar_param,
                 bandeja=_bandeja_param(request),
             ),
+        )
+
+
+@method_decorator(never_cache, name="dispatch")
+class SolicitudGastoRecordatorioManualView(View):
+    """Dispara un recordatorio manual desde Cooperadora sobre pendientes vigentes (POST)."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        result = _enforce_actor(request)
+        if isinstance(result, HttpResponse):
+            return result
+        actor = result
+
+        bandeja = _bandeja_param(request)
+        motivo_ingresado = (request.POST.get("motivo_pendiente") or "").strip()
+        nota_ingresada = request.POST.get("nota_opcional", "")
+
+        try:
+            recordatorio = enviar_recordatorio_manual_gasto(
+                actor,
+                pk,
+                motivo_pendiente=motivo_ingresado or None,
+                nota_opcional=nota_ingresada,
+            )
+        except ExpenseNotFoundError as exc:
+            raise Http404(str(exc)) from exc
+        except ExpensePermissionDeniedError as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except RecordatorioManualInputError as exc:
+            solicitud = _cargar_solicitud_detalle(actor, pk)
+            return render(
+                request,
+                "gastos/solicitud_detail.html",
+                _solicitud_detail_context(
+                    actor,
+                    solicitud,
+                    bandeja=bandeja,
+                    error_recordatorio_manual=str(exc),
+                    abrir_recordatorio_manual=True,
+                    motivo_recordatorio_ingresado=motivo_ingresado,
+                    nota_recordatorio_ingresada=nota_ingresada,
+                ),
+                status=400,
+            )
+        except (RecordatorioManualNoElegibleError, RecordatorioManualCooldownError) as exc:
+            solicitud = _cargar_solicitud_detalle(actor, pk)
+            return render(
+                request,
+                "gastos/solicitud_detail.html",
+                _solicitud_detail_context(
+                    actor,
+                    solicitud,
+                    bandeja=bandeja,
+                    error_recordatorio_manual=str(exc),
+                    abrir_recordatorio_manual=True,
+                    motivo_recordatorio_ingresado=motivo_ingresado,
+                    nota_recordatorio_ingresada=nota_ingresada,
+                ),
+                status=409,
+            )
+
+        if recordatorio.estado_correo == EstadoCorreoRecordatorioManual.ENVIADO:
+            messages.success(
+                request,
+                "Recordatorio enviado al solicitante por aviso interno y correo electrónico.",
+            )
+        elif recordatorio.estado_correo == EstadoCorreoRecordatorioManual.DESHABILITADO:
+            messages.success(
+                request,
+                "Recordatorio enviado al solicitante por aviso interno "
+                "(el envío por correo electrónico está deshabilitado).",
+            )
+        elif recordatorio.estado_correo == EstadoCorreoRecordatorioManual.SIN_CORREO:
+            messages.warning(
+                request,
+                "Recordatorio enviado al solicitante por aviso interno; "
+                "la cuenta no tiene un correo electrónico válido registrado.",
+            )
+        else:
+            messages.warning(
+                request,
+                "Recordatorio enviado al solicitante por aviso interno, "
+                "pero no se pudo entregar el correo electrónico.",
+            )
+        return redirect(
+            _url_detalle_gasto(
+                pk,
+                bandeja=bandeja,
+                fragment="recordatorio-manual-gasto",
+            )
         )

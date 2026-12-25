@@ -1,0 +1,39 @@
+<dialog id="avisos-panel-dialog" class="avisos-panel-dialog" aria-labelledby="avisos-panel-titulo" data-avisos-lista-url="{% url 'avisos:lista' %}" data-avisos-leer-todos-url="{% url 'avisos:leer_todos' %}">
+    <div class="avisos-panel-csrf" hidden>{% csrf_token %}</div>
+    <header class="avisos-panel-head">
+        <div class="avisos-panel-head-copy">
+            <h2 id="avisos-panel-titulo" class="avisos-panel-titulo">Avisos recientes</h2>
+            <p class="avisos-panel-resumen font-tabular" data-avisos-panel-resumen></p>
+        </div>
+        <button type="button" class="btn-icon avisos-panel-cerrar" data-avisos-panel-cerrar aria-label="Cerrar panel de avisos" autofocus>
+            <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+    </header>
+    <div class="avisos-panel-toolbar" data-avisos-panel-toolbar hidden>
+        <button type="button" class="btn btn-ghost btn-row" data-avisos-panel-leer-todos>
+            <svg class="app-ic app-ic-sm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>
+            Marcar todos como leídos
+        </button>
+    </div>
+    <div class="avisos-panel-sr-only" data-avisos-panel-live role="status" aria-live="polite" aria-atomic="true"></div>
+    <div class="avisos-panel-body" data-avisos-panel-body>
+        <div class="avisos-panel-estado" data-avisos-panel-cargando hidden>
+            <p class="avisos-panel-texto">Cargando avisos recientes…</p>
+        </div>
+        <div class="avisos-panel-alerta" data-avisos-panel-error role="alert" hidden>
+            <p class="avisos-panel-texto" data-avisos-panel-error-texto></p>
+            <div class="avisos-panel-alerta-acciones">
+                <button type="button" class="btn btn-secondary btn-row" data-avisos-panel-reintentar>Reintentar</button>
+                <a class="btn btn-ghost btn-row" href="{% url 'avisos:lista' %}">Ir a Avisos</a>
+            </div>
+        </div>
+        <div class="avisos-panel-estado" data-avisos-panel-vacio hidden>
+            <p class="avisos-panel-vacio-titulo">No tenés avisos recientes</p>
+            <p class="avisos-panel-texto">Las novedades de tus trámites aparecerán acá.</p>
+        </div>
+        <ul class="avisos-panel-lista" data-avisos-panel-lista role="list" hidden></ul>
+    </div>
+    <footer class="avisos-panel-foot">
+        <a class="btn btn-secondary btn-row avisos-panel-historial" href="{% url 'avisos:lista' %}" data-avisos-panel-historial>Ver historial completo</a>
+    </footer>
+</dialog>

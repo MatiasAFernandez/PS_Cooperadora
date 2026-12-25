@@ -15,7 +15,10 @@ from gastos.views_catalogos import (
     GestionCatalogosView,
     contexto_catalogos,
 )
-from gastos.views_detalle import SolicitudGastoDetailView
+from gastos.views_detalle import (
+    SolicitudGastoDetailView,
+    SolicitudGastoRecordatorioManualView,
+)
 from gastos.views_pago_atp import SolicitudGastoPagoATPView
 from gastos.views_pagos import SolicitudGastoPagoRectificarView, SolicitudGastoPagoView
 from gastos.views_presentacion import SolicitudGastoCreateView
@@ -43,5 +46,6 @@ __all__ = [
     "SolicitudGastoPagoATPView",
     "SolicitudGastoPagoRectificarView",
     "SolicitudGastoPagoView",
+    "SolicitudGastoRecordatorioManualView",
     "contexto_catalogos",
 ]
