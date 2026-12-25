@@ -119,6 +119,7 @@ def test_migracion_0023_ida_y_vuelta_y_backfill_pagos_preexistentes() -> None:
     mig_nueva = [("gastos", "0023_plazos_rendicion_configurables")]
 
     executor = MigrationExecutor(connection)
+    finales = executor.loader.graph.leaf_nodes()
     executor.migrate(mig_previa)
     try:
         executor.loader.build_graph()
@@ -186,9 +187,9 @@ def test_migracion_0023_ida_y_vuelta_y_backfill_pagos_preexistentes() -> None:
             huella_idempotencia="b" * 64,
             version=1,
         )
+        MigrationExecutor(connection).migrate(mig_nueva)
     finally:
-        executor = MigrationExecutor(connection)
-        executor.migrate(mig_nueva)
+        MigrationExecutor(connection).migrate(finales)
 
     pago_ord_post = PagoExterno.objects.get(pk=pago_ord.pk)
     assert (

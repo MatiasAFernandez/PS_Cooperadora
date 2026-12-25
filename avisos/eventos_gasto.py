@@ -85,4 +85,3 @@ def recordatorios_manuales_gasto_visibles(actor: Actor | None) -> QuerySet:
         solicitud__solicitante_id=actor.subject_id,
         solicitud_id__in=visible_expenses(actor).values("pk"),
     )
-

@@ -2015,4 +2015,3 @@ class RecordatorioManualGasto(models.Model):
             motivo_o_detalle=detalle,
         )
 
-
