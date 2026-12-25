@@ -34,7 +34,7 @@
   {% include "gestion/tabs_reportes.html" with reporte_circuito="HISTORICO" %}
 
   <form class="card control-bar hist-control-bar" method="get" action="{{ request.path }}" aria-label="Filtros del reporte histórico">
-    <input type="hidden" name="moneda" value="{{ moneda_actual }}">
+    <input type="hidden" name="moneda" value="{{ moneda_solicitada }}">
     <div class="control-main hist-control-main">
       <div class="control-group hist-control-group">
         <div class="fld">
@@ -49,8 +49,8 @@
         <div class="fld">
           <span class="fld-lbl" id="lblHistMoneda">Valuación</span>
           <div class="period-pills hist-pills-2" role="group" aria-labelledby="lblHistMoneda">
-            <a href="{% url 'gestion:reporte_historico' %}{% querystring moneda='nominal' %}" class="pill"{% if moneda_actual == 'nominal' %} aria-current="page"{% endif %}>Pesos nominales</a>
-            <a href="{% url 'gestion:reporte_historico' %}{% querystring moneda='constante' %}" class="pill"{% if moneda_actual == 'constante' %} aria-current="page"{% endif %}>Pesos constantes (IPC)</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring moneda='constante' %}" class="pill"{% if moneda_solicitada == 'constante' %} aria-current="page"{% endif %}>Pesos constantes (IPC)</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring moneda='nominal' %}" class="pill"{% if moneda_solicitada == 'nominal' %} aria-current="page"{% endif %}>Pesos nominales</a>
           </div>
         </div>
 
@@ -121,6 +121,10 @@
         <span class="font-tabular">
           {% if reporte.moneda == 'constante' and reporte.base %}
             Base IPC: <b>{{ reporte.base|date:"F Y"|capfirst }}</b> ·
+          {% elif reporte.fallback_nominal %}
+            Valuación: <b>Nominal (IPC incompleto)</b> ·
+          {% else %}
+            Valuación: <b>Nominal</b> ·
           {% endif %}
           {{ reporte.cantidad_historico }} histórica{{ reporte.cantidad_historico|pluralize:"s" }} · {{ reporte.cantidad_sistema }} del sistema
         </span>
@@ -129,39 +133,37 @@
   </form>
 
   {% if reporte %}
-    {% if reporte.faltantes %}
-      {% if reporte.moneda == "constante" %}
-        <div class="hist-notice hist-notice--warning" role="status">
-          <div class="hist-notice-body">
-            <strong>IPC pendiente para ajustar los importes ({{ reporte.faltantes|length }} mes{{ reporte.faltantes|length|pluralize:"es" }})</strong>
-            <p>
-              Faltan índices de:
-              {% for mes in reporte.faltantes|slice:":12" %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if reporte.faltantes|length > 12 %} y {{ reporte.faltantes|length|add:"-12" }} más{% endif %}.
-              Los importes ajustados no se inventan ni se interpolan; los conteos y participaciones siguen disponibles.
-            </p>
-            {% if reporte.faltantes|length > 12 %}
-              <details class="ui-details hist-faltantes-details">
-                <summary>Ver todos los meses faltantes ({{ reporte.faltantes|length }})</summary>
-                <p class="font-tabular">{% for mes in reporte.faltantes %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
-              </details>
-            {% endif %}
-          </div>
-          {% if puede_gestionar_historicos %}
-            <a class="btn btn-secondary btn-row" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Cargar índices IPC</a>
-          {% endif %}
-        </div>
-      {% else %}
-        <div class="hist-notice hist-notice--subtle" role="status">
+    {% if reporte.fallback_nominal %}
+      <div class="hist-notice hist-notice--warning" role="status">
+        <div class="hist-notice-body">
+          <strong>IPC incompleto ({{ reporte.faltantes|length }} mes{{ reporte.faltantes|length|pluralize:"es" }}): todo el cálculo se muestra en pesos nominales</strong>
           <p>
-            <strong>IPC pendiente ({{ reporte.faltantes|length }} mes{{ reporte.faltantes|length|pluralize:"es" }}):</strong>
-            {% for mes in reporte.faltantes|slice:":6" %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if reporte.faltantes|length > 6 %} y {{ reporte.faltantes|length|add:"-6" }} más{% endif %}.
-            Completá esos meses para ver el reporte en pesos constantes.
+            Faltan índices de:
+            {% for mes in reporte.faltantes|slice:":12" %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if reporte.faltantes|length > 12 %} y {{ reporte.faltantes|length|add:"-12" }} más{% endif %}.
+            Para no mezclar valuaciones ni interpolar índices, todos los importes, gráficos y participaciones se calculan en pesos nominales.
           </p>
-          {% if puede_gestionar_historicos %}
-            <a class="link-inline" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Gestionar índices del IPC</a>
+          {% if reporte.faltantes|length > 12 %}
+            <details class="ui-details hist-faltantes-details">
+              <summary>Ver todos los meses faltantes ({{ reporte.faltantes|length }})</summary>
+              <p class="font-tabular">{% for mes in reporte.faltantes %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+            </details>
           {% endif %}
         </div>
-      {% endif %}
+        {% if puede_gestionar_historicos %}
+          <a class="btn btn-secondary btn-row" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Cargar índices IPC</a>
+        {% endif %}
+      </div>
+    {% elif reporte.faltantes %}
+      <div class="hist-notice hist-notice--subtle" role="status">
+        <p>
+          <strong>IPC pendiente ({{ reporte.faltantes|length }} mes{{ reporte.faltantes|length|pluralize:"es" }}):</strong>
+          {% for mes in reporte.faltantes|slice:":6" %}{{ mes|date:"m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if reporte.faltantes|length > 6 %} y {{ reporte.faltantes|length|add:"-6" }} más{% endif %}.
+          Completá esos meses para ver el reporte en pesos constantes.
+        </p>
+        {% if puede_gestionar_historicos %}
+          <a class="link-inline" href="{% url 'gestion:configuracion_historicos' %}?vista=ipc">Gestionar índices del IPC</a>
+        {% endif %}
+      </div>
     {% endif %}
 
     {% if reporte.cantidad %}
@@ -170,11 +172,9 @@
           <div class="kpi-lbl">
             <span>Total solicitado</span>
             {% if reporte.moneda == "constante" %}
-              {% if reporte.total is not None %}
-                <span class="status-pill status-info">Constante · {{ reporte.base|date:"m/Y" }}</span>
-              {% else %}
-                <span class="status-pill status-warning">IPC pendiente</span>
-              {% endif %}
+              <span class="status-pill status-info">Constante · {{ reporte.base|date:"m/Y" }}</span>
+            {% elif reporte.fallback_nominal %}
+              <span class="status-pill status-warning">Nominal (IPC incompleto)</span>
             {% else %}
               <span class="status-pill status-neutral">Nominal</span>
             {% endif %}
@@ -203,6 +203,13 @@
         <article class="card kpi">
           <div class="kpi-lbl">
             <span>Promedio mensual</span>
+            {% if reporte.moneda == "constante" %}
+              <span class="status-pill status-info">Constante · {{ reporte.base|date:"m/Y" }}</span>
+            {% elif reporte.fallback_nominal %}
+              <span class="status-pill status-warning">Nominal (IPC incompleto)</span>
+            {% else %}
+              <span class="status-pill status-neutral">Nominal</span>
+            {% endif %}
           </div>
           <div class="kpi-num font-tabular rep-money">{{ reporte.promedio|ars }}</div>
           <div class="kpi-sub">
@@ -211,8 +218,8 @@
           <div class="kpi-sub">
             {% if reporte.moneda == "constante" and reporte.base %}
               <span>A precios constantes de {{ reporte.base|date:"F Y" }}</span>
-            {% elif reporte.moneda == "constante" %}
-              <span>Requiere serie IPC completa</span>
+            {% elif reporte.fallback_nominal %}
+              <span>Pesos nominales por falta de índices IPC</span>
             {% else %}
               <span>Importes históricos sin ajustar</span>
             {% endif %}
@@ -249,10 +256,10 @@
             <div>
               <h2 id="historico-anual">Evolución anual</h2>
               <p class="chart-q">
-                {% if reporte.total is None %}
-                  Volumen anual por cantidad de solicitudes (inmune a inflación).
-                {% elif reporte.moneda == "constante" %}
-                  Importes solicitados ajustados a pesos de {{ reporte.base|date:"F Y" }}.
+                {% if reporte.moneda == "constante" %}
+                  Importes solicitados ajustados a pesos de {{ reporte.base|date:"F Y" }} (Constante · {{ reporte.base|date:"m/Y" }}).
+                {% elif reporte.fallback_nominal %}
+                  Importes solicitados en pesos nominales (IPC incompleto para el período filtrado).
                 {% else %}
                   Importes solicitados nominales por año. Activá «Pesos constantes (IPC)» para comparar años en poder de compra homogéneo.
                 {% endif %}
@@ -306,10 +313,12 @@
             <div>
               <h2 id="historico-centros">Distribución por centro de costo</h2>
               <p class="chart-q">
-                {% if reporte.disponible %}
-                  Top {{ reporte.centros_top|length }} centros por importe (% del gasto del período).
+                {% if reporte.moneda == "constante" %}
+                  Top {{ reporte.centros_top|length }} centros por importe en pesos constantes ({{ reporte.base|date:"m/Y" }}, % del gasto del período).
+                {% elif reporte.fallback_nominal %}
+                  Top {{ reporte.centros_top|length }} centros por importe en pesos nominales (IPC incompleto, % del gasto del período).
                 {% else %}
-                  Top {{ reporte.centros_top|length }} centros por cantidad de solicitudes (% inmune a inflación).
+                  Top {{ reporte.centros_top|length }} centros por importe nominal (% del gasto del período).
                 {% endif %}
               </p>
             </div>
@@ -350,7 +359,15 @@
           <div class="chart-head">
             <div>
               <h2 id="historico-mensual">Estacionalidad por mes del año</h2>
-              <p class="chart-q">Acumulado histórico por mes calendario (Ene–Dic) para identificar picos de demanda en el año.</p>
+              <p class="chart-q">
+                {% if reporte.moneda == "constante" %}
+                  Acumulado por mes calendario (Ene–Dic) a pesos constantes de {{ reporte.base|date:"F Y" }}.
+                {% elif reporte.fallback_nominal %}
+                  Acumulado por mes calendario (Ene–Dic) en pesos nominales por IPC incompleto.
+                {% else %}
+                  Acumulado histórico nominal por mes calendario (Ene–Dic) para identificar picos de demanda en el año.
+                {% endif %}
+              </p>
             </div>
           </div>
 
@@ -437,7 +454,7 @@
             <dt>Medida utilizada</dt>
             <dd>En el histórico se toma el importe de la planilla. En el sistema se excluyen las solicitudes rechazadas y se usa el gasto bruto pagado cuando ya existe pago (o el monto estimado mientras está en trámite/aceptada), con un conteo por solicitud. Los pagos, retenciones ATP y deuda documental del año se consultan en «Ejecución del ejercicio».</dd>
             <dt>Ajuste a pesos constantes (IPC)</dt>
-            <dd>Si el IPC cubre todos los meses del período filtrado, el reporte abre directamente en pesos constantes; cada importe se multiplica por el cociente entre el último índice cargado y el del mes del movimiento. Si falta algún mes, se informa sin interpolar ni inventar valores.</dd>
+            <dd>El reporte utiliza pesos constantes (IPC) por defecto cuando todos los meses del período filtrado tienen índice cargado; cada importe se multiplica por el cociente entre el último índice cargado y el del mes del movimiento. Si falta algún mes, todo el cálculo se muestra en pesos nominales con una advertencia visible para no mezclar valuaciones ni interpolar valores.</dd>
             <dt>Promedio mensual y referencia orientativa</dt>
             <dd>Se calculan sobre los meses calendario efectivos del período filtrado (no solo los meses con actividad) para evitar sobreestimar áreas esporádicas o meses de receso. Multiplica ese promedio mensual constante por 3, 6 y 12 meses: es un orden de magnitud a precios actuales, no una predicción de inflación ni un presupuesto aprobado.</dd>
           </dl>

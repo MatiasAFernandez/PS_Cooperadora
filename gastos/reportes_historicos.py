@@ -221,13 +221,19 @@ def contexto_reporte_historico(filtros, *, origen=None):
     ipc_completo = bool(periodos and base is not None and not faltantes)
 
     moneda_pedida = filtros.get("moneda") or ""
-    if moneda_pedida in {"nominal", "constante"}:
-        campo = moneda_pedida
+    moneda_solicitada = "nominal" if moneda_pedida == "nominal" else "constante"
+    if moneda_solicitada == "constante":
+        if ipc_completo:
+            campo = "constante"
+            fallback_nominal = False
+        else:
+            campo = "nominal"
+            fallback_nominal = bool(periodos)
     else:
-        # Si hay cobertura completa de IPC, abrir directo en pesos constantes para comparar años.
-        campo = "constante" if ipc_completo else "nominal"
+        campo = "nominal"
+        fallback_nominal = False
 
-    disponible = campo == "nominal" or ipc_completo
+    disponible = True
     totales = Totales()
     por_anio = defaultdict(Totales)
     por_periodo = defaultdict(Totales)
@@ -357,6 +363,8 @@ def contexto_reporte_historico(filtros, *, origen=None):
         "corte": corte,
         "fuente": fuente,
         "moneda": campo,
+        "moneda_solicitada": moneda_solicitada,
+        "fallback_nominal": fallback_nominal,
         "moneda_por_defecto_constante": not moneda_pedida and campo == "constante",
         "disponible": disponible,
         "total": total,

@@ -151,9 +151,9 @@ class FiltrosHistoricosForm(forms.Form):
     )
     moneda = forms.ChoiceField(
         label="Moneda",
-        initial="nominal",
+        initial="constante",
         required=False,
-        choices=[("nominal", "Pesos nominales"), ("constante", "Pesos constantes (IPC)")],
+        choices=[("constante", "Pesos constantes (IPC)"), ("nominal", "Pesos nominales")],
     )
     centro = forms.ModelChoiceField(
         label="Centro de costo",
