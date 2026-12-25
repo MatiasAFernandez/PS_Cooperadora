@@ -294,7 +294,14 @@ def test_reporte_corte_local_combinado_ipc_y_filtros():
     assert nominal["centros"][0]["participacion"] == Decimal("66.7")
     incompleto = contexto_reporte_historico({"excluir": [2020], "moneda": "constante"})
     assert incompleto["cantidad"] == nominal["cantidad"]
-    assert incompleto["total"] is None
+    assert incompleto["moneda"] == "nominal"
+    assert incompleto["moneda_solicitada"] == "constante"
+    assert incompleto["fallback_nominal"] is True
+    assert incompleto["disponible"] is True
+    assert incompleto["total"] == nominal["total"]
+    assert incompleto["promedio"] == nominal["promedio"]
+    assert incompleto["referencias"] == []
+    assert incompleto["centros"] == nominal["centros"]
 
     for mes, nivel in ((1, 50), (2, 100), (3, 200)):
         IndiceIPCMensual.objects.create(anio=2024, mes=mes, indice_nivel=nivel)
@@ -713,10 +720,17 @@ def test_reglas_presupuestarias_calendario_default_ipc_ranking_y_serie_viva(ento
     )
     assert rep_nom["moneda"] == "nominal"
 
-    # Cuando falta IPC en modo constante, el ranking cae a orden por cantidad (Biblioteca primero)
+    # Cuando falta IPC en modo constante, hace fallback total a nominales sin mezclar valuaciones
     rep_sin_ipc = contexto_reporte_historico({"moneda": "constante"})
-    assert rep_sin_ipc["total"] is None
-    assert rep_sin_ipc["centros"][0]["etiqueta"] == "Biblioteca"
+    assert rep_sin_ipc["moneda"] == "nominal"
+    assert rep_sin_ipc["moneda_solicitada"] == "constante"
+    assert rep_sin_ipc["fallback_nominal"] is True
+    assert rep_sin_ipc["disponible"] is True
+    assert rep_sin_ipc["total"] == rep_global["total"]
+    assert rep_sin_ipc["promedio"] == rep_global["promedio"]
+    assert rep_sin_ipc["referencias"] == []
+    assert rep_sin_ipc["centros"][0]["etiqueta"] == "Lab Física"
+    assert rep_sin_ipc["centros"][0]["monto"] == rep_global["centros"][0]["monto"]
 
     # Períodos rápidos dinámicos respecto al último año disponible (2025 -> desde 2021 y 2023)
     cliente = Client()

@@ -93,10 +93,15 @@ class ReporteHistoricoView(HistoricosView):
         )
         if reporte is not None:
             moneda_actual = reporte["moneda"]
+            moneda_solicitada = reporte["moneda_solicitada"]
+            fallback_nominal = reporte["fallback_nominal"]
+            moneda_por_defecto_constante = reporte["moneda_por_defecto_constante"]
         else:
-            moneda_actual = request.GET.get("moneda") or "nominal"
-            if moneda_actual not in {"nominal", "constante"}:
-                moneda_actual = "nominal"
+            moneda_pedida = request.GET.get("moneda") or ""
+            moneda_solicitada = "nominal" if moneda_pedida == "nominal" else "constante"
+            moneda_actual = moneda_solicitada
+            fallback_nominal = False
+            moneda_por_defecto_constante = not moneda_pedida
         return render(
             request,
             "gestion/reporte_historico.html",
@@ -104,7 +109,11 @@ class ReporteHistoricoView(HistoricosView):
                 "actor": self.actor,
                 "form": form,
                 "reporte": reporte,
+                "moneda": moneda_actual,
                 "moneda_actual": moneda_actual,
+                "moneda_solicitada": moneda_solicitada,
+                "fallback_nominal": fallback_nominal,
+                "moneda_por_defecto_constante": moneda_por_defecto_constante,
                 "periodo_rapido": periodo_rapido,
                 "desde_3_anios": desde_3_anios,
                 "desde_5_anios": desde_5_anios,
