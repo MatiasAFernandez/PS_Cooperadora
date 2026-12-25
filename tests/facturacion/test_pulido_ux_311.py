@@ -136,12 +136,13 @@ def test_matriz_accion_bandeja_xubio_emision_y_lote_pendiente(escenario, datos, 
     assert "Emitir en Xubio" in html_lista
     assert f'href="{url_emitir}"' in html_lista
 
-    # 4) Con ítem ERROR_EMISION (no PENDIENTE) sigue ofreciendo Emitir en Xubio
+    # 4) Con ítem ERROR_EMISION en lote API -> ofrece Reintentar emisión en Xubio
     item = _crear_lote_con_item(
         escenario, solicitud, estado=EstadoItemLoteXubio.ERROR_EMISION, modo=ModoLoteXubio.API
     )
     acciones_err = acciones_inmediatas(op, solicitud)
-    assert acciones_err[0].etiqueta_fila == "Emitir en Xubio"
+    assert acciones_err[0].texto == "Reintentar emisión en Xubio"
+    assert acciones_err[0].etiqueta_fila == "Reintentar en Xubio"
     assert acciones_err[0].url == url_emitir
 
     # 5) Con ítem PENDIENTE en lote -> mantiene Vincular desde Xubio

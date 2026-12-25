@@ -782,16 +782,25 @@ def _contexto_detalle(
         if not items_lote_abiertos:
             puede_emitir_xubio = True
             solicitud.tiene_envio_lote_pendiente = False
+            solicitud.tiene_error_emision_api = False
+            solicitud.tiene_error_emision_no_api = False
         else:
             tiene_pendiente_lote = any(
                 it.estado == EstadoItemLoteXubio.PENDIENTE for it in items_lote_abiertos
             )
-            solicitud.tiene_envio_lote_pendiente = tiene_pendiente_lote
             tiene_error_api = any(
                 it.estado == EstadoItemLoteXubio.ERROR_EMISION
                 and it.lote.modo == ModoLoteXubio.API
                 for it in items_lote_abiertos
             )
+            tiene_error_no_api = any(
+                it.estado == EstadoItemLoteXubio.ERROR_EMISION
+                and it.lote.modo != ModoLoteXubio.API
+                for it in items_lote_abiertos
+            )
+            solicitud.tiene_envio_lote_pendiente = tiene_pendiente_lote
+            solicitud.tiene_error_emision_api = tiene_error_api
+            solicitud.tiene_error_emision_no_api = tiene_error_no_api
             puede_reintentar_emision_xubio = not tiene_pendiente_lote and tiene_error_api
     bandeja_actual = _sanitizar_bandeja(bandeja)
     bandeja_query = _query_bandeja(bandeja_actual)
