@@ -33,6 +33,7 @@
     {% endif %}
   </header>
 
+  {% include "comunes/_tabs_usuarios.html" with subseccion_usuarios="permisos" %}
   {% include "comunes/mensajes_flash.html" %}
 
   <form method="get" action="{% url 'gestion:permisos' %}" class="permisos-toolbar" role="search" aria-label="Filtrar solicitantes" data-live-filter data-live-target="#permisos-resultados">

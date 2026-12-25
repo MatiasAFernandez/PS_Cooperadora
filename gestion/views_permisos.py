@@ -324,8 +324,13 @@ class PermisosSolicitanteView(FacturacionView):
         )
         pagina = Paginator(historial, 10).get_page(request.GET.get("historial_page"))
 
-        url_ficha_usuario = reverse("cuentas:usuario_detalle", args=[cuenta.cuenta_local.pk])
-        volver_usuario = request.GET.get("volver") == "usuario"
+        puede_ver_ficha = has_capability(self.actor, "identidad.administrar_cuentas")
+        url_ficha_usuario = (
+            reverse("cuentas:usuario_detalle", args=[cuenta.cuenta_local.pk])
+            if puede_ver_ficha
+            else ""
+        )
+        volver_usuario = puede_ver_ficha and request.GET.get("volver") == "usuario"
         if volver_usuario:
             listado = url_ficha_usuario
             texto_volver = "Volver a la ficha del usuario"

@@ -1,0 +1,11 @@
+{% if actor and "identidad.administrar_cuentas" in actor.capabilities %}
+<nav class="ui-tabs-underline" aria-label="Secciones de usuarios">
+    {% if "identidad.administrar_cuentas" in actor.capabilities %}
+    <a href="{% url 'cuentas:usuarios' %}"{% if subseccion_usuarios == "usuarios" %} aria-current="page"{% endif %}>Usuarios</a>
+    <a href="{% url 'cuentas:altas' %}"{% if subseccion_usuarios == "altas" %} aria-current="page"{% endif %}>Solicitudes de cuenta</a>
+    {% endif %}
+    {% if "identidad.administrar_cuentas" in actor.capabilities or "gestion.configurar" in actor.capabilities %}
+    <a href="{% url 'gestion:permisos' %}"{% if subseccion_usuarios == "permisos" %} aria-current="page"{% endif %}>Permisos</a>
+    {% endif %}
+</nav>
+{% endif %}
