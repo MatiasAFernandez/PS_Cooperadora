@@ -1,0 +1,69 @@
+{% load formato_ars l10n %}
+<section class="card table-card rep-modalidades" id="comparativa-modalidad" aria-labelledby="rep-modalidades-titulo" tabindex="-1">
+  <div class="table-head">
+    <div>
+      <h2 id="rep-modalidades-titulo">Comparativa por modalidad</h2>
+      <p id="rep-modalidades-base">
+        Participación en el gasto bruto pagado del período.
+        {% if modalidad == "COMPRA_DIRECTA" %}Solo se incluyen compras directas.{% elif modalidad == "REINTEGRO" %}Solo se incluyen reintegros.{% endif %}
+      </p>
+    </div>
+    <div class="hbar-track rep-modalidades-barra" aria-hidden="true">
+      {% for item in reporte.modalidades %}
+        <span class="rep-modalidades-serie{% if item.codigo == 'REINTEGRO' %} rep-modalidades-reintegro{% endif %}"
+              style="width: {{ item.porcentaje_gasto|unlocalize }}%"></span>
+      {% endfor %}
+    </div>
+  </div>
+  <table class="dense mob-cards font-tabular" aria-labelledby="rep-modalidades-titulo" aria-describedby="rep-modalidades-base">
+    <thead>
+      <tr>
+        <th scope="col">Modalidad</th>
+        <th scope="col" class="num">Participación</th>
+        <th scope="col" class="num">Solicitudes</th>
+        <th scope="col" class="num">Comprometido</th>
+        <th scope="col" class="num">Bruto pagado</th>
+        <th scope="col" class="num">Retención ATP</th>
+        <th scope="col" class="num">Neto transferido</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in reporte.modalidades %}
+        <tr>
+          <th scope="row">
+            <span class="rep-modalidades-nombre">
+              <span class="swatch rep-modalidades-serie{% if item.codigo == 'REINTEGRO' %} rep-modalidades-reintegro{% endif %}" aria-hidden="true"></span>
+              {{ item.nombre }}
+            </span>
+            <a class="btn btn-ghost btn-row rep-modalidades-filtro"
+               href="?anio={{ reporte.anio|unlocalize }}&amp;corte={{ reporte.corte }}{% if modalidad != item.codigo %}&amp;modalidad={{ item.codigo }}{% endif %}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#comparativa-modalidad"
+               aria-label="{% if modalidad == item.codigo %}Quitar filtro de{% else %}Filtrar por{% endif %} {{ item.nombre }}">
+              {% if modalidad == item.codigo %}Quitar filtro{% else %}Filtrar{% endif %}
+            </a>
+          </th>
+          <td data-label="Participación" class="num">{{ item.porcentaje_gasto|floatformat:2 }} %</td>
+          <td data-label="Solicitudes" class="num">
+            <div class="cc-cell-val">
+              {{ item.monto_solicitado|ars }}
+              <div class="cc-cell-sub">{{ item.cantidad_solicitudes }} solicitud{{ item.cantidad_solicitudes|pluralize:"es" }}</div>
+            </div>
+          </td>
+          <td data-label="Comprometido" class="num">
+            <div class="cc-cell-val">
+              {{ item.monto_comprometido|ars }}
+              <div class="cc-cell-sub">{{ item.cantidad_comprometida }} aceptada{{ item.cantidad_comprometida|pluralize }}</div>
+            </div>
+          </td>
+          <td data-label="Bruto pagado" class="num rep-col-bruto">
+            <div class="cc-cell-val">
+              {{ item.monto_erogado_bruto|ars }}
+              <div class="cc-cell-sub">{{ item.cantidad_pagos }} pago{{ item.cantidad_pagos|pluralize }}</div>
+            </div>
+          </td>
+          <td data-label="Retención ATP" class="num">{{ item.monto_retencion_atp|ars }}</td>
+          <td data-label="Neto transferido" class="num">{{ item.monto_neto_transferido|ars }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>

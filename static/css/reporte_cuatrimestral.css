@@ -708,6 +708,48 @@ html:not(.js) .rep-wrap .rep-print-btn {
   transition: width var(--transition-normal);
 }
 
+/* Comparativa por modalidad de gasto */
+.rep-wrap .rep-modalidades {
+  scroll-margin-top: 72px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-wrap .rep-modalidades-barra {
+  flex-basis: 100%;
+}
+
+.rep-wrap .rep-modalidades-serie {
+  background: var(--brand-navy);
+}
+
+.rep-wrap .rep-modalidades-reintegro {
+  background: var(--chart-bar-secondary);
+}
+
+.rep-wrap .rep-modalidades-nombre {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--font-semibold);
+}
+
+.rep-wrap .rep-modalidades-filtro {
+  min-height: var(--ctrl-h-sm);
+  color: var(--brand-link);
+}
+
+.rep-wrap .rep-modalidades-filtro:focus-visible {
+  outline: 2px solid var(--brand-ring);
+  outline-offset: 2px;
+}
+
+.rep-wrap .rep-modalidades table.dense tr th,
+.rep-wrap .rep-modalidades table.dense tr td {
+  padding: 8px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Tabla de desglose */
 .rep-wrap #desglose-centros {
   scroll-margin-top: 72px;
@@ -918,6 +960,15 @@ html:not(.js) .rep-wrap .rep-print-btn {
     min-height: 44px;
   }
 
+  .rep-wrap .rep-modalidades table.dense tbody th {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 6px;
+    margin-bottom: 4px;
+  }
+
   .rep-wrap table.dense.mob-cards thead {
     display: none;
   }
@@ -987,6 +1038,22 @@ html:not(.js) .rep-wrap .rep-print-btn {
 
   .rep-wrap table.dense.mob-cards tfoot td:empty {
     display: none;
+  }
+}
+
+@media screen and (max-width: 959px) {
+  /* Conservar los encabezados para lectores de pantalla en la vista de tarjetas. */
+  .rep-wrap .rep-modalidades table.dense.mob-cards thead {
+    display: table-header-group;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .rep-wrap .rep-modalidades table.dense.mob-cards tbody td::before {
+    content: attr(data-label) / "";
   }
 }
 
@@ -1192,10 +1259,36 @@ html:not(.js) .rep-wrap .rep-print-btn {
   .rep-wrap .gestion-tabs,
   .rep-wrap .rep-chart-foot .btn,
   .rep-wrap .kpi-detalle-enlace,
+  .rep-wrap .rep-modalidades-filtro,
   .rep-wrap .table-head .btn,
   .rep-wrap .rep-filter-actions,
   .rep-wrap .rep-filter-toolbar {
     display: none;
+  }
+
+  .rep-wrap .rep-modalidades:focus {
+    outline: none;
+  }
+
+  /* El ancho imprimible de A4 también activa las tarjetas móviles. */
+  .rep-wrap .rep-modalidades table.dense.mob-cards thead {
+    display: table-header-group;
+  }
+
+  .rep-wrap .rep-modalidades table.dense.mob-cards tbody tr {
+    display: table-row;
+  }
+
+  .rep-wrap .rep-modalidades table.dense.mob-cards tr :is(th, td) {
+    display: table-cell;
+    padding: 6px 4px;
+    font-size: 8pt;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .rep-wrap .rep-modalidades table.dense.mob-cards tbody td::before {
+    content: none;
   }
 
   .rep-wrap .card {

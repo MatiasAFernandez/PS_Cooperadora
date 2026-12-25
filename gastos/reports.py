@@ -1,6 +1,7 @@
 """Servicio y DTOs de agregación del Reporte Directivo Cuatrimestral (GAST-R08)."""
 
-from dataclasses import dataclass, replace
+from collections import defaultdict
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -89,6 +90,25 @@ class MetricasCentroCostoDTO:
 
 
 @dataclass(frozen=True)
+class MetricasModalidadGastoDTO:
+    """Actividad y participación de una modalidad en el bruto del período."""
+
+    codigo: str
+    nombre: str
+    cantidad_solicitudes: int
+    monto_solicitado: Decimal
+    cantidad_comprometida: int
+    monto_comprometido: Decimal
+    cantidad_pagos: int
+    monto_erogado_bruto: Decimal
+    monto_retencion_atp: Decimal
+    monto_neto_transferido: Decimal
+    porcentaje_gasto: Decimal
+    porcentaje_bruto_grafico: Decimal
+    porcentaje_atp_grafico: Decimal
+
+
+@dataclass(frozen=True)
 class TotalesReporteDTO:
     """Métricas globales agregadas para el corte y la modalidad indicados."""
 
@@ -116,6 +136,31 @@ class ReporteCuatrimestralDTO:
     corte: str = CORTE_ANIO
     modalidad: str = ""
     periodo_label: str = ""
+    modalidades: tuple[MetricasModalidadGastoDTO, ...] = ()
+
+
+@dataclass
+class _AcumuladoGasto:
+    """Suma las filas agrupadas por centro y flujo en cada uno de los dos desgloses."""
+
+    cantidad_solicitudes: int = 0
+    monto_solicitado: Decimal = CERO
+    cantidad_comprometida: int = 0
+    monto_comprometido: Decimal = CERO
+    cantidad_pagos: int = 0
+    monto_erogado_bruto: Decimal = CERO
+    monto_retencion_atp: Decimal = CERO
+    monto_neto_transferido: Decimal = CERO
+
+    def metricas(self, porcentaje_gasto: Decimal, max_bruto: Decimal) -> dict[str, Any]:
+        return {
+            **asdict(self),
+            "porcentaje_gasto": porcentaje_gasto,
+            "porcentaje_bruto_grafico": _porcentaje_grafico(self.monto_erogado_bruto, max_bruto),
+            "porcentaje_atp_grafico": _porcentaje_grafico(
+                self.monto_retencion_atp, self.monto_erogado_bruto
+            ),
+        }
 
 
 def obtener_anios_disponibles_gastos() -> tuple[int, ...]:
@@ -338,8 +383,8 @@ def obtener_reporte_cuatrimestral_gastos(
     """Calcula las métricas del corte, modalidad y centro indicados.
 
     ``reporte.cuatrimestres`` conserva la serie anual (C1–C3) del año elegido
-    y aplica los filtros de modalidad y centro. Los totales y el desglose por
-    centro también aplican el corte. Sin parámetros se conserva el reporte anual.
+    y aplica los filtros de modalidad y centro. Los totales y los desgloses
+    por centro y modalidad también aplican el corte. Sin parámetros el reporte es anual.
     """
     if isinstance(anio, str):
         try:
@@ -384,97 +429,79 @@ def obtener_reporte_cuatrimestral_gastos(
     solicitudes_agg = _agregar_solicitudes(solicitudes_periodo)
     pagos_agg = _agregar_pagos(pagos_periodo)
 
-    solicitudes_por_centro = {
-        fila["centro_costo"]: fila
-        for fila in solicitudes_periodo.values("centro_costo").annotate(
-            cantidad=Count("id"),
-            monto=Coalesce(Sum("monto_estimado"), CERO),
-            cantidad_comprometida=Count(
-                "id",
-                filter=_condicion_compromiso(),
-            ),
-            monto_comprometido=Coalesce(
-                Sum("monto_estimado", filter=_condicion_compromiso()),
-                CERO,
-            ),
-        )
-    }
-    pagos_por_centro = {
-        fila["solicitud__centro_costo"]: fila
-        for fila in pagos_periodo.values("solicitud__centro_costo").annotate(
-            cantidad=Count("id"),
-            bruto=Coalesce(Sum("monto_bruto"), CERO),
-            atp=Coalesce(Sum("monto_retencion_atp"), CERO),
-            neto=Coalesce(Sum("importe"), CERO),
-        )
-    }
+    por_centro: defaultdict[int | None, _AcumuladoGasto] = defaultdict(_AcumuladoGasto)
+    por_modalidad: defaultdict[str, _AcumuladoGasto] = defaultdict(_AcumuladoGasto)
+    for fila in solicitudes_periodo.values("centro_costo", "tipo_flujo").annotate(
+        cantidad=Count("id"),
+        monto=Coalesce(Sum("monto_estimado"), CERO),
+        cantidad_comprometida=Count("id", filter=_condicion_compromiso()),
+        monto_comprometido=Coalesce(Sum("monto_estimado", filter=_condicion_compromiso()), CERO),
+    ):
+        for grupo in (por_centro[fila["centro_costo"]], por_modalidad[fila["tipo_flujo"]]):
+            grupo.cantidad_solicitudes += fila["cantidad"]
+            grupo.monto_solicitado += fila["monto"]
+            grupo.cantidad_comprometida += fila["cantidad_comprometida"]
+            grupo.monto_comprometido += fila["monto_comprometido"]
 
+    for fila in pagos_periodo.values("solicitud__centro_costo", "solicitud__tipo_flujo").annotate(
+        cantidad=Count("id"),
+        bruto=Coalesce(Sum("monto_bruto"), CERO),
+        atp=Coalesce(Sum("monto_retencion_atp"), CERO),
+        neto=Coalesce(Sum("importe"), CERO),
+    ):
+        for grupo in (
+            por_centro[fila["solicitud__centro_costo"]],
+            por_modalidad[fila["solicitud__tipo_flujo"]],
+        ):
+            grupo.cantidad_pagos += fila["cantidad"]
+            grupo.monto_erogado_bruto += fila["bruto"]
+            grupo.monto_retencion_atp += fila["atp"]
+            grupo.monto_neto_transferido += fila["neto"]
+
+    total_bruto = pagos_agg["bruto"]
+    max_bruto_centro = max((g.monto_erogado_bruto for g in por_centro.values()), default=CERO)
     centros_existentes = CentroCosto.objects.order_by(Lower("nombre"), "pk")
     if centro_costo_id is not None:
         centros_existentes = centros_existentes.filter(pk=centro_costo_id)
-    fuentes_centro = [
-        (
-            centro,
-            solicitudes_por_centro.get(centro.pk, {}),
-            pagos_por_centro.get(centro.pk, {}),
-        )
-        for centro in centros_existentes
-    ]
+    centros: list[CentroCosto | None] = list(centros_existentes)
     if centro_costo_id is None:
-        fuentes_centro.append(
-            (
-                None,
-                solicitudes_por_centro.get(None, {}),
-                pagos_por_centro.get(None, {}),
-            )
-        )
+        centros.append(None)
 
     centros_costo_dto: list[MetricasCentroCostoDTO] = []
-    for centro, sol_data, pago_data in fuentes_centro:
+    for centro in centros:
+        centro_id = centro.pk if centro else None
+        grupo = por_centro[centro_id]
         centros_costo_dto.append(
             MetricasCentroCostoDTO(
-                centro_costo_id=centro.pk if centro else None,
+                centro_costo_id=centro_id,
                 codigo=centro.codigo if centro else "-",
-                nombre=(
-                    centro.nombre
-                    if centro
-                    else "Sin centro de costo asignado / Histórico"
-                ),
+                nombre=centro.nombre if centro else "Sin centro de costo asignado / Histórico",
                 activo=centro.activo if centro else True,
-                cantidad_solicitudes=sol_data.get("cantidad", 0),
-                monto_solicitado=sol_data.get("monto", CERO),
-                cantidad_pagos=pago_data.get("cantidad", 0),
-                monto_erogado_bruto=pago_data.get("bruto", CERO),
-                monto_retencion_atp=pago_data.get("atp", CERO),
-                monto_neto_transferido=pago_data.get("neto", CERO),
-                cantidad_comprometida=sol_data.get("cantidad_comprometida", 0),
-                monto_comprometido=sol_data.get("monto_comprometido", CERO),
+                **grupo.metricas(
+                    _porcentaje_participacion(grupo.monto_erogado_bruto, total_bruto),
+                    max_bruto_centro,
+                ),
             )
         )
 
-    total_bruto = pagos_agg["bruto"]
-    max_bruto_centro = max(
-        (dto.monto_erogado_bruto for dto in centros_costo_dto),
-        default=CERO,
+    compra = por_modalidad[MODALIDAD_COMPRA_DIRECTA]
+    reintegro = por_modalidad[MODALIDAD_REINTEGRO]
+    max_bruto_modalidad = max(compra.monto_erogado_bruto, reintegro.monto_erogado_bruto)
+    porcentaje_compra = _porcentaje_participacion(compra.monto_erogado_bruto, total_bruto)
+    # El complemento evita sumar 100,01 % cuando ambas partes redondean hacia arriba.
+    porcentaje_reintegro = CIEN - porcentaje_compra if total_bruto > CERO else CERO
+    modalidades = (
+        MetricasModalidadGastoDTO(
+            codigo=MODALIDAD_COMPRA_DIRECTA,
+            nombre="Compra directa",
+            **compra.metricas(porcentaje_compra, max_bruto_modalidad),
+        ),
+        MetricasModalidadGastoDTO(
+            codigo=MODALIDAD_REINTEGRO,
+            nombre="Reintegro",
+            **reintegro.metricas(porcentaje_reintegro, max_bruto_modalidad),
+        ),
     )
-    centros_costo_dto = [
-        replace(
-            dto,
-            porcentaje_gasto=_porcentaje_participacion(
-                dto.monto_erogado_bruto,
-                total_bruto,
-            ),
-            porcentaje_bruto_grafico=_porcentaje_grafico(
-                dto.monto_erogado_bruto,
-                max_bruto_centro,
-            ),
-            porcentaje_atp_grafico=_porcentaje_grafico(
-                dto.monto_retencion_atp,
-                dto.monto_erogado_bruto,
-            ),
-        )
-        for dto in centros_costo_dto
-    ]
 
     rangos_cuatrimestres = (
         (
@@ -592,6 +619,7 @@ def obtener_reporte_cuatrimestral_gastos(
         anios_disponibles=anios_disponibles,
         cuatrimestres=tuple(cuatrimestres_dto),
         centros_costo=tuple(centros_costo_dto),
+        modalidades=modalidades,
         totales=totales,
         corte=corte_normalizado,
         modalidad=modalidad_normalizada or "",
