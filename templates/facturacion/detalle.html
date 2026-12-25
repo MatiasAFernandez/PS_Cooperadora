@@ -328,7 +328,7 @@
                     {% endif %}
                 </dl>
 
-                {% if solicitud.documento_comprobante_inicial_id and puede_descargar %}
+                {% if mostrar_comprobante_inicial_en_datos and puede_descargar %}
                 <div class="fd-inline-actions">
                     {% url 'documentos:archivo' solicitud.documento_comprobante_inicial_id as url_doc_inicial %}
                     {% include "comunes/visor_documento_acciones.html" with url=url_doc_inicial formatos="pdf-imagen" titulo="Comprobante inicial declarado" ver_label="Ver comprobante inicial" descargar_label="Descargar documento de respaldo vigente" only %}

@@ -189,7 +189,7 @@ def test_envio_desde_detalle_con_pdf_real_destinatario_editado_nota_y_badge(
     assert f"Enviado por correo: {hoy_fmt}" in html_op
     assert "badge-success" in html_op
     assert "Envío por correo desde la plataforma" in html_op
-    assert "Informar otro envío o corregir los datos" in html_op
+    assert "Informar otro envío realizado fuera del sistema" in html_op
 
     # Titular ve el envío de plataforma y puede confirmar recepción
     cli_titular = _cliente(escenario.usuarios["a"])

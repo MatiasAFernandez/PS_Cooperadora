@@ -683,6 +683,21 @@ def _contexto_detalle(
         cobro.procedencia_mostrado = _PROCEDENCIAS_COBRO.get(
             cobro.procedencia, cobro.procedencia
         )
+    comprobante_inicial_en_cobros = False
+    if solicitud.documento_comprobante_inicial_id:
+        doc_inicial_id = solicitud.documento_comprobante_inicial_id
+        comprobante_inicial_en_cobros = any(
+            cobro.documento_id == doc_inicial_id
+            or (
+                cobro.respaldo_vinculado is not None
+                and cobro.respaldo_vinculado.pk == doc_inicial_id
+            )
+            for cobro in cobros
+        )
+    mostrar_comprobante_inicial_en_datos = (
+        bool(solicitud.documento_comprobante_inicial_id)
+        and not comprobante_inicial_en_cobros
+    )
     historial = [e.como_historial() for e in eventos] + [
         c.como_historial() for c in ComprobanteExterno.todos.filter(solicitud=solicitud)
     ]
@@ -766,6 +781,9 @@ def _contexto_detalle(
         )
         if not items_lote_abiertos:
             puede_emitir_xubio = True
+            solicitud.tiene_envio_lote_pendiente = False
+            solicitud.tiene_error_emision_api = False
+            solicitud.tiene_error_emision_no_api = False
         else:
             tiene_pendiente_lote = any(
                 it.estado == EstadoItemLoteXubio.PENDIENTE for it in items_lote_abiertos
@@ -775,6 +793,14 @@ def _contexto_detalle(
                 and it.lote.modo == ModoLoteXubio.API
                 for it in items_lote_abiertos
             )
+            tiene_error_no_api = any(
+                it.estado == EstadoItemLoteXubio.ERROR_EMISION
+                and it.lote.modo != ModoLoteXubio.API
+                for it in items_lote_abiertos
+            )
+            solicitud.tiene_envio_lote_pendiente = tiene_pendiente_lote
+            solicitud.tiene_error_emision_api = tiene_error_api
+            solicitud.tiene_error_emision_no_api = tiene_error_no_api
             puede_reintentar_emision_xubio = not tiene_pendiente_lote and tiene_error_api
     bandeja_actual = _sanitizar_bandeja(bandeja)
     bandeja_query = _query_bandeja(bandeja_actual)
@@ -859,6 +885,7 @@ def _contexto_detalle(
         and has_capability(actor, "documentos.consultar_metadatos"),
         "cobros": cobros,
         "totales_cobros": totales_cobros,
+        "mostrar_comprobante_inicial_en_datos": mostrar_comprobante_inicial_en_datos,
         "puede_operar_cobros": puede_operar_cobros,
         "puede_informar_cobro": any(
             has_capability(actor, c)

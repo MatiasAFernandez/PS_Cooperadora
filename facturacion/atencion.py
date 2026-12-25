@@ -14,11 +14,15 @@ from documentos.revision import ultima_revision, version_aceptada
 from documentos.services import documentos_visibles
 from identidad.services import has_capability
 
+from .integraciones.xubio_emision import emision_api_habilitada
 from .models import (
     ActualizacionRespaldo,
     CobroExterno,
     ComprobanteExterno,
+    EstadoItemLoteXubio,
     EventoFacturacion,
+    ItemLoteExportacionXubio,
+    ModoLoteXubio,
     RectificacionCobro,
     VerificacionCobro,
 )
@@ -229,7 +233,67 @@ def acciones_inmediatas(actor, solicitud, *, comprobantes=None, cobros=None, eve
             not factura
             and capacidad("facturacion.registrar_factura_externa")
         ):
-            if getattr(settings, "XUBIO_ENABLED", False):
+            emision_habilitada = emision_api_habilitada()
+            if emision_habilitada:
+                tiene_lote_pendiente = getattr(solicitud, "tiene_envio_lote_pendiente", None)
+                tiene_error_api = getattr(solicitud, "tiene_error_emision_api", None)
+                tiene_error_no_api = getattr(solicitud, "tiene_error_emision_no_api", None)
+                if (
+                    tiene_lote_pendiente is None
+                    or tiene_error_api is None
+                    or tiene_error_no_api is None
+                ):
+                    abiertos = list(
+                        ItemLoteExportacionXubio.objects.filter(
+                            solicitud_id=solicitud.pk,
+                            estado__in=(
+                                EstadoItemLoteXubio.PENDIENTE,
+                                EstadoItemLoteXubio.ERROR_EMISION,
+                            ),
+                        ).values_list("estado", "lote__modo")
+                    )
+                    tiene_lote_pendiente = any(
+                        est == EstadoItemLoteXubio.PENDIENTE for est, _ in abiertos
+                    )
+                    tiene_error_api = any(
+                        est == EstadoItemLoteXubio.ERROR_EMISION and modo == ModoLoteXubio.API
+                        for est, modo in abiertos
+                    )
+                    tiene_error_no_api = any(
+                        est == EstadoItemLoteXubio.ERROR_EMISION and modo != ModoLoteXubio.API
+                        for est, modo in abiertos
+                    )
+            else:
+                tiene_lote_pendiente = False
+                tiene_error_api = False
+                tiene_error_no_api = False
+
+            if (
+                emision_habilitada
+                and not tiene_lote_pendiente
+                and not tiene_error_api
+                and not tiene_error_no_api
+            ):
+                acciones.append(
+                    Accion(
+                        "Emitir factura en Xubio",
+                        reverse("facturacion:emitir_xubio", args=[solicitud.pk]),
+                        "Emití el comprobante en Xubio por API y vinculalo "
+                        "automáticamente con la solicitud.",
+                        etiqueta_fila="Emitir en Xubio",
+                    )
+                )
+            elif emision_habilitada and not tiene_lote_pendiente and tiene_error_api:
+                acciones.append(
+                    Accion(
+                        "Reintentar emisión en Xubio",
+                        reverse("facturacion:emitir_xubio", args=[solicitud.pk]),
+                        "Reintentá la emisión del comprobante en Xubio por API "
+                        "sin duplicarlo.",
+                        etiqueta_fila="Reintentar en Xubio",
+                    )
+                )
+            elif getattr(settings, "XUBIO_ENABLED", False):
                 acciones.append(
                     Accion(
                         "Vincular factura desde Xubio",
@@ -444,6 +508,19 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
         nuevo__sucesor__isnull=True,
         nuevo__revisiones__isnull=True,
     )
+    envios_lote_pendientes = ItemLoteExportacionXubio.objects.filter(
+        solicitud_id=OuterRef("pk"),
+        estado=EstadoItemLoteXubio.PENDIENTE,
+    )
+    errores_emision_api = ItemLoteExportacionXubio.objects.filter(
+        solicitud_id=OuterRef("pk"),
+        estado=EstadoItemLoteXubio.ERROR_EMISION,
+        lote__modo=ModoLoteXubio.API,
+    )
+    errores_emision_no_api = ItemLoteExportacionXubio.objects.filter(
+        solicitud_id=OuterRef("pk"),
+        estado=EstadoItemLoteXubio.ERROR_EMISION,
+    ).exclude(lote__modo=ModoLoteXubio.API)
     consulta = (
         visibles.exclude(estado="ANULADA")
         .filter(
@@ -451,7 +528,12 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
             | Exists(cobros_pendientes)
             | Exists(actualizaciones_cobro)
         )
-        .annotate(ultima_atencion=Greatest(*fechas))
+        .annotate(
+            ultima_atencion=Greatest(*fechas),
+            tiene_envio_lote_pendiente=Exists(envios_lote_pendientes),
+            tiene_error_emision_api=Exists(errores_emision_api),
+            tiene_error_emision_no_api=Exists(errores_emision_no_api),
+        )
         .prefetch_related(
             Prefetch(
                 "comprobantes",
