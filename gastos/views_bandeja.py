@@ -20,7 +20,7 @@ from django.views import View
 from gastos.auth import has_capability
 from gastos.catalogos_oficiales import palabras_clave_centro_costo
 from gastos.excepciones_deuda import puede_gestionar_excepciones_deuda
-from gastos.forms import FiltroEstadoGastoForm
+from gastos.forms import FiltroEstadoGastoForm, parse_pk_positivo_ascii
 from gastos.models import (
     CentroCosto,
     DecisionGasto,
@@ -470,12 +470,14 @@ class DeudaDocumentalGastosView(View):
             raise PermissionDenied("No tenés permiso para consultar rendiciones por titular.")
 
         titulares = obtener_deuda_documental_por_titular()
+        titular_abierto_id = parse_pk_positivo_ascii(request.GET.get("titular"))
         return render(
             request,
             "gastos/deuda_documental.html",
             {
                 "actor": actor,
                 "titulares": titulares,
+                "titular_abierto_id": titular_abierto_id,
                 "puede_gestionar_excepciones": puede_gestionar_excepciones_deuda(actor),
                 "total_pendientes": sum(len(titular.tramites) for titular in titulares),
                 "total_vencidas": sum(titular.total_vencidas for titular in titulares),

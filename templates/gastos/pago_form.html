@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static formato_ars %}
+{% load static formato_ars l10n %}
 
 {% block title %}Registrar pago externo — Solicitud #{{ solicitud.pk }} — Cooperadora UTN FRRe{% endblock %}
 
@@ -70,6 +70,26 @@
             </div>
         </details>
     </div>
+
+    {% if mora_solicitante_vencidas > 0 %}
+    <section id="rp-banner-mora-solicitante" class="rp-mora-banner" role="region" aria-labelledby="rp-mora-banner-titulo">
+        <div class="rp-mora-banner-head">
+            <div class="rp-mora-banner-copy">
+                <h2 id="rp-mora-banner-titulo" class="rp-mora-banner-title">Advertencia: mora documental del solicitante</h2>
+                <p>
+                    El solicitante registra <strong class="font-tabular">{{ mora_solicitante_vencidas }}</strong>
+                    rendici{{ mora_solicitante_vencidas|pluralize:"ón,ones" }} vencida{{ mora_solicitante_vencidas|pluralize }}
+                    en compras directas anteriores. Para registrar este pago igual, debés marcar la confirmación explícita antes de confirmar.
+                </p>
+            </div>
+            {% if puede_consultar_deuda_documental %}
+            <div class="rp-mora-banner-actions">
+                <a class="btn btn-secondary btn-row" href="{% url 'gastos:deuda_documental' %}?titular={{ solicitud.solicitante_id|unlocalize }}#titular-{{ solicitud.solicitante_id|unlocalize }}">Consultar rendiciones vencidas</a>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
 
     {% if falta_transferencia_reintegro %}
     <div id="rp-banner-transferencia-faltante" class="form-error-summary rp-error-summary" role="alert">
@@ -242,6 +262,23 @@
                         {% if falta_transferencia_reintegro %}
                             <div class="rp-error rp-submit-notice" id="rp-aviso-transferencia-faltante" role="status">
                                 El titular debe completar los datos de transferencia de este reintegro antes de registrar el pago.
+                            </div>
+                        {% endif %}
+                        {% if mora_solicitante_vencidas > 0 %}
+                            <div class="rp-confirm-mora{% if form.confirmar_con_mora.errors %} rp-confirm-mora--error{% endif %}">
+                                <label class="rp-confirm-mora-label" for="id_confirmar_con_mora">
+                                    <input
+                                        type="checkbox"
+                                        id="id_confirmar_con_mora"
+                                        name="confirmar_con_mora"
+                                        value="1"
+                                        {% if form.confirmar_con_mora.errors %}aria-invalid="true" aria-describedby="id_confirmar_con_mora_error"{% endif %}
+                                    >
+                                    <span>Confirmo registrar el pago igual aun con <strong class="font-tabular">{{ mora_solicitante_vencidas }}</strong> rendici{{ mora_solicitante_vencidas|pluralize:"ón,ones" }} vencida{{ mora_solicitante_vencidas|pluralize }} del solicitante.</span>
+                                </label>
+                                {% if form.confirmar_con_mora.errors %}
+                                    <div id="id_confirmar_con_mora_error" class="rp-error rp-field-error" role="alert">{{ form.confirmar_con_mora.errors|join:", " }}</div>
+                                {% endif %}
                             </div>
                         {% endif %}
                         <button type="submit" class="btn btn-primary"

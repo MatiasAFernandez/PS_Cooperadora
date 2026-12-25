@@ -682,6 +682,7 @@ class DecisionGastoForm(forms.Form):
             }
         ),
     )
+    confirmar_con_mora = forms.BooleanField(required=False)
 
 
 class ReversionDecisionGastoForm(forms.Form):

@@ -501,6 +501,7 @@ def test_compra_directa_admite_presupuesto_y_factura(
         referencia_externa="TRF-DIR-002",
         referencia_documental="uuid-factura-dir",
         comprobante_bancario=pdf_comprobante(),
+        confirmar_con_mora=True,
     )
     assert pago_fac.pk is not None
 

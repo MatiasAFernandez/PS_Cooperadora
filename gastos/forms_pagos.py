@@ -156,6 +156,10 @@ class PagoExternoForm(forms.Form):
         ),
         error_messages={"empty": "El archivo de la constancia ATP está vacío."},
     )
+    confirmar_con_mora = forms.BooleanField(
+        label="Confirmar registro de pago con mora documental del solicitante",
+        required=False,
+    )
 
     def __init__(
         self,

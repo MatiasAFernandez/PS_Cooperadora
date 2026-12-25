@@ -53,9 +53,11 @@ from gastos.deuda_documental import (
     DeudaDocumentalTitularDTO,
     ResumenDeudaDocumentalDTO,
     TramiteDeudaDocumentalDTO,
+    _etiqueta_rendiciones_vencidas,
     _formatear_motivo_bloqueo_gastos,
     _tramite_deuda_documental,
     _vencimiento_factura_definitiva,
+    contar_rendiciones_vencidas_solicitante,
     evaluar_mora_gastos_en_lote,
     obtener_deuda_documental_por_titular,
     vencimiento_para_pago,
@@ -140,6 +142,7 @@ __all__ = [
     "cambiar_plazos_rendicion_gastos",
     "can_decide_expense",
     "cerrar_solicitud_gasto",
+    "contar_rendiciones_vencidas_solicitante",
     "corregir_solicitud_gasto",
     "crear_solicitud_gasto",
     "decide_expense",
@@ -276,6 +279,7 @@ def decide_expense(
     action: Any,
     expected_version: Any,
     motivo: Any,
+    confirmar_con_mora: bool = False,
 ) -> SolicitudGasto:
     """Ejecuta la decisión de gasto de forma atómica bajo la secuencia definitiva:
 
@@ -283,7 +287,8 @@ def decide_expense(
     2. Comprobación de capacidad y prohibición de decisión propia (403).
     3. Validación de acción, versión y motivo dentro del servicio (400).
     4. Comprobación de versión, transición y, al revertir, ausencia de pago o cierre (409).
-    5. Escritura conjunta de estado, versión y evento; aviso sólo si no es reversión.
+    5. Al aceptar, exigencia de confirmación explícita si el solicitante registra mora (400).
+    6. Escritura conjunta de estado, versión y evento; aviso sólo si no es reversión.
     """
     if actor is None:
         raise ExpensePermissionDeniedError("Se requiere un actor autenticado.")
@@ -335,7 +340,21 @@ def decide_expense(
             "No se puede revertir una decisión con pago externo o cierre persistidos."
         )
 
-    # 6. Escritura conjunta atómica de estado, versión y evento
+    # 6. Confirmación explícita obligatoria al aceptar si el solicitante tiene mora vencida
+    if valid_action == "aceptar":
+        mora_vencidas = contar_rendiciones_vencidas_solicitante(
+            solicitud.solicitante_id,
+            excluir_solicitud_id=solicitud.pk,
+        )
+        if mora_vencidas >= 1 and not bool(confirmar_con_mora):
+            err = InvalidDecisionInputError(
+                f"El solicitante registra {_etiqueta_rendiciones_vencidas(mora_vencidas)}. "
+                "Debés marcar la confirmación explícita para aceptar la solicitud igual."
+            )
+            err.campo = "confirmar_con_mora"
+            raise err
+
+    # 7. Escritura conjunta atómica de estado, versión y evento
     nuevo_estado = destinos[valid_action]
     estado_anterior = solicitud.estado
 

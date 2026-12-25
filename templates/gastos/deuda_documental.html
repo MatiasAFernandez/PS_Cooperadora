@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static l10n %}
 
 {% block title %}Rendiciones pendientes por titular — Cooperadora UTN FRRe{% endblock %}
 {% block extra_css %}
@@ -29,7 +29,7 @@
     </header>
 
     {% for titular in titulares %}
-        <details class="sd-card sd-details sd-details-flush ui-details">
+        <details id="titular-{{ titular.titular_id|unlocalize }}" class="sd-card sd-details sd-details-flush ui-details"{% if titular.titular_id == titular_abierto_id %} open{% endif %}>
             <summary>
                 <strong class="sd-row-main sd-titular-nombre">{{ titular.nombre }}</strong>
                 {% with pendientes=titular.tramites|length vencidas=titular.total_vencidas %}
