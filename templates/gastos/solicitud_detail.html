@@ -1026,6 +1026,56 @@
                     {% endif %}
                 {% endif %}
             </section>
+
+            {% if recordatorio_manual.mostrar %}
+            <details id="recordatorio-manual-gasto" class="sd-card sd-details ui-details"{% if abrir_recordatorio_manual %} open{% endif %}>
+                <summary>Recordar pendiente al solicitante</summary>
+                <div class="sd-rec-manual-body">
+                    {% if error_recordatorio_manual %}
+                    <div class="form-error-summary sd-rec-manual-error" role="alert"><p>{{ error_recordatorio_manual }}</p></div>
+                    {% endif %}
+                    <p class="sd-small sd-muted">Enviá un aviso interno al solicitante por un pendiente real vigente de esta solicitud. Si el canal de correo está activo, también se enviará un correo.</p>
+                    <ul class="sd-rec-manual-lista">
+                        {% for pendiente in recordatorio_manual.pendientes %}
+                        <li class="sd-small">
+                            <strong>{{ pendiente.etiqueta }}</strong> — {{ pendiente.descripcion }}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% if recordatorio_manual.en_cooldown %}
+                    <p class="sd-note sd-note-warning" role="status">
+                        Último recordatorio enviado el <span class="font-tabular">{{ recordatorio_manual.ultimo_envio|date:"d/m/Y H:i" }}</span>.
+                        Podrás enviar un nuevo recordatorio a partir del <span class="font-tabular">{{ recordatorio_manual.disponible_desde|date:"d/m/Y H:i" }}</span>.
+                    </p>
+                    {% endif %}
+                    <form method="post" action="{% url 'gastos:recordatorio_manual' pk=solicitud.pk %}" class="sd-rec-manual-form">
+                        {% csrf_token %}
+                        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                        {% if recordatorio_manual.pendientes|length > 1 %}
+                        <div class="sd-field">
+                            <label for="id_recordatorio_motivo">Pendiente a recordar</label>
+                            <select id="id_recordatorio_motivo" name="motivo_pendiente"{% if recordatorio_manual.en_cooldown %} disabled{% endif %}>
+                                {% for pendiente in recordatorio_manual.pendientes %}
+                                <option value="{{ pendiente.motivo }}"{% if motivo_recordatorio_ingresado == pendiente.motivo %} selected{% endif %}>{{ pendiente.etiqueta }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% else %}
+                        <input type="hidden" name="motivo_pendiente" value="{{ recordatorio_manual.pendientes.0.motivo }}">
+                        {% endif %}
+                        <div class="sd-field">
+                            <label for="id_recordatorio_nota">Nota para el solicitante (Opcional)</label>
+                            <textarea id="id_recordatorio_nota" name="nota_opcional" rows="3" maxlength="300" placeholder="Aclaración breve opcional (máximo 300 caracteres)."{% if recordatorio_manual.en_cooldown %} disabled{% endif %}>{{ nota_recordatorio_ingresada|default:"" }}</textarea>
+                        </div>
+                        <div class="sd-actions">
+                            <button type="submit" class="btn btn-secondary"{% if recordatorio_manual.en_cooldown %} disabled aria-disabled="true"{% endif %}>Enviar recordatorio al solicitante</button>
+                        </div>
+                    </form>
+                </div>
+            </details>
+            {% elif error_recordatorio_manual %}
+            <div id="recordatorio-manual-gasto" class="form-error-summary" role="alert"><p>{{ error_recordatorio_manual }}</p></div>
+            {% endif %}
         </aside>
     </div>
 

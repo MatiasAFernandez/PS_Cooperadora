@@ -55,6 +55,49 @@
     flex: none;
 }
 
+.app-topbar-avisos {
+    position: relative;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--ink-primary);
+    text-decoration: none;
+}
+
+.app-topbar-avisos:hover {
+    color: var(--ink-strong);
+    text-decoration: none;
+}
+
+.app-topbar-avisos[aria-current="page"] {
+    background: var(--brand-soft);
+    color: var(--brand-link);
+}
+
+.app-topbar-avisos-badge {
+    position: absolute;
+    top: 4px;
+    right: 2px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: var(--radius-full);
+    background: var(--brand-primary);
+    color: var(--ink-on-accent);
+    font-size: 10px;
+    font-weight: var(--font-semibold);
+    font-variant-numeric: tabular-nums;
+    line-height: 17px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--bg-surface);
+}
+
+.app-topbar-avisos-dot {
+    display: none;
+}
+
 /* Estructura shell */
 .app-shell {
     flex: 1 1 auto;

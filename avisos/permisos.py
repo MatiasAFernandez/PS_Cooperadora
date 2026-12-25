@@ -13,7 +13,10 @@ from avisos.eventos_facturacion import (
     hechos_facturacion,
     hechos_facturacion_visibles,
 )
-from avisos.eventos_gasto import hechos_gasto_visibles
+from avisos.eventos_gasto import (
+    hechos_gasto_visibles,
+    recordatorios_manuales_gasto_visibles,
+)
 from avisos.models import TIPOS_FACTURACION, TIPOS_GASTO_CON_ORIGEN, Aviso, TipoAviso
 from comunes.models import Circuito
 from documentos.models import Documento, RevisionDocumento
@@ -289,6 +292,24 @@ def avisos_autorizados_queryset(actor: Actor | None) -> QuerySet[Aviso]:
                 )
             )
             filtros_tipo.append(Q(tipo=tipo) & origen_valido)
+        recordatorio_valido = Exists(
+            recordatorios_manuales_gasto_visibles(actor).filter(
+                pk=OuterRef("origen_gasto_id"),
+                solicitud_id=OuterRef("solicitud_id"),
+            )
+        )
+        filtros_tipo.append(
+            Q(
+                tipo=TipoAviso.RECORDATORIO_MANUAL_GASTO,
+                origen_gasto_id__isnull=False,
+                decision_id__isnull=True,
+                evento_pago_id__isnull=True,
+                revision_documento_id__isnull=True,
+                evento_facturacion_id__isnull=True,
+                origen_facturacion_id__isnull=True,
+            )
+            & recordatorio_valido
+        )
 
     if puede_acceder_avisos_facturacion(actor):
         for tipo, fuente in FUENTES_FACTURACION.items():

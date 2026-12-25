@@ -45,6 +45,13 @@
         <p class="avisos-fecha">
             Observación del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
         </p>
+        {% elif item.es_recordatorio_manual and item.fecha_evento %}
+        <p class="avisos-fecha">
+            Recordatorio enviado el <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
+        </p>
+        {% if item.nota_recordatorio %}
+        <p class="avisos-fecha avisos-fecha--meta">Nota: {{ item.nota_recordatorio }}</p>
+        {% endif %}
         {% elif item.titulo_facturacion or item.titulo_gasto %}
         <p class="avisos-fecha">
             Evento del <time class="font-tabular" datetime="{{ item.fecha_evento|date:'c' }}">{{ item.fecha_evento|date:"d/m/Y H:i" }}</time>
@@ -65,8 +72,8 @@
             <button type="submit" class="btn btn-ghost btn-row">Marcar como leído</button>
         </form>
         {% endif %}
-        <a class="btn btn-secondary btn-row" href="{{ aviso.get_absolute_url }}"{% if not aviso.leida_en %} data-aviso-abrir-url="{% url 'avisos:leer' aviso.pk %}"{% endif %}>
-            {% if item.es_factura_observada or item.es_respaldo_gasto %}Ver documentos{% else %}Ver solicitud{% endif %}
+        <a class="btn btn-secondary btn-row" href="{{ item.url }}"{% if not aviso.leida_en %} data-aviso-abrir-url="{% url 'avisos:leer' aviso.pk %}"{% endif %}>
+            {{ item.cta_texto }}
             <svg class="avisos-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg>
         </a>
     </div>

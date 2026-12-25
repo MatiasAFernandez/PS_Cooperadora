@@ -238,6 +238,9 @@ GASTOS_RENDICION_DIA_MES_SIGUIENTE = env_positive_int(
 GASTOS_RENDICION_RECORDATORIO_DIAS = env_positive_int(
     "GASTOS_RENDICION_RECORDATORIO_DIAS", 3, max_value=30
 )
+GASTOS_RECORDATORIO_MANUAL_COOLDOWN_HORAS = env_positive_int(
+    "GASTOS_RECORDATORIO_MANUAL_COOLDOWN_HORAS", 24, max_value=168
+)
 GASTOS_EXCEPCIONES_DEUDA_ENABLED = env_bool("GASTOS_EXCEPCIONES_DEUDA_ENABLED", default=False)
 
 # Integración de sólo lectura con Xubio API 1.1 (#251); opt-in y deshabilitada por defecto.

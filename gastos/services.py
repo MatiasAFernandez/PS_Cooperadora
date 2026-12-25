@@ -99,6 +99,18 @@ from gastos.proyeccion_documental import (
     respaldos_comerciales_posteriores,
 )
 from gastos.queries import visible_expenses
+from gastos.recordatorio_manual import (
+    ContextoRecordatorioManualDTO,
+    PendienteRecordatorioDTO,
+    RecordatorioManualCooldownError,
+    RecordatorioManualError,
+    RecordatorioManualInputError,
+    RecordatorioManualNoElegibleError,
+    detectar_pendientes_recordatorio_manual,
+    enviar_recordatorio_manual_gasto,
+    evaluar_contexto_recordatorio_manual,
+    puede_enviar_recordatorio_manual_actor,
+)
 from identidad.bloqueos_presentacion import exigir_presentacion_habilitada, registrar_cupo_agotado
 
 __all__ = [
@@ -106,6 +118,7 @@ __all__ = [
     "ACCIONES_DECISION_GASTO",
     "CLAVE_PARAMETRO_ATP_BASE",
     "ConcurrencyConflictError",
+    "ContextoRecordatorioManualDTO",
     "DeudaDocumentalBloqueoError",
     "DeudaDocumentalTitularDTO",
     "EvaluacionCierreDTO",
@@ -121,7 +134,12 @@ __all__ = [
     "MAX_TRAMITES_MORA_PERMITIDOS",
     "MIN_PARAMETRO_DECIMAL",
     "PendienteCierreDTO",
+    "PendienteRecordatorioDTO",
     "PlazosRendicionGastos",
+    "RecordatorioManualCooldownError",
+    "RecordatorioManualError",
+    "RecordatorioManualInputError",
+    "RecordatorioManualNoElegibleError",
     "ResumenDeudaDocumentalDTO",
     "TRANSICIONES_DECISION_GASTO",
     "TramiteDeudaDocumentalDTO",
@@ -146,6 +164,9 @@ __all__ = [
     "corregir_solicitud_gasto",
     "crear_solicitud_gasto",
     "decide_expense",
+    "detectar_pendientes_recordatorio_manual",
+    "enviar_recordatorio_manual_gasto",
+    "evaluar_contexto_recordatorio_manual",
     "evaluar_evidencia_reenvio_observada",
     "evaluar_mora_gastos_en_lote",
     "evaluar_requisitos_cierre",
@@ -158,6 +179,7 @@ __all__ = [
     "plazos_rendicion_gastos",
     "puede_cerrar_solicitud",
     "puede_corregir_solicitud",
+    "puede_enviar_recordatorio_manual_actor",
     "validate_decision_content",
     "vencimiento_para_pago",
     "verificar_deuda_documental_solicitante",

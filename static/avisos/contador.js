@@ -3,16 +3,19 @@
     if (!link) return;
 
     const url = link.getAttribute("data-avisos-contador-url");
-    const badge = link.querySelector("[data-avisos-contador]");
-    const dot = link.querySelector("[data-avisos-dot]");
-    if (!url || !badge || typeof window.fetch !== "function") return;
+    const badges = Array.prototype.slice.call(document.querySelectorAll("[data-avisos-contador]"));
+    const dots = Array.prototype.slice.call(document.querySelectorAll("[data-avisos-dot]"));
+    if (!url || !badges.length || typeof window.fetch !== "function") return;
 
     function ocultar() {
-        badge.hidden = true;
-        badge.textContent = "";
-        badge.removeAttribute("aria-label");
-        badge.className = "app-nav-badge";
-        if (dot) dot.hidden = true;
+        badges.forEach(function (badge) {
+            badge.hidden = true;
+            badge.textContent = "";
+            badge.removeAttribute("aria-label");
+        });
+        dots.forEach(function (dot) {
+            dot.hidden = true;
+        });
     }
 
     function aplicarContador(n) {
@@ -20,20 +23,22 @@
             ocultar();
             return;
         }
-        badge.className = "app-nav-badge";
-        badge.textContent = String(n);
-        badge.setAttribute(
-            "aria-label",
-            n === 1 ? "1 aviso sin leer" : n + " avisos sin leer"
-        );
-        badge.hidden = false;
-        if (dot) dot.hidden = false;
+        const texto = String(n);
+        const etiqueta = n === 1 ? "1 aviso sin leer" : n + " avisos sin leer";
+        badges.forEach(function (badge) {
+            badge.textContent = texto;
+            badge.setAttribute("aria-label", etiqueta);
+            badge.hidden = false;
+        });
+        dots.forEach(function (dot) {
+            dot.hidden = false;
+        });
     }
 
     let actualizadoEnPagina = false;
     window.addEventListener("avisos:contador", function (event) {
         actualizadoEnPagina = true;
-        aplicarContador(event.detail.no_leidos);
+        aplicarContador(event.detail && event.detail.no_leidos);
     });
 
     fetch(url, {

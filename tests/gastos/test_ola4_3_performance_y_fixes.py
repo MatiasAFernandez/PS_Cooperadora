@@ -143,8 +143,9 @@ def test_db05_techo_queries_detalle_y_reporte_cuatrimestral(
     monkeypatch.setattr("gastos.views_comunes.resolve_actor", lambda req: actor_full)
     client_op = auth_client(operadora)
 
-    # Incluye +1 query de #299 (contar_rendiciones_vencidas_solicitante en detalle activo).
-    with django_assert_max_num_queries(29):
+    # Incluye +1 query de #299 (contar_rendiciones_vencidas_solicitante en detalle activo)
+    # y +1 query de #300 (recordatorios_manuales para historial y estado de cooldown).
+    with django_assert_max_num_queries(30):
         resp_detalle = client_op.get(reverse("gastos:detalle", kwargs={"pk": gasto.pk}))
     assert resp_detalle.status_code == 200
 

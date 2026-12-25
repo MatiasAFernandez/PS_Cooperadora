@@ -157,6 +157,7 @@
         if (wide.matches) { setRail(!isRail()); } else { closeOverlay(true); }
     });
     scrim.addEventListener("click", function () { closeOverlay(true); });
+    window.addEventListener("app:nav-close", function () { closeOverlay(false); });
 
     // Mejora progresiva para <details> de cuenta: click fuera y Escape en escritorio.
     if (accountMenu) {

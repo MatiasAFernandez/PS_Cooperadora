@@ -18,6 +18,7 @@ from gastos.views import (
     SolicitudGastoPagoATPView,
     SolicitudGastoPagoRectificarView,
     SolicitudGastoPagoView,
+    SolicitudGastoRecordatorioManualView,
 )
 from gastos.views_envio_proveedor import SolicitudGastoEnviarProveedorView
 from gastos.views_excepciones import ExcepcionTitularView, TitularesExcepcionView
@@ -115,5 +116,10 @@ urlpatterns = [
         "<int:pk>/pago/enviar-proveedor/",
         SolicitudGastoEnviarProveedorView.as_view(),
         name="pago_enviar_proveedor",
+    ),
+    path(
+        "<int:pk>/recordatorio-manual/",
+        SolicitudGastoRecordatorioManualView.as_view(),
+        name="recordatorio_manual",
     ),
 ]

@@ -15,6 +15,10 @@ class TipoAviso(models.TextChoices):
     FACTURA_OBSERVADA_GASTO = "factura_observada_gasto", "Factura observada"
     SOLICITUD_GASTO_CORREGIDA = "solicitud_gasto_corregida", "Solicitud reenviada a revisión"
     RESPALDO_GASTO_INCORPORADO = "respaldo_gasto_incorporado", "Aportes de respaldo comercial"
+    RECORDATORIO_MANUAL_GASTO = (
+        "recordatorio_manual_gasto",
+        "Recordatorio manual de acción pendiente",
+    )
     SOLICITUD_FACTURACION_OBSERVADA = (
         "solicitud_facturacion_observada",
         "Solicitud de facturación observada",
@@ -32,6 +36,10 @@ class TipoAviso(models.TextChoices):
 
 TIPOS_GASTO_CON_ORIGEN = (
     TipoAviso.SOLICITUD_GASTO_CORREGIDA, TipoAviso.RESPALDO_GASTO_INCORPORADO,
+)
+TIPOS_ORIGEN_GASTO_TODOS = (
+    *TIPOS_GASTO_CON_ORIGEN,
+    TipoAviso.RECORDATORIO_MANUAL_GASTO,
 )
 TIPOS_FACTURACION_NUEVOS = (
     TipoAviso.FACTURA_REGISTRADA, TipoAviso.RESPALDO_FACTURA_ACTUALIZADO,
@@ -134,14 +142,14 @@ class Aviso(models.Model):
             models.CheckConstraint(
                 condition=(
                     Q(
-                        tipo__in=TIPOS_GASTO_CON_ORIGEN,
+                        tipo__in=TIPOS_ORIGEN_GASTO_TODOS,
                         origen_gasto_id__isnull=False,
                         decision_id__isnull=True,
                         evento_pago_id__isnull=True,
                         revision_documento_id__isnull=True,
                         evento_facturacion_id__isnull=True,
                     )
-                    | (~Q(tipo__in=TIPOS_GASTO_CON_ORIGEN) & Q(origen_gasto_id__isnull=True))
+                    | (~Q(tipo__in=TIPOS_ORIGEN_GASTO_TODOS) & Q(origen_gasto_id__isnull=True))
                 ),
                 name="check_aviso_origen_gasto",
             ),
@@ -200,7 +208,7 @@ class Aviso(models.Model):
                         evento_facturacion_id__isnull=False,
                     )
                     | Q(tipo__in=TIPOS_FACTURACION_NUEVOS)
-                    | Q(tipo__in=TIPOS_GASTO_CON_ORIGEN)
+                    | Q(tipo__in=TIPOS_ORIGEN_GASTO_TODOS)
                     | (
                         Q(revision_documento_id__isnull=True, evento_facturacion_id__isnull=True)
                         & ~Q(tipo__in=TipoAviso.values)
@@ -226,6 +234,20 @@ class Aviso(models.Model):
         url = reverse("gastos:detalle", kwargs={"pk": self.solicitud_id})
         if self.tipo in (TipoAviso.FACTURA_OBSERVADA_GASTO, TipoAviso.RESPALDO_GASTO_INCORPORADO):
             return f"{url}#respaldo-documental"
+        if self.tipo == TipoAviso.RECORDATORIO_MANUAL_GASTO:
+            ancla = getattr(self, "_ancla_recordatorio_manual", None)
+            if ancla is None and self.origen_gasto_id is not None:
+                from gastos.models import RecordatorioManualGasto
+                from gastos.recordatorio_manual import ancla_para_motivo_recordatorio
+
+                motivo = (
+                    RecordatorioManualGasto.objects.filter(pk=self.origen_gasto_id)
+                    .values_list("motivo_pendiente", flat=True)
+                    .first()
+                )
+                ancla = ancla_para_motivo_recordatorio(motivo)
+                self._ancla_recordatorio_manual = ancla
+            return f"{url}{ancla or ''}"
         return url
 
     def __str__(self) -> str:

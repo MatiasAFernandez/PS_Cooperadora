@@ -50,7 +50,7 @@
   stroke-linejoin: round;
 }
 
-.solicitud-detalle :is(#observacion-solicitud, #advertencia-mora-solicitante, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia, details[id^="titular-"]) {
+.solicitud-detalle :is(#observacion-solicitud, #advertencia-mora-solicitante, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia, #recordatorio-manual-gasto, details[id^="titular-"]) {
   scroll-margin-top: 24px;
 }
 
@@ -61,7 +61,7 @@
 }
 
 @media (max-width: 1279px) {
-  .solicitud-detalle :is(#observacion-solicitud, #advertencia-mora-solicitante, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia, details[id^="titular-"]) {
+  .solicitud-detalle :is(#observacion-solicitud, #advertencia-mora-solicitante, #respaldo-documental, #cargar-respaldo, #cargar-respaldo-titulo, #informacion-pendiente, #datos-transferencia, #editar-datos-transferencia, #recordatorio-manual-gasto, details[id^="titular-"]) {
     scroll-margin-top: calc(var(--nav-topbar-h) + 0.75rem);
   }
 }
@@ -634,6 +634,30 @@
   display: grid;
   gap: 0.75rem;
   margin-top: 0.65rem;
+}
+
+.solicitud-detalle .sd-rec-manual-body {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 0.75rem;
+}
+
+.solicitud-detalle .sd-rec-manual-error {
+  margin: 0;
+}
+
+.solicitud-detalle .sd-rec-manual-lista {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.solicitud-detalle .sd-rec-manual-form {
+  display: grid;
+  gap: 0.75rem;
 }
 
 .solicitud-detalle .sd-envio-prov-checks {

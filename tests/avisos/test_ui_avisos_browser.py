@@ -106,7 +106,7 @@ def test_e2e_avisos_preferencias_lectura_y_navegacion(live_server, bandeja_auten
             expect(dialogo).to_be_hidden()
             expect(page.locator("#avisos-preferencias[open]")).to_have_count(0)
 
-            badge = page.locator("[data-avisos-contador]")
+            badge = page.locator("#app-nav [data-avisos-contador]")
             contador = page.locator(".avisos-tab-count")
             expect(badge).to_have_text("3")
             page.evaluate("window.__noReload = true")
