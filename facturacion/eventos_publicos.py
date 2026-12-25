@@ -23,7 +23,7 @@ from documentos.models import Documento
 from documentos.operaciones import operacion_documental
 from documentos.policy import validar_archivo
 
-from .choices import MEDIOS_PAGO_EFECTIVOS, CentroCosto, ProductoServicio
+from .choices import MEDIOS_PAGO_EFECTIVOS, CentroCosto, ModalidadCobro, ProductoServicio
 from .forms_eventos_publico import SolicitudEventoPublicoForm
 from .models import (
     CobroExterno,
@@ -342,7 +342,10 @@ def presentar_solicitud_evento_publico(
         if evento.comprobante_pago_obligatorio
         else bool(limpio.get("presento_comprobante_pago"))
     )
-    if presento_comprobante and limpio.get("modalidad_cobro") not in MEDIOS_PAGO_EFECTIVOS:
+    modalidad_cobro = limpio.get("modalidad_cobro") or (
+        "" if presento_comprobante else ModalidadCobro.CUENTA_CORRIENTE
+    )
+    if presento_comprobante and modalidad_cobro not in MEDIOS_PAGO_EFECTIVOS:
         raise ValidationError(
             {
                 "modalidad_cobro": [
@@ -351,6 +354,7 @@ def presentar_solicitud_evento_publico(
                 ]
             }
         )
+    limpio["modalidad_cobro"] = modalidad_cobro
     validado = (
         validar_archivo(archivo_comprobante)
         if presento_comprobante and archivo_comprobante is not None

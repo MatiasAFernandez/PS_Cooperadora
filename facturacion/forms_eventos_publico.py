@@ -36,10 +36,6 @@ _MEDIOS_EFECTIVOS_OPCIONES = [
         if valor in MEDIOS_PAGO_EFECTIVOS
     ),
 ]
-_MEDIOS_TODOS_OPCIONES = [
-    ("", "Seleccioná…"),
-    *ModalidadCobro.choices,
-]
 
 
 class _CategoriaEventoSelect(forms.Select):
@@ -120,7 +116,7 @@ class SolicitudEventoPublicoForm(forms.Form):
         help_text="Completá este campo sólo si querés recibir la factura en otra dirección.",
     )
     nombre_solicitante = forms.CharField(
-        label="Nombre y apellido del participante",
+        label="Nombre y apellido del solicitante",
         max_length=200,
         widget=forms.TextInput(attrs={"autocomplete": "name"}),
     )
@@ -153,8 +149,9 @@ class SolicitudEventoPublicoForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
     )
     modalidad_cobro = forms.ChoiceField(
-        label="Medio o cuenta de pago",
-        choices=_MEDIOS_TODOS_OPCIONES,
+        label="Medio de pago",
+        choices=_MEDIOS_EFECTIVOS_OPCIONES,
+        required=False,
     )
     fecha_operacion_declarada = forms.DateField(
         label="Fecha de operación",
@@ -237,6 +234,7 @@ class SolicitudEventoPublicoForm(forms.Form):
 
         # Comprobante de pago: obligatorio vs opcional (#284).
         if evento.comprobante_pago_obligatorio:
+            self.fields["modalidad_cobro"].required = True
             self.fields["modalidad_cobro"].label = "Medio de pago"
             self.fields["modalidad_cobro"].choices = _MEDIOS_EFECTIVOS_OPCIONES
             self.fields["fecha_operacion_declarada"].required = True
@@ -262,7 +260,9 @@ class SolicitudEventoPublicoForm(forms.Form):
                     "Cooperadora verificará el pago declarado."
                 ),
             )
-            self.fields["modalidad_cobro"].choices = _MEDIOS_TODOS_OPCIONES
+            self.fields["modalidad_cobro"].required = False
+            self.fields["modalidad_cobro"].label = "Medio de pago"
+            self.fields["modalidad_cobro"].choices = _MEDIOS_EFECTIVOS_OPCIONES
 
         orden = [
             "correo_solicitante",
@@ -347,9 +347,14 @@ class SolicitudEventoPublicoForm(forms.Form):
         else:
             presento = bool(data.get("presento_comprobante_pago"))
 
-        modalidad = data.get("modalidad_cobro")
+        modalidad = (data.get("modalidad_cobro") or "").strip()
         if presento:
-            if (
+            if not modalidad and not self.has_error("modalidad_cobro"):
+                self.add_error(
+                    "modalidad_cobro",
+                    "Seleccioná el medio de pago utilizado.",
+                )
+            elif (
                 modalidad
                 and modalidad not in MEDIOS_PAGO_EFECTIVOS
                 and not self.has_error("modalidad_cobro")
@@ -374,6 +379,7 @@ class SolicitudEventoPublicoForm(forms.Form):
                     "Adjuntá el comprobante del pago declarado.",
                 )
         else:
+            data["modalidad_cobro"] = ModalidadCobro.CUENTA_CORRIENTE
             data["fecha_operacion_declarada"] = None
             data["numero_operacion_declarado"] = ""
             data["importe_operacion_declarado"] = None

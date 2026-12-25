@@ -11,7 +11,7 @@ from django.contrib.auth.hashers import check_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 
 from facturacion.eventos import cambiar_estado_evento
@@ -664,3 +664,37 @@ def test_migracion_0034_hacia_atras_y_hacia_adelante_postgresql():
         assert "evento_publico_id" in columnas
     finally:
         MigrationExecutor(connection).migrate(finales)
+
+
+def test_url_publica_absoluta_en_listado_y_edicion_eventos_310(escenario):
+    op = _client_para(escenario.usuarios["o"])
+    evento = EventoPublicoFacturacion.objects.create(
+        nombre="Congreso URL Absoluta 2026",
+        slug="congreso-url-absoluta-2026",
+        estado=EstadoEventoPublico.ACTIVO,
+        creado_por=escenario.usuarios["o"],
+    )
+    lista_url = reverse("facturacion:eventos_lista")
+    editar_url = reverse("facturacion:eventos_editar", args=[evento.pk])
+
+    with override_settings(AVISOS_PUBLIC_BASE_URL="https://cooperadora.ejemplo.edu.ar/"):
+        esperada = "https://cooperadora.ejemplo.edu.ar/facturacion/eventos/congreso-url-absoluta-2026/"
+        html_lista = op.get(lista_url).content.decode()
+        assert f'<code class="fac-ev-url fd-break">{esperada}</code>' in html_lista
+        assert f'data-copy="{esperada}"' in html_lista
+
+        html_editar = op.get(editar_url).content.decode()
+        assert f'<code class="fac-ev-url fd-break">{esperada}</code>' in html_editar
+        assert f'data-copy="{esperada}"' in html_editar
+
+    # Fallback a request.build_absolute_uri cuando AVISOS_PUBLIC_BASE_URL falta o es inválida
+    for valor_invalido in ("", "http://externo-sin-tls.ejemplo.test"):
+        with override_settings(AVISOS_PUBLIC_BASE_URL=valor_invalido):
+            fallback = "http://testserver/facturacion/eventos/congreso-url-absoluta-2026/"
+            html_lista = op.get(lista_url).content.decode()
+            assert f'<code class="fac-ev-url fd-break">{fallback}</code>' in html_lista
+            assert f'data-copy="{fallback}"' in html_lista
+
+            html_editar = op.get(editar_url).content.decode()
+            assert f'<code class="fac-ev-url fd-break">{fallback}</code>' in html_editar
+            assert f'data-copy="{fallback}"' in html_editar

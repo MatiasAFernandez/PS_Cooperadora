@@ -16,7 +16,8 @@ from cooperadora.settings import _database_from_url
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_database_from_url_parsea_postgres_con_sslmode() -> None:
+def test_database_from_url_parsea_postgres_con_sslmode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POSTGRES_DISABLE_SERVER_SIDE_CURSORS", raising=False)
     cfg = _database_from_url(
         "postgresql://user_sint:clave_sint@db.ejemplo.test:5433/coop_db?sslmode=require"
     )
@@ -28,6 +29,13 @@ def test_database_from_url_parsea_postgres_con_sslmode() -> None:
     assert cfg["PORT"] == "5433"
     assert cfg["OPTIONS"] == {"sslmode": "require"}
     assert cfg["CONN_HEALTH_CHECKS"] is True
+    assert cfg["DISABLE_SERVER_SIDE_CURSORS"] is True
+
+    monkeypatch.setenv("POSTGRES_DISABLE_SERVER_SIDE_CURSORS", "false")
+    cfg_false = _database_from_url(
+        "postgresql://user_sint:clave_sint@db.ejemplo.test:5433/coop_db?sslmode=require"
+    )
+    assert cfg_false["DISABLE_SERVER_SIDE_CURSORS"] is False
 
 
 def test_database_from_url_rechaza_esquema_no_postgres() -> None:
@@ -179,6 +187,53 @@ def test_debug_false_falla_si_falta_postgres_password_sin_database_url() -> None
     assert resultado.returncode != 0
     assert "ImproperlyConfigured" in resultado.stderr
     assert "POSTGRES_PASSWORD" in resultado.stderr
+
+
+@pytest.mark.parametrize(
+    ("valor_env", "esperado"),
+    [
+        (None, True),
+        ("true", True),
+        ("false", False),
+        ("0", False),
+    ],
+)
+def test_disable_server_side_cursors_sin_database_url(
+    valor_env: str | None,
+    esperado: bool,
+) -> None:
+    """DATABASES['default'] desactiva cursores de servidor por defecto en POSTGRES_*."""
+    env = os.environ.copy()
+    env.pop("DATABASE_URL", None)
+    env.pop("POSTGRES_DISABLE_SERVER_SIDE_CURSORS", None)
+    env.update(
+        {
+            "DJANGO_DEBUG": "0",
+            "DJANGO_SECRET_KEY": "sintetica-clave-de-prueba-cursors-2026-!@#987654321",
+            "DJANGO_ALLOWED_HOSTS": "cooperadora.ejemplo.test",
+            "POSTGRES_PASSWORD": "ci_synthetic_password",
+        }
+    )
+    if valor_env is not None:
+        env["POSTGRES_DISABLE_SERVER_SIDE_CURSORS"] = valor_env
+
+    codigo = (
+        "import dotenv, json, os, django; "
+        "from django.conf import settings; "
+        "dotenv.load_dotenv = lambda *a, **k: False; "
+        "os.environ['DJANGO_SETTINGS_MODULE'] = 'cooperadora.settings'; "
+        "django.setup(); "
+        "print(json.dumps(settings.DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS']))"
+    )
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(resultado.stdout) is esperado
 
 
 def test_conn_health_checks_activo_sin_database_url() -> None:

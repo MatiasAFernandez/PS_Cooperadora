@@ -11,6 +11,8 @@ from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import redirect, render
 
+from avisos.correo import ConfiguracionCorreoInvalida, validar_url_base_avisos
+
 from .eventos import cambiar_estado_evento, exigir_permiso_eventos, guardar_evento_publico
 from .forms_eventos import CategoriaImporteFormSet, EventoPublicoForm
 from .models import EstadoSolicitudFacturacion
@@ -44,6 +46,25 @@ def _queryset_eventos_listado():
     ).order_by("-creado_en", "-pk")
 
 
+def _base_url_publica_eventos() -> str | None:
+    try:
+        return validar_url_base_avisos()
+    except ConfiguracionCorreoInvalida:
+        return None
+
+
+def _url_publica_absoluta(
+    request,
+    evento: EventoPublicoFacturacion,
+    *,
+    base_url: str | None = None,
+) -> str:
+    ruta = evento.url_publica_proyectada
+    if base_url:
+        return f"{base_url}{ruta}"
+    return request.build_absolute_uri(ruta)
+
+
 def _contexto_lista_eventos(
     actor,
     request,
@@ -51,6 +72,11 @@ def _contexto_lista_eventos(
     errores_estado: list[str] | None = None,
 ) -> dict[str, Any]:
     pagina = Paginator(_queryset_eventos_listado(), 25).get_page(request.GET.get("page"))
+    base_url = _base_url_publica_eventos()
+    for evento in pagina.object_list:
+        evento.url_publica_absoluta = _url_publica_absoluta(
+            request, evento, base_url=base_url
+        )
     return {
         "actor": actor,
         "pagina": pagina,
@@ -62,6 +88,7 @@ def _contexto_lista_eventos(
 
 def _contexto_formulario_evento(
     actor,
+    request,
     *,
     form,
     formset,
@@ -72,9 +99,13 @@ def _contexto_formulario_evento(
     _marcar_errores_formset(formset)
     es_edicion = bool(evento and evento.pk)
     solicitudes_count = 0
+    url_publica_absoluta = ""
     if es_edicion:
         solicitudes_count = (
             evento.solicitudes.exclude(estado=EstadoSolicitudFacturacion.BORRADOR_TECNICO).count()
+        )
+        url_publica_absoluta = _url_publica_absoluta(
+            request, evento, base_url=_base_url_publica_eventos()
         )
     return {
         "actor": actor,
@@ -82,6 +113,7 @@ def _contexto_formulario_evento(
         "formset": formset,
         "evento": evento,
         "es_edicion": es_edicion,
+        "url_publica_absoluta": url_publica_absoluta,
         "titulo": (
             f"Editar evento: {evento.nombre}"
             if es_edicion
@@ -114,7 +146,7 @@ class CrearEventoPublicoView(FacturacionView):
         return render(
             request,
             "facturacion/evento_form.html",
-            _contexto_formulario_evento(self.actor, form=form, formset=formset),
+            _contexto_formulario_evento(self.actor, request, form=form, formset=formset),
         )
 
     def post(self, request):
@@ -127,7 +159,7 @@ class CrearEventoPublicoView(FacturacionView):
             return render(
                 request,
                 "facturacion/evento_form.html",
-                _contexto_formulario_evento(self.actor, form=form, formset=formset),
+                _contexto_formulario_evento(self.actor, request, form=form, formset=formset),
                 status=400,
             )
         try:
@@ -137,7 +169,7 @@ class CrearEventoPublicoView(FacturacionView):
             return render(
                 request,
                 "facturacion/evento_form.html",
-                _contexto_formulario_evento(self.actor, form=form, formset=formset),
+                _contexto_formulario_evento(self.actor, request, form=form, formset=formset),
                 status=400,
             )
         messages.success(request, f"Evento «{evento.nombre}» creado.")
@@ -161,7 +193,9 @@ class EditarEventoPublicoView(FacturacionView):
         return render(
             request,
             "facturacion/evento_form.html",
-            _contexto_formulario_evento(self.actor, form=form, formset=formset, evento=evento),
+            _contexto_formulario_evento(
+                self.actor, request, form=form, formset=formset, evento=evento
+            ),
         )
 
     def post(self, request, evento_id: int):
@@ -176,7 +210,7 @@ class EditarEventoPublicoView(FacturacionView):
                 request,
                 "facturacion/evento_form.html",
                 _contexto_formulario_evento(
-                    self.actor, form=form, formset=formset, evento=evento
+                    self.actor, request, form=form, formset=formset, evento=evento
                 ),
                 status=400,
             )
@@ -190,7 +224,7 @@ class EditarEventoPublicoView(FacturacionView):
                 request,
                 "facturacion/evento_form.html",
                 _contexto_formulario_evento(
-                    self.actor, form=form, formset=formset, evento=evento
+                    self.actor, request, form=form, formset=formset, evento=evento
                 ),
                 status=400,
             )
@@ -220,6 +254,7 @@ class CambiarEstadoEventoView(FacturacionView):
                     "facturacion/evento_form.html",
                     _contexto_formulario_evento(
                         self.actor,
+                        request,
                         form=form,
                         formset=formset,
                         evento=evento_actual,

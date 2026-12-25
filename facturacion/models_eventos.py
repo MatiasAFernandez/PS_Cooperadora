@@ -286,11 +286,6 @@ class EnlaceSeguimientoEvento(models.Model):
                 condition=models.Q(vence_en__gt=models.F("creado_en")),
                 name="ck_fac_enlace_vigencia_coherente",
             ),
-            models.UniqueConstraint(
-                fields=["solicitud"],
-                condition=models.Q(revocado_en__isnull=True),
-                name="uq_fac_enlace_activo_por_solicitud",
-            ),
         ]
 
     @property

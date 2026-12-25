@@ -39,10 +39,6 @@ _MEDIOS_EFECTIVOS_OPCIONES = [
         if valor in MEDIOS_PAGO_EFECTIVOS
     ),
 ]
-_MEDIOS_TODOS_OPCIONES = [
-    ("", "Seleccioná…"),
-    *ModalidadCobro.choices,
-]
 
 
 class CorregirSolicitudEventoPublicoForm(forms.Form):
@@ -62,7 +58,7 @@ class CorregirSolicitudEventoPublicoForm(forms.Form):
         help_text="Completá este campo sólo si querés recibir la factura en otra dirección.",
     )
     nombre_solicitante = forms.CharField(
-        label="Nombre y apellido del participante",
+        label="Nombre y apellido del solicitante",
         max_length=200,
         widget=forms.TextInput(attrs={"autocomplete": "name"}),
     )
@@ -94,8 +90,9 @@ class CorregirSolicitudEventoPublicoForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
     )
     modalidad_cobro = forms.ChoiceField(
-        label="Medio o cuenta de pago",
-        choices=_MEDIOS_TODOS_OPCIONES,
+        label="Medio de pago",
+        choices=_MEDIOS_EFECTIVOS_OPCIONES,
+        required=False,
     )
     fecha_operacion_declarada = forms.DateField(
         label="Fecha de operación",
@@ -203,6 +200,7 @@ class CorregirSolicitudEventoPublicoForm(forms.Form):
             )
 
         if pago_obligatorio:
+            self.fields["modalidad_cobro"].required = True
             self.fields["modalidad_cobro"].label = "Medio de pago"
             self.fields["modalidad_cobro"].choices = _MEDIOS_EFECTIVOS_OPCIONES
             self.fields["fecha_operacion_declarada"].required = True
@@ -217,7 +215,9 @@ class CorregirSolicitudEventoPublicoForm(forms.Form):
                 coerce=lambda val: val == "True",
                 empty_value=None,
             )
-            self.fields["modalidad_cobro"].choices = _MEDIOS_TODOS_OPCIONES
+            self.fields["modalidad_cobro"].required = False
+            self.fields["modalidad_cobro"].label = "Medio de pago"
+            self.fields["modalidad_cobro"].choices = _MEDIOS_EFECTIVOS_OPCIONES
             if not documento_actual:
                 del self.fields["retirar_comprobante"]
 
@@ -273,9 +273,14 @@ class CorregirSolicitudEventoPublicoForm(forms.Form):
             presento = bool(data.get("presento_comprobante_pago"))
             data["retirar_comprobante"] = bool(data.get("retirar_comprobante"))
 
-        modalidad = data.get("modalidad_cobro")
+        modalidad = (data.get("modalidad_cobro") or "").strip()
         if presento:
-            if (
+            if not modalidad and not self.has_error("modalidad_cobro"):
+                self.add_error(
+                    "modalidad_cobro",
+                    "Seleccioná el medio de pago utilizado.",
+                )
+            elif (
                 modalidad
                 and modalidad not in MEDIOS_PAGO_EFECTIVOS
                 and not self.has_error("modalidad_cobro")
@@ -309,6 +314,7 @@ class CorregirSolicitudEventoPublicoForm(forms.Form):
                     "No podés retirar el comprobante mientras declarás que ya pagaste.",
                 )
         else:
+            data["modalidad_cobro"] = ModalidadCobro.CUENTA_CORRIENTE
             data["fecha_operacion_declarada"] = None
             data["numero_operacion_declarado"] = ""
             data["importe_operacion_declarado"] = None
