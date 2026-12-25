@@ -19,7 +19,7 @@ from documentos.policy import ArchivoInvalido
 from documentos.revision import estado_revision_vigente, ultima_revision
 from documentos.services import almacenamiento
 
-from .choices import ModalidadCobro
+from .choices import MEDIOS_PAGO_EFECTIVOS, ModalidadCobro
 from .cobros import resumen_cobros
 from .comprobantes import resumen_comprobantes
 from .eventos_publicos import obtener_ip_cliente
@@ -138,7 +138,12 @@ def _initial_correccion(solicitud, evento) -> dict:
         "condicion_iva": solicitud.condicion_iva,
         "detalle_factura": solicitud.detalle_factura,
         "observaciones": solicitud.observaciones,
-        "modalidad_cobro": solicitud.modalidad_cobro,
+        "modalidad_cobro": (
+            solicitud.modalidad_cobro
+            if solicitud.presento_comprobante_pago
+            and solicitud.modalidad_cobro in MEDIOS_PAGO_EFECTIVOS
+            else ""
+        ),
         "fecha_operacion_declarada": solicitud.fecha_operacion_declarada,
         "numero_operacion_declarado": solicitud.numero_operacion_declarado,
         "importe_operacion_declarado": solicitud.importe_operacion_declarado,

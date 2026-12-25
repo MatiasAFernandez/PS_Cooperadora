@@ -146,7 +146,7 @@ def _presentar_publica(
         "detalle_factura": "Inscripción general",
         "observaciones": "",
         "presento_comprobante_pago": "False",
-        "modalidad_cobro": "CUENTA_CORRIENTE",
+        "modalidad_cobro": "",
         "sitio_web": "",
     }
     payload.update(overrides)
@@ -223,7 +223,7 @@ def test_emision_token_hasheado_correos_automaticos_y_separacion_factura_278(esc
         estado=EstadoEnvioCorreoSeguimiento.ENVIADO,
     ).exists()
 
-    # 2) Observar solicitud -> renueva enlace (revoca el anterior) y envía correo con motivo
+    # 2) Observar solicitud -> emite enlace nuevo SIN revocar el anterior y envía correo con motivo
     mail.outbox.clear()
     observar_solicitud_facturacion(
         actor=actor_op,
@@ -232,18 +232,18 @@ def test_emision_token_hasheado_correos_automaticos_y_separacion_factura_278(esc
         version_esperada=solicitud.version_concurrencia,
     )
     enlace_pres.refresh_from_db()
-    assert enlace_pres.revocado_en is not None
+    assert enlace_pres.revocado_en is None
     correos_obs = [m for m in mail.outbox if m.to == ["participante.contacto@ejemplo.edu.ar"]]
     assert len(correos_obs) == 1
     assert "El CUIT del receptor no coincide" in correos_obs[0].body
     tok_obs = _extraer_token_seguimiento(correos_obs[0].body)
     assert tok_obs != tok_pres
 
-    # Enlace anterior revocado -> 404; enlace renovado -> 200
-    assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_pres])).status_code == 404
+    # Tanto el enlace previo vigente como el nuevo funcionan hasta vencer (#310)
+    assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_pres])).status_code == 200
     assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_obs])).status_code == 200
 
-    # 3) Observar respaldo COMPROBANTE_COBRO -> renueva enlace y envía correo con motivo
+    # 3) Observar respaldo COMPROBANTE_COBRO -> emite enlace sin revocar previos
     mail.outbox.clear()
     doc_pago = solicitud.documento_comprobante_inicial
     revisar(
@@ -258,8 +258,11 @@ def test_emision_token_hasheado_correos_automaticos_y_separacion_factura_278(esc
     assert "Imagen borrosa del comprobante bancario." in correos_rev[0].body
     tok_rev = _extraer_token_seguimiento(correos_rev[0].body)
     assert tok_rev != tok_obs
+    assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_pres])).status_code == 200
+    assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_obs])).status_code == 200
+    assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_rev])).status_code == 200
 
-    # 4) Rechazar cobro -> renueva enlace y envía correo con motivo
+    # 4) Rechazar cobro -> emite enlace sin revocar previos y envía correo con motivo
     mail.outbox.clear()
     cobro = solicitud.cobros.get()
     verificar_cobro(
@@ -278,7 +281,32 @@ def test_emision_token_hasheado_correos_automaticos_y_separacion_factura_278(esc
     assert tok_rech != tok_rev
     assert EnlaceSeguimientoEvento.objects.filter(
         solicitud=solicitud, revocado_en__isnull=True
+    ).count() == 4
+    for tok_vig in (tok_pres, tok_obs, tok_rev, tok_rech):
+        assert (
+            anon.get(reverse("facturacion:evento_seguimiento", args=[tok_vig])).status_code == 200
+        )
+
+    # Reenvío manual SÍ revoca todos los enlaces previos por seguridad (#310)
+    mail.outbox.clear()
+    cli_op = _client_para(operador)
+    r_reenv = cli_op.post(
+        reverse("facturacion:reenviar_enlace_seguimiento", args=[solicitud.pk]),
+        follow=True,
+    )
+    assert r_reenv.status_code == 200
+    correos_man = [m for m in mail.outbox if m.to == ["participante.contacto@ejemplo.edu.ar"]]
+    assert len(correos_man) == 1
+    tok_man = _extraer_token_seguimiento(correos_man[0].body)
+    assert EnlaceSeguimientoEvento.objects.filter(
+        solicitud=solicitud, revocado_en__isnull=True
     ).count() == 1
+    for tok_viejo in (tok_pres, tok_obs, tok_rev, tok_rech):
+        assert (
+            anon.get(reverse("facturacion:evento_seguimiento", args=[tok_viejo])).status_code
+            == 404
+        )
+    assert anon.get(reverse("facturacion:evento_seguimiento", args=[tok_man])).status_code == 200
 
     # 5) Envío de factura #278 sigue usando solicitud.email_envio_factura aunque difieran
     mail.outbox.clear()
@@ -497,11 +525,12 @@ def test_acceso_token_privacidad_operadores_tokens_invalidos_y_rate_limit(escena
         motivo="Revisá el nombre del receptor.",
         version_esperada=sol_a.version_concurrencia,
     )
-    # Renovamos token conocido para acceder a sol_a
+    # Renovamos token con revocar_anteriores=True para verificar rechazo de token revocado
     enlace_a, tok_a_vigente = emitir_enlace_seguimiento(
         solicitud=sol_a,
-        motivo=MotivoEmisionEnlaceEvento.OBSERVACION,
+        motivo=MotivoEmisionEnlaceEvento.REENVIO_MANUAL,
         emitido_por_id=operador.pk,
+        revocar_anteriores=True,
     )
 
     resp = anon.get(reverse("facturacion:evento_seguimiento", args=[tok_a_vigente]))
@@ -716,12 +745,37 @@ def test_correccion_observada_reglas_evento_y_aviso_cooperadora(escenario):
             "centro_costo": "EVENTO",
             "producto_servicio": "EVENTOS",
             "presento_comprobante_pago": "False",
-            "modalidad_cobro": "CUENTA_CORRIENTE",
+            "modalidad_cobro": "",
         },
     )
     assert r_inact.status_code == 400
 
-    # Conservar importe actual (__CONSERVAR__) funciona preservando $ 10.000,00
+    # Elegir Sí sin modalidad_cobro en corrección se rechaza
+    r_si_sin_medio = anon.post(
+        url_corr_cat,
+        {
+            "version_esperada": str(sol_cat.version_concurrencia),
+            "mismo_correo_factura": "on",
+            "nombre_solicitante": "Camila Díaz",
+            "cuit_receptor": "20123456786",
+            "nombre_receptor": "Camila Díaz",
+            "condicion_iva": "CONSUMIDOR_FINAL",
+            "categoria_importe": "__CONSERVAR__",
+            "detalle_factura": "Cat 2026 - Detalle con pago sin medio",
+            "centro_costo": "EVENTO",
+            "producto_servicio": "EVENTOS",
+            "presento_comprobante_pago": "True",
+            "modalidad_cobro": "",
+            "fecha_operacion_declarada": "2026-10-21",
+            "numero_operacion_declarado": "OP-CORR-SINMEDIO",
+            "importe_operacion_declarado": "10.000,00",
+            "archivo_comprobante": _pdf("sin_medio.pdf"),
+        },
+    )
+    assert r_si_sin_medio.status_code == 400
+    assert "Seleccioná el medio de pago utilizado." in r_si_sin_medio.content.decode()
+
+    # Conservar importe actual (__CONSERVAR__) sin modalidad_cobro asigna CUENTA_CORRIENTE
     r_keep = anon.post(
         url_corr_cat,
         {
@@ -736,13 +790,13 @@ def test_correccion_observada_reglas_evento_y_aviso_cooperadora(escenario):
             "centro_costo": "EVENTO",
             "producto_servicio": "EVENTOS",
             "presento_comprobante_pago": "False",
-            "modalidad_cobro": "CUENTA_CORRIENTE",
         },
     )
     assert r_keep.status_code == 302
     sol_cat.refresh_from_db()
     assert sol_cat.estado == EstadoSolicitudFacturacion.PRESENTADA
     assert sol_cat.importe_factura == Decimal("10000.00")
+    assert sol_cat.modalidad_cobro == "CUENTA_CORRIENTE"
 
     # Observar de nuevo y cambiar a cat_2 activa actualiza el importe a $ 25.000,00
     observar_solicitud_facturacion(
@@ -769,12 +823,12 @@ def test_correccion_observada_reglas_evento_y_aviso_cooperadora(escenario):
             "centro_costo": "EVENTO",
             "producto_servicio": "EVENTOS",
             "presento_comprobante_pago": "False",
-            "modalidad_cobro": "CUENTA_CORRIENTE",
         },
     )
     assert r_cat2.status_code == 302
     sol_cat.refresh_from_db()
     assert sol_cat.importe_factura == Decimal("25000.00")
+    assert sol_cat.modalidad_cobro == "CUENTA_CORRIENTE"
 
 
 def test_cobros_sin_cuenta_post_cierre_correccion_y_bloqueo_anulada(escenario):
@@ -1173,6 +1227,116 @@ def test_migracion_0036_ida_y_vuelta_postgresql():
                 """
             )
             assert cur.fetchone() == ("facturacion_validar_enlace_externo",)
+    finally:
+        MigrationExecutor(connection).migrate(finales)
+
+
+def test_migracion_0037_ida_y_vuelta_postgresql(escenario):
+    operador = escenario.usuarios["o"]
+    ev = _crear_evento(operador, slug="ev-mig-0037")
+    anon = Client()
+    solicitud, _, _ = _presentar_publica(anon, ev)
+
+    # Creamos múltiples enlaces activos para la misma solicitud en 0037
+    enlace_2, _ = emitir_enlace_seguimiento(
+        solicitud=solicitud,
+        motivo=MotivoEmisionEnlaceEvento.OBSERVACION,
+        revocar_anteriores=False,
+    )
+    enlace_3, _ = emitir_enlace_seguimiento(
+        solicitud=solicitud,
+        motivo=MotivoEmisionEnlaceEvento.RECHAZO_COBRO,
+        revocar_anteriores=False,
+    )
+    assert (
+        EnlaceSeguimientoEvento.objects.filter(
+            solicitud=solicitud, revocado_en__isnull=True
+        ).count()
+        == 3
+    )
+
+    executor = MigrationExecutor(connection)
+    finales = executor.loader.graph.leaf_nodes()
+
+    try:
+        # En 0037: sin uq_fac_enlace_activo_por_solicitud, pero conservando las demás guardas
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT indexname FROM pg_indexes
+                WHERE tablename = 'facturacion_enlaceseguimientoevento'
+                  AND indexname = 'uq_fac_enlace_activo_por_solicitud'
+                """
+            )
+            assert cur.fetchone() is None
+            cur.execute(
+                """
+                SELECT conname FROM pg_constraint
+                WHERE conrelid = 'facturacion_enlaceseguimientoevento'::regclass
+                """
+            )
+            constraints = {row[0] for row in cur.fetchall()}
+            assert "ck_fac_enlace_token_hash_sha256" in constraints
+            assert "ck_fac_enlace_vigencia_coherente" in constraints
+            cur.execute(
+                """
+                SELECT proname FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public' AND proname = 'facturacion_validar_enlace_externo'
+                """
+            )
+            assert cur.fetchone() == ("facturacion_validar_enlace_externo",)
+
+        # Reversa 0037 -> 0036: revoca excedentes y restaura la constraint única parcial
+        MigrationExecutor(connection).migrate(
+            [("facturacion", "0036_seguimiento_privado_eventos")]
+        )
+        activos_0036 = list(
+            EnlaceSeguimientoEvento.objects.filter(
+                solicitud=solicitud, revocado_en__isnull=True
+            ).values_list("pk", flat=True)
+        )
+        assert activos_0036 == [enlace_3.pk]
+        assert (
+            EnlaceSeguimientoEvento.objects.filter(
+                solicitud=solicitud, revocado_en__isnull=False
+            ).count()
+            == 2
+        )
+        assert EnlaceSeguimientoEvento.objects.get(pk=enlace_2.pk).revocado_en is not None
+
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT indexname FROM pg_indexes
+                WHERE tablename = 'facturacion_enlaceseguimientoevento'
+                  AND indexname = 'uq_fac_enlace_activo_por_solicitud'
+                """
+            )
+            assert cur.fetchone() == ("uq_fac_enlace_activo_por_solicitud",)
+
+        # Reaplicar 0036 -> 0037: vuelve a permitir múltiples enlaces activos
+        MigrationExecutor(connection).migrate(finales)
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT indexname FROM pg_indexes
+                WHERE tablename = 'facturacion_enlaceseguimientoevento'
+                  AND indexname = 'uq_fac_enlace_activo_por_solicitud'
+                """
+            )
+            assert cur.fetchone() is None
+        emitir_enlace_seguimiento(
+            solicitud=solicitud,
+            motivo=MotivoEmisionEnlaceEvento.OBSERVACION,
+            revocar_anteriores=False,
+        )
+        assert (
+            EnlaceSeguimientoEvento.objects.filter(
+                solicitud=solicitud, revocado_en__isnull=True
+            ).count()
+            == 2
+        )
     finally:
         MigrationExecutor(connection).migrate(finales)
 

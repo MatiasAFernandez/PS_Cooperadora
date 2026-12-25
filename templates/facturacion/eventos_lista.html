@@ -55,8 +55,8 @@
                     <td data-label="Evento y URL pública">
                         <a class="fac-ev-title-link fd-break" href="{% url 'facturacion:eventos_editar' evento.pk %}">{{ evento.nombre }}</a>
                         <div class="fac-ev-url-row">
-                            <code class="fac-ev-url fd-break">{{ evento.url_publica_proyectada }}</code>
-                            <button type="button" class="btn-copy" data-copy="{{ evento.url_publica_proyectada }}" aria-label="Copiar URL pública de {{ evento.nombre }}"><span class="btn-copy-text">Copiar</span></button>
+                            <code class="fac-ev-url fd-break">{{ evento.url_publica_absoluta }}</code>
+                            <button type="button" class="btn-copy" data-copy="{{ evento.url_publica_absoluta }}" aria-label="Copiar URL pública de {{ evento.nombre }}"><span class="btn-copy-text">Copiar</span></button>
                         </div>
                         <span class="fac-lote-sub">{% if evento.estado == "ACTIVO" %}Enlace público habilitado mientras esté dentro de su vigencia{% else %}Enlace público inactivo · opera al activar el evento dentro de su vigencia{% endif %}</span>
                     </td>

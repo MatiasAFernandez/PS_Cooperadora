@@ -162,6 +162,9 @@ def _database_from_url(raw_url: str) -> dict:
         "PORT": str(parsed.port or 5432),
         "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0" if DEBUG else "60")),
         "CONN_HEALTH_CHECKS": True,
+        "DISABLE_SERVER_SIDE_CURSORS": env_bool(
+            "POSTGRES_DISABLE_SERVER_SIDE_CURSORS", True
+        ),
     }
     if options:
         config["OPTIONS"] = options
@@ -188,6 +191,9 @@ else:
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "0" if DEBUG else "60")),
             "CONN_HEALTH_CHECKS": True,
+            "DISABLE_SERVER_SIDE_CURSORS": env_bool(
+                "POSTGRES_DISABLE_SERVER_SIDE_CURSORS", True
+            ),
         }
     }
 

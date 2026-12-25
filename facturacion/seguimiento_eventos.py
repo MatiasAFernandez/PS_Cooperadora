@@ -35,7 +35,7 @@ from documentos.operaciones import operacion_documental
 from documentos.policy import validar_archivo
 from identidad.services import has_capability
 
-from .choices import MEDIOS_PAGO_EFECTIVOS
+from .choices import MEDIOS_PAGO_EFECTIVOS, ModalidadCobro
 from .comprobantes import puede_registrar_comprobante
 from .forms_seguimiento_eventos import (
     CONSERVAR_CATEGORIA_SENTINEL,
@@ -133,8 +133,9 @@ def emitir_enlace_seguimiento(
     solicitud: SolicitudFacturacion,
     motivo: str,
     emitido_por_id: int | None = None,
+    revocar_anteriores: bool = False,
 ) -> tuple[EnlaceSeguimientoEvento, str]:
-    """Emite un token de alta entropía hasheado y revoca enlaces previos en transacción atómica."""
+    """Emite un token de alta entropía hasheado; revoca previos sólo si se solicita."""
     if not es_solicitud_evento_externa(solicitud):
         raise PermissionDenied("Sólo las solicitudes externas de eventos admiten enlace privado.")
     if motivo not in MotivoEmisionEnlaceEvento.values:
@@ -143,10 +144,11 @@ def emitir_enlace_seguimiento(
     with transaction.atomic():
         TramiteBase.objects.select_for_update().get(pk=solicitud.tramite_base_id)
         ahora = timezone.now()
-        EnlaceSeguimientoEvento.objects.filter(
-            solicitud=solicitud,
-            revocado_en__isnull=True,
-        ).update(revocado_en=ahora)
+        if revocar_anteriores:
+            EnlaceSeguimientoEvento.objects.filter(
+                solicitud=solicitud,
+                revocado_en__isnull=True,
+            ).update(revocado_en=ahora)
         token_plano = secrets.token_urlsafe(32)
         token_hash = hashear_token_seguimiento(token_plano)
         vence_en = ahora + timedelta(days=ttl_dias_seguimiento())
@@ -397,13 +399,14 @@ def notificar_observacion_evento_externo(
     motivo: str,
     actor_id: int | None,
 ) -> EnlaceSeguimientoEvento | None:
-    """Renueva el enlace y programa el correo de observación si la solicitud es externa."""
+    """Emite enlace y programa correo de observación sin revocar enlaces vigentes."""
     if not es_solicitud_evento_externa(solicitud):
         return None
     enlace, token_plano = emitir_enlace_seguimiento(
         solicitud=solicitud,
         motivo=MotivoEmisionEnlaceEvento.OBSERVACION,
         emitido_por_id=actor_id,
+        revocar_anteriores=False,
     )
     programar_correo_seguimiento(
         enlace_id=enlace.pk,
@@ -425,7 +428,7 @@ def notificar_rechazo_cobro_evento_externo(
     origen_rechazo: str,
     contexto_extra: dict[str, Any] | None = None,
 ) -> EnlaceSeguimientoEvento | None:
-    """Renueva el enlace y programa correo ante rechazo/observación de cobro o respaldo."""
+    """Emite enlace y programa correo ante rechazo/observación de cobro sin revocar previos."""
     if not es_solicitud_evento_externa(solicitud):
         return None
     if solicitud.estado == EstadoSolicitudFacturacion.ANULADA:
@@ -434,6 +437,7 @@ def notificar_rechazo_cobro_evento_externo(
         solicitud=solicitud,
         motivo=MotivoEmisionEnlaceEvento.RECHAZO_COBRO,
         emitido_por_id=actor_id,
+        revocar_anteriores=False,
     )
     extra = dict(contexto_extra or {})
     extra["origen_rechazo"] = origen_rechazo
@@ -490,6 +494,7 @@ def reenviar_enlace_seguimiento(*, actor, numero: int) -> EnvioCorreoSeguimiento
             solicitud=solicitud,
             motivo=MotivoEmisionEnlaceEvento.REENVIO_MANUAL,
             emitido_por_id=actor.subject_id,
+            revocar_anteriores=True,
         )
 
     return _despachar_correo_seguimiento(
@@ -869,7 +874,10 @@ def corregir_solicitud_evento_por_token(
                 if (evento is not None and evento.comprobante_pago_obligatorio)
                 else bool(limpio.get("presento_comprobante_pago"))
             )
-            if presento and limpio["modalidad_cobro"] not in MEDIOS_PAGO_EFECTIVOS:
+            modalidad_cobro = limpio.get("modalidad_cobro") or (
+                "" if presento else ModalidadCobro.CUENTA_CORRIENTE
+            )
+            if presento and modalidad_cobro not in MEDIOS_PAGO_EFECTIVOS:
                 raise ValidationError(
                     {
                         "modalidad_cobro": [
@@ -878,6 +886,7 @@ def corregir_solicitud_evento_por_token(
                         ]
                     }
                 )
+            limpio["modalidad_cobro"] = modalidad_cobro
 
             antes = _serializar(solicitud)
             observacion = solicitud.observacion_vigente

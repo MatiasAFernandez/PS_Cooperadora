@@ -124,7 +124,7 @@ def _payload_publico(token: str, **overrides) -> dict[str, Any]:
         "detalle_factura": "Inscripción general",
         "observaciones": "Sin notas extra",
         "presento_comprobante_pago": "False",
-        "modalidad_cobro": "CUENTA_CORRIENTE",
+        "modalidad_cobro": "",
         "sitio_web": "",
     }
     base.update(overrides)
@@ -381,7 +381,8 @@ def test_comprobante_obligatorio_vs_opcional_crea_cobro_pendiente_y_rechaza_ctac
     assert "ya está registrada" in r_dup_op.content.decode()
     assert Documento.objects.count() == docs_antes
 
-    # Evento con comprobante opcional: Sí crea cobro PENDIENTE y rechaza CUENTA_CORRIENTE
+    # Evento con comprobante opcional: No sin modalidad_cobro asigna CUENTA_CORRIENTE;
+    # Sí exige modalidad_cobro efectivo (rechaza vacío y CUENTA_CORRIENTE)
     ev_opt = _crear_evento(
         creador,
         slug="evento-comp-opt",
@@ -390,7 +391,26 @@ def test_comprobante_obligatorio_vs_opcional_crea_cobro_pendiente_y_rechaza_ctac
         comprobante_obligatorio=False,
     )
     url_opt = reverse("facturacion:evento_publico", args=[ev_opt.slug])
-    tok_opt = _extraer_token(anon.get(url_opt).content.decode())
+    html_opt_get = anon.get(url_opt).content.decode()
+    assert "Nombre y apellido del solicitante" in html_opt_get
+    assert 'value="CUENTA_CORRIENTE"' not in html_opt_get
+    tok_opt = _extraer_token(html_opt_get)
+
+    r_opt_si_vacio = anon.post(
+        url_opt,
+        _payload_publico(
+            tok_opt,
+            presento_comprobante_pago="True",
+            modalidad_cobro="",
+            fecha_operacion_declarada="2026-10-21",
+            numero_operacion_declarado="OP-OPT-0",
+            importe_operacion_declarado="8.000,00",
+            archivo_comprobante=_pdf("opt_vacio.pdf"),
+        ),
+    )
+    assert r_opt_si_vacio.status_code == 400
+    assert "Seleccioná el medio de pago utilizado." in r_opt_si_vacio.content.decode()
+
     r_opt_cc = anon.post(
         url_opt,
         _payload_publico(
@@ -404,10 +424,26 @@ def test_comprobante_obligatorio_vs_opcional_crea_cobro_pendiente_y_rechaza_ctac
         ),
     )
     assert r_opt_cc.status_code == 400
+
+    # No realizó el pago y no envía modalidad_cobro -> CUENTA_CORRIENTE automático + copy #310
+    payload_no = _payload_publico(tok_opt, presento_comprobante_pago="False")
+    payload_no.pop("modalidad_cobro", None)
+    r_opt_no = anon.post(url_opt, payload_no)
+    assert r_opt_no.status_code == 302
+    sol_opt_no = SolicitudFacturacion.objects.get(evento_publico=ev_opt)
+    assert sol_opt_no.presento_comprobante_pago is False
+    assert sol_opt_no.modalidad_cobro == "CUENTA_CORRIENTE"
+    html_conf_no = anon.get(r_opt_no["Location"]).content.decode()
+    assert "<dt>Solicitante</dt>" in html_conf_no
+    assert "<dt>Participante</dt>" not in html_conf_no
+    assert "Guardá este comprobante de envío para tu referencia." not in html_conf_no
+    assert "Guardá este número de solicitud y el enlace privado de seguimiento" in html_conf_no
+
+    tok_opt_2 = _extraer_token(anon.get(url_opt).content.decode())
     r_opt_si = anon.post(
         url_opt,
         _payload_publico(
-            tok_opt,
+            tok_opt_2,
             presento_comprobante_pago="True",
             modalidad_cobro="NBCH",
             fecha_operacion_declarada="2026-10-21",
@@ -417,7 +453,7 @@ def test_comprobante_obligatorio_vs_opcional_crea_cobro_pendiente_y_rechaza_ctac
         ),
     )
     assert r_opt_si.status_code == 302
-    sol_opt = SolicitudFacturacion.objects.get(evento_publico=ev_opt)
+    sol_opt = SolicitudFacturacion.objects.exclude(pk=sol_opt_no.pk).get(evento_publico=ev_opt)
     assert CobroExterno.objects.get(solicitud=sol_opt).resultado == "PENDIENTE"
 
 
@@ -1088,3 +1124,164 @@ def test_browser_290_publico_viewports_teclado_y_sin_js(escenario, live_server, 
     assert SolicitudFacturacion.objects.filter(
         evento_publico=ev, numero_operacion_declarado="BRW-290-NOJS"
     ).exists()
+
+
+def test_browser_310_pago_opcional_teclado_sin_js_y_url_absoluta_abm(escenario, live_server):
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    operador = escenario.usuarios["o"]
+    ev = _crear_evento(
+        operador,
+        slug="congreso-browser-310",
+        nombre="Congreso Hotfix 310",
+        modo_importe=ModoImporteEvento.FIJO,
+        importe_fijo=Decimal("15000.00"),
+        comprobante_obligatorio=False,
+    )
+    url_pub = f"{live_server.url}{reverse('facturacion:evento_publico', args=[ev.slug])}"
+    url_abm_lista = f"{live_server.url}{reverse('facturacion:eventos_lista')}"
+    url_abm_editar = f"{live_server.url}{reverse('facturacion:eventos_editar', args=[ev.pk])}"
+
+    # Preparamos cookie de sesión del operador para inspeccionar ABM en el navegador
+    cli_op = _client_para(operador)
+    cookie_sesion = cli_op.cookies["sessionid"].value
+
+    with (
+        override_settings(AVISOS_PUBLIC_BASE_URL="https://cooperadora.ejemplo.edu.ar"),
+        sync_playwright() as p,
+    ):
+        url_abs_esperada = (
+            "https://cooperadora.ejemplo.edu.ar/facturacion/eventos/congreso-browser-310/"
+        )
+        browser = _lanzar_navegador(p)
+        try:
+            # 1) Escritorio 1280x800 + teclado: ocultar modalidad_cobro al elegir No + ABM URL
+            ctx_d = browser.new_context(viewport={"width": 1280, "height": 800})
+            page = ctx_d.new_page()
+            page.goto(url_pub, wait_until="networkidle")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert "Nombre y apellido del solicitante" in page.content()
+
+            # Con pago opcional, al inicio modalidad_cobro está oculto y deshabilitado
+            assert page.locator("#id_modalidad_cobro").is_hidden()
+            assert page.locator("#id_modalidad_cobro").is_disabled()
+
+            # Elegir Sí muestra y habilita modalidad_cobro; elegir No lo oculta y deshabilita
+            page.select_option("#id_presento_comprobante_pago", "True")
+            assert page.locator("#id_modalidad_cobro").is_visible()
+            assert page.locator("#id_modalidad_cobro").is_enabled()
+
+            page.select_option("#id_presento_comprobante_pago", "False")
+            assert page.locator("#id_modalidad_cobro").is_hidden()
+            assert page.locator("#id_modalidad_cobro").is_disabled()
+
+            page.fill("#id_correo_solicitante", "desk310@ejemplo.edu.ar")
+            page.fill("#id_nombre_solicitante", "Valeria Sosa")
+            page.fill("#id_cuit_receptor", "20123456786")
+            page.fill("#id_nombre_receptor", "Valeria Sosa")
+            page.select_option("#id_condicion_iva", "CONSUMIDOR_FINAL")
+            page.fill("#id_detalle_factura", "Inscripción sin pago previo JS")
+
+            btn_enviar = page.locator('button[type="submit"]:has-text("Enviar solicitud")')
+            btn_enviar.focus()
+            with page.expect_navigation(wait_until="networkidle"):
+                page.keyboard.press("Enter")
+
+            html_conf = page.content()
+            assert "Recibimos tu solicitud de facturación" in html_conf
+            assert "<dt>Solicitante</dt>" in html_conf
+            assert "Guardá este número de solicitud y el enlace privado de seguimiento" in html_conf
+            assert "Guardá este comprobante de envío para tu referencia." not in html_conf
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+            # Verificar URL absoluta en ABM (listado y edición) en 1280x800
+            ctx_d.add_cookies(
+                [{"name": "sessionid", "value": cookie_sesion, "url": live_server.url}]
+            )
+            page.goto(url_abm_lista, wait_until="networkidle")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert url_abs_esperada in page.content()
+            assert (
+                page.locator(f'button.btn-copy[data-copy="{url_abs_esperada}"]').count() >= 1
+            )
+            page.goto(url_abm_editar, wait_until="networkidle")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert url_abs_esperada in page.content()
+            assert (
+                page.locator(f'button.btn-copy[data-copy="{url_abs_esperada}"]').count() == 1
+            )
+            ctx_d.close()
+
+            # 2) Móvil 390x844: overflow 0 y controles táctiles >= 44 px (público + ABM)
+            ctx_m = browser.new_context(
+                viewport={"width": 390, "height": 844},
+                has_touch=True,
+                is_mobile=True,
+            )
+            ctx_m.add_cookies(
+                [{"name": "sessionid", "value": cookie_sesion, "url": live_server.url}]
+            )
+            page_m = ctx_m.new_page()
+            page_m.goto(url_pub, wait_until="networkidle")
+            assert page_m.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert page_m.locator("#id_presento_comprobante_pago").bounding_box()["height"] >= 44
+            assert (
+                page_m.locator('button[type="submit"]:has-text("Enviar solicitud")')
+                .bounding_box()["height"]
+                >= 44
+            )
+            page_m.goto(url_abm_lista, wait_until="networkidle")
+            assert page_m.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert url_abs_esperada in page_m.content()
+            assert (
+                page_m.locator(f'button.btn-copy[data-copy="{url_abs_esperada}"]')
+                .first.bounding_box()["height"]
+                >= 44
+            )
+            page_m.goto(url_abm_editar, wait_until="networkidle")
+            assert page_m.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert (
+                page_m.locator(f'button.btn-copy[data-copy="{url_abs_esperada}"]')
+                .bounding_box()["height"]
+                >= 44
+            )
+            ctx_m.close()
+
+            # 3) Sin JavaScript: elegir No sin tocar medio de pago, enviar alta y confirmar
+            ctx_nojs = browser.new_context(
+                viewport={"width": 1280, "height": 800},
+                java_script_enabled=False,
+            )
+            page_n = ctx_nojs.new_page()
+            page_n.goto(url_pub, wait_until="networkidle")
+            assert page_n.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page_n.fill("#id_correo_solicitante", "nojs310@ejemplo.edu.ar")
+            page_n.fill("#id_nombre_solicitante", "Nicolás Romero")
+            page_n.fill("#id_cuit_receptor", "20123456786")
+            page_n.fill("#id_nombre_receptor", "Nicolás Romero")
+            page_n.select_option("#id_condicion_iva", "CONSUMIDOR_FINAL")
+            page_n.fill("#id_detalle_factura", "Inscripción sin JS ni pago")
+            page_n.select_option("#id_presento_comprobante_pago", "False")
+            # No tocamos #id_modalidad_cobro (permanece en "Seleccioná…")
+            with page_n.expect_navigation(wait_until="networkidle"):
+                page_n.click('button[type="submit"]:has-text("Enviar solicitud")')
+
+            html_nojs_conf = page_n.content()
+            assert "Recibimos tu solicitud de facturación" in html_nojs_conf
+            assert "Nicolás Romero" in html_nojs_conf
+            assert "<dt>Solicitante</dt>" in html_nojs_conf
+            assert page_n.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            ctx_nojs.close()
+        finally:
+            browser.close()
+
+    sol_js = SolicitudFacturacion.objects.get(
+        evento_publico=ev, correo_solicitante="desk310@ejemplo.edu.ar"
+    )
+    assert sol_js.presento_comprobante_pago is False
+    assert sol_js.modalidad_cobro == "CUENTA_CORRIENTE"
+
+    sol_nojs = SolicitudFacturacion.objects.get(
+        evento_publico=ev, correo_solicitante="nojs310@ejemplo.edu.ar"
+    )
+    assert sol_nojs.presento_comprobante_pago is False
+    assert sol_nojs.modalidad_cobro == "CUENTA_CORRIENTE"

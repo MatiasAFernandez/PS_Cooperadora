@@ -2362,6 +2362,14 @@ html:not(.js) .facturacion .fac-lote-js-only {
     }
 }
 
+@media (max-width: 959px), (pointer: coarse) {
+    .facturacion .fac-ev-url-row .btn-copy {
+        min-height: var(--ctrl-h-sm);
+        padding: 0 12px;
+        font-size: var(--text-xs);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .facturacion .fd-chevron,
     .facturacion .btn-copy {

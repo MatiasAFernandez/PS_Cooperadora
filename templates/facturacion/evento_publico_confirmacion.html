@@ -15,7 +15,7 @@
     <p class="fac-evpub-eyebrow font-tabular">Solicitud #{{ resumen.numero_publico }} · {{ resumen.fecha_presentacion }}</p>
     <h1 id="evpub-confirm-title">Recibimos tu solicitud de facturación</h1>
     <p class="fac-evpub-lead">
-        Tu pedido para <strong>{{ resumen.evento_nombre }}</strong> quedó registrado con el número público <strong class="font-tabular">#{{ resumen.numero_publico }}</strong>. Guardá este comprobante de envío para tu referencia.
+        Tu pedido para <strong>{{ resumen.evento_nombre }}</strong> quedó registrado con el número público <strong class="font-tabular">#{{ resumen.numero_publico }}</strong>. Guardá este número de solicitud y el enlace privado de seguimiento para consultar el estado de tu trámite o descargar la factura cuando sea emitida.
     </p>
 
     {% if resumen.url_seguimiento %}
@@ -43,7 +43,7 @@
                 <dd>{{ resumen.evento_nombre }}</dd>
             </div>
             <div>
-                <dt>Participante</dt>
+                <dt>Solicitante</dt>
                 <dd>{{ resumen.nombre_solicitante }}</dd>
             </div>
             <div>
