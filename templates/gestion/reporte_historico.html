@@ -445,6 +445,8 @@
         </article>
       </div>
 
+      {% include "gestion/_ranking_correos_historico.html" %}
+
       <details class="card chart-card ui-details hist-metodologia">
         <summary>Cómo se calculan los resultados</summary>
         <div class="hist-metodologia-body">
@@ -457,6 +459,8 @@
             <dd>El reporte utiliza pesos constantes (IPC) por defecto cuando todos los meses del período filtrado tienen índice cargado; cada importe se multiplica por el cociente entre el último índice cargado y el del mes del movimiento. Si falta algún mes, todo el cálculo se muestra en pesos nominales con una advertencia visible para no mezclar valuaciones ni interpolar valores.</dd>
             <dt>Promedio mensual y referencia orientativa</dt>
             <dd>Se calculan sobre los meses calendario efectivos del período filtrado (no solo los meses con actividad) para evitar sobreestimar áreas esporádicas o meses de receso. Multiplica ese promedio mensual constante por 3, 6 y 12 meses: es un orden de magnitud a precios actuales, no una predicción de inflación ni un presupuesto aprobado.</dd>
+            <dt>Agrupación por correo normalizado</dt>
+            <dd>Combina los registros históricos con correo válido y las solicitudes del sistema usando el correo normalizado en minúsculas y sin espacios, manteniendo separados los conteos de histórico y sistema. Los registros sin correo válido se excluyen de la agrupación (nunca se fusionan por nombre ni bajo un mismo ítem) y la coincidencia de correo no otorga acceso documental ni visibilidad sobre trámites ajenos.</dd>
           </dl>
         </div>
       </details>

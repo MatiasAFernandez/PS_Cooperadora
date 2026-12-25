@@ -80,7 +80,11 @@ def test_previa_csv_y_confirmacion_aislada():
     )
     assert previa["anios"] == [2019, 2020, 2021]
     assert previa["sin_asignar"][0] == ("Área cerrada", 1)
-    assert "otra.cuenta@example.test" not in str(plan)
+    assert "otra.cuenta@example.test" not in str(previa)
+    for fila in plan["filas"]:
+        assert "otra.cuenta@example.test" not in fila["concepto"]
+        assert "otra.cuenta@example.test" not in fila["centro"]
+        assert "otra.cuenta@example.test" not in fila["estado"]
     assert "alias.ficticio" not in str(plan)
     assert "otra.cuenta.alias" not in str(plan)
     assert not LoteImportacionHistorica.objects.exists()
@@ -93,8 +97,11 @@ def test_previa_csv_y_confirmacion_aislada():
     assert lote.importado_por == usuario
     assert lote.registros.get(anio=2019).centro_costo == centro
     assert lote.registros.get(anio=2019).importe_nominal == Decimal("125000.50")
+    assert lote.registros.get(anio=2019).correo_solicitante == "otra.cuenta@example.test"
     assert lote.registros.get(anio=2020).centro_costo is None
     assert lote.registros.get(anio=2020).centro_costo_origen == "Área cerrada"
+    assert lote.registros.get(anio=2020).correo_solicitante == ""
+    assert "[reservado]" in lote.registros.get(anio=2020).concepto_resumen
     assert [modelo.objects.count() for modelo in operativos] == antes
     assert analizar_archivo(_csv(contenido, encoding="utf-8-sig"))["duplicadas"] == 4
 

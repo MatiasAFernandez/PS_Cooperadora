@@ -1,0 +1,98 @@
+{% load formato_ars l10n %}
+<article class="card chart-card hist-correos-card" aria-labelledby="historico-correos">
+  <div class="chart-head">
+    <div>
+      <h2 id="historico-correos">Distribución por correo del solicitante</h2>
+      <p class="chart-q">
+        {% if reporte.correos %}
+          {% if reporte.moneda == "constante" %}
+            Top {{ reporte.correos_top|length }} correos normalizados por importe en pesos constantes ({{ reporte.base|date:"m/Y" }}, % del gasto del período).
+          {% elif reporte.fallback_nominal %}
+            Top {{ reporte.correos_top|length }} correos normalizados por importe en pesos nominales (IPC incompleto, % del gasto del período).
+          {% else %}
+            Top {{ reporte.correos_top|length }} correos normalizados por importe nominal (% del gasto del período).
+          {% endif %}
+        {% else %}
+          Agrupación combinada de solicitudes históricas y del sistema por correo normalizado.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  {% if reporte.correos %}
+    <div class="hchart-list">
+      {% for fila in reporte.correos_top %}
+        <div class="hbar-row">
+          <div class="hbar-head">
+            <span class="hbar-label">
+              <b class="hist-correo-texto">{{ fila.etiqueta }}</b>
+              <span class="hist-hbar-share font-tabular">
+                {% if fila.participacion_monto is not None %}
+                  {{ fila.participacion_monto }}&nbsp;% · {{ fila.cantidad }} solic. ({{ fila.cantidad_historico }} hist. · {{ fila.cantidad_sistema }} sist.)
+                {% else %}
+                  {{ fila.cantidad }} solic. · {{ fila.participacion }}&nbsp;% ({{ fila.cantidad_historico }} hist. · {{ fila.cantidad_sistema }} sist.)
+                {% endif %}
+              </span>
+            </span>
+            <span class="hbar-metric font-tabular rep-money">{% if fila.monto is not None %}{{ fila.monto|ars }}{% else %}{{ fila.participacion }}&nbsp;%{% endif %}</span>
+          </div>
+          <div class="hbar-track" aria-hidden="true">
+            <span class="hbar-fill" style="width: {{ fila.escala|unlocalize }}%;"></span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <details class="ui-details hist-card-details">
+      <summary>Ver tabla completa por correo ({{ reporte.correos|length }})</summary>
+      <div class="tbl-wrap hist-tbl-wrap">
+        <table class="dense mob-cards hist-correos-table" aria-labelledby="historico-correos">
+          <thead>
+            <tr>
+              <th scope="col">Correo normalizado</th>
+              <th scope="col" class="cnt">Total</th>
+              <th scope="col" class="cnt">Histórico</th>
+              <th scope="col" class="cnt">Sistema</th>
+              <th scope="col" class="num">
+                {% if reporte.disponible %}
+                  <span aria-hidden="true">% gasto</span><span class="rep-sr-only">Participación en el importe</span>
+                {% else %}
+                  <span aria-hidden="true">% solic.</span><span class="rep-sr-only">Participación en solicitudes</span>
+                {% endif %}
+              </th>
+              <th scope="col" class="num">Importe · ARS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for fila in reporte.correos %}
+              <tr>
+                <th scope="row" data-label="Correo normalizado" class="hist-correo-texto">{{ fila.etiqueta }}</th>
+                <td data-label="Total" class="cnt font-tabular">{{ fila.cantidad }}</td>
+                <td data-label="Histórico" class="cnt font-tabular">{{ fila.cantidad_historico }}</td>
+                <td data-label="Sistema" class="cnt font-tabular">{{ fila.cantidad_sistema }}</td>
+                {% if fila.participacion_monto is not None %}
+                  <td data-label="% del gasto" class="num font-tabular">{{ fila.participacion_monto }}&nbsp;%</td>
+                {% else %}
+                  <td data-label="% solicitudes" class="num font-tabular">{{ fila.participacion }}&nbsp;%</td>
+                {% endif %}
+                <td data-label="Importe · ARS" class="num font-tabular rep-money">{{ fila.monto|ars }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% else %}
+    <p class="hist-correos-vacio">No hay solicitudes con correo válido en el período filtrado.</p>
+  {% endif %}
+
+  {% if reporte.cantidad_sin_correo %}
+    <p class="hist-correos-nota" id="historico-sin-correo">
+      {% if reporte.cantidad_sin_correo == 1 %}
+        1 solicitud del período no registra correo válido y queda excluida de esta agrupación (no se fusiona por nombre ni bajo un ítem genérico).
+      {% else %}
+        {{ reporte.cantidad_sin_correo }} solicitudes del período no registran correo válido y quedan excluidas de esta agrupación (no se fusionan por nombre ni bajo un ítem genérico).
+      {% endif %}
+    </p>
+  {% endif %}
+</article>

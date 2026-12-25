@@ -82,6 +82,7 @@ class RegistroGastoHistorico(models.Model):
     centro_costo_origen = models.CharField(max_length=200, blank=True)
     concepto_resumen = models.CharField(max_length=255, blank=True)
     estado_origen = models.CharField(max_length=64, blank=True)
+    correo_solicitante = models.EmailField(blank=True, default="", db_index=True)
 
     class Meta:
         constraints = [

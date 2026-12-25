@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 from gastos.catalogos_oficiales import CENTROS_COSTO_OFICIALES, PALABRAS_CLAVE_CENTROS_COSTO
 from gastos.lotes_historicos import LotesHistoricos, resumen_previa
@@ -42,6 +43,13 @@ ALIAS = {
     "concepto": "concepto",
     "descripcion": "concepto",
     "estado": "estado",
+    "correo": "correo",
+    "correo electronico": "correo",
+    "direccion de correo electronico": "correo",
+    "email": "correo",
+    "mail": "correo",
+    "correo solicitante": "correo",
+    "correo del solicitante": "correo",
 }
 MAX_ERRORES = 20
 LOTES = LotesHistoricos("GASTO", RegistroGastoHistorico, bloqueo=1)
@@ -103,6 +111,19 @@ def _centros_por_origen(origenes):
     return mapeo
 
 
+def _correo_normalizado(valor):
+    if valor is None:
+        return ""
+    correo = str(valor).strip().casefold()
+    if not correo or len(correo) > 254:
+        return ""
+    try:
+        validate_email(correo)
+    except ValidationError:
+        return ""
+    return correo
+
+
 def _normalizar_fila(celdas, reservados):
     try:
         fecha = fecha_historica(celdas["fecha"])
@@ -125,6 +146,7 @@ def _normalizar_fila(celdas, reservados):
         "centro": texto_analitico(celdas.get("centro"), 200, reservados),
         "concepto": texto_analitico(celdas.get("concepto"), 255, reservados),
         "estado": texto_analitico(celdas.get("estado"), 64, reservados),
+        "correo": _correo_normalizado(celdas.get("correo")),
     }
 
 
@@ -242,6 +264,7 @@ def _preparar_registros(lote, filas, fechas):
             centro_costo_origen=fila["centro"],
             concepto_resumen=fila["concepto"],
             estado_origen=fila["estado"],
+            correo_solicitante=fila.get("correo", ""),
         )
         for fila, fecha in zip(filas, fechas, strict=True)
     ]

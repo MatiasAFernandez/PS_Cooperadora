@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Context, Decimal, localcontext
 
-from django.db.models import Count, F, Max, Min, Sum
-from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db.models import Count, F, Max, Min, Sum, Value
+from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear, NullIf, Trim
 
 from gastos.importacion_historica import lotes_activos
 from gastos.models import EstadoSolicitud, SolicitudGasto
@@ -135,17 +137,41 @@ def _meses_calendario_fuentes(fuentes, filtros):
     return total_meses
 
 
+def _correo_normalizado(valor):
+    if not valor:
+        return ""
+    correo = str(valor).strip().casefold()
+    if not correo or len(correo) > 254:
+        return ""
+    try:
+        validate_email(correo)
+    except ValidationError:
+        return ""
+    return correo
+
+
 def _agregados(fuentes, filtros):
     for origen, consulta, campo_monto in fuentes:
         consulta = _filtrar_tiempo(consulta, filtros)
         if filtros.get("centro"):
             consulta = consulta.filter(centro_costo=filtros["centro"])
+        if origen == "historico":
+            consulta = consulta.annotate(correo_origen=F("correo_solicitante"))
+        else:
+            consulta = consulta.annotate(
+                correo_origen=Coalesce(
+                    NullIf(Trim("solicitante__cuenta_local__email"), Value("")),
+                    NullIf(Trim("solicitante__email"), Value("")),
+                    Value(""),
+                )
+            )
         for fila in (
             consulta.order_by()
             .values(
                 "anio",
                 "mes",
                 "centro_costo_id",
+                "correo_origen",
                 centro=F("centro_costo__nombre"),
             )
             .annotate(monto=Sum(campo_monto), cantidad=Count("pk"))
@@ -184,7 +210,7 @@ def _presentar(grupos, campo, *, disponible, cantidad_total=None, monto_total=No
         else:
             escala = round(100 * Decimal(val.cantidad) / mayor_cantidad, 2) if mayor_cantidad else 0
         fila = {
-            "etiqueta": etiqueta[1] if cantidad_total else etiqueta,
+            "etiqueta": etiqueta[1] if isinstance(etiqueta, tuple) else etiqueta,
             "monto": monto,
             "monto_corto": _monto_corto(monto) if disponible else None,
             "cantidad": val.cantidad,
@@ -239,6 +265,8 @@ def contexto_reporte_historico(filtros, *, origen=None):
     por_periodo = defaultdict(Totales)
     por_mes = defaultdict(Totales)
     por_centro = defaultdict(Totales)
+    por_correo = defaultdict(Totales)
+    cantidad_sin_correo = 0
     cantidad_meses_activos = len(periodos)
     cantidad_meses = (
         max(_meses_calendario_fuentes(fuentes_sel, filtros), cantidad_meses_activos)
@@ -261,6 +289,13 @@ def contexto_reporte_historico(filtros, *, origen=None):
                 por_centro[(fila["centro_costo_id"], fila["centro"] or "Sin asignar")],
             ):
                 acumulado.sumar(nominal, constante, fila["cantidad"], origen=fila["origen"])
+            correo = _correo_normalizado(fila.get("correo_origen"))
+            if correo:
+                por_correo[correo].sumar(
+                    nominal, constante, fila["cantidad"], origen=fila["origen"]
+                )
+            else:
+                cantidad_sin_correo += fila["cantidad"]
         total = getattr(totales, campo) if disponible and cantidad_meses else None
         promedio = total / cantidad_meses if total is not None else None
         referencias = []
@@ -298,6 +333,21 @@ def contexto_reporte_historico(filtros, *, origen=None):
             key=lambda clave: (-por_centro[clave].cantidad, clave[1].casefold(), clave[0] or 0),
         )
     centros = {clave: por_centro[clave] for clave in centros_ordenados}
+    if disponible and total is not None:
+        correos_ordenados = sorted(
+            por_correo,
+            key=lambda correo: (
+                -getattr(por_correo[correo], campo),
+                -por_correo[correo].cantidad,
+                correo,
+            ),
+        )
+    else:
+        correos_ordenados = sorted(
+            por_correo,
+            key=lambda correo: (-por_correo[correo].cantidad, correo),
+        )
+    correos = {correo: por_correo[correo] for correo in correos_ordenados}
     mes_destacado = mes_destacado_monto = centro_destacado = centro_destacado_participacion = None
     if total is not None:
         mes_destacado = max(
@@ -314,6 +364,13 @@ def contexto_reporte_historico(filtros, *, origen=None):
     anual_filas = _presentar(dict(sorted(por_anio.items())), campo, disponible=disponible)
     centros_filas = _presentar(
         centros,
+        campo,
+        disponible=disponible,
+        cantidad_total=totales.cantidad,
+        monto_total=total,
+    )
+    correos_filas = _presentar(
+        correos,
         campo,
         disponible=disponible,
         cantidad_total=totales.cantidad,
@@ -393,4 +450,7 @@ def contexto_reporte_historico(filtros, *, origen=None):
         "anual": anual_filas,
         "centros": centros_filas,
         "centros_top": centros_filas[:6],
+        "correos": correos_filas,
+        "correos_top": correos_filas[:6],
+        "cantidad_sin_correo": cantidad_sin_correo,
     }
