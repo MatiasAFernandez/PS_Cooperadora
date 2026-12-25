@@ -23,6 +23,7 @@
         </div>
     </header>
 
+    {% include "comunes/_tabs_usuarios.html" with subseccion_usuarios="usuarios" %}
     {% include "comunes/mensajes_flash.html" %}
 
     {% if solicitudes_pendientes %}
