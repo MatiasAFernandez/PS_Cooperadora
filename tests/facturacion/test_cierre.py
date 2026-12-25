@@ -172,7 +172,7 @@ def test_cierre_completo_historial_y_terminal_solo_consulta(escenario, solicitud
     assert 'id="titulo-acciones"' not in contenido
     assert 'id="titulo-motivo-anulacion"' not in contenido
     assert "Informar cobro o anticipo" in contenido
-    assert "Registrar factura o nota externa" not in contenido
+    assert "Registrar manualmente" not in contenido
     respuesta = cliente.get(reverse("documentos:archivo", args=[f.documento_id]))
     assert respuesta.status_code == 200
     respuesta.close()

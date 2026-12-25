@@ -12,7 +12,7 @@
             {% if xubio_enabled %}
             <a class="btn {% if puede_emitir_xubio or puede_reintentar_emision_xubio %}btn-secondary{% else %}btn-primary{% endif %} btn-row" href="{% url 'facturacion:vincular_xubio' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Vincular desde Xubio</a>
             {% endif %}
-            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Registrar factura o nota externa</a>
+            <a class="btn btn-secondary btn-row" href="{% url 'facturacion:registrar_comprobante' solicitud.pk %}{% if bandeja_query %}?{{ bandeja_query }}{% endif %}">Registrar manualmente</a>
         </div>
         {% endif %}
     </div>
@@ -96,63 +96,56 @@
             {% endif %}
 
             {% if puede_registrar_comprobante and not diagnostico.terminal %}
-                {% if puede_enviar_correo_factura and c.respaldo_vinculado %}
-                <details class="fd-details fd-details-compact"{% if c.ultimo_envio_fallido %} open{% endif %}>
-                    <summary>
-                        <span>{% if c.ultimo_envio_fallido %}Reintentar envío por correo (con PDF adjunto){% elif c.ultimo_envio and c.ultimo_envio.canal == "PLATAFORMA_EMAIL" %}Reenviar comprobante por correo (con PDF adjunto){% else %}Enviar comprobante por correo (con PDF adjunto){% endif %}</span>
-                        <span class="fd-details-right">
-                            <span>Desde la plataforma</span>
-                            <svg class="fd-ic fd-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
-                        </span>
-                    </summary>
-                    <div class="fd-details-body">
-                        <p class="fd-sub fd-mb-sm">Envía el PDF vinculado por correo electrónico desde la plataforma. Editar el destinatario aplica sólo a este envío y no modifica la solicitud.</p>
-                        <form class="fd-envio-form fd-envio-correo-form" method="post" action="{% url 'facturacion:enviar_comprobante_correo' solicitud.pk c.pk %}">
-                            {% csrf_token %}
-                            {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
-                            <div class="form-group">
-                                <label for="id_envio_correo_destinatario_{{ c.pk }}">Destinatario del correo</label>
-                                <input
-                                    type="email"
-                                    id="id_envio_correo_destinatario_{{ c.pk }}"
-                                    name="destinatario"
-                                    maxlength="254"
-                                    required
-                                    autocomplete="email"
-                                    value="{{ solicitud.email_envio_factura }}"
-                                >
-                            </div>
-                            <div class="form-group">
-                                <label for="id_envio_correo_nota_{{ c.pk }}">Nota adicional <span class="field-optional">(Opcional)</span></label>
-                                <textarea
-                                    id="id_envio_correo_nota_{{ c.pk }}"
-                                    name="nota_adicional"
-                                    rows="2"
-                                    maxlength="500"
-                                    placeholder="Mensaje breve opcional para el receptor."
-                                ></textarea>
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-row">{% if c.ultimo_envio_fallido %}Reintentar envío por correo{% else %}Enviar comprobante por correo{% endif %}</button>
-                        </form>
-                    </div>
-                </details>
-                {% elif not c.respaldo_vinculado %}
-                <p class="fd-record-meta">Para enviar este comprobante por correo desde la plataforma primero vinculá su archivo PDF.</p>
-                {% elif not envio_correo_habilitado %}
-                <p class="fd-record-meta">El envío de correos desde la plataforma está deshabilitado en este entorno. Podés informar un envío manual abajo.</p>
-                {% elif not puede_descargar %}
-                <p class="fd-record-meta">Tu cuenta no cuenta con permiso de descarga documental para adjuntar el PDF por correo.</p>
-                {% endif %}
-
-            <details class="fd-details fd-details-compact">
+            <details class="fd-details fd-details-compact"{% if c.ultimo_envio_fallido %} open{% endif %}>
                 <summary>
-                    <span>{% if c.ultimo_envio %}Informar otro envío o corregir los datos{% else %}Informar envío por correo{% endif %}</span>
+                    <span>{% if c.ultimo_envio_fallido %}Reintentar envío o informar envío manual{% elif c.ultimo_envio %}Reenviar o informar otro envío{% else %}Enviar o informar envío del comprobante{% endif %}</span>
                     <span class="fd-details-right">
-                        <span>Opcional</span>
+                        <span>{% if puede_enviar_correo_factura and c.respaldo_vinculado %}Correo o manual{% else %}Opcional{% endif %}</span>
                         <svg class="fd-ic fd-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
                     </span>
                 </summary>
                 <div class="fd-details-body">
+                    <h3 class="fd-h3">{% if c.ultimo_envio_fallido %}Reintentar envío por correo (con PDF adjunto){% elif c.ultimo_envio and c.ultimo_envio.canal == "PLATAFORMA_EMAIL" %}Reenviar comprobante por correo (con PDF adjunto){% else %}Enviar comprobante por correo (con PDF adjunto){% endif %}</h3>
+                    {% if puede_enviar_correo_factura and c.respaldo_vinculado %}
+                    <p class="fd-sub fd-mb-sm">Envía el PDF vinculado por correo electrónico desde la plataforma. Editar el destinatario aplica sólo a este envío y no modifica la solicitud.</p>
+                    <form class="fd-envio-form fd-envio-correo-form" method="post" action="{% url 'facturacion:enviar_comprobante_correo' solicitud.pk c.pk %}">
+                        {% csrf_token %}
+                        {% if bandeja_actual %}<input type="hidden" name="bandeja" value="{{ bandeja_actual }}">{% endif %}
+                        <div class="form-group">
+                            <label for="id_envio_correo_destinatario_{{ c.pk }}">Destinatario del correo</label>
+                            <input
+                                type="email"
+                                id="id_envio_correo_destinatario_{{ c.pk }}"
+                                name="destinatario"
+                                maxlength="254"
+                                required
+                                autocomplete="email"
+                                value="{{ solicitud.email_envio_factura }}"
+                            >
+                        </div>
+                        <div class="form-group">
+                            <label for="id_envio_correo_nota_{{ c.pk }}">Nota adicional <span class="field-optional">(Opcional)</span></label>
+                            <textarea
+                                id="id_envio_correo_nota_{{ c.pk }}"
+                                name="nota_adicional"
+                                rows="2"
+                                maxlength="500"
+                                placeholder="Mensaje breve opcional para el receptor."
+                            ></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-row">{% if c.ultimo_envio_fallido %}Reintentar envío por correo{% else %}Enviar comprobante por correo{% endif %}</button>
+                    </form>
+                    {% elif not c.respaldo_vinculado %}
+                    <p class="fd-record-meta">Para enviar este comprobante por correo desde la plataforma primero vinculá su archivo PDF.</p>
+                    {% elif not envio_correo_habilitado %}
+                    <p class="fd-record-meta">El envío de correos desde la plataforma está deshabilitado en este entorno. Podés informar un envío manual abajo.</p>
+                    {% elif not puede_descargar %}
+                    <p class="fd-record-meta">Tu cuenta no cuenta con permiso de descarga documental para adjuntar el PDF por correo.</p>
+                    {% endif %}
+
+                    <hr class="fd-divider">
+
+                    <h3 class="fd-h3">{% if c.ultimo_envio %}Informar otro envío realizado fuera del sistema{% else %}Informar envío realizado fuera del sistema{% endif %}</h3>
                     <p class="fd-sub fd-mb-sm">Registra un envío realizado fuera del sistema; no envía correo ni acredita entrega automática.</p>
                     <form class="fd-envio-form" method="post" action="{% url 'facturacion:declarar_envio' solicitud.pk c.pk %}">
                         {% csrf_token %}

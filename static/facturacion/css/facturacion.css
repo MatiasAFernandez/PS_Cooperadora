@@ -212,6 +212,11 @@
     min-width: 0;
 }
 
+.facturacion .fd-main > .card,
+.facturacion .fd-side > .card {
+    margin: 0;
+}
+
 .facturacion .fd-card-head {
     display: flex;
     flex-wrap: wrap;

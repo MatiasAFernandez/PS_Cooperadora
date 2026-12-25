@@ -683,6 +683,21 @@ def _contexto_detalle(
         cobro.procedencia_mostrado = _PROCEDENCIAS_COBRO.get(
             cobro.procedencia, cobro.procedencia
         )
+    comprobante_inicial_en_cobros = False
+    if solicitud.documento_comprobante_inicial_id:
+        doc_inicial_id = solicitud.documento_comprobante_inicial_id
+        comprobante_inicial_en_cobros = any(
+            cobro.documento_id == doc_inicial_id
+            or (
+                cobro.respaldo_vinculado is not None
+                and cobro.respaldo_vinculado.pk == doc_inicial_id
+            )
+            for cobro in cobros
+        )
+    mostrar_comprobante_inicial_en_datos = (
+        bool(solicitud.documento_comprobante_inicial_id)
+        and not comprobante_inicial_en_cobros
+    )
     historial = [e.como_historial() for e in eventos] + [
         c.como_historial() for c in ComprobanteExterno.todos.filter(solicitud=solicitud)
     ]
@@ -766,10 +781,12 @@ def _contexto_detalle(
         )
         if not items_lote_abiertos:
             puede_emitir_xubio = True
+            solicitud.tiene_envio_lote_pendiente = False
         else:
             tiene_pendiente_lote = any(
                 it.estado == EstadoItemLoteXubio.PENDIENTE for it in items_lote_abiertos
             )
+            solicitud.tiene_envio_lote_pendiente = tiene_pendiente_lote
             tiene_error_api = any(
                 it.estado == EstadoItemLoteXubio.ERROR_EMISION
                 and it.lote.modo == ModoLoteXubio.API
@@ -859,6 +876,7 @@ def _contexto_detalle(
         and has_capability(actor, "documentos.consultar_metadatos"),
         "cobros": cobros,
         "totales_cobros": totales_cobros,
+        "mostrar_comprobante_inicial_en_datos": mostrar_comprobante_inicial_en_datos,
         "puede_operar_cobros": puede_operar_cobros,
         "puede_informar_cobro": any(
             has_capability(actor, c)

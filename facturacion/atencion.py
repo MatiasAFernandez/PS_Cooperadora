@@ -14,11 +14,14 @@ from documentos.revision import ultima_revision, version_aceptada
 from documentos.services import documentos_visibles
 from identidad.services import has_capability
 
+from .integraciones.xubio_emision import emision_api_habilitada
 from .models import (
     ActualizacionRespaldo,
     CobroExterno,
     ComprobanteExterno,
+    EstadoItemLoteXubio,
     EventoFacturacion,
+    ItemLoteExportacionXubio,
     RectificacionCobro,
     VerificacionCobro,
 )
@@ -229,7 +232,28 @@ def acciones_inmediatas(actor, solicitud, *, comprobantes=None, cobros=None, eve
             not factura
             and capacidad("facturacion.registrar_factura_externa")
         ):
-            if getattr(settings, "XUBIO_ENABLED", False):
+            emision_habilitada = emision_api_habilitada()
+            if emision_habilitada:
+                tiene_lote_pendiente = getattr(solicitud, "tiene_envio_lote_pendiente", None)
+                if tiene_lote_pendiente is None:
+                    tiene_lote_pendiente = ItemLoteExportacionXubio.objects.filter(
+                        solicitud_id=solicitud.pk,
+                        estado=EstadoItemLoteXubio.PENDIENTE,
+                    ).exists()
+            else:
+                tiene_lote_pendiente = False
+
+            if emision_habilitada and not tiene_lote_pendiente:
+                acciones.append(
+                    Accion(
+                        "Emitir factura en Xubio",
+                        reverse("facturacion:emitir_xubio", args=[solicitud.pk]),
+                        "Emití el comprobante en Xubio por API y vinculalo "
+                        "automáticamente con la solicitud.",
+                        etiqueta_fila="Emitir en Xubio",
+                    )
+                )
+            elif getattr(settings, "XUBIO_ENABLED", False):
                 acciones.append(
                     Accion(
                         "Vincular factura desde Xubio",
@@ -444,6 +468,10 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
         nuevo__sucesor__isnull=True,
         nuevo__revisiones__isnull=True,
     )
+    envios_lote_pendientes = ItemLoteExportacionXubio.objects.filter(
+        solicitud_id=OuterRef("pk"),
+        estado=EstadoItemLoteXubio.PENDIENTE,
+    )
     consulta = (
         visibles.exclude(estado="ANULADA")
         .filter(
@@ -451,7 +479,10 @@ def solicitudes_atencion(actor, visibles, *, limite: int | None = None):
             | Exists(cobros_pendientes)
             | Exists(actualizaciones_cobro)
         )
-        .annotate(ultima_atencion=Greatest(*fechas))
+        .annotate(
+            ultima_atencion=Greatest(*fechas),
+            tiene_envio_lote_pendiente=Exists(envios_lote_pendientes),
+        )
         .prefetch_related(
             Prefetch(
                 "comprobantes",
