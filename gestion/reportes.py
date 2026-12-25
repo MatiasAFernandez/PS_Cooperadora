@@ -80,13 +80,16 @@ def _ranking(filas, orden):
     )
 
 
+def _clave_correo(valor):
+    return (valor or "").strip().casefold()
+
+
 def _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual, etiquetas_centros):
     centros_por_nombre = {
         normalizar(nombre): codigo
         for codigo, etiqueta in etiquetas_centros.items()
         for nombre in (codigo, etiqueta)
     }
-    correos_operativos = {correo.casefold(): correo for correo in grupos["correos"]}
     historicas = RegistroFacturacionHistorica.objects.filter(
         lote__in=LOTES_FACTURACION.activos(),
         fecha_presentacion__gte=inicio,
@@ -97,8 +100,9 @@ def _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual,
         centro = centros_por_nombre.get(normalizar(centro), centro) or "Sin centro asignado"
         periodo = periodos[fecha.month if mensual else (fecha.month - 1) // 4 + 1]
         filas = [total, grupos["centros"][centro], periodo]
-        if correo:
-            filas.append(grupos["correos"][correos_operativos.get(correo, correo)])
+        correo_normalizado = _clave_correo(correo)
+        if correo_normalizado:
+            filas.append(grupos["correos"][correo_normalizado])
         for fila in filas:
             fila["cantidad"] += 1
             fila["solicitado"] += importe
@@ -198,9 +202,11 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
         periodo["confirmado"] += confirmado
         filas = [
             grupos["centros"][solicitud.centro_costo or "Sin centro asignado"],
-            grupos["correos"][solicitud.correo_solicitante],
             periodo,
         ]
+        correo_normalizado = _clave_correo(solicitud.correo_solicitante)
+        if correo_normalizado:
+            filas.append(grupos["correos"][correo_normalizado])
         for fila in filas:
             fila["cantidad"] += 1
             fila["solicitado"] += solicitud.importe_factura

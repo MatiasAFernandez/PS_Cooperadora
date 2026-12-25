@@ -377,6 +377,54 @@
   margin: 0;
 }
 
+/* Distribución por correo del solicitante */
+.hist-wrap .hist-correos-card {
+  margin-bottom: 16px;
+}
+
+.hist-wrap .hist-correos-card .hbar-head {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.hist-wrap .hist-correos-card .hbar-label {
+  flex: 1 1 220px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.hist-wrap .hist-correo-texto {
+  overflow-wrap: anywhere;
+}
+
+.hist-wrap .hist-correos-table th,
+.hist-wrap .hist-correos-table td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hist-wrap .hist-correos-vacio {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-muted);
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+.hist-wrap .hist-correos-nota {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 /* Metodología */
 .hist-wrap .hist-metodologia {
   margin-bottom: 16px;
