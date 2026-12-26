@@ -7,7 +7,7 @@ export function enlaceResumenDeFila(evento, selectorEnlace) {
     const fila = objetivo.closest("tr[data-resumen]");
     if (!fila || objetivo.closest("dialog")) return null;
 
-    const control = objetivo.closest("a, button, input, select, textarea");
+    const control = objetivo.closest("a, button, input, select, textarea, label");
     if (control) return control.matches(selectorEnlace) ? control : null;
 
     const seleccion = window.getSelection();

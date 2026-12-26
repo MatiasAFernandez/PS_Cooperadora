@@ -16,6 +16,8 @@ from typing import Any
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import F, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce, Replace
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -25,7 +27,12 @@ from documentos.acceso import documentos_visibles
 from documentos.models import Documento, RevisionDocumento
 from documentos.services import DocumentoNoVisible, almacenamiento, obtener_archivo
 from gastos.auth import has_capability
-from gastos.models import PagoExterno, RevisionDatosTransferencia, TipoFlujoGasto
+from gastos.models import (
+    PagoExterno,
+    ProveedorFrecuente,
+    RevisionDatosTransferencia,
+    TipoFlujoGasto,
+)
 
 CERO = Decimal("0.00")
 MAX_PAGOS_RENDICION = 500
@@ -250,6 +257,8 @@ def _validar_opciones(
     organizacion: str = ORG_FECHA,
     incluir: Collection[str] | None = None,
     centro_costo_id: int | None = None,
+    solicitante_id: int | None = None,
+    proveedor: str = "",
     modalidad: str = "",
     solo_atp: bool = False,
     estado_documental: str = ESTADO_DOC_TODOS,
@@ -279,6 +288,14 @@ def _validar_opciones(
         estado_documental if estado_documental in ESTADOS_DOC_VALIDOS else ESTADO_DOC_TODOS
     )
 
+    if solicitante_id is not None and (
+        isinstance(solicitante_id, bool)
+        or not isinstance(solicitante_id, int)
+        or solicitante_id <= 0
+    ):
+        raise RendicionMensualError("Seleccioná un solicitante válido.")
+    proveedor_norm = (proveedor or "").strip()[:200]
+
     if incluir is None:
         categorias = CATEGORIAS_TODAS
     else:
@@ -298,6 +315,8 @@ def _validar_opciones(
         "organizacion": org_norm,
         "categorias": categorias,
         "centro_costo_id": centro_costo_id,
+        "solicitante_id": solicitante_id,
+        "proveedor": proveedor_norm,
         "modalidad": modalidad_norm,
         "solo_atp": bool(solo_atp),
         "estado_documental": estado_doc_norm,
@@ -414,6 +433,77 @@ def _construir_estado_documental(
     }
 
 
+def _normalizar_cuit_digitos(texto: str) -> str:
+    """Extrae dígitos de un CUIT/CUIL ignorando prefijo CUIT/CUIL, guiones, puntos y espacios."""
+    sin_prefijo = re.sub(r"^(?:cuit|cuil)\s*[:.]?\s*", "", (texto or "").strip(), flags=re.I)
+    limpio = re.sub(r"[\s.\-/]", "", sin_prefijo)
+    if len(limpio) >= 3 and limpio.isascii() and limpio.isdigit():
+        return limpio
+    return ""
+
+
+def _expresion_cuit_limpio(expr: Any) -> Any:
+    return Replace(
+        Replace(
+            Replace(
+                Replace(expr, Value("-"), Value("")),
+                Value("."),
+                Value(""),
+            ),
+            Value(" "),
+            Value(""),
+        ),
+        Value("/"),
+        Value(""),
+    )
+
+
+def _filtrar_pagos_por_proveedor(qs: Any, proveedor: str) -> Any:
+    """Filtra pagos por titular/CUIT de la última revisión o catálogo frecuente (SPEC-013 safe)."""
+    consulta = (proveedor or "").strip()
+    if not consulta:
+        return qs
+
+    ultima_transferencia = RevisionDatosTransferencia.objects.filter(
+        solicitud_id=OuterRef("solicitud_id")
+    ).order_by("-numero_revision", "-pk")
+    qs = qs.alias(
+        prov_nombre_vigente=Coalesce(
+            Subquery(ultima_transferencia.values("titular_nombre")[:1]), Value("")
+        ),
+        prov_cuit_vigente=Coalesce(
+            Subquery(ultima_transferencia.values("identificacion")[:1]), Value("")
+        ),
+        prov_cuit_limpio=_expresion_cuit_limpio(
+            Coalesce(Subquery(ultima_transferencia.values("identificacion")[:1]), Value(""))
+        ),
+    )
+
+    criterio = Q(prov_nombre_vigente__icontains=consulta) | Q(
+        prov_cuit_vigente__icontains=consulta
+    )
+    digitos = _normalizar_cuit_digitos(consulta)
+    if digitos:
+        criterio |= Q(prov_cuit_limpio__icontains=digitos)
+
+    # Incluye coincidencias del catálogo frecuente (sólo nombre e identificación, nunca CBU/correo).
+    pf_qs = ProveedorFrecuente.objects.alias(
+        cuit_limpio=_expresion_cuit_limpio(Coalesce(F("identificacion"), Value("")))
+    )
+    pf_crit = Q(nombre__icontains=consulta) | Q(identificacion__icontains=consulta)
+    if digitos:
+        pf_crit |= Q(cuit_limpio__icontains=digitos)
+    for pf_nombre, pf_ident in pf_qs.filter(pf_crit).values_list("nombre", "identificacion"):
+        nombre_limpio = (pf_nombre or "").strip()
+        if nombre_limpio:
+            criterio |= Q(prov_nombre_vigente__iexact=nombre_limpio)
+        pf_digitos = _normalizar_cuit_digitos(pf_ident)
+        if pf_digitos:
+            criterio |= Q(prov_cuit_limpio=pf_digitos)
+
+    return qs.filter(criterio)
+
+
 def _pagos_y_contexto_rendicion(
     *,
     inicio: date,
@@ -421,6 +511,8 @@ def _pagos_y_contexto_rendicion(
     alcance: str,
     categorias: tuple[str, ...] = CATEGORIAS_TODAS,
     centro_costo_id: int | None = None,
+    solicitante_id: int | None = None,
+    proveedor: str = "",
     modalidad: str = "",
     solo_atp: bool = False,
     estado_documental: str = ESTADO_DOC_TODOS,
@@ -446,6 +538,10 @@ def _pagos_y_contexto_rendicion(
         qs = qs.filter(solicitud__cierre__isnull=False)
     if centro_costo_id is not None:
         qs = qs.filter(solicitud__centro_costo_id=centro_costo_id)
+    if solicitante_id is not None:
+        qs = qs.filter(solicitud__solicitante_id=solicitante_id)
+    if proveedor:
+        qs = _filtrar_pagos_por_proveedor(qs, proveedor)
     if modalidad:
         qs = qs.filter(solicitud__tipo_flujo=modalidad)
     if solo_atp:
@@ -572,6 +668,8 @@ def resumen_rendicion_mensual(
     organizacion: str = ORG_FECHA,
     incluir: Collection[str] | None = None,
     centro_costo_id: int | None = None,
+    solicitante_id: int | None = None,
+    proveedor: str = "",
     modalidad: str = "",
     solo_atp: bool = False,
     estado_documental: str = ESTADO_DOC_TODOS,
@@ -588,6 +686,8 @@ def resumen_rendicion_mensual(
         organizacion=organizacion,
         incluir=incluir,
         centro_costo_id=centro_costo_id,
+        solicitante_id=solicitante_id,
+        proveedor=proveedor,
         modalidad=modalidad,
         solo_atp=solo_atp,
         estado_documental=estado_documental,
@@ -598,6 +698,8 @@ def resumen_rendicion_mensual(
         alcance=opts["alcance"],
         categorias=opts["categorias"],
         centro_costo_id=opts["centro_costo_id"],
+        solicitante_id=opts["solicitante_id"],
+        proveedor=opts["proveedor"],
         modalidad=opts["modalidad"],
         solo_atp=opts["solo_atp"],
         estado_documental=opts["estado_documental"],
@@ -669,6 +771,8 @@ def resumen_rendicion_mensual(
         "organizacion": opts["organizacion"],
         "incluir": list(opts["categorias"]),
         "centro_costo_id": opts["centro_costo_id"],
+        "solicitante_id": opts["solicitante_id"],
+        "proveedor": opts["proveedor"],
         "modalidad": opts["modalidad"],
         "solo_atp": opts["solo_atp"],
         "estado_documental": opts["estado_documental"],
@@ -839,6 +943,8 @@ def generar_zip_rendicion_mensual(
     organizacion: str = ORG_FECHA,
     incluir: Collection[str] | None = None,
     centro_costo_id: int | None = None,
+    solicitante_id: int | None = None,
+    proveedor: str = "",
     modalidad: str = "",
     solo_atp: bool = False,
     estado_documental: str = ESTADO_DOC_TODOS,
@@ -855,6 +961,8 @@ def generar_zip_rendicion_mensual(
         organizacion=organizacion,
         incluir=incluir,
         centro_costo_id=centro_costo_id,
+        solicitante_id=solicitante_id,
+        proveedor=proveedor,
         modalidad=modalidad,
         solo_atp=solo_atp,
         estado_documental=estado_documental,
@@ -865,6 +973,8 @@ def generar_zip_rendicion_mensual(
         alcance=opts["alcance"],
         categorias=opts["categorias"],
         centro_costo_id=opts["centro_costo_id"],
+        solicitante_id=opts["solicitante_id"],
+        proveedor=opts["proveedor"],
         modalidad=opts["modalidad"],
         solo_atp=opts["solo_atp"],
         estado_documental=opts["estado_documental"],

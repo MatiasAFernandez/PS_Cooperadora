@@ -1,5 +1,21 @@
-{% load formato_ars %}
-<tr data-resumen="{{ s.pk }}">
+{% load l10n formato_ars %}
+<tr data-resumen="{{ s.pk|unlocalize }}">
+    {% if puede_descargar_rendicion %}
+    <td class="bandeja-seleccion">
+        <label class="bandeja-check-label">
+            <input
+                type="checkbox"
+                class="bandeja-check-input"
+                name="solicitudes"
+                value="{{ s.pk|unlocalize }}"
+                form="form-zip-bandeja"
+                data-zip-fila
+                aria-label="Seleccionar solicitud #{{ s.pk|unlocalize }}: {{ s.concepto }}"
+            >
+            <span class="bandeja-check-texto">Seleccionar #{{ s.pk|unlocalize }}</span>
+        </label>
+    </td>
+    {% endif %}
     <td class="bandeja-solicitud">
         <a class="bandeja-concepto" href="{{ detalle_href }}" data-vista-rapida="resumen-{{ s.pk }}" aria-controls="resumen-{{ s.pk }}" aria-haspopup="dialog">
             <span class="bandeja-concepto-texto">{{ s.concepto }}</span>

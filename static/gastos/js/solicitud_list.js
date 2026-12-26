@@ -104,6 +104,49 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
         });
     }
 
+    function inicializarZipBandeja(raiz) {
+        if (!raiz) return;
+        const seleccionarTodas = raiz.querySelector("[data-zip-seleccionar-todas]");
+        const estadoSeleccion = raiz.querySelector("[data-zip-estado]");
+        const casillas = Array.from(raiz.querySelectorAll("[data-zip-fila]"));
+        if (!casillas.length) return;
+
+        const sincronizar = () => {
+            let marcadas = 0;
+            casillas.forEach((casilla) => {
+                const activa = casilla.checked;
+                if (activa) marcadas += 1;
+                casilla.closest("tr[data-resumen]")?.classList.toggle("is-selected", activa);
+            });
+            if (seleccionarTodas) {
+                seleccionarTodas.checked = marcadas > 0 && marcadas === casillas.length;
+                seleccionarTodas.indeterminate = marcadas > 0 && marcadas < casillas.length;
+            }
+            if (estadoSeleccion) {
+                estadoSeleccion.textContent = marcadas
+                    ? `${marcadas} seleccionada${marcadas === 1 ? "" : "s"}`
+                    : "";
+                estadoSeleccion.hidden = marcadas === 0;
+            }
+        };
+
+        if (seleccionarTodas) {
+            seleccionarTodas.addEventListener("change", () => {
+                const marcar = seleccionarTodas.checked;
+                casillas.forEach((casilla) => {
+                    casilla.checked = marcar;
+                });
+                sincronizar();
+            });
+        }
+
+        casillas.forEach((casilla) => {
+            casilla.addEventListener("change", sincronizar);
+        });
+
+        sincronizar();
+    }
+
     function urlBusqueda(formulario) {
         const url = new URL(formulario.action);
         const datos = new FormData(formulario);
@@ -218,6 +261,7 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
                 window.history.replaceState(window.history.state, "", url);
                 resultados.replaceChildren(...resultadosOrigen.childNodes);
                 inicializarVistasRapidas(resultados);
+                inicializarZipBandeja(resultados);
 
                 const limpiarActual = formulario.querySelector("[data-bandeja-limpiar]");
                 const limpiarOrigen = pagina.querySelector("[data-bandeja-limpiar]");
@@ -293,6 +337,7 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
 
     if (resultados) {
         inicializarVistasRapidas(resultados);
+        inicializarZipBandeja(resultados);
         resultados.classList.add("bandeja-resumen-interactivo");
         resultados.addEventListener("click", (evento) => {
             const enlace = enlaceResumenDeFila(evento, "[data-vista-rapida]");

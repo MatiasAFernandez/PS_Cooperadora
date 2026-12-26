@@ -29,9 +29,17 @@
 }
 
 .rend-wrap .rend-filtros-grid .fld,
-.rend-wrap .rend-filtros-grid select {
+.rend-wrap .rend-filtros-grid select,
+.rend-wrap .rend-filtros-grid input[type="search"] {
   width: 100%;
   min-width: 0;
+}
+
+.rend-wrap .rend-filtros-activos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .rend-wrap .rend-pkg-row {

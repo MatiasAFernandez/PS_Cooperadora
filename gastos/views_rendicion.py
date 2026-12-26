@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db.models.functions import Lower
 from django.http import FileResponse, HttpRequest, HttpResponse
@@ -16,6 +17,7 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
 
+from comunes.widgets import ComboboxSelect
 from gastos.auth import has_capability
 from gastos.models import CentroCosto, TipoFlujoGasto
 from gastos.queries import visible_expenses
@@ -46,6 +48,22 @@ from gastos.views_comunes import _enforce_actor
 def _centros_costo_opciones() -> list[tuple[str, str]]:
     centros = CentroCosto.objects.order_by(Lower("nombre"), "pk").values_list("pk", "nombre")
     return [("", "Todos los centros de costo"), *((str(pk), nombre) for pk, nombre in centros)]
+
+
+def _solicitantes_opciones() -> list[tuple[str, str]]:
+    usuario_model = get_user_model()
+    usuarios = list(
+        usuario_model.objects.filter(solicitudes_gasto__isnull=False)
+        .distinct()
+        .only("id", "first_name", "last_name", "username")
+    )
+    opciones: list[tuple[str, str]] = []
+    for usuario in usuarios:
+        nombre = usuario.get_full_name().strip()
+        etiqueta = f"{nombre} ({usuario.username})" if nombre else usuario.username
+        opciones.append((str(usuario.pk), etiqueta))
+    opciones.sort(key=lambda item: (item[1].casefold(), int(item[0])))
+    return [("", "Todos los solicitantes"), *opciones]
 
 
 class RendicionMensualForm(forms.Form):
@@ -93,6 +111,24 @@ class RendicionMensualForm(forms.Form):
         required=False,
         choices=(),
     )
+    solicitante = forms.ChoiceField(
+        label="Solicitante",
+        required=False,
+        choices=(),
+        widget=ComboboxSelect(placeholder="Todos los solicitantes"),
+    )
+    proveedor = forms.CharField(
+        label="Proveedor o CUIT",
+        required=False,
+        max_length=200,
+        widget=forms.TextInput(
+            attrs={
+                "type": "search",
+                "class": "form-control",
+                "placeholder": "Nombre, razón social o CUIT",
+            }
+        ),
+    )
     modalidad = forms.ChoiceField(
         label="Modalidad",
         required=False,
@@ -133,6 +169,7 @@ class RendicionMensualForm(forms.Form):
         *args: Any,
         anios: list[int] | None = None,
         centros: list[tuple[str, str]] | None = None,
+        solicitantes: list[tuple[str, str]] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
@@ -140,6 +177,9 @@ class RendicionMensualForm(forms.Form):
         self.fields["anio"].choices = [(a, str(a)) for a in lista_anios]
         self.fields["centro_costo"].choices = (
             centros if centros is not None else _centros_costo_opciones()
+        )
+        self.fields["solicitante"].choices = (
+            solicitantes if solicitantes is not None else _solicitantes_opciones()
         )
 
     def clean_modo_periodo(self) -> str:
@@ -159,6 +199,15 @@ class RendicionMensualForm(forms.Form):
         if not val:
             return None
         return int(val)
+
+    def clean_solicitante(self) -> int | None:
+        val = (self.cleaned_data.get("solicitante") or "").strip()
+        if not val:
+            return None
+        return int(val)
+
+    def clean_proveedor(self) -> str:
+        return (self.cleaned_data.get("proveedor") or "").strip()
 
     def _clean_fields(self) -> None:
         super()._clean_fields()
@@ -216,6 +265,8 @@ def _normalizar_datos_request(
     datos.setdefault("alcance", ALCANCE_PAGADOS)
     datos.setdefault("organizacion", ORG_FECHA)
     datos.setdefault("estado_documental", ESTADO_DOC_TODOS)
+    if not (datos.get("solicitante") or "").strip() and (datos.get("solicitante_id") or "").strip():
+        datos["solicitante"] = datos.get("solicitante_id", "").strip()
     if "incluir" in datos:
         datos.setlist("incluir", normalizar_categorias_incluir(datos.getlist("incluir")))
     elif "aplicar_filtros" not in datos:
@@ -271,10 +322,14 @@ class RendicionMensualGastosView(View):
         org_actual = form["organizacion"].value() or ORG_FECHA
         filtros_extra_activos = bool(
             (form["centro_costo"].value() or "")
+            or (form["solicitante"].value() or "")
+            or (form["proveedor"].value() or "").strip()
             or (form["modalidad"].value() or "")
             or form["solo_atp"].value()
             or ((form["estado_documental"].value() or ESTADO_DOC_TODOS) != ESTADO_DOC_TODOS)
             or form["centro_costo"].errors
+            or form["solicitante"].errors
+            or form["proveedor"].errors
             or form["modalidad"].errors
             or form["estado_documental"].errors
         )
@@ -285,6 +340,11 @@ class RendicionMensualGastosView(View):
             or form["organizacion"].errors
             or form["incluir"].errors
         )
+        solicitante_etiqueta = ""
+        if resumen and resumen.get("solicitante_id"):
+            solicitante_etiqueta = dict(form.fields["solicitante"].choices).get(
+                str(resumen["solicitante_id"]), ""
+            )
         modo_actual = form["modo_periodo"].value() or MODO_PERIODO_MES
         volver = self._contexto_volver(request)
         return render(
@@ -296,6 +356,7 @@ class RendicionMensualGastosView(View):
                 "resumen": resumen,
                 "anios_sugeridos": anios_disponibles_rendicion(),
                 "opciones_abiertas": opciones_abiertas,
+                "solicitante_etiqueta": solicitante_etiqueta,
                 "modo_periodo_actual": modo_actual,
                 "error_rendicion": error_rendicion,
                 **volver,
@@ -307,6 +368,7 @@ class RendicionMensualGastosView(View):
         anio_def, mes_def = periodo_inicial_rendicion()
         anios = anios_disponibles_rendicion()
         centros = _centros_costo_opciones()
+        solicitantes = _solicitantes_opciones()
         claves_filtro = (
             "modo_periodo",
             "anio",
@@ -315,6 +377,9 @@ class RendicionMensualGastosView(View):
             "fecha_hasta",
             "alcance",
             "centro_costo",
+            "solicitante",
+            "solicitante_id",
+            "proveedor",
             "modalidad",
             "solo_atp",
             "estado_documental",
@@ -324,7 +389,9 @@ class RendicionMensualGastosView(View):
         )
         if any(k in request.GET for k in claves_filtro):
             datos = _normalizar_datos_request(request.GET, anio_def=anio_def, mes_def=mes_def)
-            form = RendicionMensualForm(datos, anios=anios, centros=centros)
+            form = RendicionMensualForm(
+                datos, anios=anios, centros=centros, solicitantes=solicitantes
+            )
         else:
             form = RendicionMensualForm(
                 initial={
@@ -338,6 +405,7 @@ class RendicionMensualGastosView(View):
                 },
                 anios=anios,
                 centros=centros,
+                solicitantes=solicitantes,
             )
 
         if form.is_bound:
@@ -353,6 +421,8 @@ class RendicionMensualGastosView(View):
                 "organizacion": form.cleaned_data["organizacion"],
                 "incluir": form.cleaned_data["incluir"],
                 "centro_costo_id": form.cleaned_data.get("centro_costo"),
+                "solicitante_id": form.cleaned_data.get("solicitante"),
+                "proveedor": form.cleaned_data.get("proveedor") or "",
                 "modalidad": form.cleaned_data.get("modalidad") or "",
                 "solo_atp": bool(form.cleaned_data.get("solo_atp")),
                 "estado_documental": form.cleaned_data["estado_documental"],
@@ -388,6 +458,7 @@ class RendicionMensualGastosView(View):
             datos,
             anios=anios_disponibles_rendicion(),
             centros=_centros_costo_opciones(),
+            solicitantes=_solicitantes_opciones(),
         )
         if not form.is_valid():
             return self._render_pagina(request, form=form, resumen=None, status=400)
@@ -401,6 +472,8 @@ class RendicionMensualGastosView(View):
         organizacion = form.cleaned_data["organizacion"]
         incluir = form.cleaned_data["incluir"]
         centro_costo_id = form.cleaned_data.get("centro_costo")
+        solicitante_id = form.cleaned_data.get("solicitante")
+        proveedor = form.cleaned_data.get("proveedor") or ""
         modalidad = form.cleaned_data.get("modalidad") or ""
         solo_atp = bool(form.cleaned_data.get("solo_atp"))
         estado_documental = form.cleaned_data["estado_documental"]
@@ -417,6 +490,8 @@ class RendicionMensualGastosView(View):
                 organizacion=organizacion,
                 incluir=incluir,
                 centro_costo_id=centro_costo_id,
+                solicitante_id=solicitante_id,
+                proveedor=proveedor,
                 modalidad=modalidad,
                 solo_atp=solo_atp,
                 estado_documental=estado_documental,
@@ -438,6 +513,10 @@ class RendicionMensualGastosView(View):
                 params.append(("mes", mes))
             if centro_costo_id is not None:
                 params.append(("centro_costo", centro_costo_id))
+            if solicitante_id is not None:
+                params.append(("solicitante", solicitante_id))
+            if proveedor:
+                params.append(("proveedor", proveedor))
             if modalidad:
                 params.append(("modalidad", modalidad))
             if solo_atp:

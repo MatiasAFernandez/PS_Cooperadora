@@ -1,0 +1,23 @@
+<form id="form-zip-bandeja" class="bandeja-zip-barra" method="post" action="{% url 'gastos:bandeja_documentos_zip' %}" aria-label="Descargar paquete documental de solicitudes">
+    {% csrf_token %}
+    {% for clave, valor in zip_filtros_ocultos %}
+        <input type="hidden" name="{{ clave }}" value="{{ valor }}">
+    {% endfor %}
+    <div class="bandeja-zip-izquierda">
+        <label class="bandeja-zip-todo">
+            <input type="checkbox" class="bandeja-check-input" data-zip-seleccionar-todas>
+            <span>Seleccionar página</span>
+        </label>
+        <span class="bandeja-zip-estado" data-zip-estado role="status" aria-live="polite" hidden></span>
+    </div>
+    <div class="bandeja-zip-acciones">
+        <button type="submit" name="modo" value="seleccionadas" class="btn btn-secondary btn-row" data-zip-btn-seleccionadas>
+            <svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            <span>Descargar ZIP seleccionadas</span>
+        </button>
+        <button type="submit" name="modo" value="filtradas" class="btn btn-ghost btn-row bandeja-accion-detalle">
+            <svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+            <span>Descargar ZIP filtradas</span>
+        </button>
+    </div>
+</form>
