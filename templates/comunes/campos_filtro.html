@@ -1,8 +1,23 @@
 {{ form.non_field_errors }}
-<div class="filter-fields">
-{% for field in form %}<div class="form-group{% if field.name == 'q' %} filter-wide{% endif %}">
+<div class="filter-fields" data-filtro-periodo>
+{% for field in form %}{% if field.name != 'tipo_fecha' and field.name not in form.claves_filtro_fecha %}<div class="form-group{% if field.name == 'q' %} filter-wide{% endif %}">
 <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
 {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
 {{ field.errors }}
-</div>{% endfor %}
+</div>{% endif %}{% endfor %}{% include "comunes/_filtro_periodo.html" with form=form %}
 </div>
+{% if form.tipo_fecha %}
+<details class="ui-details bandeja-filtros-avanzados"{% if form.tipo_fecha_activo or form.tipo_fecha.errors %} open{% endif %}>
+    <summary class="bandeja-avanzados-summary">
+        <span>Filtros avanzados</span>
+        {% if form.tipo_fecha_activo %}<span class="bandeja-avanzados-badge" aria-label="1 filtro avanzado activo">1</span>{% endif %}
+    </summary>
+    <div class="bandeja-avanzados-body">
+        <div class="form-group bandeja-avanzados-campo">
+            <label for="{{ form.tipo_fecha.id_for_label }}">{{ form.tipo_fecha.label }}</label>{{ form.tipo_fecha }}
+            {% if form.tipo_fecha.help_text %}<small>{{ form.tipo_fecha.help_text }}</small>{% endif %}
+            {{ form.tipo_fecha.errors }}
+        </div>
+    </div>
+</details>
+{% endif %}

@@ -1,5 +1,6 @@
 """Formularios de reportes e importaciones históricas."""
 
+from datetime import date
 from decimal import Decimal
 
 from django import forms
@@ -171,6 +172,16 @@ class FiltrosHistoricosForm(forms.Form):
     anio_hasta = forms.IntegerField(
         label="Hasta (año)", min_value=1, max_value=9999, required=False
     )
+    fecha_desde = forms.DateField(
+        label="Desde (fecha)",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+    fecha_hasta = forms.DateField(
+        label="Hasta (fecha)",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
     excluir = forms.TypedMultipleChoiceField(
         label="Excluir años",
         required=False,
@@ -187,4 +198,19 @@ class FiltrosHistoricosForm(forms.Form):
         desde, hasta = datos.get("anio_desde"), datos.get("anio_hasta")
         if desde and hasta and desde > hasta:
             self.add_error("anio_hasta", "El año final tiene que ser igual o posterior al inicial.")
+        for campo_fecha in ("fecha_desde", "fecha_hasta"):
+            if datos.get(campo_fecha) == date.max and campo_fecha not in self.errors:
+                self.add_error(campo_fecha, "Seleccioná una fecha anterior al 31/12/9999.")
+        f_desde, f_hasta = datos.get("fecha_desde"), datos.get("fecha_hasta")
+        if (
+            f_desde
+            and f_hasta
+            and "fecha_desde" not in self.errors
+            and "fecha_hasta" not in self.errors
+            and f_desde > f_hasta
+        ):
+            self.add_error(
+                "fecha_hasta",
+                "La fecha final tiene que ser igual o posterior a la fecha inicial.",
+            )
         return datos

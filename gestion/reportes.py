@@ -84,7 +84,9 @@ def _clave_correo(valor):
     return (valor or "").strip().casefold()
 
 
-def _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual, etiquetas_centros):
+def _sumar_solicitudes_historicas(
+    inicio, fin, total, grupos, periodos, clave_periodo, etiquetas_centros
+):
     centros_por_nombre = {
         normalizar(nombre): codigo
         for codigo, etiqueta in etiquetas_centros.items()
@@ -98,7 +100,7 @@ def _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual,
     for fecha, importe, centro, correo in historicas.iterator():
         total["cantidad_historica"] += 1
         centro = centros_por_nombre.get(normalizar(centro), centro) or "Sin centro asignado"
-        periodo = periodos[fecha.month if mensual else (fecha.month - 1) // 4 + 1]
+        periodo = periodos[clave_periodo(fecha)]
         filas = [total, grupos["centros"][centro], periodo]
         correo_normalizado = _clave_correo(correo)
         if correo_normalizado:
@@ -108,12 +110,127 @@ def _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual,
             fila["solicitado"] += importe
 
 
-def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=None):
-    meses = 3 if trimestre else 4 if cuatrimestre else 12
-    mes = ((trimestre or cuatrimestre or 1) - 1) * meses + 1
-    hasta_mes = mes + meses
-    inicio = date(anio, mes, 1)
-    fin = date(anio + 1, 1, 1) if hasta_mes == 13 else date(anio, hasta_mes, 1)
+def _construir_periodos(
+    anio,
+    *,
+    cuatrimestre=None,
+    trimestre=None,
+    semestre=None,
+    mes=None,
+    dia=None,
+    fecha_desde=None,
+    fecha_hasta=None,
+):
+    """Resuelve [inicio, fin) (fin exclusivo), etiquetas de columnas y clave de agrupación."""
+    if dia is not None:
+        return dia, dia + timedelta(days=1), {dia: dia.strftime("%d/%m/%Y")}, lambda _f: dia
+
+    if fecha_desde is not None and fecha_hasta is not None:
+        inicio = fecha_desde
+        fin = fecha_hasta + timedelta(days=1)
+        dias_total = (fecha_hasta - fecha_desde).days + 1
+        meses_cubiertos = []
+        y, m = fecha_desde.year, fecha_desde.month
+        while (y, m) <= (fecha_hasta.year, fecha_hasta.month):
+            meses_cubiertos.append((y, m))
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+        if dias_total <= 7:
+            etiquetas = {
+                fecha_desde + timedelta(days=i): (fecha_desde + timedelta(days=i)).strftime("%d/%m")
+                for i in range(dias_total)
+            }
+            return inicio, fin, etiquetas, lambda f: f
+        if len(meses_cubiertos) == 1:
+            tramos = (dias_total + 6) // 7
+            etiquetas = {
+                i: (
+                    f"{fecha_desde + timedelta(days=i * 7):%d/%m}–"
+                    f"{min(fecha_hasta, fecha_desde + timedelta(days=(i + 1) * 7 - 1)):%d/%m}"
+                )
+                for i in range(tramos)
+            }
+            return inicio, fin, etiquetas, lambda f: (f - fecha_desde).days // 7
+        if len(meses_cubiertos) <= 12:
+            mismo_anio = fecha_desde.year == fecha_hasta.year
+            etiquetas = {
+                (yy, mm): (
+                    str(MONTHS[mm]).capitalize()[:3]
+                    if mismo_anio
+                    else f"{str(MONTHS[mm]).capitalize()[:3]} {yy % 100:02d}"
+                )
+                for yy, mm in meses_cubiertos
+            }
+            return inicio, fin, etiquetas, lambda f: (f.year, f.month)
+        etiquetas = {yy: str(yy) for yy in range(fecha_desde.year, fecha_hasta.year + 1)}
+        return inicio, fin, etiquetas, lambda f: f.year
+
+    if mes is not None:
+        inicio = date(anio, mes, 1)
+        fin = date(anio + (mes == 12), 1 if mes == 12 else mes + 1, 1)
+        ultimo_dia = (fin - timedelta(days=1)).day
+        etiquetas = {
+            1: "1–7",
+            2: "8–14",
+            3: "15–21",
+            4: f"22–{ultimo_dia}",
+        }
+        return inicio, fin, etiquetas, lambda f: min(4, (f.day - 1) // 7 + 1)
+
+    if semestre is not None:
+        mes_ini = (semestre - 1) * 6 + 1
+        hasta_mes = mes_ini + 6
+        inicio = date(anio, mes_ini, 1)
+        fin = date(anio + 1, 1, 1) if hasta_mes == 13 else date(anio, hasta_mes, 1)
+        etiquetas = {m: str(MONTHS[m]).capitalize()[:3] for m in range(mes_ini, hasta_mes)}
+        return inicio, fin, etiquetas, lambda f: f.month
+
+    if trimestre is not None:
+        mes_ini = (trimestre - 1) * 3 + 1
+        hasta_mes = mes_ini + 3
+        inicio = date(anio, mes_ini, 1)
+        fin = date(anio + 1, 1, 1) if hasta_mes == 13 else date(anio, hasta_mes, 1)
+        etiquetas = {m: str(MONTHS[m]).capitalize()[:3] for m in range(mes_ini, hasta_mes)}
+        return inicio, fin, etiquetas, lambda f: f.month
+
+    if cuatrimestre is not None:
+        mes_ini = (cuatrimestre - 1) * 4 + 1
+        hasta_mes = mes_ini + 4
+        inicio = date(anio, mes_ini, 1)
+        fin = date(anio + 1, 1, 1) if hasta_mes == 13 else date(anio, hasta_mes, 1)
+        etiquetas = {m: str(MONTHS[m]).capitalize()[:3] for m in range(mes_ini, hasta_mes)}
+        return inicio, fin, etiquetas, lambda f: f.month
+
+    inicio = date(anio, 1, 1)
+    fin = date(anio + 1, 1, 1)
+    etiquetas = {c: f"{c}° Cuatr." for c in range(1, 4)}
+    return inicio, fin, etiquetas, lambda f: (f.month - 1) // 4 + 1
+
+
+def reporte_facturacion(
+    anio=None,
+    cuatrimestre=None,
+    orden="cantidad",
+    *,
+    trimestre=None,
+    semestre=None,
+    mes=None,
+    dia=None,
+    fecha_desde=None,
+    fecha_hasta=None,
+):
+    if anio is None:
+        anio = (dia or fecha_desde or timezone.localdate()).year
+    inicio, fin, etiquetas, clave_periodo = _construir_periodos(
+        anio,
+        cuatrimestre=cuatrimestre,
+        trimestre=trimestre,
+        semestre=semestre,
+        mes=mes,
+        dia=dia,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+    )
     observacion = EventoFacturacion.objects.filter(
         solicitud_id=OuterRef("pk"), tipo_evento="OBSERVACION"
     ).order_by("-fecha_hora", "-pk")
@@ -163,11 +280,6 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
         tramites_con_excedente=0,
     )
     grupos = {clave: defaultdict(_fila_importes) for clave in ("centros", "correos")}
-    mensual = bool(cuatrimestre or trimestre)
-    etiquetas = (
-        {m: str(MONTHS[m]).capitalize()[:3] for m in range(mes, hasta_mes)}
-        if mensual else {c: f"{c}° Cuatr." for c in range(1, 4)}
-    )
     periodos = {
         clave: dict(_fila_importes(), nombre=etiqueta, facturas=0, confirmado=CERO)
         for clave, etiqueta in etiquetas.items()
@@ -196,8 +308,8 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
         total["suma_facturas"] += sum(facturas, CERO)
         total["neto"] += neto
         total["confirmado"] += confirmado
-        fecha = timezone.localtime(solicitud.fecha_presentacion)
-        periodo = periodos[fecha.month if mensual else (fecha.month - 1) // 4 + 1]
+        fecha = timezone.localtime(solicitud.fecha_presentacion).date()
+        periodo = periodos[clave_periodo(fecha)]
         periodo["facturas"] += len(facturas)
         periodo["confirmado"] += confirmado
         filas = [
@@ -227,7 +339,9 @@ def reporte_facturacion(anio, cuatrimestre=None, orden="cantidad", *, trimestre=
             total["excedente_confirmado"] += exceso
             total["tramites_con_saldo"] += saldo > 0
             total["tramites_con_excedente"] += exceso > 0
-    _sumar_solicitudes_historicas(inicio, fin, total, grupos, periodos, mensual, etiquetas_centros)
+    _sumar_solicitudes_historicas(
+        inicio, fin, total, grupos, periodos, clave_periodo, etiquetas_centros
+    )
     for destino, numerador, denominador in (
         ("promedio_solicitud", "solicitado", "cantidad"),
         ("promedio_factura", "suma_facturas", "facturas"),

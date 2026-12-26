@@ -180,7 +180,13 @@ def test_orden_campos_filtro_y_busqueda_con_numeral(escenario, datos):
         "periodo",
         "dia",
         "mes",
+        "trimestre",
+        "cuatrimestre",
+        "semestre",
         "anio",
+        "fecha_desde",
+        "fecha_hasta",
+        "tipo_fecha",
     ]
     s = _presentar(escenario, datos)
     op = Client()

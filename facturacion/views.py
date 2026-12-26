@@ -18,6 +18,7 @@ from django.utils import timezone
 from django.views import View
 
 from comunes.actores import resolver_actores_visibles
+from comunes.filtros import CLAVES_FILTRO_FECHA, limpiar_subcampos_periodo
 from comunes.models import Circuito
 from comunes.templatetags.formato_ars import ars
 from documentos.policy import ArchivoInvalido, TipoArchivoNoSoportado
@@ -226,10 +227,8 @@ _CLAVES_BANDEJA_FACTURACION = frozenset(
         "estado",
         "origen",
         "evento",
-        "periodo",
-        "dia",
-        "mes",
-        "anio",
+        "tipo_fecha",
+        *CLAVES_FILTRO_FECHA,
         "page",
         "pagina",
     }
@@ -310,11 +309,13 @@ def _construir_query_bandeja(
     limpios = QueryDict(mutable=True)
     if incluir_atencion:
         limpios["atencion"] = "1"
-    for campo in ("q", "estado", "origen", "evento", "periodo", "dia", "mes", "anio"):
+    for campo in ("q", "estado", "origen", "evento", "tipo_fecha", *CLAVES_FILTRO_FECHA):
         if campo in excluidos:
             continue
         valor = parametros.get(campo, "")
         if not valor or (campo == "q" and not valor.strip()):
+            continue
+        if campo == "tipo_fecha" and valor == "presentacion":
             continue
         if (
             campo == "estado"
@@ -323,12 +324,7 @@ def _construir_query_bandeja(
         ):
             continue
         limpios[campo] = valor
-    periodo = limpios.get("periodo", "")
-    activos_fecha = {"dia": {"dia"}, "mes": {"mes", "anio"}, "anio": {"anio"}}.get(
-        periodo, set()
-    )
-    for campo_fecha in {"dia", "mes", "anio"} - activos_fecha:
-        limpios.pop(campo_fecha, None)
+    limpiar_subcampos_periodo(limpios)
     return limpios
 
 
@@ -392,13 +388,16 @@ class ListaSolicitudesView(FacturacionView):
         parametros = request.GET.copy()
         parametros.pop("page", None)
         parametros.pop("pagina", None)
+        if parametros.get("tipo_fecha") == "presentacion":
+            parametros.pop("tipo_fecha", None)
         if not por_circuito:
             parametros.pop("origen", None)
             parametros.pop("evento", None)
 
         campos_con_error = set(filtro.errors.keys())
-        if campos_con_error & {"periodo", "dia", "mes", "anio"}:
-            campos_con_error |= {"periodo", "dia", "mes", "anio"}
+        claves_fecha_set = set(CLAVES_FILTRO_FECHA)
+        if campos_con_error & claves_fecha_set:
+            campos_con_error |= claves_fecha_set
         campos_excluidos_tabs = set(campos_con_error)
         if not por_circuito:
             campos_excluidos_tabs |= {"origen", "evento"}

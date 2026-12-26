@@ -159,9 +159,9 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
         const url = new URL(formulario.action, window.location.origin);
         const datos = new FormData(formulario);
         for (const [nombre, valor] of datos) {
-            if (valor && nombre !== "page" && nombre !== "pagina") {
-                url.searchParams.append(nombre, valor);
-            }
+            if (!valor || nombre === "page" || nombre === "pagina") continue;
+            if (nombre === "tipo_fecha" && valor === "presentacion") continue;
+            url.searchParams.append(nombre, valor);
         }
         if (formulario.dataset.soloAtencion === "1") {
             url.searchParams.set("atencion", "1");

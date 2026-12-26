@@ -1,7 +1,8 @@
 """Utilidades compartidas por las vistas del circuito de gastos."""
 
+import re
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
@@ -9,9 +10,11 @@ from django.core.exceptions import PermissionDenied
 from django.http import (
     HttpRequest,
     HttpResponse,
+    QueryDict,
 )
 from django.urls import reverse
 
+from comunes.filtros import CLAVES_FILTRO_FECHA
 from comunes.models import Circuito
 from documentos.models import Documento
 from documentos.services import TIPOS_POR_CIRCUITO
@@ -212,9 +215,48 @@ def _formulario_aporte_documental(
     return form, versiones_reemplazables
 
 
+_CLAVES_BANDEJA_GASTOS = frozenset(
+    {
+        "atencion",
+        "q",
+        "estado",
+        "pendiente",
+        "tipo_fecha",
+        *CLAVES_FILTRO_FECHA,
+        "page",
+        "pagina",
+    }
+)
+_RE_TOKEN_BANDEJA = re.compile(r"[A-Za-z0-9_-]{1,64}", re.ASCII)
+
+
+def _sanitizar_bandeja(raw: str | None) -> str:
+    """Valida la query de retorno hacia `gastos:lista` para evitar open-redirects."""
+    if not isinstance(raw, str):
+        return ""
+    texto = raw.strip()
+    if not texto or len(texto) > 2048:
+        return ""
+    if any(ch in texto for ch in ("\r", "\n", "\x00")):
+        return ""
+    if texto.startswith(("/", "\\", "?")) or "://" in texto:
+        return ""
+    if "=" not in texto:
+        return texto if _RE_TOKEN_BANDEJA.fullmatch(texto) else ""
+    limpio = QueryDict(mutable=True)
+    for clave, valor in parse_qsl(texto, keep_blank_values=False):
+        if clave not in _CLAVES_BANDEJA_GASTOS:
+            continue
+        if any(ch in valor for ch in ("\r", "\n", "\x00")):
+            continue
+        limpio.appendlist(clave, valor)
+    return limpio.urlencode()
+
+
 def _bandeja_param(request: HttpRequest) -> str:
-    """Lee el parámetro de retorno de bandeja desde POST o GET."""
-    return (request.POST.get("bandeja") or request.GET.get("bandeja") or "").strip()
+    """Lee y sanitiza el parámetro de retorno de bandeja desde POST o GET."""
+    raw = request.POST.get("bandeja") or request.GET.get("bandeja") or ""
+    return _sanitizar_bandeja(raw)
 
 
 def _url_detalle_gasto(

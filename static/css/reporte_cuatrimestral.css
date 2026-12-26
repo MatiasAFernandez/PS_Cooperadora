@@ -230,9 +230,15 @@ html:not(.js) .rep-wrap .rep-print-btn {
 }
 
 .rep-wrap .rep-filter-fields .fld,
-.rep-wrap .rep-filter-fields select {
+.rep-wrap .rep-filter-fields select,
+.rep-wrap .rep-filter-fields input[type="date"] {
   width: 100%;
   min-width: 0;
+}
+
+.rep-wrap .rep-fld-submit {
+  justify-content: flex-end;
+  align-items: flex-start;
 }
 
 .rep-wrap .rep-filter-actions {

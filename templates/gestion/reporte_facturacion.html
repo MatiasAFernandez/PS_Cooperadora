@@ -28,10 +28,13 @@
 
   {% include "gestion/tabs_reportes.html" with reporte_circuito="FACTURACION" %}
 
-  <form class="card control-bar" method="get" action="{{ request.path }}" aria-label="Filtros del reporte" data-filtros-reporte>
+  <div class="card control-bar">
+  <form method="get" action="{{ request.path }}" aria-label="Filtros del reporte" data-filtros-reporte>
     <input type="hidden" name="orden" value="{{ orden|default:'cantidad' }}">
     {% if cuatrimestre %}<input type="hidden" name="cuatrimestre" value="{{ cuatrimestre }}">{% endif %}
     {% if trimestre %}<input type="hidden" name="trimestre" value="{{ trimestre }}">{% endif %}
+    {% if semestre %}<input type="hidden" name="semestre" value="{{ semestre }}">{% endif %}
+    {% if mes %}<input type="hidden" name="mes" value="{{ mes }}">{% endif %}
     <div class="control-main">
       <div class="control-group">
         <div class="fld">
@@ -43,7 +46,7 @@
         <div class="fld">
           <span class="fld-lbl" id="lblCuatrimestres">Período · Cuatrimestres</span>
           <div class="period-pills rep-cuatrimestres" role="group" aria-labelledby="lblCuatrimestres">
-            <a href="?anio={{ anio }}&amp;orden={{ orden|default:'cantidad' }}" class="pill"{% if not cuatrimestre and not trimestre %} aria-current="page"{% endif %}>Año completo</a>
+            <a href="?anio={{ anio }}&amp;orden={{ orden|default:'cantidad' }}" class="pill"{% if not cuatrimestre and not trimestre and not semestre and not mes and not dia and not fecha_desde %} aria-current="page"{% endif %}>Año completo</a>
             {% for c in cuatrimestres %}<a href="?anio={{ anio }}&amp;cuatrimestre={{ c }}&amp;orden={{ orden }}" class="pill"{% if cuatrimestre == c %} aria-current="page"{% endif %}>{{ c }}° Cuatr.</a>{% endfor %}
           </div>
         </div>
@@ -59,8 +62,59 @@
         <noscript><button type="submit" class="btn btn-primary">Actualizar reporte</button></noscript>
       </div>
     </div>
-    {% if not error %}<div class="control-meta"><span>Período consultado: <b>{% if cuatrimestre %}{{ cuatrimestre }}° cuatrimestre{% elif trimestre %}{{ trimestre }}° trimestre{% else %}Año completo{% endif %} {{ anio }} ({{ reporte.inicio|date:"d/m/Y" }} al {{ reporte.fin|date:"d/m/Y" }})</b> · Fecha de presentación de las solicitudes</span></div>{% endif %}
   </form>
+
+    <div class="rep-filter-toolbar">
+      <details class="rep-filters"{% if abrir_mas_filtros %} open{% endif %}>
+        {% include "gestion/_mas_filtros_reporte.html" with filtros_avanzados_activos=filtros_avanzados_activos only %}
+        <div class="rep-filter-fields fac-advanced-periods">
+          <div class="fld">
+            <span class="fld-lbl" id="lblSemestres">Semestres</span>
+            <div class="period-pills" role="group" aria-labelledby="lblSemestres">
+              {% for s in semestres %}<a href="?anio={{ anio }}&amp;semestre={{ s }}&amp;orden={{ orden|default:'cantidad' }}" class="pill"{% if semestre == s %} aria-current="page"{% endif %}>{{ s }}° Sem.</a>{% endfor %}
+            </div>
+          </div>
+
+          <form class="fac-mini-form" method="get" action="{{ request.path }}" aria-label="Filtrar por mes">
+            <input type="hidden" name="anio" value="{{ anio }}">
+            <input type="hidden" name="orden" value="{{ orden|default:'cantidad' }}">
+            <div class="fld">
+              <label for="fFacMes">Mes de {{ anio }}</label>
+              <select id="fFacMes" name="mes" required>
+                <option value="">Elegí un mes…</option>
+                {% for num, nombre in meses %}<option value="{{ num }}"{% if mes == num %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+              </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">Ver mes</button>
+          </form>
+
+          <form class="fac-mini-form" method="get" action="{{ request.path }}" aria-label="Filtrar por día exacto">
+            <input type="hidden" name="orden" value="{{ orden|default:'cantidad' }}">
+            <div class="fld">
+              <label for="fFacDia">Día exacto</label>
+              <input type="date" id="fFacDia" name="dia" value="{{ dia_valor }}" required>
+            </div>
+            <button type="submit" class="btn btn-secondary">Ver día</button>
+          </form>
+
+          <form class="fac-mini-form fac-mini-form--rango" method="get" action="{{ request.path }}" aria-label="Filtrar por rango de fechas">
+            <input type="hidden" name="orden" value="{{ orden|default:'cantidad' }}">
+            <div class="fld">
+              <label for="fFacDesde">Desde</label>
+              <input type="date" id="fFacDesde" name="fecha_desde" value="{{ fecha_desde_valor }}" required>
+            </div>
+            <div class="fld">
+              <label for="fFacHasta">Hasta</label>
+              <input type="date" id="fFacHasta" name="fecha_hasta" value="{{ fecha_hasta_valor }}" required>
+            </div>
+            <button type="submit" class="btn btn-secondary">Filtrar</button>
+          </form>
+        </div>
+      </details>
+    </div>
+
+    {% if not error %}<div class="control-meta"><span>Período consultado: <b>{{ periodo_descripcion }} ({{ reporte.inicio|date:"d/m/Y" }} al {{ reporte.fin|date:"d/m/Y" }})</b> · Fecha de presentación de las solicitudes</span></div>{% endif %}
+  </div>
 
 {% if error %}
   <p role="alert" class="message message-error rep-alert">{{ error }}</p>
@@ -148,9 +202,14 @@
   <section class="fac-seccion" id="demanda" aria-labelledby="titulo-demanda">
     <h2 id="titulo-demanda">Demanda por grupo</h2>
     <form class="fac-orden" method="get" action="{{ request.path }}#demanda" data-filtros-reporte>
-      <input type="hidden" name="anio" value="{{ anio }}">
+      {% if not dia and not fecha_desde %}<input type="hidden" name="anio" value="{{ anio }}">{% endif %}
       {% if cuatrimestre %}<input type="hidden" name="cuatrimestre" value="{{ cuatrimestre }}">{% endif %}
       {% if trimestre %}<input type="hidden" name="trimestre" value="{{ trimestre }}">{% endif %}
+      {% if semestre %}<input type="hidden" name="semestre" value="{{ semestre }}">{% endif %}
+      {% if mes %}<input type="hidden" name="mes" value="{{ mes }}">{% endif %}
+      {% if dia_valor %}<input type="hidden" name="dia" value="{{ dia_valor }}">{% endif %}
+      {% if fecha_desde_valor %}<input type="hidden" name="fecha_desde" value="{{ fecha_desde_valor }}">{% endif %}
+      {% if fecha_hasta_valor %}<input type="hidden" name="fecha_hasta" value="{{ fecha_hasta_valor }}">{% endif %}
       <div class="fld">
         <label for="orden">Ordenar rankings por</label>
         <select id="orden" name="orden">

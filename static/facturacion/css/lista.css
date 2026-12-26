@@ -635,8 +635,16 @@ body:has(.fac-drawer[open]) {
     }
 
     .bandeja-filtros .form-group:has(#id_dia),
-    .bandeja-filtros .form-group:has(#id_mes) {
-        flex: 0 0 150px;
+    .bandeja-filtros .form-group:has(#id_mes),
+    .bandeja-filtros .form-group:has(#id_fecha_desde),
+    .bandeja-filtros .form-group:has(#id_fecha_hasta) {
+        flex: 0 0 152px;
+    }
+
+    .bandeja-filtros .form-group:has(#id_trimestre),
+    .bandeja-filtros .form-group:has(#id_cuatrimestre),
+    .bandeja-filtros .form-group:has(#id_semestre) {
+        flex: 0 0 192px;
     }
 
     .bandeja-filtros .form-group:has(#id_anio) {
@@ -645,6 +653,11 @@ body:has(.fac-drawer[open]) {
 
     .bandeja-filtros-acciones {
         flex: 0 0 auto;
+        order: 1;
+    }
+
+    .bandeja-filtros-avanzados {
+        order: 2;
     }
 }
 
