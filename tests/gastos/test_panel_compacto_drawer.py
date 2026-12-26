@@ -1,5 +1,6 @@
 """Pruebas de la bandeja de gastos y su vista rápida (Issue #92)."""
 
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -287,10 +288,15 @@ def test_filtro_pendiente_decision_y_opciones_ocultas(create_actor: Any) -> None
 
     response = client.get(reverse("gastos:lista"))
     html = response.content.decode()
-    assert '<option value="decision">Pendiente de decisión</option>' in html
-    assert '<option value="pago">' not in html
-    assert '<option value="atp">' not in html
-    assert '<option value="deuda">' not in html
+    match_pendiente = re.search(r'<select[^>]*name="pendiente"[^>]*>.*?</select>', html, re.S)
+    assert match_pendiente is not None
+    select_pendiente_html = match_pendiente.group(0)
+    opciones_pendiente = dict(response.context["filtro_form"].fields["pendiente"].choices)
+    assert '<option value="decision">Pendiente de decisión</option>' in select_pendiente_html
+    assert "decision" in opciones_pendiente
+    for oculta in ("pago", "atp", "deuda"):
+        assert f'<option value="{oculta}">' not in select_pendiente_html
+        assert oculta not in opciones_pendiente
 
     filtrada = client.get(reverse("gastos:lista"), {"pendiente": "decision"})
     assert list(filtrada.context["solicitudes"]) == [ajena]
