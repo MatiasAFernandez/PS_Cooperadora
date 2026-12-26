@@ -107,6 +107,9 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
 
         resultados.classList.add("bandeja-resumen-interactivo");
         resultados.addEventListener("click", (evento) => {
+            if (evento.target instanceof Element && evento.target.closest(".fac-sel-col, label")) {
+                return;
+            }
             const enlace = enlaceResumenDeFila(evento, "[data-abrir-resumen]");
             if (enlace && abrirDesdeEnlace(enlace)) {
                 evento.preventDefault();
@@ -160,6 +163,7 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
         const datos = new FormData(formulario);
         for (const [nombre, valor] of datos) {
             if (!valor || nombre === "page" || nombre === "pagina") continue;
+            if (typeof valor === "string" && !valor.trim()) continue;
             if (nombre === "tipo_fecha" && valor === "presentacion") continue;
             url.searchParams.append(nombre, valor);
         }
@@ -205,7 +209,53 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
         });
     }
 
-    function iniciarBusqueda(formulario, resultados, estado, panelDrawer) {
+    function iniciarSeleccionZip(bandeja, resultados) {
+        const contador = bandeja?.querySelector("[data-zip-contador]");
+        if (!resultados) return null;
+
+        function sincronizar() {
+            const casillas = Array.from(
+                resultados.querySelectorAll('input[name="solicitudes"][form="form-zip-facturacion"]')
+            );
+            const total = casillas.length;
+            const marcadas = casillas.filter((casilla) => casilla.checked).length;
+
+            const selTodos = resultados.querySelector("[data-zip-sel-todos]");
+            if (selTodos) {
+                selTodos.checked = total > 0 && marcadas === total;
+                selTodos.indeterminate = marcadas > 0 && marcadas < total;
+            }
+            if (contador) {
+                if (marcadas > 0) {
+                    contador.textContent = `${marcadas} seleccionada${marcadas === 1 ? "" : "s"}`;
+                    contador.hidden = false;
+                } else {
+                    contador.textContent = "";
+                    contador.hidden = true;
+                }
+            }
+        }
+
+        resultados.addEventListener("change", (evento) => {
+            const objetivo = evento.target;
+            if (!(objetivo instanceof HTMLInputElement)) return;
+            if (objetivo.matches("[data-zip-sel-todos]")) {
+                resultados
+                    .querySelectorAll('input[name="solicitudes"][form="form-zip-facturacion"]')
+                    .forEach((casilla) => {
+                        casilla.checked = objetivo.checked;
+                    });
+                sincronizar();
+            } else if (objetivo.matches('input[name="solicitudes"][form="form-zip-facturacion"]')) {
+                sincronizar();
+            }
+        });
+
+        sincronizar();
+        return sincronizar;
+    }
+
+    function iniciarBusqueda(formulario, resultados, estado, panelDrawer, sincronizarZip) {
         const buscador = formulario.elements.namedItem("q");
         const bandeja = formulario.closest(".bandeja");
         if (!buscador) return;
@@ -273,6 +323,13 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
 
                 window.history.replaceState(window.history.state, "", url);
                 resultados.replaceChildren(...resultadosOrigen.childNodes);
+
+                const zipFiltrosActual = bandeja.querySelector("[data-zip-filtros]");
+                const zipFiltrosOrigen = pagina.querySelector("[data-zip-filtros]");
+                if (zipFiltrosActual && zipFiltrosOrigen) {
+                    zipFiltrosActual.replaceChildren(...zipFiltrosOrigen.childNodes);
+                }
+                if (typeof sincronizarZip === "function") sincronizarZip();
 
                 const limpiarActual = formulario.querySelector("[data-bandeja-limpiar]");
                 const limpiarOrigen = pagina.querySelector("[data-bandeja-limpiar]");
@@ -342,9 +399,11 @@ import { enlaceResumenDeFila, sincronizarPestanas } from "../../js/bandejas.js";
     const resultados = document.querySelector("[data-bandeja-resultados]");
     const formulario = document.querySelector("[data-bandeja-filtros]");
     const estado = document.querySelector("[data-bandeja-estado]");
+    const bandeja = formulario?.closest(".bandeja") || resultados?.closest(".bandeja");
     const drawer = resultados ? iniciarDrawer(resultados) : null;
+    const sincronizarZip = iniciarSeleccionZip(bandeja, resultados);
 
     if (formulario && resultados && estado) {
-        iniciarBusqueda(formulario, resultados, estado, drawer);
+        iniciarBusqueda(formulario, resultados, estado, drawer, sincronizarZip);
     }
 })();

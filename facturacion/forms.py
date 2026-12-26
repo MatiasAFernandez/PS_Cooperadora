@@ -3,11 +3,12 @@
 from decimal import Decimal
 
 from django import forms
+from django.db import DatabaseError
 
 from comunes.campos import MontoMonetarioField
 from comunes.filtros import CLAVES_FILTRO_FECHA, FiltroFechaForm
 from comunes.widgets import ComboboxSelect
-from gestion.formularios import FormularioConfigurableMixin
+from gestion.formularios import FormularioConfigurableMixin, configuracion
 
 from .choices import (
     MEDIOS_PAGO_EFECTIVOS,
@@ -169,7 +170,37 @@ class SolicitudFacturacionForm(FormularioConfigurableMixin, forms.Form):
         return data
 
 
+def _opciones_centro_costo_filtro() -> list[tuple[str, str]]:
+    """Combina catálogo CentroCosto con opciones configuradas en Facturación."""
+    vistos: dict[str, str] = {
+        str(codigo): str(etiqueta)
+        for codigo, etiqueta in CentroCosto.choices
+        if str(codigo) != "OPCION_35"
+    }
+    try:
+        _, campos = configuracion("FACTURACION")
+    except DatabaseError:
+        campos = []
+    for campo in campos:
+        if campo.get("clave") == "centro_costo" and campo.get("opciones"):
+            for opcion in campo["opciones"]:
+                if isinstance(opcion, list | tuple) and len(opcion) == 2:
+                    codigo = str(opcion[0]).strip()
+                    etiqueta = str(opcion[1]).strip()
+                    if codigo and etiqueta:
+                        vistos[codigo] = etiqueta
+    ordenadas = sorted(vistos.items(), key=lambda item: item[1].casefold())
+    return [("", "Todos los centros de costo"), *ordenadas]
+
+
 class FiltroFacturacionForm(FiltroFechaForm):
+    claves_filtros_avanzados: tuple[str, ...] = (
+        "tipo_fecha",
+        "centro_costo",
+        "solicitante",
+        "receptor",
+    )
+
     estado = forms.ChoiceField(
         label="Estado",
         required=False,
@@ -225,11 +256,65 @@ class FiltroFacturacionForm(FiltroFechaForm):
                 queryset=EventoPublicoFacturacion.objects.order_by("nombre", "pk"),
                 empty_label="Todos los eventos",
             )
+            self.fields["centro_costo"] = forms.ChoiceField(
+                label="Centro de costo",
+                required=False,
+                choices=_opciones_centro_costo_filtro(),
+            )
+            self.fields["solicitante"] = forms.CharField(
+                label="Solicitante",
+                max_length=255,
+                required=False,
+                widget=forms.TextInput(
+                    attrs={"placeholder": "Nombre o correo del solicitante"}
+                ),
+            )
+            self.fields["receptor"] = forms.CharField(
+                label="Receptor",
+                max_length=255,
+                required=False,
+                widget=forms.TextInput(
+                    attrs={"placeholder": "Nombre o CUIT del receptor"}
+                ),
+            )
             self.order_fields(
-                ["q", "estado", "origen", "evento", *CLAVES_FILTRO_FECHA, "tipo_fecha"]
+                [
+                    "q",
+                    "estado",
+                    "origen",
+                    "evento",
+                    *CLAVES_FILTRO_FECHA,
+                    "tipo_fecha",
+                    "centro_costo",
+                    "solicitante",
+                    "receptor",
+                ]
             )
         else:
             self.order_fields(["q", "estado", *CLAVES_FILTRO_FECHA, "tipo_fecha"])
+
+    def _valor_filtro(self, nombre: str) -> str:
+        if nombre not in self.fields:
+            return ""
+        if getattr(self, "cleaned_data", None) is not None:
+            return str(self.cleaned_data.get(nombre) or "")
+        return str(self.data.get(nombre) or "") if self.is_bound else ""
+
+    @property
+    def campos_filtros_avanzados(self):
+        return [self[nombre] for nombre in self.claves_filtros_avanzados if nombre in self.fields]
+
+    @property
+    def filtros_avanzados_activos(self) -> int:
+        total = 1 if self.tipo_fecha_activo else 0
+        for nombre in ("centro_costo", "solicitante", "receptor"):
+            if self._valor_filtro(nombre).strip():
+                total += 1
+        return total
+
+    @property
+    def tiene_errores_avanzados(self) -> bool:
+        return any(nombre in self.errors for nombre in self.claves_filtros_avanzados)
 
     def clean_tipo_fecha(self):
         return self.cleaned_data.get("tipo_fecha") or "presentacion"

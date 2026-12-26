@@ -12,6 +12,7 @@ from .views_cobros import (
 )
 from .views_comprobantes import ModificarComprobanteView, RegistrarComprobanteView
 from .views_conciliacion_xubio import ConciliarXubioView
+from .views_documentacion import DescargaZipBandejaFacturacionView
 from .views_emision_individual import EmitirFacturaXubioView
 from .views_envios import (
     ConfirmarRecepcionView,
@@ -71,6 +72,11 @@ urlpatterns = [
     path("<int:numero>/cobros/<int:cobro_id>/verificar/", VerificarCobroView.as_view(),
          name="verificar_cobro"),
     path("", views.ListaSolicitudesView.as_view(), name="lista"),
+    path(
+        "documentacion.zip",
+        DescargaZipBandejaFacturacionView.as_view(),
+        name="descarga_zip_bandeja",
+    ),
     path("eventos/<slug:slug>/", EventoPublicoView.as_view(), name="evento_publico"),
     path(
         "seguimiento/<str:token>/",

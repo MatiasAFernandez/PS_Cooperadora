@@ -1,0 +1,56 @@
+<section class="fac-zip-bloque" aria-labelledby="fac-zip-titulo">
+    {% if zip_error %}
+    <div class="message message-error fac-zip-alerta" role="alert">{{ zip_error }}</div>
+    {% endif %}
+    <details class="ui-details fac-zip-panel"{% if zip_error %} open{% endif %}>
+        <summary class="fac-zip-summary">
+            <span class="fac-zip-summary-main">
+                <svg class="bandeja-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                <span id="fac-zip-titulo">Descargar documentación (ZIP)</span>
+                <span class="fac-zip-contador" data-zip-contador hidden></span>
+            </span>
+        </summary>
+        <form
+            id="form-zip-facturacion"
+            class="fac-zip-form"
+            method="post"
+            action="{% url 'facturacion:descarga_zip_bandeja' %}"
+            aria-label="Descarga documental en ZIP desde la bandeja"
+        >
+            {% csrf_token %}
+            <div data-zip-filtros hidden>
+                {% for clave, valor in zip_filtros_ocultos %}
+                <input type="hidden" name="{{ clave }}" value="{{ valor }}">
+                {% endfor %}
+            </div>
+            <fieldset class="fac-zip-categorias">
+                <legend class="fac-zip-legend">Categorías a incluir</legend>
+                <div class="fac-zip-opciones">
+                    {% for clave, etiqueta in zip_categorias_opciones %}
+                    <label class="fac-zip-opcion">
+                        <input
+                            type="checkbox"
+                            class="fac-sel-check"
+                            name="categorias"
+                            value="{{ clave }}"
+                            {% if clave in zip_categorias_activas %}checked{% endif %}
+                        >
+                        <span>{{ etiqueta }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            <div class="fac-zip-acciones">
+                <button type="submit" name="modo" value="seleccionadas" class="btn btn-secondary fac-zip-btn">
+                    Descargar ZIP seleccionadas
+                </button>
+                <button type="submit" name="modo" value="filtradas" class="btn btn-secondary fac-zip-btn">
+                    Descargar ZIP filtradas
+                </button>
+            </div>
+            <p class="fac-zip-ayuda">
+                Una carpeta por solicitud más índice CSV. Marcá solicitudes en el listado para descargar seleccionadas, o descargá todas las que coinciden con los filtros activos (máx. 250 solicitudes, 1.000 archivos y 100 MiB).
+            </p>
+        </form>
+    </details>
+</section>

@@ -32,12 +32,16 @@
 
     <form class="bandeja-filtros" data-bandeja-filtros{% if solo_atencion %} data-solo-atencion="1"{% endif %} method="get" action="{% url 'facturacion:lista' %}">
         {% if solo_atencion %}<input type="hidden" name="atencion" value="1">{% endif %}
-        {% include "comunes/campos_filtro.html" with form=filtro_form %}
+        {% include "facturacion/_campos_filtro.html" with form=filtro_form %}
         <div class="bandeja-filtros-acciones">
             <button class="btn btn-secondary bandeja-btn-filtrar" type="submit">Filtrar</button>
             <a class="btn btn-ghost bandeja-enlace" data-bandeja-limpiar{% if not tiene_filtros_activos %} hidden{% endif %} href="{{ limpiar_filtros_url }}">Quitar filtros</a>
         </div>
     </form>
+
+    {% if puede_descargar_documentacion %}
+        {% include "facturacion/_bandeja_zip_documental.html" %}
+    {% endif %}
 
     <p class="bandeja-estado-busqueda bandeja-estado-busqueda--sr" data-bandeja-estado role="status" aria-live="polite" aria-atomic="true"></p>
 
@@ -49,17 +53,41 @@
             <table class="bandeja-tabla" aria-label="Solicitudes de facturación">
                 <thead>
                     <tr>
-                        <th scope="col">Solicitud y receptor</th>
-                        <th scope="col">Solicitante y envío</th>
-                        <th scope="col" class="th-right">Importe</th>
-                        <th scope="col">Estado</th>
-                        <th scope="col" class="th-right">Acción</th>
+                        {% if puede_descargar_documentacion %}
+                        <th scope="col" class="fac-col-sel">
+                            <label class="fac-sel-label fac-sel-todos-wrap" title="Seleccionar todas las solicitudes de esta página">
+                                <input type="checkbox" class="fac-sel-check" data-zip-sel-todos aria-label="Seleccionar todas las solicitudes de esta página">
+                            </label>
+                            <span class="fac-sr-only">Selección</span>
+                        </th>
+                        {% endif %}
+                        <th scope="col" class="fac-col-solicitud">Solicitud y receptor</th>
+                        <th scope="col" class="fac-col-solicitante">Solicitante y envío</th>
+                        <th scope="col" class="th-right fac-col-importe">Importe</th>
+                        <th scope="col" class="fac-col-estado">Estado</th>
+                        <th scope="col" class="th-right fac-col-accion">Acción</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for solicitud in pagina %}
                         {% url 'facturacion:detalle' solicitud.pk as detalle_url %}
                         <tr data-resumen="{{ solicitud.pk }}">
+                            {% if puede_descargar_documentacion %}
+                            <td class="fac-sel-col">
+                                <label class="fac-sel-label">
+                                    <input
+                                        type="checkbox"
+                                        class="fac-sel-check"
+                                        name="solicitudes"
+                                        value="{{ solicitud.pk }}"
+                                        form="form-zip-facturacion"
+                                        aria-label="Seleccionar solicitud #{{ solicitud.numero_visible }} ({{ solicitud.nombre_receptor }})"
+                                        {% if solicitud.pk|stringformat:"s" in zip_seleccionadas %}checked{% endif %}
+                                    >
+                                    <span class="fac-sel-texto-movil">Seleccionar para ZIP</span>
+                                </label>
+                            </td>
+                            {% endif %}
                             <td class="bandeja-solicitud">
                                 <a class="fac-fila-titulo" href="{{ detalle_url }}{% if consulta_bandeja %}?bandeja={{ consulta_bandeja|urlencode }}{% endif %}" data-abrir-resumen="{{ solicitud.pk }}" aria-controls="resumen-facturacion" aria-haspopup="dialog">
                                     <span class="fac-fila-num">#{{ solicitud.numero_visible }}</span> · <span class="fac-fila-receptor">{{ solicitud.nombre_receptor }}</span>
