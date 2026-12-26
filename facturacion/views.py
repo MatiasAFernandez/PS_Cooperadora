@@ -37,6 +37,7 @@ from .choices import ModalidadCobro
 from .cobros import puede_corregir_cobro, resumen_cobros
 from .comprobantes import puede_registrar_comprobante, resumen_comprobantes
 from .consultas import filtrar_solicitudes
+from .descarga_documental import puede_descargar_documentacion
 from .forms import FiltroFacturacionForm, SolicitudFacturacionForm
 from .integraciones.xubio_emision import emision_api_habilitada
 from .models import (
@@ -67,6 +68,7 @@ from .workflow import (
     observar_solicitud_facturacion,
     presentar_solicitud_facturacion,
 )
+from .zip_bandeja import CATEGORIAS_VALIDAS, CATEGORIAS_ZIP
 
 logger = logging.getLogger(__name__)
 
@@ -220,15 +222,24 @@ def _version_visible(datos):
     return filas
 
 
+_CAMPOS_SOLO_OPERADOR = frozenset(
+    {"origen", "evento", "centro_costo", "solicitante", "receptor"}
+)
+_CLAVES_FILTRO_BANDEJA = (
+    "q",
+    "estado",
+    "origen",
+    "evento",
+    "centro_costo",
+    "solicitante",
+    "receptor",
+    "tipo_fecha",
+    *CLAVES_FILTRO_FECHA,
+)
 _CLAVES_BANDEJA_FACTURACION = frozenset(
     {
         "atencion",
-        "q",
-        "estado",
-        "origen",
-        "evento",
-        "tipo_fecha",
-        *CLAVES_FILTRO_FECHA,
+        *_CLAVES_FILTRO_BANDEJA,
         "page",
         "pagina",
     }
@@ -309,11 +320,11 @@ def _construir_query_bandeja(
     limpios = QueryDict(mutable=True)
     if incluir_atencion:
         limpios["atencion"] = "1"
-    for campo in ("q", "estado", "origen", "evento", "tipo_fecha", *CLAVES_FILTRO_FECHA):
+    for campo in _CLAVES_FILTRO_BANDEJA:
         if campo in excluidos:
             continue
         valor = parametros.get(campo, "")
-        if not valor or (campo == "q" and not valor.strip()):
+        if not valor or (campo in {"q", "solicitante", "receptor"} and not valor.strip()):
             continue
         if campo == "tipo_fecha" and valor == "presentacion":
             continue
@@ -328,6 +339,154 @@ def _construir_query_bandeja(
     return limpios
 
 
+def contexto_bandeja_facturacion(
+    actor,
+    parametros_entrada: QueryDict,
+    *,
+    zip_error: str = "",
+    zip_categorias=None,
+    zip_seleccionadas=None,
+) -> dict:
+    por_circuito = has_capability(actor, "facturacion.consultar_todas")
+    puede_presentar = has_capability(actor, "facturacion.presentar")
+    puede_descargar_zip = puede_descargar_documentacion(actor)
+    ofrece_atencion = puede_tener_atencion(actor)
+    solo_atencion = parametros_entrada.get("atencion") == "1"
+
+    filtro = FiltroFacturacionForm(parametros_entrada, incluir_eventos=por_circuito)
+    visibles = filtrar_solicitudes_visibles(actor)
+    consulta = filtrar_solicitudes(visibles, filtro, por_circuito=por_circuito)
+
+    atencion = solicitudes_atencion(actor, visibles) if ofrece_atencion else []
+    total_atencion = len(atencion)
+    mapa_atencion = {tarjeta["solicitud"].pk: tarjeta for tarjeta in atencion}
+
+    if solo_atencion:
+        pks_filtrados = set(consulta.values_list("pk", flat=True)) if atencion else set()
+        origen_pagina = [
+            tarjeta["solicitud"]
+            for tarjeta in atencion
+            if tarjeta["solicitud"].pk in pks_filtrados
+        ]
+    else:
+        origen_pagina = consulta.prefetch_related(
+            "comprobantes", "cobros__verificacion__rectificacion"
+        ).order_by("-fecha_presentacion", "-pk")
+
+    page_number = parametros_entrada.get("page") or parametros_entrada.get("pagina")
+    pagina = Paginator(origen_pagina, 25).get_page(page_number)
+
+    consulta_bandeja = _sanitizar_bandeja(parametros_entrada.urlencode())
+    for solicitud in pagina:
+        info = mapa_atencion.get(solicitud.pk)
+        if info:
+            accion = info["accion"]
+            solicitud.accion_bandeja = (
+                replace(accion, url=_url_con_bandeja(accion.url, consulta_bandeja))
+                if consulta_bandeja
+                else accion
+            )
+        else:
+            solicitud.accion_bandeja = None
+        solicitud.cierre_mes_bandeja = bool(info and info["cierre_mes"])
+        solicitud.importes_bandeja = importes_cobro(
+            solicitud.comprobantes.all(), solicitud.cobros.all()
+        )
+
+    resumenes = [(solicitud, solicitud.importes_bandeja) for solicitud in pagina]
+
+    parametros = parametros_entrada.copy()
+    parametros.pop("page", None)
+    parametros.pop("pagina", None)
+    if parametros.get("tipo_fecha") == "presentacion":
+        parametros.pop("tipo_fecha", None)
+    if not por_circuito:
+        for campo_op in _CAMPOS_SOLO_OPERADOR:
+            parametros.pop(campo_op, None)
+
+    campos_con_error = set(filtro.errors.keys())
+    claves_fecha_set = set(CLAVES_FILTRO_FECHA)
+    if campos_con_error & claves_fecha_set:
+        campos_con_error |= claves_fecha_set
+    campos_excluidos_tabs = set(campos_con_error)
+    if not por_circuito:
+        campos_excluidos_tabs |= set(_CAMPOS_SOLO_OPERADOR)
+
+    estados_compatibles_atencion = (
+        {"PRESENTADA", "FACTURADA_PENDIENTE_COBRO", "COBRADA_EN_REVISION", "CERRADA"}
+        if por_circuito
+        else {
+            "PRESENTADA",
+            "OBSERVADA",
+            "FACTURADA_PENDIENTE_COBRO",
+            "COBRADA_EN_REVISION",
+            "CERRADA",
+        }
+    )
+
+    base_url = reverse("facturacion:lista")
+    query_criterios = _construir_query_bandeja(
+        parametros,
+        campos_excluidos=set() if por_circuito else set(_CAMPOS_SOLO_OPERADOR),
+    )
+    tiene_filtros_activos = bool(query_criterios) or bool(filtro.errors)
+    limpiar_filtros_url = f"{base_url}?atencion=1" if solo_atencion else base_url
+
+    query_tab_todas = _construir_query_bandeja(
+        parametros, campos_excluidos=campos_excluidos_tabs
+    )
+    query_tab_atencion = _construir_query_bandeja(
+        parametros,
+        incluir_atencion=True,
+        estados_compatibles=estados_compatibles_atencion,
+        campos_excluidos=campos_excluidos_tabs,
+    )
+    url_tab_todas = (
+        f"{base_url}?{query_tab_todas.urlencode()}" if query_tab_todas else base_url
+    )
+    url_tab_atencion = f"{base_url}?{query_tab_atencion.urlencode()}"
+
+    query_zip = _construir_query_bandeja(
+        parametros,
+        incluir_atencion=solo_atencion,
+        campos_excluidos=set() if por_circuito else set(_CAMPOS_SOLO_OPERADOR),
+    )
+    zip_filtros_ocultos = list(query_zip.items())
+    if page_number:
+        zip_filtros_ocultos.append(("page", str(page_number)))
+
+    return {
+        "actor": actor,
+        "pagina": pagina,
+        "is_paginated": pagina.has_other_pages(),
+        "filtro_form": filtro,
+        "filtros_query": parametros.urlencode(),
+        "atencion": atencion,
+        "resumenes": resumenes,
+        "es_operador": por_circuito,
+        "puede_presentar": puede_presentar,
+        "puede_registrar_comprobante": puede_registrar_comprobante(actor),
+        "puede_descargar_documentacion": puede_descargar_zip,
+        "ofrece_atencion": ofrece_atencion,
+        "solo_atencion": solo_atencion,
+        "total_atencion": total_atencion,
+        "tiene_filtros_activos": tiene_filtros_activos,
+        "limpiar_filtros_url": limpiar_filtros_url,
+        "url_tab_todas": url_tab_todas,
+        "url_tab_atencion": url_tab_atencion,
+        "consulta_bandeja": consulta_bandeja,
+        "zip_categorias_opciones": CATEGORIAS_ZIP,
+        "zip_categorias_activas": (
+            CATEGORIAS_VALIDAS if zip_categorias is None else frozenset(zip_categorias)
+        ),
+        "zip_seleccionadas": (
+            frozenset(str(x) for x in zip_seleccionadas) if zip_seleccionadas else frozenset()
+        ),
+        "zip_error": zip_error,
+        "zip_filtros_ocultos": zip_filtros_ocultos,
+    }
+
+
 class ListaSolicitudesView(FacturacionView):
     def get(self, request):
         if not any(
@@ -338,127 +497,10 @@ class ListaSolicitudesView(FacturacionView):
             )
         ):
             raise PermissionDenied
-        por_circuito = has_capability(self.actor, "facturacion.consultar_todas")
-        puede_presentar = has_capability(self.actor, "facturacion.presentar")
-        ofrece_atencion = puede_tener_atencion(self.actor)
-        solo_atencion = request.GET.get("atencion") == "1"
-
-        filtro = FiltroFacturacionForm(request.GET, incluir_eventos=por_circuito)
-        visibles = filtrar_solicitudes_visibles(self.actor)
-        consulta = filtrar_solicitudes(visibles, filtro, por_circuito=por_circuito)
-
-        atencion = solicitudes_atencion(self.actor, visibles) if ofrece_atencion else []
-        total_atencion = len(atencion)
-        mapa_atencion = {tarjeta["solicitud"].pk: tarjeta for tarjeta in atencion}
-
-        if solo_atencion:
-            pks_filtrados = set(consulta.values_list("pk", flat=True)) if atencion else set()
-            origen_pagina = [
-                tarjeta["solicitud"]
-                for tarjeta in atencion
-                if tarjeta["solicitud"].pk in pks_filtrados
-            ]
-        else:
-            origen_pagina = consulta.prefetch_related(
-                "comprobantes", "cobros__verificacion__rectificacion"
-            ).order_by("-fecha_presentacion", "-pk")
-
-        page_number = request.GET.get("page") or request.GET.get("pagina")
-        pagina = Paginator(origen_pagina, 25).get_page(page_number)
-
-        consulta_bandeja = _sanitizar_bandeja(request.GET.urlencode())
-        for solicitud in pagina:
-            info = mapa_atencion.get(solicitud.pk)
-            if info:
-                accion = info["accion"]
-                solicitud.accion_bandeja = (
-                    replace(accion, url=_url_con_bandeja(accion.url, consulta_bandeja))
-                    if consulta_bandeja
-                    else accion
-                )
-            else:
-                solicitud.accion_bandeja = None
-            solicitud.cierre_mes_bandeja = bool(info and info["cierre_mes"])
-            solicitud.importes_bandeja = importes_cobro(
-                solicitud.comprobantes.all(), solicitud.cobros.all()
-            )
-
-        resumenes = [(solicitud, solicitud.importes_bandeja) for solicitud in pagina]
-
-        parametros = request.GET.copy()
-        parametros.pop("page", None)
-        parametros.pop("pagina", None)
-        if parametros.get("tipo_fecha") == "presentacion":
-            parametros.pop("tipo_fecha", None)
-        if not por_circuito:
-            parametros.pop("origen", None)
-            parametros.pop("evento", None)
-
-        campos_con_error = set(filtro.errors.keys())
-        claves_fecha_set = set(CLAVES_FILTRO_FECHA)
-        if campos_con_error & claves_fecha_set:
-            campos_con_error |= claves_fecha_set
-        campos_excluidos_tabs = set(campos_con_error)
-        if not por_circuito:
-            campos_excluidos_tabs |= {"origen", "evento"}
-
-        estados_compatibles_atencion = (
-            {"PRESENTADA", "FACTURADA_PENDIENTE_COBRO", "COBRADA_EN_REVISION", "CERRADA"}
-            if por_circuito
-            else {
-                "PRESENTADA",
-                "OBSERVADA",
-                "FACTURADA_PENDIENTE_COBRO",
-                "COBRADA_EN_REVISION",
-                "CERRADA",
-            }
-        )
-
-        base_url = reverse("facturacion:lista")
-        query_criterios = _construir_query_bandeja(
-            parametros,
-            campos_excluidos=set() if por_circuito else {"origen", "evento"},
-        )
-        tiene_filtros_activos = bool(query_criterios) or bool(filtro.errors)
-        limpiar_filtros_url = f"{base_url}?atencion=1" if solo_atencion else base_url
-
-        query_tab_todas = _construir_query_bandeja(
-            parametros, campos_excluidos=campos_excluidos_tabs
-        )
-        query_tab_atencion = _construir_query_bandeja(
-            parametros,
-            incluir_atencion=True,
-            estados_compatibles=estados_compatibles_atencion,
-            campos_excluidos=campos_excluidos_tabs,
-        )
-        url_tab_todas = (
-            f"{base_url}?{query_tab_todas.urlencode()}" if query_tab_todas else base_url
-        )
-        url_tab_atencion = f"{base_url}?{query_tab_atencion.urlencode()}"
-
         return render(
             request,
             "facturacion/lista.html",
-            {
-                "actor": self.actor,
-                "pagina": pagina,
-                "is_paginated": pagina.has_other_pages(),
-                "filtro_form": filtro,
-                "filtros_query": parametros.urlencode(),
-                "atencion": atencion,
-                "resumenes": resumenes,
-                "es_operador": por_circuito,
-                "puede_presentar": puede_presentar,
-                "puede_registrar_comprobante": puede_registrar_comprobante(self.actor),
-                "ofrece_atencion": ofrece_atencion,
-                "solo_atencion": solo_atencion,
-                "total_atencion": total_atencion,
-                "tiene_filtros_activos": tiene_filtros_activos,
-                "limpiar_filtros_url": limpiar_filtros_url,
-                "url_tab_todas": url_tab_todas,
-                "url_tab_atencion": url_tab_atencion,
-                "consulta_bandeja": consulta_bandeja,
-            },
+            contexto_bandeja_facturacion(self.actor, request.GET),
         )
 
 

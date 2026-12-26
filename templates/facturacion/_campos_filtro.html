@@ -1,0 +1,25 @@
+{{ form.non_field_errors }}
+<div class="filter-fields" data-filtro-periodo>
+{% for field in form %}{% if field.name not in form.claves_filtros_avanzados and field.name not in form.claves_filtro_fecha %}<div class="form-group{% if field.name == 'q' %} filter-wide{% endif %}">
+<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+{{ field.errors }}
+</div>{% endif %}{% endfor %}{% include "comunes/_filtro_periodo.html" with form=form %}
+</div>
+{% if form.campos_filtros_avanzados %}
+<details class="ui-details bandeja-filtros-avanzados"{% if form.filtros_avanzados_activos or form.tiene_errores_avanzados %} open{% endif %}>
+    <summary class="bandeja-avanzados-summary">
+        <span>Filtros avanzados</span>
+        {% if form.filtros_avanzados_activos %}<span class="bandeja-avanzados-badge" aria-label="{{ form.filtros_avanzados_activos }} filtro{{ form.filtros_avanzados_activos|pluralize:',s' }} avanzado{{ form.filtros_avanzados_activos|pluralize:',s' }} activo{{ form.filtros_avanzados_activos|pluralize:',s' }}">{{ form.filtros_avanzados_activos }}</span>{% endif %}
+    </summary>
+    <div class="bandeja-avanzados-body">
+        {% for field in form.campos_filtros_avanzados %}
+        <div class="form-group bandeja-avanzados-campo">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+            {{ field.errors }}
+        </div>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}

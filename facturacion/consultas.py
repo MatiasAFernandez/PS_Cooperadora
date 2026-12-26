@@ -1,5 +1,6 @@
 """Filtros sobre un queryset previamente limitado por permisos."""
 
+import re
 from decimal import Decimal
 
 from django.db.models import (
@@ -95,6 +96,29 @@ def filtrar_solicitudes(consulta, form, *, por_circuito=False):
     evento = form.cleaned_data.get("evento")
     if evento is not None:
         consulta = consulta.filter(evento_publico=evento)
+    centro_costo = (form.cleaned_data.get("centro_costo") or "").strip()
+    if centro_costo:
+        consulta = consulta.filter(tramite_base__centro_costo_codigo=centro_costo)
+    solicitante = (form.cleaned_data.get("solicitante") or "").strip()
+    if solicitante:
+        consulta = consulta.filter(
+            Q(nombre_solicitante__icontains=solicitante)
+            | Q(correo_solicitante__icontains=solicitante)
+        )
+    receptor = (form.cleaned_data.get("receptor") or "").strip()
+    if receptor:
+        criterio_receptor = Q(nombre_receptor__icontains=receptor) | Q(
+            cuit_receptor__icontains=receptor
+        )
+        cuit_normalizado = re.sub(r"[\s.-]+", "", receptor)
+        if (
+            cuit_normalizado
+            and cuit_normalizado != receptor
+            and cuit_normalizado.isascii()
+            and cuit_normalizado.isdigit()
+        ):
+            criterio_receptor |= Q(cuit_receptor__icontains=cuit_normalizado)
+        consulta = consulta.filter(criterio_receptor)
     estado = form.cleaned_data["estado"]
     if not estado:
         return consulta
