@@ -36,7 +36,7 @@
               {{ item.nombre }}
             </span>
             <a class="btn btn-ghost btn-row rep-modalidades-filtro"
-               href="?anio={{ reporte.anio|unlocalize }}&amp;corte={{ reporte.corte }}{% if modalidad != item.codigo %}&amp;modalidad={{ item.codigo }}{% endif %}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#comparativa-modalidad"
+               href="?anio={{ reporte.anio|unlocalize }}&amp;corte={{ reporte.corte }}{{ extra_periodo_query }}{% if modalidad != item.codigo %}&amp;modalidad={{ item.codigo }}{% endif %}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#comparativa-modalidad"
                aria-label="{% if modalidad == item.codigo %}Quitar filtro de{% else %}Filtrar por{% endif %} {{ item.nombre }}">
               {% if modalidad == item.codigo %}Quitar filtro{% else %}Filtrar{% endif %}
             </a>

@@ -2,13 +2,14 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from decimal import Context, Decimal, localcontext
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db.models import Count, F, Max, Min, Sum, Value
 from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear, NullIf, Trim
+from django.utils import timezone
 
 from gastos.importacion_historica import lotes_activos
 from gastos.models import EstadoSolicitud, SolicitudGasto
@@ -99,13 +100,40 @@ def _seleccionar_fuentes(fuente, corte, historico, sistema):
     ]
 
 
-def _filtrar_tiempo(consulta, filtros):
+def _filtrar_tiempo(consulta, filtros, *, origen=None):
     if filtros.get("anio_desde"):
         consulta = consulta.filter(anio__gte=filtros["anio_desde"])
     if filtros.get("anio_hasta"):
         consulta = consulta.filter(anio__lte=filtros["anio_hasta"])
     if filtros.get("excluir"):
         consulta = consulta.exclude(anio__in=filtros["excluir"])
+    fecha_desde = filtros.get("fecha_desde")
+    fecha_hasta = filtros.get("fecha_hasta")
+    if fecha_desde or fecha_hasta:
+        es_historico = (
+            origen == "historico"
+            if origen is not None
+            else consulta.model is RegistroGastoHistorico
+        )
+        if es_historico:
+            if fecha_desde:
+                consulta = consulta.filter(fecha__gte=fecha_desde)
+            if fecha_hasta:
+                consulta = consulta.filter(fecha__lte=fecha_hasta)
+        else:
+            zona = timezone.get_current_timezone()
+            if fecha_desde:
+                consulta = consulta.filter(
+                    fecha_creacion__gte=timezone.make_aware(
+                        datetime.combine(fecha_desde, time.min), zona
+                    )
+                )
+            if fecha_hasta and fecha_hasta < date.max:
+                consulta = consulta.filter(
+                    fecha_creacion__lt=timezone.make_aware(
+                        datetime.combine(fecha_hasta + timedelta(days=1), time.min), zona
+                    )
+                )
     return consulta
 
 
@@ -117,9 +145,9 @@ def _meses_calendario_fuentes(fuentes, filtros):
     y los meses cubiertos del primer y último año del rango consultado.
     """
     periodos_fuente = set()
-    for _, consulta, _ in fuentes:
+    for origen, consulta, _ in fuentes:
         periodos_fuente.update(
-            _filtrar_tiempo(consulta, filtros)
+            _filtrar_tiempo(consulta, filtros, origen=origen)
             .order_by()
             .values_list("anio", "mes")
             .distinct()
@@ -152,7 +180,7 @@ def _correo_normalizado(valor):
 
 def _agregados(fuentes, filtros):
     for origen, consulta, campo_monto in fuentes:
-        consulta = _filtrar_tiempo(consulta, filtros)
+        consulta = _filtrar_tiempo(consulta, filtros, origen=origen)
         if filtros.get("centro"):
             consulta = consulta.filter(centro_costo=filtros["centro"])
         if origen == "historico":

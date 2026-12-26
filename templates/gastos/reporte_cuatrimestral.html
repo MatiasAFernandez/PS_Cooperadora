@@ -32,7 +32,6 @@
   {% include "gestion/tabs_reportes.html" with reporte_circuito="GASTO" %}
 
   <form class="card control-bar" id="repForm" method="get" action="{{ request.path }}" aria-label="Filtros del reporte" data-filtros-reporte>
-    <input type="hidden" name="corte" id="id_corte" value="{{ corte|default:'ANIO' }}">
     {% if mostrar_sin_actividad %}<input type="hidden" name="sin_actividad" value="1">{% endif %}
     <div class="control-main">
       <div class="control-group">
@@ -64,9 +63,49 @@
         <a href="{{ request.path }}" class="btn btn-ghost" id="btnResetFiltros">Limpiar filtros</a>
       </div>
 
-      <details class="rep-filters"{% if modalidad or centro_costo_seleccionado %} open{% endif %}>
+      <details class="rep-filters"{% if abrir_mas_filtros %} open{% endif %}>
         {% include "gestion/_mas_filtros_reporte.html" only %}
-        <div class="rep-filter-fields">
+        <div class="rep-filter-fields" data-reporte-corte>
+          <div class="fld">
+            <label for="fCorte">Período detallado</label>
+            <select id="fCorte" name="corte" data-no-autosubmit>
+              <option value="ANIO" {% if corte_form == 'ANIO' %}selected{% endif %}>Año completo</option>
+              <option value="C1" {% if corte_form == 'C1' %}selected{% endif %}>1° Cuatrimestre (Ene–Abr)</option>
+              <option value="C2" {% if corte_form == 'C2' %}selected{% endif %}>2° Cuatrimestre (May–Ago)</option>
+              <option value="C3" {% if corte_form == 'C3' %}selected{% endif %}>3° Cuatrimestre (Sep–Dic)</option>
+              <option value="T1" {% if corte_form == 'T1' %}selected{% endif %}>1° Trimestre (Ene–Mar)</option>
+              <option value="T2" {% if corte_form == 'T2' %}selected{% endif %}>2° Trimestre (Abr–Jun)</option>
+              <option value="T3" {% if corte_form == 'T3' %}selected{% endif %}>3° Trimestre (Jul–Sep)</option>
+              <option value="T4" {% if corte_form == 'T4' %}selected{% endif %}>4° Trimestre (Oct–Dic)</option>
+              <option value="S1" {% if corte_form == 'S1' %}selected{% endif %}>1° Semestre (Ene–Jun)</option>
+              <option value="S2" {% if corte_form == 'S2' %}selected{% endif %}>2° Semestre (Jul–Dic)</option>
+              <option value="MES" {% if corte_form == 'MES' %}selected{% endif %}>Mes específico</option>
+              <option value="MES_ANT" {% if corte_form == 'MES_ANT' %}selected{% endif %}>Mes anterior</option>
+              <option value="DIA" {% if corte_form == 'DIA' %}selected{% endif %}>Día exacto</option>
+              <option value="RANGO" {% if corte_form == 'RANGO' %}selected{% endif %}>Rango de fechas</option>
+            </select>
+          </div>
+          <div class="fld" data-periodo-subcampo="mes">
+            <label for="fMes">Mes</label>
+            <select id="fMes" name="mes" data-no-autosubmit>
+              <option value="">Elegí un mes…</option>
+              {% for num, nombre in meses_opciones %}
+                <option value="{{ num }}" {% if mes_seleccionado == num %}selected{% endif %}>{{ nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="fld" data-periodo-subcampo="dia">
+            <label for="fDia">Día</label>
+            <input type="date" id="fDia" name="dia" value="{{ dia_seleccionado }}" data-no-autosubmit>
+          </div>
+          <div class="fld" data-periodo-subcampo="fecha_desde">
+            <label for="fFechaDesde">Desde</label>
+            <input type="date" id="fFechaDesde" name="fecha_desde" value="{{ fecha_desde_seleccionada }}" data-no-autosubmit>
+          </div>
+          <div class="fld" data-periodo-subcampo="fecha_hasta">
+            <label for="fFechaHasta">Hasta</label>
+            <input type="date" id="fFechaHasta" name="fecha_hasta" value="{{ fecha_hasta_seleccionada }}" data-no-autosubmit>
+          </div>
           <div class="fld">
             <label for="fModalidad">Modalidad</label>
             <select id="fModalidad" name="modalidad">
@@ -86,9 +125,16 @@
               {% endfor %}
             </select>
           </div>
+          <div class="fld rep-fld-submit">
+            <button type="submit" class="btn btn-secondary">Filtrar</button>
+          </div>
         </div>
       </details>
     </div>
+
+    {% if error_periodo %}
+      <p role="alert" class="message message-error rep-alert">{{ error_periodo }}</p>
+    {% endif %}
 
     <div class="control-meta">
       <span id="periodSummaryTxt">
@@ -180,7 +226,7 @@
         <a href="{% url 'gestion:reporte_historico' %}" class="btn btn-primary">Ver histórico y evolución</a>
       {% endif %}
       {% if modalidad %}
-        <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}" class="btn btn-secondary">Mostrar todas las modalidades</a>
+        <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{{ extra_periodo_query }}{% if centro_costo_seleccionado %}&amp;centro_costo={{ centro_costo_seleccionado }}{% endif %}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}" class="btn btn-secondary">Mostrar todas las modalidades</a>
       {% endif %}
       <a href="?anio={{ reporte.anio }}{% if mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}" class="btn btn-secondary">Restablecer filtros</a>
     </div>
@@ -344,7 +390,7 @@
         <p id="tblCcSub">Consolidado de solicitudes, compromisos pendientes y gasto ejecutado por área para el período seleccionado.</p>
       </div>
       {% if not centro_costo_seleccionado %}
-        <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{% if modalidad %}&amp;modalidad={{ modalidad }}{% endif %}{% if not mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#desglose-centros" class="btn btn-ghost">
+        <a href="?anio={{ reporte.anio }}&amp;corte={{ corte }}{{ extra_periodo_query }}{% if modalidad %}&amp;modalidad={{ modalidad }}{% endif %}{% if not mostrar_sin_actividad %}&amp;sin_actividad=1{% endif %}#desglose-centros" class="btn btn-ghost">
           {% if mostrar_sin_actividad %}Ocultar centros sin actividad{% else %}Mostrar centros sin actividad{% endif %}
         </a>
       {% endif %}

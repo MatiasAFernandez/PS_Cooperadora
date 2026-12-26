@@ -79,23 +79,7 @@
             </main>
         </div>
     </div>
-    <script>
-    document.querySelectorAll('.filter-fields').forEach(function(group) {
-        const period = group.querySelector('[name="periodo"]');
-        if (!period) return;
-        function updatePeriod() {
-            const active = {dia: ['dia'], mes: ['mes', 'anio'], anio: ['anio']}[period.value] || [];
-            ['dia', 'mes', 'anio'].forEach(function(name) {
-                const input = group.querySelector('[name="' + name + '"]');
-                if (!input) return;
-                input.disabled = !active.includes(name);
-                input.closest('.form-group').hidden = input.disabled;
-            });
-        }
-        period.addEventListener('change', updatePeriod);
-        updatePeriod();
-    });
-    </script>
+    <script src="{% static 'js/filtro_periodo.js' %}" defer></script>
     <script src="{% static 'js/tema.js' %}" defer></script>
     {% if actor %}
     <script src="{% static 'js/navegacion.js' %}" defer></script>

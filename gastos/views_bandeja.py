@@ -1,7 +1,9 @@
 """Bandeja, deuda documental y reporte cuatrimestral de gastos."""
 
 import re
+from datetime import date
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -17,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
+from comunes.filtros import CLAVES_FILTRO_FECHA, limpiar_subcampos_periodo
 from gastos.auth import has_capability
 from gastos.catalogos_oficiales import palabras_clave_centro_costo
 from gastos.excepciones_deuda import puede_gestionar_excepciones_deuda
@@ -38,6 +41,7 @@ from gastos.queries import visible_expenses
 from gastos.rendicion_mensual import puede_descargar_rendicion_mensual
 from gastos.reportes_historicos import resumen_historicos_activos
 from gastos.reports import (
+    MESES_ES,
     obtener_pendientes_actuales_gastos,
     obtener_reporte_cuatrimestral_gastos,
 )
@@ -45,7 +49,7 @@ from gastos.services import (
     obtener_deuda_documental_por_titular,
     verificar_deuda_documental_solicitante,
 )
-from gastos.views_comunes import _enforce_actor
+from gastos.views_comunes import _enforce_actor, _sanitizar_bandeja
 
 _MAX_ID_SOLICITUD_GASTO = 9_223_372_036_854_775_807
 
@@ -82,11 +86,13 @@ def _construir_query_bandeja(
     limpios = QueryDict(mutable=True)
     if incluir_atencion:
         limpios["atencion"] = "1"
-    for campo in ("q", "estado", "pendiente", "periodo", "dia", "mes", "anio"):
+    for campo in ("q", "estado", "pendiente", "tipo_fecha", *CLAVES_FILTRO_FECHA):
         if campo in excluidos:
             continue
         valor = parametros.get(campo, "")
         if not valor or (campo == "q" and not valor.strip()):
+            continue
+        if campo == "tipo_fecha" and valor == "presentacion":
             continue
         if (
             campo == "estado"
@@ -101,12 +107,7 @@ def _construir_query_bandeja(
         ):
             continue
         limpios[campo] = valor
-    periodo = limpios.get("periodo", "")
-    activos_fecha = {"dia": {"dia"}, "mes": {"mes", "anio"}, "anio": {"anio"}}.get(
-        periodo, set()
-    )
-    for campo_fecha in {"dia", "mes", "anio"} - activos_fecha:
-        limpios.pop(campo_fecha, None)
+    limpiar_subcampos_periodo(limpios)
     return limpios
 
 
@@ -217,7 +218,15 @@ class SolicitudGastoListView(View):
         )
         pendiente = ""
         if filtro_form.is_valid():
-            solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
+            tipo_fecha = filtro_form.cleaned_data["tipo_fecha"]
+            if tipo_fecha == "pago":
+                solicitudes = filtro_form.filtrar_fecha(
+                    solicitudes, "pago_externo__fecha_pago", es_date=True
+                )
+            elif tipo_fecha == "cierre":
+                solicitudes = filtro_form.filtrar_fecha(solicitudes, "cierre__fecha_cierre")
+            else:
+                solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
             estado = filtro_form.cleaned_data["estado"]
             if estado == "pagada":
                 solicitudes = solicitudes.filter(
@@ -377,10 +386,13 @@ class SolicitudGastoListView(View):
         parametros = request.GET.copy()
         parametros.pop("page", None)
         parametros.pop("pagina", None)
+        if parametros.get("tipo_fecha") == "presentacion":
+            parametros.pop("tipo_fecha", None)
 
         campos_con_error = set(filtro_form.errors.keys())
-        if campos_con_error & {"periodo", "dia", "mes", "anio"}:
-            campos_con_error |= {"periodo", "dia", "mes", "anio"}
+        claves_fecha_set = set(CLAVES_FILTRO_FECHA)
+        if campos_con_error & claves_fecha_set:
+            campos_con_error |= claves_fecha_set
 
         estados_compatibles_atencion: set[str] = set()
         pendientes_compatibles_atencion: set[str] = set()
@@ -453,7 +465,7 @@ class SolicitudGastoListView(View):
                 "limpiar_filtros_url": limpiar_filtros_url,
                 "url_tab_todas": url_tab_todas,
                 "url_tab_atencion": url_tab_atencion,
-                "consulta_bandeja": request.GET.urlencode(),
+                "consulta_bandeja": _sanitizar_bandeja(request.GET.urlencode()),
             },
         )
 
@@ -507,7 +519,49 @@ class ReporteCuatrimestralGastosView(View):
             except (ValueError, TypeError):
                 anio = None
 
-        corte = request.GET.get("corte") or "ANIO"
+        corte = (request.GET.get("corte") or "ANIO").strip().upper()
+        mes_raw = (request.GET.get("mes") or "").strip()
+        dia_raw = (request.GET.get("dia") or "").strip()
+        desde_raw = (request.GET.get("fecha_desde") or "").strip()
+        hasta_raw = (request.GET.get("fecha_hasta") or "").strip()
+
+        mes: int | None = None
+        if mes_raw:
+            try:
+                mes_int = int(mes_raw)
+                if 1 <= mes_int <= 12:
+                    mes = mes_int
+            except (ValueError, TypeError):
+                mes = None
+
+        def _parse_fecha_local(valor: str) -> date | None:
+            if not valor:
+                return None
+            try:
+                parsed = date.fromisoformat(valor)
+            except ValueError:
+                return None
+            return parsed if parsed < date.max else None
+
+        dia = _parse_fecha_local(dia_raw)
+        fecha_desde = _parse_fecha_local(desde_raw)
+        fecha_hasta = _parse_fecha_local(hasta_raw)
+
+        error_periodo = ""
+        if corte == "MES" and mes is None:
+            error_periodo = "Seleccioná un mes válido (1 a 12)."
+        elif corte == "DIA" and dia is None:
+            error_periodo = "Indicá un día válido anterior al 31/12/9999."
+        elif corte == "RANGO":
+            if fecha_desde is None or fecha_hasta is None:
+                error_periodo = (
+                    "Completá las fechas Desde y Hasta válidas (anteriores al 31/12/9999)."
+                )
+            elif fecha_desde > fecha_hasta:
+                error_periodo = (
+                    "La fecha final tiene que ser igual o posterior a la fecha inicial."
+                )
+
         modalidad = request.GET.get("modalidad") or ""
         centros_costo_opciones = list(CentroCosto.objects.order_by(Lower("nombre"), "pk"))
         for centro in centros_costo_opciones:
@@ -520,9 +574,14 @@ class ReporteCuatrimestralGastosView(View):
         mostrar_sin_actividad = request.GET.get("sin_actividad") == "1"
         reporte = obtener_reporte_cuatrimestral_gastos(
             anio,
-            corte=corte,
+            corte="ANIO" if error_periodo else corte,
             modalidad=modalidad,
             centro_costo_id=centro_costo_id,
+            centros_costo=centros_costo_opciones,
+            mes=mes,
+            dia=dia,
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
         )
         centros_costo_top = sorted(
             (centro for centro in reporte.centros_costo if centro.monto_erogado_bruto > 0),
@@ -553,9 +612,33 @@ class ReporteCuatrimestralGastosView(View):
         )
         if reporte.corte == "MES_ANT":
             hoy_local = timezone.localdate()
-            anio_periodo = (hoy_local.replace(day=1) - timezone.timedelta(days=1)).year
+            anio_periodo: int | str = (hoy_local.replace(day=1) - timezone.timedelta(days=1)).year
+        elif reporte.corte == "DIA" and dia is not None:
+            anio_periodo = dia.year
+        elif reporte.corte == "RANGO" and fecha_desde is not None and fecha_hasta is not None:
+            anio_periodo = (
+                fecha_desde.year
+                if fecha_desde.year == fecha_hasta.year
+                else f"{fecha_desde.year}–{fecha_hasta.year}"
+            )
         else:
             anio_periodo = reporte.anio
+
+        extra_periodo_params: dict[str, str] = {}
+        if not error_periodo:
+            if reporte.corte == "MES" and mes is not None:
+                extra_periodo_params["mes"] = str(mes)
+            elif reporte.corte == "DIA" and dia is not None:
+                extra_periodo_params["dia"] = dia.isoformat()
+            elif reporte.corte == "RANGO" and fecha_desde is not None and fecha_hasta is not None:
+                extra_periodo_params["fecha_desde"] = fecha_desde.isoformat()
+                extra_periodo_params["fecha_hasta"] = fecha_hasta.isoformat()
+        extra_periodo_query = f"&{urlencode(extra_periodo_params)}" if extra_periodo_params else ""
+        corte_en_formulario = corte if error_periodo else reporte.corte
+        es_corte_avanzado = corte_en_formulario not in {"ANIO", "C1", "C2", "C3", "MES_ANT"}
+        abrir_mas_filtros = bool(
+            modalidad or centro_costo_id or error_periodo or es_corte_avanzado
+        )
 
         return render(
             request,
@@ -567,6 +650,25 @@ class ReporteCuatrimestralGastosView(View):
                 "anios_selector": anios_selector,
                 "anio_periodo": anio_periodo,
                 "corte": reporte.corte,
+                "corte_form": corte_en_formulario,
+                "mes_seleccionado": mes,
+                "meses_opciones": tuple(
+                    (idx, nombre.capitalize()) for idx, nombre in enumerate(MESES_ES, start=1)
+                ),
+                "dia_seleccionado": dia_raw if error_periodo else (dia.isoformat() if dia else ""),
+                "fecha_desde_seleccionada": (
+                    desde_raw
+                    if error_periodo
+                    else (fecha_desde.isoformat() if fecha_desde else "")
+                ),
+                "fecha_hasta_seleccionada": (
+                    hasta_raw
+                    if error_periodo
+                    else (fecha_hasta.isoformat() if fecha_hasta else "")
+                ),
+                "extra_periodo_query": extra_periodo_query,
+                "error_periodo": error_periodo,
+                "abrir_mas_filtros": abrir_mas_filtros,
                 "modalidad": reporte.modalidad,
                 "centro_costo_seleccionado": str(centro_costo_id) if centro_costo_id else "",
                 "centros_costo_opciones": centros_costo_opciones,
@@ -580,4 +682,5 @@ class ReporteCuatrimestralGastosView(View):
                 "max_bruto_cuatrimestre": max_bruto_cuatrimestre,
                 "mitad_bruto_cuatrimestre": mitad_bruto_cuatrimestre,
             },
+            status=400 if error_periodo else 200,
         )

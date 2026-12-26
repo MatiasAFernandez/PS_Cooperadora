@@ -40,9 +40,9 @@
         <div class="fld">
           <span class="fld-lbl" id="lblHistPeriodo">Período</span>
           <div class="period-pills" role="group" aria-labelledby="lblHistPeriodo">
-            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=None anio_hasta=None %}" class="pill"{% if periodo_rapido == 'todos' %} aria-current="page"{% endif %}>Todos los años</a>
-            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=desde_5_anios anio_hasta=None %}" class="pill"{% if periodo_rapido == 'ultimos_5' %} aria-current="page"{% endif %}>Últimos 5 años</a>
-            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=desde_3_anios anio_hasta=None %}" class="pill"{% if periodo_rapido == 'ultimos_3' %} aria-current="page"{% endif %}>Últimos 3 años</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=None anio_hasta=None fecha_desde=None fecha_hasta=None %}" class="pill"{% if periodo_rapido == 'todos' %} aria-current="page"{% endif %}>Todos los años</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=desde_5_anios anio_hasta=None fecha_desde=None fecha_hasta=None %}" class="pill"{% if periodo_rapido == 'ultimos_5' %} aria-current="page"{% endif %}>Últimos 5 años</a>
+            <a href="{% url 'gestion:reporte_historico' %}{% querystring anio_desde=desde_3_anios anio_hasta=None fecha_desde=None fecha_hasta=None %}" class="pill"{% if periodo_rapido == 'ultimos_3' %} aria-current="page"{% endif %}>Últimos 3 años</a>
           </div>
         </div>
 
@@ -90,6 +90,16 @@
             {{ form.anio_hasta.errors }}
           </div>
           <div class="fld">
+            <label for="{{ form.fecha_desde.id_for_label }}">{{ form.fecha_desde.label }}</label>
+            {{ form.fecha_desde }}
+            {{ form.fecha_desde.errors }}
+          </div>
+          <div class="fld">
+            <label for="{{ form.fecha_hasta.id_for_label }}">{{ form.fecha_hasta.label }}</label>
+            {{ form.fecha_hasta }}
+            {{ form.fecha_hasta.errors }}
+          </div>
+          <div class="fld">
             <label for="{{ form.fuente.id_for_label }}">{{ form.fuente.label }}</label>
             {{ form.fuente }}
             {{ form.fuente.errors }}
@@ -116,6 +126,9 @@
             Serie combinada: histórico hasta el <b>{{ reporte.corte|date:"d/m/Y" }}</b> (inclusive) y sistema desde el día siguiente.
           {% else %}
             Sin lotes históricos activos · se muestran las solicitudes registradas en el sistema.
+          {% endif %}
+          {% if fecha_desde or fecha_hasta %}
+            · Rango de fechas: <b>{% if fecha_desde %}{{ fecha_desde|date:"d/m/Y" }}{% else %}inicio{% endif %} al {% if fecha_hasta %}{{ fecha_hasta|date:"d/m/Y" }}{% else %}hoy{% endif %}</b>.
           {% endif %}
         </span>
         <span class="font-tabular">

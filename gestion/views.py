@@ -1,3 +1,5 @@
+from datetime import date
+
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -7,6 +9,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
+from django.utils.dates import MONTHS
 
 from facturacion.comprobantes import puede_registrar_comprobante
 from facturacion.descarga_documental import puede_descargar_documentacion
@@ -421,11 +424,17 @@ class ReporteFacturacionView(FacturacionView):
     def get(self, request):
         if not has_capability(self.actor, "facturacion.consultar_todas"):
             raise PermissionDenied
+        meses_opciones = [(num, str(nombre).capitalize()) for num, nombre in MONTHS.items()]
+        anio_actual = timezone.localdate().year
+        dia_raw = (request.GET.get("dia") or "").strip()
+        desde_raw = (request.GET.get("fecha_desde") or "").strip()
+        hasta_raw = (request.GET.get("fecha_hasta") or "").strip()
         try:
             orden = request.GET.get("orden", "cantidad")
             if orden not in {"cantidad", "solicitado", "neto"}:
                 raise ValueError
-            anio = int(request.GET.get("anio", timezone.localdate().year))
+            anio_param = request.GET.get("anio")
+            anio = int(anio_param) if anio_param else anio_actual
             if not 2000 <= anio <= 2100:
                 raise ValueError
             cuatrimestre = (
@@ -436,10 +445,44 @@ class ReporteFacturacionView(FacturacionView):
             trimestre = int(request.GET["trimestre"]) if request.GET.get("trimestre") else None
             if trimestre is not None and trimestre not in {1, 2, 3, 4}:
                 raise ValueError
-            if cuatrimestre and trimestre:
+            semestre = int(request.GET["semestre"]) if request.GET.get("semestre") else None
+            if semestre is not None and semestre not in {1, 2}:
                 raise ValueError
+            mes = int(request.GET["mes"]) if request.GET.get("mes") else None
+            if mes is not None and not (1 <= mes <= 12):
+                raise ValueError
+            dia = date.fromisoformat(dia_raw) if dia_raw else None
+            if dia is not None and dia >= date.max:
+                raise ValueError
+            if bool(desde_raw) != bool(hasta_raw):
+                raise ValueError
+            fecha_desde = date.fromisoformat(desde_raw) if desde_raw else None
+            fecha_hasta = date.fromisoformat(hasta_raw) if hasta_raw else None
+            if fecha_desde is not None and fecha_hasta is not None:
+                if (
+                    fecha_desde >= date.max
+                    or fecha_hasta >= date.max
+                    or fecha_desde > fecha_hasta
+                ):
+                    raise ValueError
+            cortes_activos = sum(
+                bool(valor)
+                for valor in (
+                    cuatrimestre,
+                    trimestre,
+                    semestre,
+                    mes,
+                    dia,
+                    fecha_desde or fecha_hasta,
+                )
+            )
+            if cortes_activos > 1:
+                raise ValueError
+            if not anio_param and (dia is not None or fecha_desde is not None):
+                ref_anio = (dia or fecha_desde).year
+                if 2000 <= ref_anio <= 2100:
+                    anio = ref_anio
         except (ValueError, TypeError):
-            anio_actual = timezone.localdate().year
             return render(
                 request,
                 "gestion/reporte_facturacion.html",
@@ -448,15 +491,44 @@ class ReporteFacturacionView(FacturacionView):
                     anio=anio_actual,
                     cuatrimestres=range(1, 4),
                     trimestres=range(1, 5),
+                    semestres=range(1, 3),
+                    meses=meses_opciones,
+                    dia_valor=dia_raw,
+                    fecha_desde_valor=desde_raw,
+                    fecha_hasta_valor=hasta_raw,
                     anios=range(anio_actual, 1999, -1),
                     orden="cantidad",
+                    abrir_mas_filtros=bool(
+                        request.GET.get("semestre")
+                        or request.GET.get("mes")
+                        or dia_raw
+                        or desde_raw
+                        or hasta_raw
+                    ),
                     error=(
-                        "Revisá el año (2000–2100), el orden y elegí un solo trimestre "
-                        "o cuatrimestre."
+                        "Revisá los filtros de período: el año (2000–2100), el orden, "
+                        "un único corte activo y un rango coherente (Desde menor o igual a Hasta)."
                     ),
                 ),
                 status=400,
             )
+
+        if cuatrimestre:
+            periodo_descripcion = f"{cuatrimestre}° cuatrimestre {anio}"
+        elif trimestre:
+            periodo_descripcion = f"{trimestre}° trimestre {anio}"
+        elif semestre:
+            periodo_descripcion = f"{semestre}° semestre {anio}"
+        elif mes:
+            periodo_descripcion = f"{str(MONTHS[mes]).capitalize()} {anio}"
+        elif dia:
+            periodo_descripcion = f"Día {dia:%d/%m/%Y}"
+        elif fecha_desde and fecha_hasta:
+            periodo_descripcion = "Rango personalizado"
+        else:
+            periodo_descripcion = f"Año completo {anio}"
+
+        filtros_avanzados_activos = int(bool(semestre or mes or dia or fecha_desde))
         return render(
             request,
             "gestion/reporte_facturacion.html",
@@ -465,10 +537,33 @@ class ReporteFacturacionView(FacturacionView):
                 anio=anio,
                 cuatrimestre=cuatrimestre,
                 trimestre=trimestre,
+                semestre=semestre,
+                mes=mes,
+                dia=dia,
+                fecha_desde=fecha_desde,
+                fecha_hasta=fecha_hasta,
+                dia_valor=dia.isoformat() if dia else "",
+                fecha_desde_valor=fecha_desde.isoformat() if fecha_desde else "",
+                fecha_hasta_valor=fecha_hasta.isoformat() if fecha_hasta else "",
                 cuatrimestres=range(1, 4),
                 trimestres=range(1, 5),
-                anios=range(max(anio, timezone.localdate().year), 1999, -1),
-                reporte=reporte_facturacion(anio, cuatrimestre, orden, trimestre=trimestre),
+                semestres=range(1, 3),
+                meses=meses_opciones,
+                anios=range(max(anio, anio_actual), 1999, -1),
+                periodo_descripcion=periodo_descripcion,
+                filtros_avanzados_activos=filtros_avanzados_activos,
+                abrir_mas_filtros=bool(filtros_avanzados_activos),
+                reporte=reporte_facturacion(
+                    anio,
+                    cuatrimestre,
+                    orden,
+                    trimestre=trimestre,
+                    semestre=semestre,
+                    mes=mes,
+                    dia=dia,
+                    fecha_desde=fecha_desde,
+                    fecha_hasta=fecha_hasta,
+                ),
                 puede_descargar_documentacion=puede_descargar_documentacion(self.actor),
                 orden=orden,
             ),

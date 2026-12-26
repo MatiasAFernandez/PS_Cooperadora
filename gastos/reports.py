@@ -23,7 +23,24 @@ CERO = Decimal("0.00")
 CIEN = Decimal("100.00")
 CENTAVO_PORCENTUAL = Decimal("0.01")
 CORTE_ANIO = "ANIO"
-CORTES_REPORTE = frozenset({"ANIO", "C1", "C2", "C3", "MES_ANT"})
+CORTES_REPORTE = frozenset(
+    {
+        "ANIO",
+        "C1",
+        "C2",
+        "C3",
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "S1",
+        "S2",
+        "MES",
+        "MES_ANT",
+        "DIA",
+        "RANGO",
+    }
+)
 MODALIDAD_COMPRA_DIRECTA = TipoFlujoGasto.COMPRA_DIRECTA.value
 MODALIDAD_REINTEGRO = TipoFlujoGasto.REINTEGRO.value
 MESES_ES = (
@@ -221,8 +238,17 @@ def _resolver_anio(
     return timezone.localdate().year
 
 
-def _resolver_periodo(corte: str, anio: int, hoy: date) -> tuple[date, date, str]:
-    """Devuelve inicio, fin y etiqueta legible del corte solicitado.
+def _resolver_periodo(
+    corte: str,
+    anio: int,
+    hoy: date,
+    *,
+    mes: int | None = None,
+    dia: date | None = None,
+    fecha_desde: date | None = None,
+    fecha_hasta: date | None = None,
+) -> tuple[date, date, str, str]:
+    """Devuelve inicio, fin, etiqueta legible y corte efectivo del período solicitado.
 
     ``MES_ANT`` se calcula con el mes calendario anterior real a ``hoy``; el
     año seleccionado sigue rigiendo la serie anual de cuatrimestres.
@@ -236,6 +262,49 @@ def _resolver_periodo(corte: str, anio: int, hoy: date) -> tuple[date, date, str
     elif corte == "C3":
         inicio, fin = date(anio, 9, 1), date(anio, 12, 31)
         etiqueta = f"3° Cuatrimestre {anio}"
+    elif corte in {"T1", "T2", "T3", "T4"}:
+        numero = int(corte[1])
+        mes_ini = (numero - 1) * 3 + 1
+        mes_fin = mes_ini + 3
+        inicio = date(anio, mes_ini, 1)
+        fin = (
+            date(anio + 1, 1, 1) if mes_fin == 13 else date(anio, mes_fin, 1)
+        ) - timedelta(days=1)
+        etiqueta = f"{numero}° Trimestre {anio}"
+    elif corte in {"S1", "S2"}:
+        numero = int(corte[1])
+        mes_ini = (numero - 1) * 6 + 1
+        mes_fin = mes_ini + 6
+        inicio = date(anio, mes_ini, 1)
+        fin = (
+            date(anio + 1, 1, 1) if mes_fin == 13 else date(anio, mes_fin, 1)
+        ) - timedelta(days=1)
+        etiqueta = f"{numero}° Semestre {anio}"
+    elif corte == "MES" and mes is not None and 1 <= mes <= 12:
+        inicio = date(anio, mes, 1)
+        fin = date(anio + (mes == 12), 1 if mes == 12 else mes + 1, 1) - timedelta(days=1)
+        etiqueta = f"{MESES_ES[mes - 1].capitalize()} {anio}"
+    elif corte == "DIA" and dia is not None and dia < date.max:
+        return (
+            dia,
+            dia,
+            f"Día exacto ({dia:%d/%m/%Y})",
+            "DIA",
+        )
+    elif (
+        corte == "RANGO"
+        and fecha_desde is not None
+        and fecha_hasta is not None
+        and fecha_desde < date.max
+        and fecha_hasta < date.max
+        and fecha_desde <= fecha_hasta
+    ):
+        return (
+            fecha_desde,
+            fecha_hasta,
+            f"Rango personalizado ({fecha_desde:%d/%m/%Y} al {fecha_hasta:%d/%m/%Y})",
+            "RANGO",
+        )
     elif corte == "MES_ANT":
         inicio, fin = _mes_anterior(hoy)
         nombre_mes = MESES_ES[inicio.month - 1].capitalize()
@@ -246,15 +315,18 @@ def _resolver_periodo(corte: str, anio: int, hoy: date) -> tuple[date, date, str
                 f"Mes anterior ({nombre_mes} {inicio.year}: "
                 f"{inicio:%d/%m/%Y} al {fin:%d/%m/%Y})"
             ),
+            "MES_ANT",
         )
     else:
         inicio, fin = date(anio, 1, 1), date(anio, 12, 31)
         etiqueta = f"Año completo {anio}"
+        corte = CORTE_ANIO
 
     return (
         inicio,
         fin,
         f"{etiqueta} ({inicio:%d/%m/%Y} al {fin:%d/%m/%Y})",
+        corte,
     )
 
 
@@ -379,6 +451,11 @@ def obtener_reporte_cuatrimestral_gastos(
     modalidad: str | None = None,
     *,
     centro_costo_id: int | None = None,
+    centros_costo: list[CentroCosto] | tuple[CentroCosto, ...] | None = None,
+    mes: int | None = None,
+    dia: date | None = None,
+    fecha_desde: date | None = None,
+    fecha_hasta: date | None = None,
 ) -> ReporteCuatrimestralDTO:
     """Calcula las métricas del corte, modalidad y centro indicados.
 
@@ -398,17 +475,26 @@ def obtener_reporte_cuatrimestral_gastos(
     hoy = timezone.localdate()
 
     anio_predeterminado = None
-    if corte_normalizado == "MES_ANT" and anio is None:
-        anio_predeterminado = _mes_anterior(hoy)[0].year
+    if anio is None:
+        if corte_normalizado == "MES_ANT":
+            anio_predeterminado = _mes_anterior(hoy)[0].year
+        elif corte_normalizado == "DIA" and dia is not None:
+            anio_predeterminado = dia.year
+        elif corte_normalizado == "RANGO" and fecha_desde is not None:
+            anio_predeterminado = fecha_desde.year
     anio_elegido = _resolver_anio(
         anio,
         anios_disponibles,
         predeterminado=anio_predeterminado,
     )
-    inicio, fin, periodo_label = _resolver_periodo(
+    inicio, fin, periodo_label, corte_normalizado = _resolver_periodo(
         corte_normalizado,
         anio_elegido,
         hoy,
+        mes=mes,
+        dia=dia,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
     )
 
     solicitudes = SolicitudGasto.objects.all()
@@ -460,10 +546,17 @@ def obtener_reporte_cuatrimestral_gastos(
 
     total_bruto = pagos_agg["bruto"]
     max_bruto_centro = max((g.monto_erogado_bruto for g in por_centro.values()), default=CERO)
-    centros_existentes = CentroCosto.objects.order_by(Lower("nombre"), "pk")
-    if centro_costo_id is not None:
-        centros_existentes = centros_existentes.filter(pk=centro_costo_id)
-    centros: list[CentroCosto | None] = list(centros_existentes)
+    if centros_costo is not None:
+        centros: list[CentroCosto | None] = [
+            centro
+            for centro in centros_costo
+            if centro_costo_id is None or centro.pk == centro_costo_id
+        ]
+    else:
+        centros_existentes = CentroCosto.objects.order_by(Lower("nombre"), "pk")
+        if centro_costo_id is not None:
+            centros_existentes = centros_existentes.filter(pk=centro_costo_id)
+        centros = list(centros_existentes)
     if centro_costo_id is None:
         centros.append(None)
 

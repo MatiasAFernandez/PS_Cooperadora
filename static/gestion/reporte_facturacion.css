@@ -87,6 +87,32 @@
 .rep-wrap .fac-plot {
   display: flex;
   gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.rep-wrap .fac-advanced-periods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.rep-wrap .fac-mini-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rep-wrap .fac-mini-form .fld {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.rep-wrap .fac-mini-form--rango {
+  grid-column: 1 / -1;
 }
 
 .rep-wrap .fac-area-grafico {

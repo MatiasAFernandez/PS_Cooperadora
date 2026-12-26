@@ -16,7 +16,9 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 
-from .models import CobroExterno, ComprobanteExterno, SolicitudFacturacion
+from comunes.filtros import rango_datetime_aware
+
+from .models import CobroExterno, ComprobanteExterno, EventoFacturacion, SolicitudFacturacion
 
 
 def solicitudes_presentadas_entre(inicio, fin):
@@ -30,7 +32,44 @@ def solicitudes_presentadas_entre(inicio, fin):
 def filtrar_solicitudes(consulta, form, *, por_circuito=False):
     if not form.is_valid():
         return consulta.none()
-    consulta = form.filtrar_fecha(consulta, "fecha_presentacion")
+    rango = form.rango_fechas()
+    if rango is not None:
+        inicio, fin = rango
+        tipo_fecha = form.cleaned_data.get("tipo_fecha") or "presentacion"
+        if tipo_fecha == "emision":
+            consulta = consulta.filter(
+                Exists(
+                    ComprobanteExterno.objects.filter(
+                        solicitud_id=OuterRef("pk"),
+                        fecha_emision__gte=inicio,
+                        fecha_emision__lt=fin,
+                    )
+                )
+            )
+        elif tipo_fecha == "cobro":
+            consulta = consulta.filter(
+                Exists(
+                    CobroExterno.objects.filter(
+                        solicitud_id=OuterRef("pk"),
+                        fecha_operacion__gte=inicio,
+                        fecha_operacion__lt=fin,
+                    )
+                )
+            )
+        elif tipo_fecha == "cierre":
+            inicio_dt, fin_dt = rango_datetime_aware(inicio, fin)
+            consulta = consulta.filter(
+                Exists(
+                    EventoFacturacion.objects.filter(
+                        solicitud_id=OuterRef("pk"),
+                        tipo_evento="CIERRE",
+                        fecha_hora__gte=inicio_dt,
+                        fecha_hora__lt=fin_dt,
+                    )
+                )
+            )
+        else:
+            consulta = form.filtrar_fecha(consulta, "fecha_presentacion")
     texto = form.cleaned_data["q"]
     if texto:
         criterio = (

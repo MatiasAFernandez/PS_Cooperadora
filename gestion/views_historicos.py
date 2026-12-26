@@ -75,7 +75,11 @@ class ReporteHistoricoView(HistoricosView):
         reporte = contexto_reporte_historico(datos, origen=origen) if valido else None
         anio_desde = datos.get("anio_desde")
         anio_hasta = datos.get("anio_hasta")
-        if not anio_desde and not anio_hasta:
+        fecha_desde = datos.get("fecha_desde")
+        fecha_hasta = datos.get("fecha_hasta")
+        if fecha_desde or fecha_hasta:
+            periodo_rapido = "manual"
+        elif not anio_desde and not anio_hasta:
             periodo_rapido = "todos"
         elif anio_desde == desde_5_anios and not anio_hasta:
             periodo_rapido = "ultimos_5"
@@ -87,6 +91,8 @@ class ReporteHistoricoView(HistoricosView):
             [
                 bool(anio_desde and periodo_rapido == "manual"),
                 bool(anio_hasta),
+                bool(fecha_desde),
+                bool(fecha_hasta),
                 bool(datos.get("fuente") and datos.get("fuente") != "combinada"),
                 len(datos.get("excluir") or []),
             ]
@@ -117,11 +123,15 @@ class ReporteHistoricoView(HistoricosView):
                 "periodo_rapido": periodo_rapido,
                 "desde_3_anios": desde_3_anios,
                 "desde_5_anios": desde_5_anios,
+                "fecha_desde": fecha_desde,
+                "fecha_hasta": fecha_hasta,
                 "filtros_avanzados_activos": filtros_avanzados_activos,
                 "abrir_mas_filtros": bool(
                     filtros_avanzados_activos
                     or form["anio_desde"].errors
                     or form["anio_hasta"].errors
+                    or form["fecha_desde"].errors
+                    or form["fecha_hasta"].errors
                     or form["excluir"].errors
                     or form["fuente"].errors
                 ),

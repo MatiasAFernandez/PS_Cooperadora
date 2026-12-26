@@ -11,7 +11,7 @@ from django.core.validators import validate_email
 from django.db.models import Q
 from django.db.models.functions import Lower
 
-from comunes.filtros import FiltroFechaForm
+from comunes.filtros import CLAVES_FILTRO_FECHA, FiltroFechaForm
 from comunes.widgets import ComboboxSelect
 from documentos.models import Documento
 from gastos.catalogos_oficiales import palabras_clave_centro_costo
@@ -122,6 +122,18 @@ class FiltroEstadoGastoForm(FiltroFechaForm):
         widget=forms.Select(attrs={"class": "form-control"}),
         error_messages={"invalid_choice": "Seleccioná un pendiente válido."},
     )
+    tipo_fecha = forms.ChoiceField(
+        label="Filtrar fecha por",
+        required=False,
+        initial="presentacion",
+        choices=[
+            ("presentacion", "Fecha de presentación"),
+            ("pago", "Fecha de pago"),
+            ("cierre", "Fecha de cierre"),
+        ],
+        widget=forms.Select(attrs={"class": "form-control"}),
+        error_messages={"invalid_choice": "Seleccioná un tipo de fecha válido."},
+    )
 
     def __init__(
         self,
@@ -151,7 +163,10 @@ class FiltroEstadoGastoForm(FiltroFechaForm):
             self.fields["pendiente"].choices = [("", "")]
             self.fields["pendiente"].widget = forms.HiddenInput()
             self.fields["pendiente"].label = ""
-        self.order_fields(["q", "estado", "pendiente", "periodo", "dia", "mes", "anio"])
+        self.order_fields(["q", "estado", "pendiente", *CLAVES_FILTRO_FECHA, "tipo_fecha"])
+
+    def clean_tipo_fecha(self) -> str:
+        return self.cleaned_data.get("tipo_fecha") or "presentacion"
 
 
 _MAX_BIGINT_PK = 9_223_372_036_854_775_807

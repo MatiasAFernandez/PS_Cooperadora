@@ -5,7 +5,7 @@ from decimal import Decimal
 from django import forms
 
 from comunes.campos import MontoMonetarioField
-from comunes.filtros import FiltroFechaForm
+from comunes.filtros import CLAVES_FILTRO_FECHA, FiltroFechaForm
 from comunes.widgets import ComboboxSelect
 from gestion.formularios import FormularioConfigurableMixin
 
@@ -194,6 +194,18 @@ class FiltroFacturacionForm(FiltroFechaForm):
             }
         ),
     )
+    tipo_fecha = forms.ChoiceField(
+        label="Filtrar fecha por",
+        required=False,
+        initial="presentacion",
+        choices=[
+            ("presentacion", "Fecha de presentación"),
+            ("emision", "Fecha de emisión"),
+            ("cobro", "Fecha de cobro"),
+            ("cierre", "Fecha de cierre"),
+        ],
+        error_messages={"invalid_choice": "Seleccioná un tipo de fecha válido."},
+    )
 
     def __init__(self, *args, incluir_eventos=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -214,7 +226,10 @@ class FiltroFacturacionForm(FiltroFechaForm):
                 empty_label="Todos los eventos",
             )
             self.order_fields(
-                ["q", "estado", "origen", "evento", "periodo", "dia", "mes", "anio"]
+                ["q", "estado", "origen", "evento", *CLAVES_FILTRO_FECHA, "tipo_fecha"]
             )
         else:
-            self.order_fields(["q", "estado", "periodo", "dia", "mes", "anio"])
+            self.order_fields(["q", "estado", *CLAVES_FILTRO_FECHA, "tipo_fecha"])
+
+    def clean_tipo_fecha(self):
+        return self.cleaned_data.get("tipo_fecha") or "presentacion"
