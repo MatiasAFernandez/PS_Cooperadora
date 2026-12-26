@@ -111,6 +111,209 @@ def _construir_query_bandeja(
     return limpios
 
 
+def _capacidades_y_condiciones_bandeja(actor):
+    """Resuelve capacidades y condiciones de atención/pendientes compartidas por la bandeja."""
+    puede_decidir = has_capability(actor, "gastos.decidir")
+    puede_registrar_pago = has_capability(actor, "gastos.registrar_pago")
+    puede_pagar = puede_registrar_pago and all(
+        has_capability(actor, capacidad)
+        for capacidad in (
+            "gastos.consultar_todas",
+            "documentos.ver_metadatos",
+            "documentos.incorporar",
+        )
+    )
+    es_operador = puede_decidir or puede_registrar_pago
+    puede_presentar = has_capability(actor, "gastos.presentar")
+    puede_incorporar = has_capability(actor, "documentos.incorporar")
+    revision_documental = condicion_revision_documental_pendiente(actor)
+
+    resumen_deuda = verificar_deuda_documental_solicitante(actor) if puede_presentar else None
+    deuda_por_solicitud = (
+        {item.solicitud_id: item for item in resumen_deuda.solicitudes_pendientes}
+        if resumen_deuda
+        else {}
+    )
+
+    en_revision = Q(estado__in=(EstadoSolicitud.PRESENTADA, EstadoSolicitud.POSTERGADA))
+    sin_pago = Q(estado=EstadoSolicitud.ACEPTADA, pago_externo__isnull=True)
+    sin_atp = Q(
+        estado=EstadoSolicitud.ACEPTADA,
+        pago_externo__monto_retencion_atp__gt=0,
+        pago_externo__constancia_atp__isnull=True,
+    )
+    condiciones_pendiente: dict[str, Q] = {}
+    if puede_decidir:
+        condiciones_pendiente["decision"] = en_revision & ~Q(solicitante_id=actor.subject_id)
+    if puede_pagar:
+        condiciones_pendiente["pago"] = sin_pago
+        condiciones_pendiente["atp"] = sin_atp
+    if puede_presentar:
+        condiciones_pendiente["deuda"] = Q(pk__in=deuda_por_solicitud)
+        condiciones_pendiente["subsanacion"] = Q(
+            estado=EstadoSolicitud.OBSERVADA,
+            solicitante_id=actor.subject_id,
+            cierre__isnull=True,
+        )
+        cond_incompleta = condicion_solicitud_incompleta(actor)
+        if cond_incompleta is not None:
+            condiciones_pendiente["incompleta"] = cond_incompleta
+    if revision_documental is not None:
+        condiciones_pendiente["revision_documental"] = revision_documental
+
+    ofrece_atencion = bool(condiciones_pendiente)
+    atencion = Q(pk__in=[])
+    for condicion in condiciones_pendiente.values():
+        atencion |= condicion
+    if ofrece_atencion:
+        condiciones_pendiente["cualquiera"] = atencion
+
+    opciones_pendiente = [
+        (clave, etiqueta)
+        for clave, etiqueta in (
+            ("decision", "Pendiente de decisión"),
+            ("subsanacion", "Observada para corregir"),
+            ("incompleta", "Información pendiente"),
+            ("pago", "Sin pago registrado"),
+            ("atp", "Constancia ATP pendiente"),
+            ("deuda", "Factura pendiente"),
+            ("revision_documental", "Revisión documental pendiente"),
+        )
+        if clave in condiciones_pendiente
+    ]
+    return {
+        "puede_decidir": puede_decidir,
+        "puede_registrar_pago": puede_registrar_pago,
+        "puede_pagar": puede_pagar,
+        "es_operador": es_operador,
+        "puede_presentar": puede_presentar,
+        "puede_incorporar": puede_incorporar,
+        "revision_documental": revision_documental,
+        "resumen_deuda": resumen_deuda,
+        "deuda_por_solicitud": deuda_por_solicitud,
+        "condiciones_pendiente": condiciones_pendiente,
+        "ofrece_atencion": ofrece_atencion,
+        "atencion": atencion,
+        "opciones_pendiente": opciones_pendiente,
+    }
+
+
+def _aplicar_filtros_bandeja(
+    solicitudes,
+    *,
+    actor,
+    parametros: QueryDict,
+    ctx: dict,
+    ultima_transferencia,
+):
+    """Aplica el pipeline de filtros de la bandeja (atención, texto, estado, pendiente y fechas)."""
+    solo_atencion = parametros.get("atencion") == "1"
+    filtro_form = FiltroEstadoGastoForm(
+        parametros,
+        pendientes=ctx["opciones_pendiente"],
+        incluir_proveedor=ctx["puede_registrar_pago"] or ctx["puede_presentar"],
+    )
+    pendiente = ""
+    if filtro_form.is_valid():
+        tipo_fecha = filtro_form.cleaned_data["tipo_fecha"]
+        if tipo_fecha == "pago":
+            solicitudes = filtro_form.filtrar_fecha(
+                solicitudes, "pago_externo__fecha_pago", es_date=True
+            )
+        elif tipo_fecha == "cierre":
+            solicitudes = filtro_form.filtrar_fecha(solicitudes, "cierre__fecha_cierre")
+        else:
+            solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
+        estado = filtro_form.cleaned_data["estado"]
+        if estado == "pagada":
+            solicitudes = solicitudes.filter(
+                estado=EstadoSolicitud.ACEPTADA, pago_externo__isnull=False
+            )
+        elif estado:
+            solicitudes = solicitudes.filter(estado=estado)
+        texto = filtro_form.cleaned_data["q"]
+        if texto:
+            nombre_completo = Trim(
+                Concat("solicitante__first_name", Value(" "), "solicitante__last_name")
+            )
+            solicitudes = solicitudes.alias(
+                nombre_solicitante=Coalesce(
+                    NullIf(nombre_completo, Value("")), "solicitante__username"
+                )
+            )
+            criterio = Q(concepto__icontains=texto) | Q(nombre_solicitante__icontains=texto)
+            numero = _numero_de_solicitud_buscado(texto)
+            if numero is not None:
+                criterio |= Q(pk=numero)
+
+            correo = Q(solicitante__email__icontains=texto)
+            if not ctx["puede_registrar_pago"]:
+                # Mismo alcance que el correo del solicitante en el detalle.
+                correo_visible = Q(solicitante_id=actor.subject_id)
+                if ctx["puede_decidir"]:
+                    correo_visible |= ctx["condiciones_pendiente"]["decision"]
+                correo &= correo_visible
+
+            # SPEC-013: buscar por proveedor/CUIT solo sobre revisiones visibles
+            # (titular propio o gastos.registrar_pago), nunca por CBU ni correo bancario.
+            criterio_proveedor = Q(proveedor_titular_vigente__icontains=texto) | Q(
+                proveedor_cuit_vigente__icontains=texto
+            )
+            digitos_cuit = _digitos_identificacion_buscados(texto)
+            if digitos_cuit:
+                solicitudes = solicitudes.alias(
+                    proveedor_cuit_limpio=Replace(
+                        Replace(
+                            Replace(
+                                Coalesce(
+                                    Subquery(ultima_transferencia.values("identificacion")[:1]),
+                                    Value(""),
+                                ),
+                                Value("-"),
+                                Value(""),
+                            ),
+                            Value("."),
+                            Value(""),
+                        ),
+                        Value(" "),
+                        Value(""),
+                    )
+                )
+                criterio_proveedor |= Q(proveedor_cuit_limpio__icontains=digitos_cuit)
+            if not ctx["puede_registrar_pago"]:
+                criterio_proveedor &= Q(solicitante_id=actor.subject_id)
+
+            solicitudes = solicitudes.filter(criterio | correo | criterio_proveedor)
+        pendiente = filtro_form.cleaned_data["pendiente"]
+        if pendiente:
+            solicitudes = solicitudes.filter(ctx["condiciones_pendiente"][pendiente])
+        elif solo_atencion:
+            solicitudes = solicitudes.filter(ctx["atencion"])
+    else:
+        solicitudes = solicitudes.none()
+
+    return solicitudes, filtro_form, solo_atencion, pendiente
+
+
+def resolver_queryset_filtrado_bandeja(actor, parametros: QueryDict):
+    """Reconstruye el QuerySet exacto de la bandeja filtrada para exportaciones."""
+    ctx = _capacidades_y_condiciones_bandeja(actor)
+    ultima_transferencia = RevisionDatosTransferencia.objects.filter(
+        solicitud_id=OuterRef("pk")
+    ).order_by("-numero_revision", "-pk")
+    base = visible_expenses(actor).annotate(
+        proveedor_titular_vigente=Subquery(ultima_transferencia.values("titular_nombre")[:1]),
+        proveedor_cuit_vigente=Subquery(ultima_transferencia.values("identificacion")[:1]),
+    )
+    return _aplicar_filtros_bandeja(
+        base,
+        actor=actor,
+        parametros=parametros,
+        ctx=ctx,
+        ultima_transferencia=ultima_transferencia,
+    )
+
+
 class SolicitudGastoListView(View):
     """Listado de solicitudes de gasto visibles para el actor (panel compacto Master-Detail)."""
 
@@ -120,59 +323,19 @@ class SolicitudGastoListView(View):
             return result
         actor = result
 
-        puede_decidir = has_capability(actor, "gastos.decidir")
-        puede_registrar_pago = has_capability(actor, "gastos.registrar_pago")
-        puede_pagar = puede_registrar_pago and all(
-            has_capability(actor, capacidad)
-            for capacidad in (
-                "gastos.consultar_todas",
-                "documentos.ver_metadatos",
-                "documentos.incorporar",
-            )
-        )
-        es_operador = puede_decidir or puede_registrar_pago
-        puede_presentar = has_capability(actor, "gastos.presentar")
-        puede_incorporar = has_capability(actor, "documentos.incorporar")
-        revision_documental = condicion_revision_documental_pendiente(actor)
-
-        resumen_deuda = verificar_deuda_documental_solicitante(actor) if puede_presentar else None
-        deuda_por_solicitud = (
-            {item.solicitud_id: item for item in resumen_deuda.solicitudes_pendientes}
-            if resumen_deuda else {}
-        )
-
-        en_revision = Q(estado__in=(EstadoSolicitud.PRESENTADA, EstadoSolicitud.POSTERGADA))
-        sin_pago = Q(estado=EstadoSolicitud.ACEPTADA, pago_externo__isnull=True)
-        sin_atp = Q(
-            estado=EstadoSolicitud.ACEPTADA,
-            pago_externo__monto_retencion_atp__gt=0,
-            pago_externo__constancia_atp__isnull=True,
-        )
-        condiciones_pendiente: dict[str, Q] = {}
-        if puede_decidir:
-            condiciones_pendiente["decision"] = en_revision & ~Q(solicitante_id=actor.subject_id)
-        if puede_pagar:
-            condiciones_pendiente["pago"] = sin_pago
-            condiciones_pendiente["atp"] = sin_atp
-        if puede_presentar:
-            condiciones_pendiente["deuda"] = Q(pk__in=deuda_por_solicitud)
-            condiciones_pendiente["subsanacion"] = Q(
-                estado=EstadoSolicitud.OBSERVADA,
-                solicitante_id=actor.subject_id,
-                cierre__isnull=True,
-            )
-            cond_incompleta = condicion_solicitud_incompleta(actor)
-            if cond_incompleta is not None:
-                condiciones_pendiente["incompleta"] = cond_incompleta
-        if revision_documental is not None:
-            condiciones_pendiente["revision_documental"] = revision_documental
-
-        ofrece_atencion = bool(condiciones_pendiente)
-        atencion = Q(pk__in=[])
-        for condicion in condiciones_pendiente.values():
-            atencion |= condicion
-        if ofrece_atencion:
-            condiciones_pendiente["cualquiera"] = atencion
+        ctx = _capacidades_y_condiciones_bandeja(actor)
+        puede_decidir = ctx["puede_decidir"]
+        puede_registrar_pago = ctx["puede_registrar_pago"]
+        puede_pagar = ctx["puede_pagar"]
+        es_operador = ctx["es_operador"]
+        puede_presentar = ctx["puede_presentar"]
+        puede_incorporar = ctx["puede_incorporar"]
+        revision_documental = ctx["revision_documental"]
+        resumen_deuda = ctx["resumen_deuda"]
+        deuda_por_solicitud = ctx["deuda_por_solicitud"]
+        condiciones_pendiente = ctx["condiciones_pendiente"]
+        ofrece_atencion = ctx["ofrece_atencion"]
+        atencion = ctx["atencion"]
 
         base_solicitudes = visible_expenses(actor)
         total_atencion = (
@@ -197,103 +360,13 @@ class SolicitudGastoListView(View):
             tiene_respaldo_comercial_bandeja=subquery_tiene_respaldo_comercial(),
             tiene_datos_transferencia_bandeja=subquery_tiene_datos_transferencia(),
         )
-        solo_atencion = request.GET.get("atencion") == "1"
-        opciones_pendiente = [
-            (clave, etiqueta)
-            for clave, etiqueta in (
-                ("decision", "Pendiente de decisión"),
-                ("subsanacion", "Observada para corregir"),
-                ("incompleta", "Información pendiente"),
-                ("pago", "Sin pago registrado"),
-                ("atp", "Constancia ATP pendiente"),
-                ("deuda", "Factura pendiente"),
-                ("revision_documental", "Revisión documental pendiente"),
-            )
-            if clave in condiciones_pendiente
-        ]
-        filtro_form = FiltroEstadoGastoForm(
-            request.GET,
-            pendientes=opciones_pendiente,
-            incluir_proveedor=puede_registrar_pago or puede_presentar,
+        solicitudes, filtro_form, solo_atencion, pendiente = _aplicar_filtros_bandeja(
+            solicitudes,
+            actor=actor,
+            parametros=request.GET,
+            ctx=ctx,
+            ultima_transferencia=ultima_transferencia,
         )
-        pendiente = ""
-        if filtro_form.is_valid():
-            tipo_fecha = filtro_form.cleaned_data["tipo_fecha"]
-            if tipo_fecha == "pago":
-                solicitudes = filtro_form.filtrar_fecha(
-                    solicitudes, "pago_externo__fecha_pago", es_date=True
-                )
-            elif tipo_fecha == "cierre":
-                solicitudes = filtro_form.filtrar_fecha(solicitudes, "cierre__fecha_cierre")
-            else:
-                solicitudes = filtro_form.filtrar_fecha(solicitudes, "fecha_creacion")
-            estado = filtro_form.cleaned_data["estado"]
-            if estado == "pagada":
-                solicitudes = solicitudes.filter(
-                    estado=EstadoSolicitud.ACEPTADA, pago_externo__isnull=False
-                )
-            elif estado:
-                solicitudes = solicitudes.filter(estado=estado)
-            texto = filtro_form.cleaned_data["q"]
-            if texto:
-                nombre_completo = Trim(
-                    Concat("solicitante__first_name", Value(" "), "solicitante__last_name")
-                )
-                solicitudes = solicitudes.alias(
-                    nombre_solicitante=Coalesce(
-                        NullIf(nombre_completo, Value("")), "solicitante__username"
-                    )
-                )
-                criterio = Q(concepto__icontains=texto) | Q(nombre_solicitante__icontains=texto)
-                numero = _numero_de_solicitud_buscado(texto)
-                if numero is not None:
-                    criterio |= Q(pk=numero)
-
-                correo = Q(solicitante__email__icontains=texto)
-                if not puede_registrar_pago:
-                    # Mismo alcance que el correo del solicitante en el detalle.
-                    correo_visible = Q(solicitante_id=actor.subject_id)
-                    if puede_decidir:
-                        correo_visible |= condiciones_pendiente["decision"]
-                    correo &= correo_visible
-
-                # SPEC-013: buscar por proveedor/CUIT solo sobre revisiones visibles
-                # (titular propio o gastos.registrar_pago), nunca por CBU ni correo bancario.
-                criterio_proveedor = Q(proveedor_titular_vigente__icontains=texto) | Q(
-                    proveedor_cuit_vigente__icontains=texto
-                )
-                digitos_cuit = _digitos_identificacion_buscados(texto)
-                if digitos_cuit:
-                    solicitudes = solicitudes.alias(
-                        proveedor_cuit_limpio=Replace(
-                            Replace(
-                                Replace(
-                                    Coalesce(
-                                        Subquery(ultima_transferencia.values("identificacion")[:1]),
-                                        Value(""),
-                                    ),
-                                    Value("-"),
-                                    Value(""),
-                                ),
-                                Value("."),
-                                Value(""),
-                            ),
-                            Value(" "),
-                            Value(""),
-                        )
-                    )
-                    criterio_proveedor |= Q(proveedor_cuit_limpio__icontains=digitos_cuit)
-                if not puede_registrar_pago:
-                    criterio_proveedor &= Q(solicitante_id=actor.subject_id)
-
-                solicitudes = solicitudes.filter(criterio | correo | criterio_proveedor)
-            pendiente = filtro_form.cleaned_data["pendiente"]
-            if pendiente:
-                solicitudes = solicitudes.filter(condiciones_pendiente[pendiente])
-            elif solo_atencion:
-                solicitudes = solicitudes.filter(atencion)
-        else:
-            solicitudes = solicitudes.none()
 
         paginator = Paginator(solicitudes, 25)
         page_number = request.GET.get("page") or request.GET.get("pagina")
@@ -443,6 +516,10 @@ class SolicitudGastoListView(View):
             f"{base_url}?{query_tab_todas.urlencode()}" if query_tab_todas else base_url
         )
         url_tab_atencion = f"{base_url}?{query_tab_atencion.urlencode()}"
+        query_zip_bandeja = _construir_query_bandeja(
+            parametros, incluir_atencion=solo_atencion
+        )
+        zip_filtros_ocultos = list(query_zip_bandeja.items())
 
         return render(
             request,
@@ -458,6 +535,7 @@ class SolicitudGastoListView(View):
                 "es_operador": es_operador,
                 "puede_presentar": puede_presentar,
                 "puede_descargar_rendicion": puede_descargar_rendicion_mensual(actor),
+                "zip_filtros_ocultos": zip_filtros_ocultos,
                 "solo_atencion": solo_atencion,
                 "ofrece_atencion": ofrece_atencion,
                 "total_atencion": total_atencion,

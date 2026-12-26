@@ -27,11 +27,17 @@ from gastos.views_rendicion import (
     RendicionMensualGastosView,
     SolicitudGastoDocumentosZipView,
 )
+from gastos.views_zip_bandeja import SolicitudGastoBandejaZipView
 
 app_name = "gastos"
 
 urlpatterns = [
     path("", SolicitudGastoListView.as_view(), name="lista"),
+    path(
+        "documentos-zip/",
+        SolicitudGastoBandejaZipView.as_view(),
+        name="bandeja_documentos_zip",
+    ),
     path("presentar/", SolicitudGastoCreateView.as_view(), name="presentar"),
     path(
         "reportes/cuatrimestral/",

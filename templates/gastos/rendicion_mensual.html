@@ -6,6 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/reporte_cuatrimestral.css' %}">
+<link rel="stylesheet" href="{% static 'gastos/css/combobox_buscable.css' %}">
 <link rel="stylesheet" href="{% static 'gastos/css/rendicion_mensual.css' %}">
 {% endblock %}
 
@@ -74,6 +75,16 @@
             <label for="{{ form.centro_costo.id_for_label }}">{{ form.centro_costo.label }}</label>
             {{ form.centro_costo }}
             {% if form.centro_costo.errors %}<div class="message message-error" role="alert">{{ form.centro_costo.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.solicitante.id_for_label }}">{{ form.solicitante.label }}</label>
+            {{ form.solicitante }}
+            {% if form.solicitante.errors %}<div class="message message-error" role="alert">{{ form.solicitante.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="fld">
+            <label for="{{ form.proveedor.id_for_label }}">{{ form.proveedor.label }}</label>
+            {{ form.proveedor }}
+            {% if form.proveedor.errors %}<div class="message message-error" role="alert">{{ form.proveedor.errors|join:", " }}</div>{% endif %}
           </div>
           <div class="fld">
             <label for="{{ form.modalidad.id_for_label }}">{{ form.modalidad.label }}</label>
@@ -190,6 +201,12 @@
             {% if resumen.centro_costo_id %}
               <input type="hidden" name="centro_costo" value="{{ resumen.centro_costo_id|unlocalize }}">
             {% endif %}
+            {% if resumen.solicitante_id %}
+              <input type="hidden" name="solicitante" value="{{ resumen.solicitante_id|unlocalize }}">
+            {% endif %}
+            {% if resumen.proveedor %}
+              <input type="hidden" name="proveedor" value="{{ resumen.proveedor }}">
+            {% endif %}
             {% if resumen.modalidad %}
               <input type="hidden" name="modalidad" value="{{ resumen.modalidad }}">
             {% endif %}
@@ -230,6 +247,16 @@
                 Orden cronológico por fecha de pago (<code>AAAA-MM-DD_gasto_NNNN/</code>) + <code>indice.csv</code> y <code>resumen_rendicion.xlsx</code> en la raíz.
               {% endif %}
             </p>
+            {% if solicitante_etiqueta or resumen.proveedor %}
+              <div class="rend-filtros-activos" aria-label="Filtros aplicados">
+                {% if solicitante_etiqueta %}
+                  <span class="status-pill status-neutral">Solicitante: {{ solicitante_etiqueta }}</span>
+                {% endif %}
+                {% if resumen.proveedor %}
+                  <span class="status-pill status-neutral">Proveedor: {{ resumen.proveedor }}</span>
+                {% endif %}
+              </div>
+            {% endif %}
           </div>
         </div>
         <div class="tbl-wrap">
@@ -257,9 +284,7 @@
                   <td data-label="Concepto">
                     <div class="rend-concepto-cell">
                       <span>{{ fila.concepto }}</span>
-                      {% if fila.proveedor %}
-                        <span class="rend-concepto-sub">{{ fila.proveedor }}{% if fila.cuit_proveedor %} · {{ fila.cuit_proveedor }}{% endif %}</span>
-                      {% endif %}
+                      <span class="rend-concepto-sub">{{ fila.solicitante }}{% if fila.proveedor %} · {{ fila.proveedor }}{% if fila.cuit_proveedor %} ({{ fila.cuit_proveedor }}){% endif %}{% endif %}</span>
                     </div>
                   </td>
                   <td data-label="Documentación">
@@ -309,5 +334,6 @@
 
   <p class="foot">Rendición contable de gastos · Asociación Cooperadora · UTN FRRe</p>
 </div>
+<script src="{% static 'gastos/js/combobox_buscable.js' %}" defer></script>
 <script type="module" src="{% static 'gastos/js/rendicion_mensual.js' %}"></script>
 {% endblock %}
