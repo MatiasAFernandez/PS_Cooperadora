@@ -51,7 +51,12 @@ ETIQUETAS_CAMPOS: dict[str, str] = {
 GRUPOS_PERFILES_UI: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "Acceso y administración",
-        ("solicitante", "administracion_cuentas", "configuracion_formularios"),
+        (
+            "solicitante",
+            "contabilidad",
+            "administracion_cuentas",
+            "configuracion_formularios",
+        ),
     ),
     (
         "Gastos y pagos",

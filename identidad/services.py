@@ -65,6 +65,17 @@ GROUP_CAPABILITIES: dict[str, frozenset[str]] = {
             "documentos.descargar",
         }
     ),
+    "contabilidad": frozenset(
+        {
+            "gastos.consultar_todas",
+            "gastos.consultar_adjuntos",
+            "facturacion.consultar_todas",
+            "documentos.consultar_metadatos",
+            "documentos.ver_metadatos",
+            "documentos.recuperar_contenido",
+            "documentos.descargar",
+        }
+    ),
     "local_administracion": frozenset({"identidad.administrar_cuentas"}),
 }
 KNOWN_CAPABILITIES = frozenset().union(*GROUP_CAPABILITIES.values())

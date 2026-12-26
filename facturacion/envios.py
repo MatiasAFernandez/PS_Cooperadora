@@ -342,6 +342,7 @@ def enviar_comprobante_por_correo(
 def declarar_envio(*, actor, comprobante, datos):
     from .comprobantes import autorizar_registro
 
+    autorizar_registro(actor, comprobante.solicitud_id)
     form = EnvioForm(datos)
     if not form.is_valid():
         raise ValidationError(dict(form.errors))

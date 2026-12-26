@@ -42,6 +42,15 @@ PERFILES_CATALOGO: tuple[PerfilCatalogo, ...] = (
         grupo="local_solicitante",
     ),
     PerfilCatalogo(
+        clave="contabilidad",
+        nombre="Contabilidad",
+        descripcion=(
+            "Solo lectura global en Gastos y Facturación, reportes, históricos y "
+            "descarga de documentos y paquetes ZIP, sin acciones de modificación."
+        ),
+        grupo="contabilidad",
+    ),
+    PerfilCatalogo(
         clave="administracion_cuentas",
         nombre="Administración de cuentas",
         descripcion="Gestión de cuentas locales.",
