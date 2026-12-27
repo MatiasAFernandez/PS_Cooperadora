@@ -1,6 +1,6 @@
 # SPEC-009 — Contratos e integración de los dos circuitos
 
-La [demo del 29/10/2026](../evidence/demo-2026-10-29.md) corresponde a
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) corresponde a
 `09095a6`, según confirmación de Matías. #28 conserva su cierre técnico; #29
 registra la devolución. Los cambios de referencias externas (#76), catálogos
 (#77), avisos (#78), identidad (#79), históricos (#82) y excepciones (#85)
@@ -26,7 +26,7 @@ Correo compartido para agrupación no sustituye actor ni titularidad.
 
 ## Avance de #20 recibido el 15/10/2026
 
-El [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md)
+El registro histórico de decisiones de #20 (archivado en el historial Git)
 recoge reglas de facturación y el
 [acuerdo A01–A05 de Franco](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/20#issuecomment-6196767849)
 para la demo. La referencia lógica combina módulo e identificador, pero su
@@ -48,7 +48,8 @@ sintético de capacidades y eventos propios de facturación. Franco incorporó
 el vínculo directo y las guardas de gastos en #56, el consumidor C01 en #55 y
 la adaptación de eventos y presentación común en #59. Cada circuito conserva
 sus estados; #22 comprueba INT-R03/04 y #28 sigue los recorridos integrados.
-La [evidencia de #22](../evidence/i2-22-cierre-contratos.md) relaciona sus
+La evidencia histórica de [#22](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/22)
+(archivada en el historial Git) relaciona sus
 criterios con revisiones, migraciones y pruebas reproducibles.
 
 Los módulos de gastos y facturación forman una sola aplicación. La identidad,
@@ -90,9 +91,9 @@ duplicar reglas contradictorias.
 - Cada módulo mantiene la responsabilidad por sus decisiones y transiciones.
 - Un contrato compartido se acuerda con ejemplos de ambos circuitos antes de
   cambiar modelos o interfaces que dependan de él.
-- El [relevamiento de #20](../planning/i2-issues/01-relevamiento-fuentes.md)
+- El relevamiento histórico de #20 (archivado en el historial Git)
   distingue los datos observados de facturación y transferencia. Matías confirmó
-  el acuerdo con Franco sobre [A01-A05](../planning/i2-issues/01-decisiones-recibidas.md)
+  el acuerdo con Franco sobre A01-A05 (registro de decisiones archivado en el historial Git)
   el 15/10/2026; los detalles físicos, códigos y pruebas se concretan en #21 y
   #22. Los formularios no fijan por sí solos interfaces Django.
 - La integración se verifica con datos sintéticos y casos permitidos/denegados;
@@ -141,7 +142,8 @@ duplicar reglas contradictorias.
   cabecera, referencia y proyección de historial son comunes; los estados y
   decisiones permanecen en cada circuito.
 - #28 verifica la integración funcional completa y #29/#50 su demostración.
-- El [corte de integración cruzada](../evidence/i2-28-integracion-circuitos.md)
+- El corte histórico de integración cruzada de [#28](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/28)
+  (evidencia archivada en el historial Git)
   verifica ambos recorridos HTTP y sus denegaciones con #65/#66/#68 integradas;
   incluye la pantalla de carga/reemplazo y la cronología por versión de gastos,
   con preservación del pago y estados propios de cada circuito.

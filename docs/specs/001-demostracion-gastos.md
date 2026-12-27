@@ -37,7 +37,7 @@ validar el recorrido antes de registrar pagos o recibir documentos reales.
 
 Este cuerpo describe el estado vigente; Git conserva versiones anteriores. El
 [contrato de demo](../contracts/identidad-demo-i1.md) define una única interfaz
-compartida y el [paquete de tareas](../planning/i1-tareas.md) organiza su ejecución futura.
+compartida y el paquete histórico de tareas I1 (archivado en el historial Git) organiza su ejecución inicial.
 
 ## Alcance
 

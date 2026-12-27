@@ -159,5 +159,6 @@ No se alteran versiones ni archivos. Si ya existen revisiones,
 ambas reversas se rechazan para conservar historial y guardas. Sin revisiones
 se permite revertir/reaplicar en pruebas; con datos corregir hacia adelante.
 Probar con PostgreSQL aislado, migraciones y almacenamiento temporal. La
-[evidencia técnica](../evidence/i2-24-revision-documental.md) registra versión,
+evidencia técnica histórica de [#24](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/24)
+(archivada en el historial Git) registra versión,
 pruebas ejecutadas y límites.

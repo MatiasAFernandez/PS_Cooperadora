@@ -18,7 +18,7 @@ Las preguntas originales siguientes conservan su carácter de validación instit
 ## Problema y valor
 
 Encontrar solicitudes y resumir actividad e importes para administrar recursos.
-La [demo](../evidence/demo-2026-10-29.md), 01:48:18–01:54:00, pide comparar períodos,
+La demo del 29/10/2026 (acta histórica archivada en el historial Git, tramos 01:48:18–01:54:00) pide comparar períodos,
 promedios y mayores solicitantes/grupos/centros. La necesidad está confirmada;
 las fórmulas, población y fecha de corte todavía no están acordadas.
 

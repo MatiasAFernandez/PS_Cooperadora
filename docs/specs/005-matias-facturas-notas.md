@@ -12,7 +12,7 @@ del titular se incorporan mediante 0024, sin requisitos nuevos de cierre. Ver [S
 
 ## Validación y alcance posterior al 29/10/2026
 
-La [demo](../evidence/demo-2026-10-29.md) solicita evitar el archivo duplicado de Xubio y conservar referencias y trazabilidad de envío. [SPEC-018](018-matias-registro-externo-simplificado.md)/#76 define el cambio por validar/implementar junto con revisión y cierre de SPEC-007. Hasta integrarlo, PDF obligatorio y sus garantías describen el código demostrado. #84 investiga exportación disponible sin asumir JSON ni autorizar API.
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) solicita evitar el archivo duplicado de Xubio y conservar referencias y trazabilidad de envío. [SPEC-018](018-matias-registro-externo-simplificado.md)/#76 define el cambio por validar/implementar junto con revisión y cierre de SPEC-007. Hasta integrarlo, PDF obligatorio y sus garantías describen el código demostrado. #84 investiga exportación disponible sin asumir JSON ni autorizar API.
 
 La [preparación documental de Xubio](../guides/preparacion-xubio.md) del 10/11/2026
 registra los encabezados CSV realmente disponibles y el mapeo candidato de la API.
@@ -37,7 +37,7 @@ sola operación. El historial atribuye la conformidad a quien registró el compr
 
 ## Avance de #20 recibido el 15/10/2026
 
-El [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md)
+El registro histórico de decisiones de #20 (archivado en el historial Git)
 comunica carga manual de facturas y notas de crédito/débito de Exubio con punto
 de venta, número, fecha, importe y PDF protegido. El perfil de demo se precisa
 con una factura y varias notas por solicitud y una identidad global por emisor,

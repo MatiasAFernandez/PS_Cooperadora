@@ -1,59 +1,51 @@
 # PS Cooperadora
 
-Aplicación web de la Asociación Cooperadora de la UTN Facultad Regional
-Resistencia. Permite presentar y seguir solicitudes de **Gastos y pagos** y
-de **Facturación y cobros**. Conserva en cada trámite los respaldos, las
-decisiones, las operaciones registradas y su historial.
+Plataforma web de gestión administrativa y financiera para la **Asociación Cooperadora de la UTN Facultad Regional Resistencia (UTN FRRe)**. Centraliza los circuitos de **Gastos y pagos** y **Facturación y cobros** con respaldos documentales privados, trazabilidad completa, reportes directivos e integración progresiva con Xubio.
 
-[Funciones vigentes](#funciones-vigentes) · [Arranque local](#arranque-local) ·
-[Manuales de usuario](#manuales-de-usuario) · [Entrega a Sistemas](#entrega-a-sistemas)
+[Resumen ejecutivo](#resumen-ejecutivo) · [Capacidades](#capacidades-del-sistema) ·
+[Arquitectura](#arquitectura-e-ingeniería) · [Arranque local](#arranque-rápido-local-con-demo-poblada) ·
+[Documentación](#documentación) · [Traspaso a Sistemas](#traspaso-a-sistemas-utn)
 
-## Funciones vigentes
+![Panel principal de Cooperadora](docs/guides/manuales-img/hero-inicio-cooperadora.png)
 
-La versión integrada usa cuentas locales para el acceso web y se puede probar
-con datos sintéticos. La validación operativa y el despliegue institucional se
-coordinan con Cooperadora y Sistemas. Las hipótesis H1–H4 siguen en la
-[especificación de demostración](docs/specs/001-demostracion-gastos.md).
+## Resumen ejecutivo
 
-| Circuito | Qué permite hacer |
+- **El problema:** la tramitación cotidiana de solicitudes de compra, reintegros, pedidos de facturación y rendiciones suele fragmentarse entre formularios aislados, correos y planillas, dificultando reconstruir decisiones, pagos, retenciones, cobros verificados y documentación adeudada.
+- **La solución:** **PS Cooperadora** reúne ambos circuitos en una única aplicación web modular con autorización verificada en servidor, historial inmutable por trámite, almacenamiento privado de respaldos, seguimiento para participantes externos de eventos/congresos y analítica directiva con ajuste por inflación (IPC).
+- **Límite operativo claro:** las transferencias bancarias y la emisión fiscal definitiva (CAE) continúan ejecutándose por los canales externos de Cooperadora y Xubio; la plataforma registra hechos, respaldos y referencias y bloquea por construcción cualquier invocación a `/solicitarCAE`. La validación institucional definitiva, el acceso institucional (Sysadmin) y las hipótesis iniciales `H1–H4` ([SPEC-001](docs/specs/001-demostracion-gastos.md)) se coordinan con Cooperadora y Sistemas UTN FRRe.
+
+## Capacidades del sistema
+
+| Área | Capacidades implementadas |
 | --- | --- |
-| **Gastos y pagos** | Presentar compras directas y reintegros, evaluar y subsanar solicitudes, registrar pagos externos y retención ATP, rendir facturas, descargar rendiciones mensuales en ZIP y cerrar trámites. |
-| **Facturación y cobros** | Pedir facturas con listas con búsqueda, observar y corregir solicitudes, registrar facturas y notas emitidas por fuera del sistema, informar y verificar cobros, y cerrar o anular trámites. |
-| **Cuentas y permisos** | Registrar, verificar, invitar y aprobar cuentas locales, gestionar perfiles y actividad, y bloquear nuevas presentaciones por circuito. |
-| **Documentos y avisos** | Incorporar, versionar y revisar archivos privados, consultar avisos de ambos circuitos y elegir qué eventos recibir. La bandeja muestra hasta seis avisos a la vez y permite desplazarse para ver el resto de la página. |
-| **Configuración y reportes** | Administrar catálogos, bloqueos y formularios. Importar datos históricos de Gastos y Facturación en CSV o XLSX para los reportes. Consultar la evolución de Gastos en pesos nominales o ajustados por IPC. |
+| **Gastos y reintegros** | Doble flujo (*Compra directa* con catálogo de proveedores frecuentes y *Reintegro* con datos bancarios personales guardados y precargados); evaluación con reversión trazable, observación y subsanación; registro de pago externo con comprobante bancario y retención ATP (constancia separada); alertas y bloqueo preventivo por mora documental con plazos de rendición configurables preservados por pago; recordatorio manual y cierre administrativo. |
+| **Facturación y cobros** | Experiencia rediseñada con importes localizados en formato `es-AR`, observación y corrección trazable; creación automática de cobro pendiente al declarar pago en el alta; registro, corrección y verificación de cobros parciales o totales; cierre permitido con saldo pendiente y registro de cobros posteriores sin reabrir; e importación masiva de solicitudes desde Excel/CSV con vista previa semáforo firmada. |
+| **Integración Xubio (API 1.1)** | Integración opt-in, progresiva y reversible en **4 carriles**: referencia manual con PDF opcional (carril `0`), exportación Excel/CSV anti-duplicado y conciliación por `Factura.csv` (carril `1`), consulta/vinculación y descarga automática de PDF privado por API 1.1 en solo lectura (carril `2`) y emisión asistida por lote o individual con idempotencia por `externalId` y bloqueo duro de `/solicitarCAE` (carril `3`). Incluye envío de facturas por correo con PDF adjunto desde la plataforma y acuse voluntario del titular. |
+| **Eventos y congresos públicos** | Administración de eventos/congresos con importes fijos o por categorías y filtros propios en bandeja y lotes Xubio; formulario público temporal **sin cuenta** para participantes externos con controles anti-abuso; y enlace privado de seguimiento, corrección y consulta mediante token con hash **SHA-256**. |
+| **Reportes y analítica directiva** | Períodos unificados y filtros avanzados por fecha de operación en ambos circuitos; comparativa por modalidad (*Compra directa* vs. *Reintegro*) en Ejecución del ejercicio; importación de históricos (CSV/XLSX) y serie **IPC INDEC** con valuación en pesos constantes por defecto (con respaldo automático a nominales); estadísticas combinadas agrupadas por correo normalizado; e impresión A4 optimizada. |
+| **Documentos protegidos y ZIP** | Almacenamiento privado fuera de `STATIC_ROOT` con versionado inmutable, validación por firma, MIME y extensión (máx. 5 MB), revisión documental independiente por versión, visor compartido y **descarga de paquetes ZIP documentales** desde las bandejas de Gastos (rendiciones y filtros ampliados) y Facturación (por solicitud y categorías). |
+| **Identidad, 17 perfiles y avisos** | Cuentas locales verificadas, invitaciones, aprobación administrativa, bloqueos por circuito y administración de **17 perfiles granulares**, incluyendo el perfil **Contabilidad** de solo lectura global sobre Gastos, Facturación, reportes, históricos y descargas documentales/ZIP sin facultades de modificación. Bandeja y panel emergente de avisos internos con preferencias por evento y canal SMTP opt-in. |
 
-Las transferencias, la emisión fiscal y la operatoria bancaria se realizan por
-los canales de Cooperadora. El sistema registra esos hechos. También admite
-cargar manualmente las referencias de comprobantes de Xubio.
+## Arquitectura e ingeniería
 
-## Arquitectura y requisitos
+- **Django 5.2 LTS modular sobre Python 3.11:** dependencias fijadas en [`requirements/base.txt`](requirements/base.txt) y reglas de negocio desacopladas de la capa HTTP y de plantillas.
+- **PostgreSQL 17 con garantías fuertes en base de datos:** integridad referencial entre trámites y documentos, **triggers de inmutabilidad** para cabeceras, eventos e historiales *append-only*, bloqueos pesimistas transaccionales y **concurrencia optimista** por versión en operaciones críticas.
+- **Almacenamiento privado dual (filesystem / S3):** soporte nativo para directorio local (`DOCUMENT_STORAGE_ROOT`) o almacenamiento privado compatible con **S3** (`DOCUMENT_STORAGE_BACKEND=s3`), sirviendo cada archivo únicamente tras comprobar autorización en servidor.
+- **Mejora progresiva sin JavaScript y accesibilidad:** plantillas Django, HTML semántico, CSS nativo con tokens institucionales UTN FRRe 2026 (`static/css/tokens.css`), tema Claro/Oscuro/Sistema, recorridos críticos operativos sin JS y ergonomía verificada en escritorio (`1280 px`) y móvil (`390 px`, objetivos táctiles de `44 px`, contraste WCAG AA).
+- **Calidad y CI/CD automatizados ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** `Ruff` (incluyendo reglas SAST `S`), `manage.py check --deploy --fail-level WARNING`, `pytest` sobre PostgreSQL 17, auditoría SCA con `pip-audit`, validación de [`compose.prod.yaml`](compose.prod.yaml), imagen Docker no-root verificada y escaneada con **Trivy**, publicación en GHCR en `main` y tags `v*`, y actualizaciones semanales vía [Dependabot](.github/dependabot.yml).
 
-- **Python 3.11 y Django 5.2 LTS**, con las dependencias fijadas en
-  [`requirements/base.txt`](requirements/base.txt) y las herramientas de prueba
-  en [`requirements/dev.txt`](requirements/dev.txt).
-- **PostgreSQL 17** en el entorno de referencia y en CI. El
-  [`compose.yaml`](compose.yaml) inicia PostgreSQL y, si se habilita el perfil
-  `correo`, Mailpit para pruebas. La aplicación se ejecuta en el host.
-- **Plantillas Django, CSS y JavaScript nativo**. Los estáticos se sirven desde
-  `static/` en desarrollo y se recolectan en `staticfiles/`. Los documentos de
-  trámites se almacenan aparte y el servidor comprueba los permisos al acceder.
-
-| Código | Responsabilidad |
+| Módulo | Responsabilidad |
 | --- | --- |
-| `gastos/` · `facturacion/` | Reglas y recorridos de cada circuito. |
-| `identidad/` · `documentos/` | Sesiones, permisos, perfiles, archivos protegidos y revisiones. |
-| `avisos/` · `gestion/` · `comunes/` | Notificaciones, formularios, catálogos, reportes y datos compartidos. |
-| `cooperadora/` · `templates/` · `static/` | Configuración Django, rutas e interfaz web. |
+| `gastos/` · `facturacion/` | Dominio, servicios, formularios, eventos públicos, lotes/API Xubio y descargas ZIP de cada circuito. |
+| `identidad/` · `documentos/` | Cuentas locales, 17 perfiles y capacidades, datos bancarios personales, archivos privados y revisión por versión. |
+| `avisos/` · `gestion/` · `comunes/` | Notificaciones web/correo, catálogos, formularios configurables, reportes/IPC, poblamiento sintético y cabecera común. |
+| `cooperadora/` · `templates/` · `static/` | Configuración Django, enrutamiento, plantillas HTML, tokens CSS y JavaScript nativo progresivo. |
 
-## Arranque local
+## Arranque rápido local con demo poblada
 
-Ejecutá los comandos desde la raíz del repositorio. Para probar registro y
-recuperación de contraseña con correo capturado localmente, usá Docker con
-Compose v2 y los servicios de PostgreSQL y Mailpit. Con un PostgreSQL existente,
-configurá la conexión y omití el servicio `db` de Compose.
+Ejecutá los comandos desde la raíz del repositorio. Requiere **Python 3.11** y **Docker con Compose v2** (si ya tenés PostgreSQL 17 local, podés omitir `docker compose` y ajustar los datos de conexión en `.env`).
 
-### 1. Preparar Python y la configuración
+### 1. Preparar el entorno virtual y la configuración
 
 **Windows (PowerShell)**
 
@@ -61,37 +53,19 @@ configurá la conexión y omití el servicio `db` de Compose.
 if (-not (Test-Path -LiteralPath .venv)) { py -3.11 -m venv .venv }
 .\.venv\Scripts\Activate.ps1
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+python -m pip install -r requirements/dev.txt
 ```
 
-**Linux (shell)**
+**Linux / macOS (shell)**
 
 ```sh
 test -d .venv || python3.11 -m venv .venv
 . .venv/bin/activate
 test -f .env || cp .env.example .env
-```
-
-En la misma terminal, instalá las dependencias.
-
-```sh
 python -m pip install -r requirements/dev.txt
 ```
 
-Después de actualizar el repositorio, repetí la instalación en tu entorno
-virtual y aplicá las migraciones del paso siguiente antes de iniciar Django.
-
-Django lee `.env` desde la raíz y las variables del proceso tienen prioridad.
-Revisá la configuración antes de migrar, especialmente si ya existe una base
-local. Guardá las credenciales fuera del repositorio.
-
-| Configuración | Qué revisar |
-| --- | --- |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | Deben coincidir con la base de prueba. Si definís `DATABASE_URL`, Django usa esa conexión. Compose publica PostgreSQL en `127.0.0.1` y conserva los datos en un volumen. Si el puerto 5432 está ocupado, elegí otro en `POSTGRES_PORT` antes de iniciar Compose. Las credenciales de un volumen existente se administran en PostgreSQL. |
-| `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | El ejemplo está preparado para desarrollo local. Sistemas debe definir los valores del entorno de destino. |
-| `DOCUMENT_STORAGE_ROOT`, `DOCUMENTOS_MAX_UPLOAD_SIZE_BYTES` | Usá un directorio privado con permiso de escritura. El valor predeterminado es `private_documents/`. El máximo es 5 MB por archivo (5.000.000 bytes). La variable permite fijar un límite menor. |
-
-Para probar el acceso web y el registro de pagos de Gastos, configurá estos
-valores en tu `.env` local.
+Habilitá la identidad local y el proveedor documental en tu `.env` (guardá siempre las credenciales locales fuera de Git):
 
 ```dotenv
 LOCAL_IDENTITY_ENABLED=true
@@ -99,104 +73,44 @@ LOCAL_PUBLIC_BASE_URL=http://127.0.0.1:8000
 GASTOS_PAYMENT_DOCUMENT_PROVIDER=documentos.c01.ProveedorDocumentalGastos
 ```
 
-El proveedor documental es necesario para registrar pagos de Gastos. Si vas a
-probar verificación de correo, invitaciones o recuperación de contraseña,
-descomentá también las variables SMTP de Mailpit. El puerto SMTP predeterminado
-de Compose es `1025`. [Configuración de ejemplo](.env.example) ·
-[Guía de acceso local](docs/guides/acceso-local.md#2-configuración-de-entorno)
+> Si además querés probar correos de registro, verificación o recuperación localmente, descomentá el bloque SMTP de Mailpit en `.env` (ver [`.env.example`](.env.example) y la [guía de acceso local](docs/guides/acceso-local.md#2-configuración-de-entorno)).
 
-### 2. Iniciar los servicios y aplicar migraciones
+### 2. Iniciar PostgreSQL, aplicar migraciones y poblar la demo en un paso
 
-```sh
-docker compose config --quiet
-docker compose --profile correo up -d --wait db mailpit
+Levantá la base de datos (`db`, o sumá `--profile correo` para levantar Mailpit en `http://127.0.0.1:8026`), aplicá las migraciones y ejecutá `poblar_demo_sintetica` pasando una contraseña local de prueba **únicamente por variable de entorno** (`DEMO_LOCAL_PASSWORD`, nunca una clave real ni versionada):
+
+**Windows (PowerShell)**
+
+```powershell
+docker compose up -d --wait db
 python manage.py migrate
+$env:DEMO_LOCAL_PASSWORD = "<tu-clave-local-de-prueba>"
+python manage.py poblar_demo_sintetica --confirmar --crear-cuentas-locales
 ```
 
-Si vas a probar sin correo, podés iniciar sólo la base con
-`docker compose up -d --wait db`. Con PostgreSQL configurado fuera de Compose,
-podés iniciar sólo el capturador con `docker compose --profile correo up -d mailpit`.
-La bandeja de Mailpit se abre en
-[127.0.0.1:8026](http://127.0.0.1:8026) cuando ese servicio está activo.
-
-Para cargar los centros de costo oficiales de Gastos en una base nueva, ejecutá
-`python manage.py precargar_centros_costo` después de las migraciones.
-
-### 3. Preparar el primer administrador local
-
-En una base de prueba nueva, creá una cuenta sintética y definí su contraseña
-en el diálogo de Django. Ingresá con el **correo** de la cuenta. El nombre de
-usuario se usa en los comandos de administración.
+**Linux / macOS (shell)**
 
 ```sh
-python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.create_user(username='admin_local', email='admin@example.test')"
-python manage.py changepassword admin_local
-python manage.py preparar_cuenta_local --username admin_local --correo-verificado --administrador
+docker compose up -d --wait db
+python manage.py migrate
+DEMO_LOCAL_PASSWORD="<tu-clave-local-de-prueba>" python manage.py poblar_demo_sintetica --confirmar --crear-cuentas-locales
 ```
 
-Usá `--correo-verificado` para una casilla sintética controlada en esta prueba
-o para un buzón cuya titularidad se haya comprobado. El comando habilita la
-administración de cuentas. Los permisos de operación, reportes y configuración
-se asignan por separado desde las fichas de usuario.
+El comando preserva cuentas, contraseñas y configuración preexistentes, crea las cuentas sintéticas que falten (`admin.demo@example.test`, `operario.demo@example.test`, `solicitante.demo@example.test` y `contabilidad.demo@example.test`) y carga casos sintéticos completos de Gastos, Facturación, Eventos públicos, Históricos, IPC, documentos PDF y Avisos.
 
-### 4. Abrir la aplicación y probar el recorrido
+> Para iniciar una base vacía sin datos demo, omití `poblar_demo_sintetica`, ejecutá `python manage.py precargar_centros_costo` y creá un administrador inicial con `preparar_cuenta_local` según la [guía de acceso local](docs/guides/acceso-local.md).
+
+### 3. Iniciar la aplicación
 
 ```sh
 python manage.py runserver 127.0.0.1:8000
 ```
 
-1. Abrí la [portada](http://127.0.0.1:8000/), elegí **Iniciar sesión** e ingresá
-   con el correo y la contraseña del administrador.
-2. Desde **Usuarios** podés invitar a otra cuenta de prueba. También podés abrir
-   **Solicitar cuenta** desde el ingreso. Para completar el alta, confirmá el
-   correo desde Mailpit y aprobá la solicitud en **Solicitudes de cuenta**.
-3. Ingresá con la cuenta solicitante y presentá un gasto o un pedido de factura.
-   Usá otra cuenta con el perfil operativo pertinente para revisarlo y resolverlo.
-   Los avisos y el historial ayudan a seguir qué acción falta y quién la realizó.
-
-Si el navegador muestra «El acceso local no se encuentra habilitado», revisá
-`LOCAL_IDENTITY_ENABLED` y reiniciá Django después de cambiarlo.
-
-La [guía histórica de I2](docs/guides/entrega-y-recuperacion-i2.md) documenta la
-verificación de ambos circuitos y el ensayo de recuperación de esa versión.
-Al terminar, detené Django con `Ctrl+C` y, si levantaste los servicios de Compose,
-ejecutá `docker compose --profile correo stop`. El volumen de datos se conserva.
-
-## Manuales de usuario
-
-| Rol | Recorrido |
-| --- | --- |
-| [Solicitante](docs/guides/manual-solicitante.md) | Crear una cuenta, presentar solicitudes, informar cobros y resolver pendientes. |
-| [Operario](docs/guides/manual-operario.md) | Evaluar, revisar documentos, registrar pagos y cobros, cerrar trámites y consultar reportes. |
-| [Administrador](docs/guides/manual-administrador.md) | Aprobar e invitar cuentas, asignar perfiles, gestionar bloqueos, configurar catálogos y formularios e importar históricos. |
-
-## Entrega a Sistemas
-
-La [guía de despliegue para Sistemas UTN FRRe](docs/guides/despliegue-produccion-utn.md)
-cubre la instalación y operación con [`compose.prod.yaml`](compose.prod.yaml) y
-[`.env.prod.example`](.env.prod.example).
-
-| Tema | Estado y decisión pendiente |
-| --- | --- |
-| **Acceso institucional** | El ingreso desde la portada usa cuentas locales. La simulación de Sysadmin se ejecuta en pruebas con respuestas sintéticas. El acceso institucional queda pendiente de acordar la autenticación y el padrón con Sistemas. [Simulación](docs/guides/simulacion-sysadmin.md) · [Contrato](docs/contracts/identidad-sysadmin.md) · [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79) |
-| **Despliegue** | GitHub Actions valida la configuración de Compose, prueba la imagen y la publica en GHCR en `main` y tags `v*`. Las integraciones a `main` despliegan a staging cuando ese entorno tiene sus secretos configurados. [Flujo de CI](.github/workflows/ci.yml) · [Seguimiento con Sistemas (#164)](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164). |
-| **Correo** | El correo de cuentas y el de avisos requieren SMTP configurado. `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` determinan los enlaces. Los avisos web siguen disponibles según el perfil aunque `AVISOS_EMAIL_ENABLED` esté desactivado. Consultá la [guía de avisos y operación del correo](docs/guides/avisos-web-gastos.md). |
-| **Resguardo** | El backend predeterminado guarda documentos en `DOCUMENT_STORAGE_ROOT`. También se puede configurar un almacenamiento privado compatible con S3 mediante `DOCUMENT_STORAGE_BACKEND=s3`. Conservá y restaurá juntos la base y los documentos. [Configuración y resguardo](docs/guides/despliegue-produccion-utn.md#resguardo-actualización-y-rollback) |
-| **Xubio** | La carga de referencias y respaldos es manual. La [preparación de Xubio para Sistemas](docs/guides/preparacion-xubio.md) reúne los datos a validar para una integración futura. |
-
-Para trabajar en cualquier módulo, consultá la [guía de contribución](CONTRIBUTING.md)
-y los criterios de [seguimiento y documentación](docs/WORKFLOW.md).
+Abrí [http://127.0.0.1:8000/](http://127.0.0.1:8000/), ingresá con cualquiera de las cuentas sintéticas y la contraseña definida en `DEMO_LOCAL_PASSWORD`, y recorré los circuitos según cada perfil. Al terminar, detené Django con `Ctrl+C` y pausá Compose conservando el volumen de datos con `docker compose --profile correo stop`.
 
 ## Verificación técnica
 
-Con el entorno virtual activo y PostgreSQL de prueba disponible, ejecutá los
-mismos controles locales de [GitHub Actions](.github/workflows/ci.yml) (donde además
-se ejecutan `pip-audit`, validación y escaneo Trivy del `Dockerfile`, y publicación
-de imagen en GHCR en `main` y tags `v*`; las actualizaciones semanales de
-dependencias, imágenes y actions se proponen automáticamente vía
-[Dependabot](.github/dependabot.yml)). `pytest` necesita
-poder crear una base de prueba en el servidor configurado. Usá una instancia
-aislada de los datos reales.
+Con el entorno virtual activo y PostgreSQL de prueba disponible (instancia aislada de datos reales), ejecutá los mismos controles locales que corre [CI](.github/workflows/ci.yml):
 
 ```sh
 ruff check .
@@ -204,3 +118,36 @@ python manage.py check
 python manage.py makemigrations --check --dry-run
 pytest
 ```
+
+## Documentación
+
+El índice completo organizado por audiencia se encuentra en **[`docs/README.md`](docs/README.md)**.
+
+| Documento | Propósito |
+| --- | --- |
+| [Índice maestro de documentación](docs/README.md) | Mapa completo de guías de usuario, operación, arquitectura, contratos y especificaciones. |
+| [Manual del solicitante](docs/guides/manual-solicitante.md) | Presentación y seguimiento de Gastos y Facturación, datos bancarios y avisos. |
+| [Manual del operario](docs/guides/manual-operario.md) | Evaluación, revisión documental, pagos/ATP, Xubio, eventos, cobros, ZIP y reportes. |
+| [Manual de contabilidad](docs/guides/manual-contabilidad.md) | Consulta de solo lectura global, reportes, históricos y descargas documentales/ZIP. |
+| [Manual del administrador](docs/guides/manual-administrador.md) | Cuentas, 17 perfiles, bloqueos, catálogos, plazos, formularios e importación histórica. |
+| [Integración con Xubio para Sistemas UTN](docs/guides/integracion-xubio-sistemas.md) | Manual técnico y operativo de los 4 carriles Xubio API 1.1 y envío de facturas por correo. |
+| [Despliegue en producción (Sistemas UTN)](docs/guides/despliegue-produccion-utn.md) | Instalación con `compose.prod.yaml`, resguardo DB/S3, actualización y rollback. |
+| [Guía visual y de interfaz](docs/visual-guide/README.md) | Sistema de diseño UTN FRRe 2026, accesibilidad y mejora progresiva sin JS. |
+
+## Traspaso a Sistemas UTN
+
+La operación institucional se documenta en la [guía de despliegue para Sistemas UTN FRRe](docs/guides/despliegue-produccion-utn.md) junto con [`compose.prod.yaml`](compose.prod.yaml) y [`.env.prod.example`](.env.prod.example).
+
+| Tema | Estado y referencia |
+| --- | --- |
+| **Despliegue y CI/CD** | Imagen Docker no-root validada y publicada en GHCR en `main` y tags `v*`, con despliegue automático a staging cuando los secretos están configurados. [CI](.github/workflows/ci.yml) · [Seguimiento (#164)](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164) |
+| **Integración Xubio** | Opt-in en 4 carriles reversibles por variables `XUBIO_*`; bloqueo duro de `/solicitarCAE`. [Manual Xubio](docs/guides/integracion-xubio-sistemas.md) · [Preparación histórica](docs/guides/preparacion-xubio.md) |
+| **Acceso institucional** | El acceso web actual usa identidad local verificada. La integración futura con el padrón institucional (Sysadmin) cuenta con contrato y simulación sintética pendientes de acuerdo con Sistemas. [Contrato](docs/contracts/identidad-sysadmin.md) · [Simulación](docs/guides/simulacion-sysadmin.md) · [#79](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/79) |
+| **Correo y avisos** | SMTP opcional para cuentas, envíos de facturas y avisos; `LOCAL_PUBLIC_BASE_URL` y `AVISOS_PUBLIC_BASE_URL` definen los enlaces. Los avisos web siguen activos aunque `AVISOS_EMAIL_ENABLED=false`. [Guía de avisos](docs/guides/avisos-web-gastos.md) |
+| **Resguardo coordinado** | Almacenamiento privado en `DOCUMENT_STORAGE_ROOT` o S3 (`DOCUMENT_STORAGE_BACKEND=s3`). Respaldar y restaurar en conjunto la base PostgreSQL y los archivos privados. [Resguardo y rollback](docs/guides/despliegue-produccion-utn.md#resguardo-actualización-y-rollback) |
+
+## Equipo y contribución
+
+Desarrollado en el marco de la Práctica Profesional Supervisada de Ingeniería en Sistemas de Información (UTN Facultad Regional Resistencia) para la Asociación Cooperadora por **Matías Alejandro Fernández** y **Franco Damián Sánchez**.
+
+Para contribuir o revisar cambios, consultá [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/QUALITY.md`](docs/QUALITY.md), [`docs/WORKFLOW.md`](docs/WORKFLOW.md) y [`docs/specs/README.md`](docs/specs/README.md).

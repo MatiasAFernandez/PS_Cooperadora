@@ -8,7 +8,8 @@ diccionario de métricas y límites. No acredita validación institucional.
 
 Configurá `LOCAL_IDENTITY_ENABLED=true` en la instancia de prueba. Aplicá las
 migraciones y creá el usuario Django con correo sintético y contraseña siguiendo
-los [pasos de preparación del README](../../README.md#3-preparar-el-primer-administrador-local).
+los [pasos de arranque local del README](../../README.md#arranque-rápido-local-con-demo-poblada)
+o la [guía de acceso local](acceso-local.md#4-comando-de-inicialización-preparar_cuenta_local).
 Con el correo comprobado, habilitá la cuenta y el perfil administrativo.
 
 ```powershell

@@ -9,7 +9,7 @@ las garantías previas; la nueva migración adapta únicamente la clasificación
 
 ## Validación y alcance posterior al 29/10/2026
 
-La [demo](../evidence/demo-2026-10-29.md) confirma conservar documentos y
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) confirma conservar documentos y
 correcciones. La [issue #81](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/81)
 fija el máximo de nuevas cargas en 5 MB por archivo en ambos circuitos.
 #76/[SPEC-018](018-matias-registro-externo-simplificado.md) define cuándo una
@@ -44,7 +44,7 @@ antes de integrarse; Cooperadora valida roles y requisitos por etapa después.
 
 ## Avance de #20 recibido el 15/10/2026
 
-El [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md)
+El registro histórico de decisiones de #20 (archivado en el historial Git)
 comunica almacenamiento privado, descarga autorizada, límite de 10 MB y formatos
 PDF/JPEG/PNG. Una revisión puede quedar pendiente, aceptada u observada; un
 reemplazo conserva el archivo anterior y su trazabilidad. Falta precisar qué

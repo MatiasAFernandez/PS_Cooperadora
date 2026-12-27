@@ -2,7 +2,7 @@
 
 ## Validación y alcance posterior al 29/10/2026
 
-El tramo sintético de identidad/capacidades de facturación está integrado y verificado mediante #52/#61/#69; #21 se concilia como cierre técnico. La [devolución](../evidence/demo-2026-10-29.md) pide administración diferenciada y preparación del origen institucional: [SPEC-014](014-matias-administracion-catalogos-capacidades.md) y [SPEC-016](016-matias-preparacion-identidad-institucional.md). La oferta de un endpoint no implementa SSO ni valida toda la matriz institucional. Correo de área puede agrupar operaciones; no sustituye subject_id ni fusiona actores. Los cortes fechados siguientes conservan su contexto histórico.
+El tramo sintético de identidad/capacidades de facturación está integrado y verificado mediante #52/#61/#69; #21 se concilia como cierre técnico. La devolución de la demo del 29/10/2026 (acta archivada en el historial Git) pide administración diferenciada y preparación del origen institucional: [SPEC-014](014-matias-administracion-catalogos-capacidades.md) y [SPEC-016](016-matias-preparacion-identidad-institucional.md). La oferta de un endpoint no implementa SSO ni valida toda la matriz institucional. Correo de área puede agrupar operaciones; no sustituye subject_id ni fusiona actores. Los cortes fechados siguientes conservan su contexto histórico.
 
 ## Corte de implementación #21/#23 — 16/10/2026
 
@@ -16,7 +16,7 @@ No se agregan anulación ni revisión documental de #24/#27 en este corte.
 
 Las políticas de lista, detalle y acciones de facturación están en su módulo;
 gastos conserva las suyas. La matriz completa y pruebas se describen en el
-[plan consolidado](../planning/plan-21-23-consolidado.md) y la
+plan consolidado histórico de #21/#23 (archivado en el historial Git) y la
 [guía del recorrido](../guides/recorrido-facturacion-i2.md).
 La implementación no acredita revisión de Franco ni identidad institucional.
 Los apartados históricos siguientes conservan el contexto de validación.
@@ -38,7 +38,7 @@ Los apartados históricos siguientes conservan el contexto de validación.
 
 ## Avance de #20 recibido el 15/10/2026
 
-El [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md)
+El registro histórico de decisiones de #20 (archivado en el historial Git)
 comunica visibilidad de trámites propios para el solicitante; presentación,
 consulta y corrección de los observados; y observación, registro de comprobantes
 y revisión documental por personal de Cooperadora. La vista por área, la
@@ -70,10 +70,10 @@ aplicará propiedad/estado en gastos. Staff o superusuario no implican autoridad
 de negocio. La selección del origen de identidad será explícita y la demo quedará
 desactivada por defecto; no se construye un login definitivo del producto.
 
-Las tareas [T01, T02 y T06](../planning/i1-tareas.md) cubren revisión, componente
+Las tareas históricas T01, T02 y T06 de I1 (plan archivado en el historial Git) cubren revisión, componente
 común e integración con gastos. T02 tiene implementación local; el estado de T01
 y T06 se verifica por separado. Comprobar ID-R04 en facturación y acceso a archivos
-queda para [I2](../planning/i2-issues/README.md). Completar el tramo de I1 no
+queda para I2 (planificación archivada en el historial Git). Completar el tramo de I1 no
 completa toda SPEC-002.
 
 ### Incluye

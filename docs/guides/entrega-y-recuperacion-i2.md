@@ -32,7 +32,8 @@ variables de configuración correspondientes a cada respaldo, sin publicar secre
 
 ## Preparar y demostrar los dos circuitos
 
-La [matriz y recorridos de #28](../evidence/i2-28-integracion-circuitos.md)
+La matriz y recorridos históricos de [#28](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/28)
+(evidencia archivada en el historial Git)
 describe los perfiles, capacidades y secuencia. El
 [manual de facturación](recorrido-facturacion-i2.md), la
 [guía de pago de gastos](c04-pago-externo-proveedor.md) y la
@@ -62,10 +63,11 @@ Guion reproducible de los dos circuitos (registrar resultado observado):
 5. Registrar observaciones, preguntas y desacuerdos en la ficha de #29. Distinguir
    una falla reproducida de una regla de negocio aún no validada.
 
-La [demo del 29/10/2026](../evidence/demo-2026-10-29.md) registra los recorridos
+El acta histórica de la demo del 29/10/2026 (archivada en el historial Git) registra los recorridos
 mostrados y su devolución. Este guion permite repetir comprobaciones adicionales;
 no atribuye a la reunión escenarios que no se ejecutaron. La
-[ficha de entrega](../evidence/i2-29-verificacion-entrega.md) enlaza el plan
+ficha histórica de entrega de [#29](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/29)
+(archivada en el historial Git) enlaza el plan
 individual y la evidencia técnica. La aceptación institucional conserva su
 alcance específico y las definiciones abiertas.
 

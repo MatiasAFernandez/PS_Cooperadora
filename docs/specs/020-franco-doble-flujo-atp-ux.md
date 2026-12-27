@@ -5,7 +5,7 @@
 - **Responsable principal:** Franco Damián Sánchez (Gastos y Pagos).
 - **Rol del compañero:** Matías Alejandro Fernández (revisión cruzada de interfaces comunes y C01).
 - **Validador:** Marcos Valussi (Director Cooperadora), Elvia (Cooperadora) y Nicolás Tortosa (Tutor Técnico / Sistemas).
-- **Fuentes canónicas:** [Informe Consolidado Reunión 29/10/2026](/home/fran/repos/facultad/Práctica%20Profesional%20Supervisada/informes/INFORME_REUNION_COOPERADORA_2026-10-29.md), [Transcripción Unificada](/home/fran/repos/facultad/Práctica%20Profesional%20Supervisada/temp/TRANSCRIPCION_CONSOLIDADA_REUNION_2026-10-29.md) y [Dictamen de Auditoría Gemini Argon].
+- **Fuentes canónicas:** Informe Consolidado Reunión 29/10/2026, Transcripción Unificada (fuentes privadas fuera del repositorio; síntesis histórica archivada en el historial Git) y dictamen de revisión técnica asociado.
 - **Seguimiento operativo:** GitHub Issues #89 a #95 (Incremento I3).
 
 ## Rediseño de la bandeja (06/11/2026)
@@ -232,7 +232,7 @@ Sino:
   - Issue #94: Reportería directiva cuatrimestral agregada (C1, C2, C3) y por centro de costo sin producto cartesiano.
   - Issue #95: Verificación integral de regresión, determinismo de muestra de entrega y captura E2E consolidada.
 - **Resultado de la Suite:** **784 pruebas en verde (0 regresiones)** en 132.77s.
-- **Informe de evidencia:** [`docs/evidence/i3-95-verificacion-entrega-consolidada.md`](../evidence/i3-95-verificacion-entrega-consolidada.md).
+- **Informe de evidencia:** evidencia histórica consolidada de I3/#95 (archivada en el historial Git).
 - **Muestra sintética:** `test_muestra_entrega.py` aprobada con hashes SHA-256 inalterados.
 
 ## 10. Actualización local 04/11/2026 — registro de pago documentado

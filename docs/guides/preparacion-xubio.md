@@ -12,7 +12,7 @@ conserva gastos/pagos y revisa sus interfaces compartidas.
 
 La demo pide evitar el archivo duplicado de la factura que ya existe en Xubio,
 conservar datos para encontrarla y distinguir emisión, registro y envío. Ver la
-[síntesis de la demo](../evidence/demo-2026-10-29.md), tramos 22:25–27:09 y
+síntesis histórica de la demo del 29/10/2026 (archivada en el historial Git), tramos 22:25–27:09 y
 27:40–29:15. La mención de JSON fue una posibilidad a investigar, no una exportación
 comprobada. Las dos transcripciones locales corresponden al mismo audio.
 

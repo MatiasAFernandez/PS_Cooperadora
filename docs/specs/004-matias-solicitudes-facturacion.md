@@ -43,7 +43,7 @@ la paginación de 25 registros y los filtros para todos los perfiles.
 
 ## Validación y alcance posterior al 29/10/2026
 
-La [demo](../evidence/demo-2026-10-29.md) recorre presentación/observación/corrección y confirma poder aportar comprobante inicial cuando ya hubo pago. No valida individualmente todas las obligatoriedades ni delegaciones. #80 sigue la unificación de formularios comunidad/grupos y el recorrido compacto; [SPEC-015](015-matias-avisos-pendientes.md)/#78 especifica avisos y acceso a pendientes. Son cambios por realizar; el cierre técnico de #23 se conserva.
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) recorre presentación/observación/corrección y confirma poder aportar comprobante inicial cuando ya hubo pago. No valida individualmente todas las obligatoriedades ni delegaciones. #80 sigue la unificación de formularios comunidad/grupos y el recorrido compacto; [SPEC-015](015-matias-avisos-pendientes.md)/#78 especifica avisos y acceso a pendientes. Son cambios por realizar; el cierre técnico de #23 se conserva.
 
 ## Ajuste de demo aprobado por Matías el 26/10/2026 (PR #73)
 
@@ -70,7 +70,8 @@ en el corte histórico de abajo; no acredita validación institucional.
 El recorrido de demo se integró en #52 con revisión de Franco. La verificación
 de cierre comprueba FAC-R01–R04, incluyendo el ciclo HTTP con CSRF real, reenvíos,
 versiones incompatibles, propiedad, actores/fechas e historial común de #59.
-La [matriz de evidencia](../evidence/i2-23-cierre-solicitudes.md) relaciona cada
+La matriz histórica de evidencia de [#23](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/23)
+(archivada en el historial Git) relaciona cada
 criterio con pruebas y revisión. No fue necesario cambiar el comportamiento.
 
 El cierre técnico usa el perfil provisional de demo descrito abajo. Conforme al
@@ -92,7 +93,7 @@ ni un respaldo opcional parcial; se valida todo dato suministrado. No se confirm
 cobro. La marca de obligatoriedad de los campos restantes, incluida observaciones,
 es perfil provisional de demo pendiente de confirmación operativa.
 
-El [plan consolidado](../planning/plan-21-23-consolidado.md) fija campos,
+El plan consolidado histórico de #21/#23 (archivado en el historial Git) fija campos,
 catálogos, capacidades, conflictos, migraciones y recuperación de almacenamiento.
 La [guía](../guides/recorrido-facturacion-i2.md) permite reproducir el recorrido.
 Los pendientes históricos siguientes siguen sujetos a validación; no implican
@@ -111,7 +112,7 @@ que este corte haya agregado rechazo definitivo, cierre o revisión documental.
 
 ## Avance de #20 recibido el 15/10/2026
 
-Según el [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md),
+Según el registro histórico de decisiones de #20 (archivado en el historial Git),
 fecha, número de operación y archivo son obligatorios al declarar un pago ya
 presentado por banco o Mercado Pago; quedan opcionales si no se presentó o se
 elige cuenta corriente. Se comunicaron CUIT de 11 dígitos con verificador,
@@ -157,7 +158,7 @@ debe poder revisarla, observarla y recibir una corrección trazable.
 
 ## Reglas de negocio
 
-- El [relevamiento inicial](../planning/i2-issues/01-relevamiento-fuentes.md)
+- El relevamiento inicial histórico de #20 (archivado en el historial Git)
   identifica 13 preguntas marcadas como obligatorias en la primera página del
   formulario actual. Fecha, número de operación y archivo de la sección de
   comprobante no llevan `*` en ese relevamiento. En el sistema, los tres campos
@@ -216,7 +217,7 @@ debe poder revisarla, observarla y recibir una corrección trazable.
 - ¿Se mantienen las 13 exigencias del formulario actual y qué catálogos se usan?
 - ¿Cuántas rondas de observación/corrección se permiten y qué motivo se exige?
 - ¿Qué transiciones, motivos y plazos completan los estados base? Ver preguntas
-  [P01-P10 y P15](../planning/i2-issues/01-consulta-cooperadora.md).
+  P01-P10 y P15 de la consulta histórica a Cooperadora (archivada en el historial Git).
 
 ## Decisiones
 
