@@ -2,216 +2,151 @@
 
 **Asociación Cooperadora · UTN Facultad Regional Resistencia**
 
-Usá esta guía para evaluar solicitudes, revisar respaldos, registrar operaciones ya realizadas y
-resolver trámites. También incluye la consulta de reportes para quienes tienen un perfil de
-lectura global.
+Usá esta guía para evaluar solicitudes de gasto, revisar respaldos, registrar pagos externos con retención ATP, cerrar trámites, operar facturación y cobros, vincular o emitir comprobantes con Xubio, administrar eventos públicos y descargar paquetes documentales en ZIP.
 
-[Gastos](#gestionar-gastos) · [Revisión de documentos](#revisar-documentos) · [Facturación y cobros](#gestionar-facturación-y-cobros) · [Reportes](#consultar-reportes) · [Avisos](#personalizar-avisos)
+[Bandejas, períodos y ZIP](#bandejas-períodos-y-descargas-zip) · [Gestionar gastos](#gestionar-gastos) · [Revisar documentos](#revisar-documentos) · [Facturación y cobros](#gestionar-facturación-y-cobros) · [Eventos públicos](#eventos-públicos-sin-cuenta) · [Reportes y rendición](#consultar-reportes-y-rendición) · [Móvil y avisos](#uso-en-celular-y-avisos)
 
-Desde la portada de Cooperadora, elegí **Iniciar sesión** e ingresá con tu correo y contraseña.
-En **Inicio**, consultá **Tu situación hoy** cuando haya indicadores y usá **Accesos directos**
-para abrir los módulos habilitados. Evaluar un gasto, revisar sus documentos, registrar el pago
-y cerrar son permisos distintos. Si falta una acción que necesitás, revisá primero el estado del
-trámite y consultá a Administración por tu perfil.
+---
 
-## Personalizar avisos
+## Acceso e Inicio
 
-Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
-**Avisos → Preferencias**, elegí los eventos que querés recibir y seleccioná
-**Guardar preferencias**. La elección se aplica a los avisos futuros de la bandeja y al
-correo cuando ese canal está habilitado. [Consultar y marcar avisos](manual-solicitante.md#consultar-y-personalizar-avisos)
+Desde la portada de Cooperadora, elegí **Iniciar sesión** e ingresá con tu correo y contraseña. En **Inicio**, **Tu situación hoy** resume los trámites por decidir, listos para pagar, facturas definitivas pendientes y facturaciones por emitir, junto a los **Accesos directos** de los módulos habilitados para tu cuenta.
+
+Evaluar gastos, revisar documentos, registrar pagos, cerrar trámites, operar facturación y verificar cobros corresponden a perfiles independientes. Si no ves una acción, revisá primero el estado del trámite y consultá a Administración por tus perfiles asignados.
+
+## Bandejas, períodos y descargas ZIP
+
+Tanto **Consultar gastos** (`/gastos/`) como **Consultar facturación** (`/facturacion/`) comparten la misma lógica de trabajo:
+
+- **Pestañas rápidas:** **Todas** y **Requieren atención** (con contador en vivo de pendientes según tus permisos).
+- **Búsqueda y filtros avanzados:** buscá por número, concepto, solicitante, receptor, proveedor o CUIT (con o sin guiones), y combiná filtros de estado, pendiente y fecha.
+- **Períodos unificados:** en el selector de fecha podés filtrar por **Todas las fechas**, **Día exacto**, **Mes**, **Trimestre**, **Cuatrimestre**, **Semestre**, **Año** o **Rango de fechas**. En **Filtros avanzados** de Gastos también podés elegir si filtrar por fecha de presentación o fecha de pago.
+- **Paquetes ZIP desde bandeja:** con consulta global y permiso de descarga documental, podés tildar solicitudes concretas (**Seleccionar página** o casillas por fila) y pulsar **Descargar ZIP seleccionadas**, o descargar todas las que coinciden con los filtros activos con **Descargar ZIP filtradas** (tope operativo: 250 solicitudes, 1.000 archivos y 100 MiB por paquete, con una carpeta por trámite y un `indice.csv`).
+
+![Bandeja de Gastos del operario mostrando pestañas, filtros de período y barra de descarga ZIP documental.](manuales-img/operario.png)
+
+*Ejemplo con datos sintéticos. El botón **Rendición contable (ZIP)** abre el paquete contable completo por período.*
 
 ## Gestionar gastos
 
-### Encontrar y evaluar una solicitud
+### Evaluar una solicitud y controlar la mora documental
 
-1. Abrí **Consultar gastos**. Usá **Requieren atención** para ver los pendientes o **Todas**
-   para consultar el listado completo. Buscá por concepto, número, nombre o correo del
-   solicitante según tu acceso; si contás con permiso de registro de pagos (o sobre tus propios
-   trámites), también podés buscar por nombre o CUIT del proveedor (con o sin guiones). Podés
-   combinar los filtros de estado, pendiente y fecha.
-2. Abrí el detalle y revisá el importe, la modalidad y el respaldo disponible. En **Presentada**
-   podés **Aceptar**, **Observar**, **Postergar** o **Rechazar**. En **Postergada** podés
-   **Aceptar**, **Observar**, **Postergar de nuevo** o **Rechazar**.
-3. Indicá el motivo al observar, postergar o rechazar. Si observás, explicá qué debe corregir el
-   solicitante. Al reenviar, la solicitud vuelve a **Presentada** con el historial anterior.
-   Si postergás de nuevo, la solicitud sigue en **Postergada** y el historial conserva
-   los motivos de ambas decisiones.
+1. Abrí **Consultar gastos** y entrá en el detalle del trámite. Verificá concepto, modalidad (**Compra directa** o **Reintegro**), centro de costo, importe estimado y respaldo comercial.
+2. En **Presentada** podés **Aceptar**, **Observar**, **Postergar** o **Rechazar**. En **Postergada** podés **Aceptar**, **Observar**, **Postergar de nuevo** o **Rechazar**.
+3. Ingresá un motivo claro al observar, postergar o rechazar. Si observás, detallá qué debe corregir el titular (al reenviar, la solicitud vuelve a **Presentada** conservando el historial).
+4. **Advertencia de mora documental en solicitudes activas:** si el solicitante registra compras directas anteriores con factura definitiva vencida, el detalle muestra el banner **Advertencia: mora documental del solicitante** con el botón **Consultar rendiciones vencidas**. Para **Aceptar** (o luego **Registrar pago externo**) a pesar de esa mora, debés marcar obligatoriamente la casilla de confirmación explícita **Confirmo aceptar esta solicitud aun con N rendición/es vencida/s del solicitante**.
 
-Para devolver a evaluación una solicitud **Aceptada**, **Rechazada**, **Observada** o
-**Postergada**, usá **Revertir decisión** e ingresá el motivo. La acción está disponible
-si todavía no existe un pago ni un cierre. El trámite vuelve a **Presentada** y conserva
-la decisión original en el historial.
+### Enviar un recordatorio manual al solicitante
 
-![Detalle de gasto presentado con acciones de evaluación, importe y estado.](manuales-img/operario.png)
+Cuando una solicitud abierta tiene al menos un pendiente real del titular (**solicitud observada**, **datos de transferencia faltantes**, **factura definitiva pendiente** o **documentación observada/rechazada**), el panel lateral del detalle muestra el desplegable **Recordar pendiente al solicitante**:
 
-*Ejemplo con datos ficticios. Las acciones dependen del estado y los permisos de quien
-consulta.*
+1. Seleccioná el pendiente a recordar (si hay más de uno vigente) y agregá de forma opcional una nota breve de hasta 300 caracteres.
+2. Pulsá **Enviar recordatorio al solicitante**. El sistema genera un aviso interno para el titular y, si el correo de avisos está habilitado, envía un correo electrónico.
+3. Para evitar envíos repetidos, rige un período de espera configurable por entorno (24 horas por defecto) entre recordatorios sobre la misma solicitud; durante ese plazo el bloque informa desde qué fecha y hora volverá a habilitarse.
 
-### Registrar un pago externo
+### Registrar un pago externo y retención ATP
 
-Hacé el pago por el canal habitual de Cooperadora. El sistema guarda el registro y su respaldo.
+El pago se realiza por el canal bancario habitual de Cooperadora y luego se registra en la plataforma:
 
-1. Abrí un gasto **Aceptado** y elegí **Registrar pago externo**. En una **Compra directa**, el
-   respaldo comercial habilitado puede ser factura, presupuesto o proforma. En un **Reintegro**,
-   se requiere un comprobante fiscal habilitado.
-2. Seleccioná el respaldo comercial. Cargá la fecha, el importe bruto, la retención ATP si
-   corresponde y el comprobante bancario en PDF. Completá la referencia bancaria si la tenés. El
-   neto se calcula como **bruto menos retención**.
-3. Si hubo retención, adjuntá la constancia ATP en el mismo acto o usá **Incorporar constancia
-   ATP** después. Si necesitás corregir importes, fecha o respaldo antes del cierre, elegí
-   **Rectificar pago** e indicá el motivo.
-4. De forma optativa, en el bloque **Envío de comprobantes al proveedor** del detalle (si contás
-   con permiso de registro de pagos y descarga documental), podés remitir por correo el
-   comprobante bancario y/o la constancia ATP con trazabilidad de envíos. Esta acción no
-   condiciona ni bloquea el cierre administrativo.
+1. Abrí un gasto **Aceptado** y elegí **Registrar pago externo**. En **Compra directa** se admite presupuesto, proforma o factura vigente; en **Reintegro** se exige factura fiscal y datos de transferencia completos. Si el solicitante tiene mora documental vencida, el formulario también muestra la advertencia y exige marcar la casilla de confirmación.
+2. Ingresá **Fecha del hecho**, **Monto bruto** (en formato argentino `es-AR`) y **Retención ATP Chaco** si corresponde. El **Neto transferido** se calcula automáticamente como `bruto - retención`. Si el monto bruto alcanza la base configurada, aparece un recordatorio preventivo (no aplica una alícuota automática); podés usar el desplegable **Calcular un importe a partir de un porcentaje** como referencia orientativa.
+3. Adjuntá el **Comprobante bancario** (PDF, JPG o PNG) y seleccioná el **Respaldo comercial** asociado.
+4. **Flujo ATP simplificado:** la tarjeta **Constancia de retención ATP** aparece únicamente cuando informás una retención mayor a `$ 0,00`. Podés adjuntar el PDF de la constancia y su referencia en el mismo acto, o dejarla pendiente e incorporarla más adelante con **Incorporar constancia ATP** desde el detalle.
+5. Antes del cierre podés corregir fecha, importes o respaldos mediante **Rectificar pago** indicando el motivo. De manera optativa, desde **Envío de comprobantes al proveedor** (con permiso de pagos y descarga documental) podés enviar por correo el comprobante bancario y/o la constancia ATP con trazabilidad; este envío no bloquea el cierre.
 
-El recordatorio preventivo de ATP usa la base imponible cargada por Cooperadora; no se aplica una
-alícuota automática. Registrá siempre el importe efectivamente retenido.
+### Revertir una decisión
+
+Si necesitás devolver a **Presentada** una solicitud **Aceptada**, **Observada**, **Postergada** o **Rechazada**, abrí el desplegable **Revertir decisión** al pie del detalle, ingresá el motivo y confirmá con **Confirmar reversión**. La acción está disponible mientras no exista pago externo ni cierre administrativo y conserva la decisión previa en el historial. Las revisiones de datos de transferencia en el historial mantienen un registro neutro sin exponer CBU/alias a perfiles sin permiso de pagos.
 
 ### Controlar la rendición y cerrar un gasto
 
-- Abrí **Reportes → Gastos → Ejecución del ejercicio**. En **Pendientes hoy**, elegí **Ver por
-  titular** para ver las compras directas pagadas que todavía requieren una factura definitiva.
-  Cada trámite indica el vencimiento y si falta un archivo o requiere corrección. La factura
-  vigente en revisión o aceptada resuelve ese pendiente. Revisá por separado los requisitos
-  del cierre.
-- Quien tenga consulta global de gastos y el perfil de **Excepciones por urgencia de gastos**
-  puede registrar una excepción temporal desde la ficha del titular, con motivo y vencimiento.
-  También puede revocarla con motivo. La excepción suspende temporalmente el impedimento por
-  mora y conserva la rendición pendiente. El bloqueo administrativo se gestiona por separado.
-  El entorno también admite recordatorios parametrizables de rendición mediante
-  `manage.py enviar_recordatorios_deuda`.
-- En el detalle, consultá **Cierre administrativo**. Para cerrar se requiere que el gasto esté
-  aceptado y pagado, y que estén **Aceptados** los respaldos vigentes de factura definitiva,
-  comprobante bancario y constancia ATP cuando hubo retención. Con permiso de cierre, elegí
-  **Cerrar trámite**, revisá el resumen y confirmá. La observación del cierre es opcional.
+- En **Reportes → Gastos → Ejecución del ejercicio**, usá **Pendientes hoy → Ver por titular** para seguir las compras directas pagadas sin factura definitiva y sus vencimientos.
+- Quien tenga consulta global y el perfil **Excepciones por urgencia de gastos** puede otorgar o revocar una excepción temporal con motivo y vencimiento desde la ficha del titular (suspende temporalmente el bloqueo por mora sin cancelar la rendición pendiente).
+- En el detalle, el bloque **Cierre administrativo** lista los requisitos faltantes. Cuando el gasto está aceptado y pagado y todos los respaldos obligatorios vigentes (factura definitiva, comprobante bancario y constancia ATP si hubo retención) figuran **Aceptados**, elegí **Cerrar trámite** y confirmá. El cierre es definitivo y habilita la consulta histórica y descarga.
 
-El cierre deja la solicitud en consulta y conserva su historial. Antes de confirmar, resolvé
-cualquier corrección de pago o de documentos.
+![Detalle de gasto en vista del operario con advertencia de mora documental, cierre administrativo, descarga ZIP y pago externo con retención ATP.](manuales-img/operario-gasto-detalle.png)
+
+*Ejemplo con datos sintéticos. El botón **Descargar documentos (ZIP)** en Respaldo comercial descarga todos los archivos vigentes del trámite.*
 
 ## Revisar documentos
 
-Para revisar respaldos comerciales de Gastos, entrá desde **Gastos con respaldos por
-revisar** o **Revisar respaldos** en **Inicio**. También podés abrir **Requieren atención**
-en Gastos y elegir **Revisión documental pendiente**. El conteo indica cuántos gastos
-tienen al menos un respaldo vigente sin revisar, incluidos los ya pagados que siguen
-abiertos. Elegí **Revisar respaldos** para ir directo a **Respaldo comercial**. Al volver
-a la bandeja, se recuperan los filtros que usaste.
+Ingresá desde **Inicio → Revisar respaldos** (o **Gastos → Requieren atención → Revisión documental pendiente**). El indicador cuenta los gastos abiertos con al menos un respaldo vigente sin revisar, incluidos los ya pagados.
 
-1. Abrí **Revisar** desde el respaldo del trámite. Usá **Ver archivo** o la descarga si tu
-   perfil la permite. Cotejá el archivo con la solicitud o el movimiento asociado.
-2. Registrá **Aceptado**, **Observado** o **Rechazado**. Para observar o rechazar, explicá qué
-   falta o qué debe cambiar. Una versión reemplazada conserva su historial y la nueva requiere
-   su propia revisión. Si era el último respaldo sin revisar, el gasto sale del filtro
-   documental hasta que se incorpore otro respaldo sin revisar.
-3. Si aparece **Archivo idéntico en otro gasto**, revisá la coincidencia antes de decidir. Abrí
-   el otro trámite desde el aviso si tu perfil lo permite. La coincidencia identifica archivos
-   iguales y requiere evaluación del caso.
+1. Elegí **Revisar** junto al documento. Usá **Ver archivo** (visor integrado) o **Descargar** según tus permisos y cotejá el comprobante con la solicitud.
+2. Registrá **Aceptado**, **Observado** o **Rechazado**. Para observar o rechazar explicá claramente qué falta o debe corregirse. Cada nueva versión subida por el solicitante requiere su propia revisión.
+3. Si aparece la alerta **Archivo idéntico en otro gasto**, verificá el trámite coincidente antes de aprobar.
 
-La aceptación de un archivo registra conformidad documental. La verificación de que se recibió
-dinero se hace en el cobro correspondiente.
+Aceptar un respaldo otorga conformidad documental; en Facturación, confirmar que el dinero ingresó se realiza por separado en **Verificar ingreso**.
 
 ## Gestionar facturación y cobros
 
-### Revisar el pedido y registrar el comprobante externo
+### Bandeja, filtros, importación masiva y ZIP documental
 
-1. Abrí **Consultar facturación** o **Solicitud de facturación**, según tu perfil. Usá
-   **Requieren atención**, la búsqueda por número, solicitante, receptor o CUIT y los filtros
-   disponibles.
-2. En el detalle, verificá los datos del receptor, el concepto, los importes y el respaldo de
-   pago declarado, si existe. Si hace falta corregir el pedido, usá **Observar solicitud** e
-   indicá el motivo. El solicitante puede corregir y reenviar desde su detalle.
-3. Una vez emitida la factura por el canal habitual, usá **Registrar factura o nota externa**.
-   Cargá la identificación, la fecha y el importe tal como figuran en el comprobante. El PDF es
-   opcional para **Xubio** y obligatorio para **Otro origen**.
-4. Para corregir datos de un comprobante vigente o agregarle su PDF, usá **Modificar
-   comprobante** e indicá el motivo. Las notas de crédito o débito nuevas se registran desde
-   **Registrar factura o nota externa**.
+Desde **Consultar facturación** (`/facturacion/`) disponés de:
 
-Si ya enviaste el comprobante por correo, podés declararlo al cargarlo o elegir **Informar envío
-por correo** en el detalle. La acción deja registro del envío realizado por fuera de la
-plataforma. La confirmación de recepción por parte del titular es voluntaria.
+- **Filtros por estado, período, origen y evento:** filtrá solicitudes internas o provenientes de **Eventos públicos**, por evento específico y por período unificado (`Día exacto`, `Mes`, `Trimestre`, `Cuatrimestre`, `Semestre`, `Año` o `Rango de fechas`).
+- **Accesos superiores:** **Eventos** (ABM de eventos públicos), **Xubio y lotes** (exportación Excel/CSV, conciliación y emisión asistida) e **Importar planilla** (si contás con permiso de presentación).
+- **Importación masiva Excel / CSV:** desde **Importar planilla** (`/facturacion/importar/`) podés descargar la plantilla oficial `.xlsx` o `.csv`, subir hasta **200 filas y 2 MiB**, revisar la vista previa semáforo (con detección de duplicados y errores) y confirmar la carga masiva fila por fila.
+- **Descarga documental en ZIP desde la bandeja:** desplegá **Descargar documentación (ZIP)**, elegí las categorías a incluir (**Facturas emitidas**, **Notas de crédito y débito**, **Comprobantes de pago** y/o **PDF resumen de cada solicitud**) y pulsá **Descargar ZIP seleccionadas** (con las casillas marcadas en la tabla) o **Descargar ZIP filtradas** (tope: 250 solicitudes, 1.000 archivos y 100 MiB, con carpetas por solicitud e `indice.csv`).
 
-### Informar y verificar ingresos
+![Bandeja de Facturación del operario con filtros de origen y evento y panel desplegable de descarga ZIP por categorías.](manuales-img/operario-facturacion-bandeja.png)
 
-1. Si necesitás informar un cobro o un anticipo, completá medio, número de operación, fecha,
-   importe en pesos y respaldo. Registrá cada ingreso parcial por separado. Si el solicitante
-   declaró una operación en el pedido inicial, registrala como cobro cuando corresponda y
-   reutilizá su respaldo sólo si es el archivo de esa misma operación. Si retiró el comprobante
-   inicial durante una corrección y ese archivo no respalda ningún cobro vigente, queda
-   conservado en el historial para consulta autorizada pero ya no aparece como pendiente de
-   revisión ni puede reutilizarse en cobros.
-2. Aceptá el respaldo vigente mediante revisión documental. Luego abrí **Verificar ingreso**,
-   cotejá el ingreso real y elegí el resultado. Si lo rechazás, registrá el motivo.
-3. Si confirmaste un ingreso por error, elegí **Rectificar ingreso** mientras el trámite esté
-   abierto e indicá el motivo. El cobro rectificado sale del total confirmado y el historial
-   conserva lo ocurrido.
+*Ejemplo con datos sintéticos. El resumen lateral rápido se abre haciendo clic sobre el título de cada fila.*
 
-Si la pantalla ofrece **Cotejé el ingreso externo y doy conformidad al documento de respaldo**,
-usá esa opción sólo después de hacer ambas comprobaciones. Sin esa confirmación conjunta, el
-cobro informado queda pendiente de verificación.
+### Evaluar el pedido, emitir o vincular comprobantes y enviar por correo
 
-### Cerrar o anular
+1. Abrí el detalle de la solicitud. En la cabecera podés descargar la ficha completa en PDF mediante **Exportar PDF**.
+2. Si faltan datos o hay errores, usá **Devolver con observación → Observar solicitud** en la columna lateral e indicá el motivo.
+3. En **Comprobantes externos**, según los carriles activos en tu entorno, podés:
+   - **Emitir factura en Xubio** (o **Reintentar emisión en Xubio** ante un error de emisión sin duplicar comprobantes) desde el detalle o en tanda desde **Xubio y lotes** (nunca invoca `/solicitarCAE`; la autorización ARCA se gestiona según la guía técnica).
+   - **Vincular desde Xubio** (búsqueda individual o conciliación masiva API/CSV con descarga automática del PDF privado).
+   - **Registrar manualmente** una factura, nota de crédito o nota de débito externa (PDF opcional para Xubio y obligatorio para otro origen).
+   - Para el procedimiento completo de lotes Excel/CSV, API sólo lectura, emisión asistida y CAE/ARCA, consultá la [guía técnica y operativa de integración con Xubio](integracion-xubio-sistemas.md).
+4. **Bloque unificado de envío del comprobante:** dentro de cada comprobante, abrí **Enviar o informar envío del comprobante**:
+   - **Enviar comprobante por correo (con PDF adjunto):** envía el PDF vinculado directamente desde la plataforma al destinatario (editable sólo para ese envío) con nota adicional opcional de hasta 500 caracteres. Tiene un cooldown anti-duplicado de 60 segundos; si falla el correo, la factura y el PDF se conservan intactos y podés reintentar el envío sin reemitir.
+   - **Informar envío realizado fuera del sistema:** deja trazabilidad de un correo enviado por fuera de la plataforma. En ambos casos, el titular recibe el aviso interno y puede registrar su acuse voluntario.
+5. Para ajustar datos de un comprobante o incorporarle su PDF luego, usá **Modificar comprobante** con motivo.
 
-En el detalle, revisá **Pendientes y resolución**. La pantalla indica qué resolver y enlaza al
-registro correspondiente.
+![Detalle de solicitud de facturación con Exportar PDF, Estado de cobro, Comprobantes externos, bloque unificado de envío y Devolver con observación.](manuales-img/operario-facturacion-detalle.png)
 
-- Para **Cerrar trámite**, verificá que exista una factura, que el neto sea positivo y que los
-  cobros confirmados lo cubran. Resolvé las observaciones, los ingresos pendientes y las
-  revisiones de los respaldos que marque el detalle. Si el trámite queda **Cobrada en
-  revisión**, todavía resta completar el cierre.
-- Para **Anular trámite**, completá el motivo y resolvé los pendientes que exige la pantalla,
-  incluidos los ingresos por verificar. La acción conserva los ingresos registrados y la
-  anulación fiscal se realiza por el canal externo, cuando corresponda.
+*Ejemplo con datos sintéticos. El estado de cobro resume neto facturado, cobrado confirmado y restante por cobrar.*
 
-Si la pantalla te pide recargar, volvé al detalle y revisá los datos y pendientes actuales antes
-de confirmar.
+### Verificar ingresos, cerrar con saldo pendiente y anular
 
-## Consultar reportes
+- **Cobro pendiente automático:** si el solicitante informó un comprobante al presentar la solicitud, el sistema ya lo muestra como **Cobro #1 (Pendiente)** en **Cobros externos (ARS)**.
+- **Verificación y rectificación:** revisá y aceptá el respaldo documental y luego abrí **Verificar ingreso** para confirmar o rechazar el cobro real (si la pantalla ofrece la confirmación conjunta de respaldo e ingreso, usala sólo tras verificar ambos). Si confirmaste un ingreso por error, usá **Rectificar ingreso** con motivo; para ajustes de datos o respaldo usá **Modificar cobro**.
+- **Cerrar trámite (incluido cierre con saldo pendiente):** revisá **Pendientes y resolución**. El cierre exige factura vigente, neto positivo y cero observaciones o ingresos pendientes de verificación. Si existe **saldo pendiente de cobro**, el sistema muestra una advertencia y permite confirmar igualmente el cierre: los **cobros posteriores al cierre** pueden registrarse y verificarse desde el detalle **sin reabrir el trámite**.
+- **Anular trámite:** requiere resolver ingresos pendientes de verificación e ingresar el motivo de anulación. Conserva el historial y los cobros registrados; la anulación fiscal se realiza en el sistema de facturación externo.
 
-Con consulta global, abrí **Reportes** y elegí **Gastos** o **Facturación** según tus permisos.
-En Gastos, elegí **Ejecución del ejercicio** o **Histórico y evolución**. Revisá el período y
-los filtros antes de comparar cifras.
+## Eventos públicos sin cuenta
 
-| Reporte | Qué mirar |
-| --- | --- |
-| **Gastos → Ejecución del ejercicio** | Gastos pagados, compromisos, retenciones y rendiciones pendientes. Usá **Pendientes hoy** para el seguimiento y **Rendición mensual (ZIP)** para armar el paquete documental. |
-| **Gastos → Histórico y evolución** | Evolución por año o mes. En **Más filtros** podés ver el histórico importado, las solicitudes del sistema o la serie combinada. Con cobertura de IPC, podés comparar en pesos constantes y consultar referencias orientativas a 3, 6 y 12 meses a precios de hoy. |
-| **Facturación** | Cantidad de solicitudes, monto solicitado, facturado neto, cobrado confirmado y pendientes. Elegí año, cuatrimestre o trimestre según la fecha de presentación. Usá **Ver cifras por período** y los rankings por centro de costo o correo. |
+Desde **Facturación → Eventos** (`/facturacion/eventos-gestion/`) administrás los eventos y congresos que reciben pedidos de facturación sin requerir cuenta local:
 
-En Facturación, las solicitudes de los lotes históricos activos se suman al conteo y a los
-importes solicitados del período. El facturado neto, el cobrado confirmado y los pendientes
-se calculan con los comprobantes y los trámites registrados en el sistema.
+1. Elegí **+ Nuevo evento** (o **Editar** en uno existente) y definí nombre, identificador público (`slug`), fechas de vigencia, **Estado** (**Borrador**, **Activo** o **Cerrado**), centro de costo y producto/servicio por defecto, prefijo de detalle, código de acceso opcional, exigencia de comprobante de pago y **Modo de importe** (**Libre**, **Importe fijo** o **Categorías predefinidas** con sus montos).
+2. Activá el evento cuando esté listo y usá **Copiar** sobre la URL pública para compartirla con los participantes.
+3. Usá **Ver solicitudes** para abrir la bandeja filtrada por ese evento y **Emitir lote** para enviarlo directamente al Centro de Lotes Xubio.
+4. **Seguimiento privado por token:** cada solicitud presentada sin cuenta genera un enlace privado temporal para el participante. Desde la tarjeta **Seguimiento privado del participante** en el detalle de la solicitud podés consultar su estado y reenviar o renovar el enlace por correo (con cooldown de 60 segundos) para que la persona corrija observaciones, cargue cobros o descargue su factura.
 
-### Descargar documentación de Facturación en ZIP
+![Pantalla de administración de Eventos y congresos con estados, vigencia, modos de importe y acciones rápidas.](manuales-img/operario-eventos.png)
 
-En **Reportes → Facturación**, aplicá un período y elegí **Documentación (ZIP)**.
-La pantalla toma las fechas del reporte. Podés ajustarlas antes de pulsar
-**Descargar ZIP**. El filtro usa la fecha de presentación de cada solicitud.
+*Ejemplo con datos sintéticos. Los enlaces públicos sólo aceptan envíos cuando el evento está **Activo** y dentro de su vigencia.*
 
-El ZIP agrupa los respaldos vigentes por solicitud e incluye un `indice.csv`
-para ubicar cada archivo. La descarga requiere consulta global de Facturación y
-permiso de descarga documental. Si el paquete supera los 1.000 archivos o los
-100 MiB, elegí un período más corto.
+## Consultar reportes y rendición
 
-### Descargar la rendición mensual en ZIP
+Con consulta global, abrí **Reportes** para acceder a **Gastos → Ejecución del ejercicio**, **Gastos → Histórico y evolución** y **Facturación**. Todos los reportes ofrecen períodos unificados e **Imprimir A4**. Para el detalle completo de indicadores, comparativa por modalidad, ajuste por IPC y rankings por correo, consultá el [Manual de contabilidad](manual-contabilidad.md).
 
-En **Reportes → Gastos → Ejecución del ejercicio**, elegí **Rendición mensual (ZIP)**. Con
-permiso de consulta global de Gastos y descarga documental, podés generar el paquete del
-mes según la fecha de pago de cada gasto.
+### Descargar la rendición contable de Gastos en ZIP
 
-1. Elegí **Año** y **Mes**. En **Alcance**, podés incluir **Todos los pagados del
-   mes** o elegir **Solo trámites cerrados** para quedarte con los pagados de ese
-   mes que ya tengan cierre.
-2. En **Opciones del paquete (organización y documentos)**, elegí **Por fecha de
-   pago** (predeterminado), **Por centro de costo**, **Por solicitante** o **Por
-   tipo de documento** para organizar las carpetas. En **Documentos a incluir**,
-   marcá una o más opciones entre **Comprobantes bancarios**, **Constancias ATP**
-   y **Facturas y respaldos comerciales**.
-3. Elegí **Consultar mes** y revisá la vista previa. Luego elegí **Descargar paquete ZIP**.
-   El ZIP incluye los documentos seleccionados que estén disponibles y un `indice.csv`
-   con el detalle de los gastos del período y alcance elegidos.
+Abrí **Rendición contable (ZIP)** desde la bandeja de Gastos o **Rendición mensual (ZIP)** desde **Reportes → Gastos → Ejecución del ejercicio**:
 
-En un perfil de lectura, consultá el detalle y los respaldos disponibles con tus permisos. Los
-datos bancarios se muestran sólo a los perfiles habilitados para verlos en ese trámite.
+1. Elegí el período por **Mes** o **Rango de fechas** y el **Alcance** (**Todos los pagados** o **Solo trámites cerrados**).
+2. Desplegá **Filtros contables y opciones del paquete** para filtrar por **Centro de costo**, **Solicitante**, **Proveedor**, **Modalidad** (Compra directa o Reintegro), **Estado documental** (completos o con faltantes), marcar **Solo pagos con retención ATP**, elegir la organización de carpetas (**Por fecha de pago**, **Por centro de costo**, **Por solicitante** o **Por tipo de documento**) y marcar los documentos a incluir (**Comprobantes bancarios**, **Constancias ATP**, **Facturas y respaldos comerciales**).
+3. Pulsá **Consultar período** para revisar el semáforo documental y los totales, y luego **Descargar paquete ZIP**. El archivo incluye los respaldos seleccionados, `indice.csv` y `resumen_rendicion.xlsx` (omitiendo CBU, alias y correos bancarios; tope: 500 pagos y 100 MiB).
+
+## Uso en celular y avisos
+
+Las bandejas y detalles se adaptan automáticamente a pantallas móviles con tarjetas legibles, controles táctiles de 44 px y cero desplazamiento horizontal. En escritorio o celular, el acceso **Avisos** abre el panel emergente de novedades recientes; desde **Avisos → Preferencias** podés elegir qué eventos recibir. [Consultar y personalizar avisos](manual-solicitante.md#avisos-emergentes-y-preferencias).
+
+![Bandeja móvil de Gastos del operario en 390 px con filtros, pestañas de atención y descarga ZIP.](manuales-img/operario-movil.png)
+
+*Vista móvil sintética (390 × 844 px) en tema claro.*
