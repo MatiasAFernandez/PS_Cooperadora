@@ -60,7 +60,7 @@ Plantilla y cobertura reales; carga parcial o rechazo de lote; clave de duplicad
 
 | Fecha | Fuente | Decisión | Consecuencia |
 |---|---|---|---|
-| 2026-10-29 | Demo; síntesis en [acta](../evidence/demo-2026-10-29.md) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
+| 2026-10-29 | Demo; síntesis en acta histórica (archivada en el historial Git) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
 
 ## Alcance técnico de Ola 3 en Gastos
 
@@ -110,7 +110,7 @@ Plantilla y cobertura reales; carga parcial o rechazo de lote; clave de duplicad
   Cada circuito administra sus propios lotes y puede anular o reactivar su efecto en el reporte.
 - Se acepta XLSX o CSV (UTF-8 con o sin BOM o Latin-1, delimitado por coma o punto y coma), hasta
   5 MiB y 20.000 filas con datos. Cada hoja con datos lleva la marca temporal y los 16 encabezados
-  de la [Solicitud de Factura relevada](../planning/i2-issues/01-relevamiento-fuentes.md#datos-visibles-en-los-formularios),
+  de la Solicitud de Factura relevada (relevamiento histórico de #20 archivado en el historial Git),
   en el orden que muestra **Formato de la planilla de facturación**. La marca temporal identifica
   el momento de presentación (DD/MM/AAAA o AAAA-MM-DD, con hora opcional, años 2000–2100).
   El importe solicitado debe ser positivo en ARS y tener hasta dos decimales.

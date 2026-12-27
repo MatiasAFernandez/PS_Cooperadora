@@ -81,7 +81,7 @@ la interfaz institucional. Pruebas técnicas y devolución funcional son evidenc
 | [034](034-franco-reversion-decision-gasto.md) | Reversión de decisiones de Gastos con motivo e historial | I1-R03 a I1-R06, SPEC-030, SPEC-033 |
 | [035](035-franco-aviso-factura-observada.md) | Aviso al titular por factura definitiva observada | SPEC-031, SPEC-033, #128 |
 
-La [demo del 29/10/2026](../evidence/demo-2026-10-29.md) aporta necesidades,
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) aporta necesidades,
 confirmaciones parciales y preguntas abiertas. SPEC-014–018 son cambios
 solicitados/propuestos, no implementación ni ampliación académica con horas o
 prioridad comprometidas. #80/#81/#84 usan specs existentes. Los estados operativos
@@ -89,7 +89,7 @@ se mantienen en GitHub Issues.
 
 ## De las specs a las tareas
 
-El [paquete de tareas I2](../planning/i2-tareas.md) descompone SPEC-011 en tramos,
+El paquete histórico de tareas I2 (archivado en el historial Git) descompone SPEC-011 en tramos,
 con dependencias y evidencia, preservando las consultas S0 y los pendientes T06/T07 de I1.
 Es un plan compartido para revisión; no declara I2 completo ni contratos acordados.
 
@@ -109,13 +109,13 @@ Un cambio de contrato entre módulos requiere una tarea de integración y revisi
 cruzada explícita. Las tareas académicas de relevamiento, manuales, pruebas y
 entrega se trazan al plan, aunque no todas necesitan una spec funcional propia.
 
-El [paquete inicial de I1](../planning/i1-tareas.md) definió siete tareas locales
+El paquete inicial histórico de I1 (archivado en el historial Git) definió siete tareas locales
 para revisión, implementación, demostración y devolución operativa; sus Issues
 se publicaron después. El [contrato v1](../contracts/identidad-demo-i1.md) evita
 duplicar la interfaz en cada spec. Escribir o integrar documentación no inicia por
 sí mismo la implementación de todo el backlog.
 
-El [paquete de I2 de Matías](../planning/i2-issues/README.md) valida sus specs
+El paquete histórico de I2 de Matías (archivado en el historial Git) valida sus specs
 contra el Plan de Trabajo y registra las Issues #20–#30 con orden y dependencias.
 La identidad sintética de T02 ya está en el repositorio; I2 amplía su uso a
 facturación y a las pruebas cruzadas.

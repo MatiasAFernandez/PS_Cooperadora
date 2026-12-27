@@ -355,7 +355,8 @@ Las pruebas usan PostgreSQL real, storage temporal y cuentas sintéticas. Cubren
 HTTP/CSRF, D01, objetos ajenos, revocación, snapshots, conexiones concurrentes,
 rollback y commit incierto. La prueba de aceptación de #23 completa el ciclo HTTP
 con CSRF válido, consulta autorizada e intentos repetidos o incompatibles sin
-efectos. La [evidencia de cierre de #23](../evidence/i2-23-cierre-solicitudes.md)
+efectos. La evidencia histórica de cierre de [#23](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/23)
+(archivada en el historial Git)
 registra la revisión de Franco en #52 y las verificaciones de la versión actual.
 La devolución de Cooperadora se recoge en #29; las pruebas no acreditan SSO ni
 aceptación institucional.

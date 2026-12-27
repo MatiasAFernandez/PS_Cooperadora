@@ -8,7 +8,7 @@ modifican ingresos confirmados ni se ejecutan cobros externos.
 
 ## Validación y alcance posterior al 29/10/2026
 
-La [demo](../evidence/demo-2026-10-29.md) confirma ARS, cobro inicial posible antes de factura y cobro único como caso habitual, sin eliminar parciales. La acción conjunta explícita del 25/10 ya formaba parte del código presentado: exponer pasos separados no acredita ausencia de esa capacidad. #80 revisa descubribilidad/recorrido; #76 simplifica comprobantes externos. No quedan validadas todas las diferencias, retenciones/comisiones, imputaciones o anulaciones. La mera carga no acredita ingreso.
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) confirma ARS, cobro inicial posible antes de factura y cobro único como caso habitual, sin eliminar parciales. La acción conjunta explícita del 25/10 ya formaba parte del código presentado: exponer pasos separados no acredita ausencia de esa capacidad. #80 revisa descubribilidad/recorrido; #76 simplifica comprobantes externos. No quedan validadas todas las diferencias, retenciones/comisiones, imputaciones o anulaciones. La mera carga no acredita ingreso.
 
 - Estado: perfil provisional de demo precisado el 22/10/2026; validación
   institucional pendiente y separada del cierre técnico.
@@ -20,7 +20,7 @@ La [demo](../evidence/demo-2026-10-29.md) confirma ARS, cobro inicial posible an
 
 ## Avance de #20 recibido el 15/10/2026
 
-El [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md)
+El registro histórico de decisiones de #20 (archivado en el historial Git)
 comunica fecha, medio, número de operación, importe decimal, descuentos y
 comprobante protegido. Se admiten varios cobros parciales de una solicitud y se
 excluye imputar uno a varias solicitudes en I2. Un cobro aportado por el

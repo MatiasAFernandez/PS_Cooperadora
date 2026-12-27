@@ -166,7 +166,7 @@ cargos administrativos.
 
 | Fecha | Fuente | Decisión | Consecuencia |
 |---|---|---|---|
-| 2026-10-29 | Demo; síntesis en [acta](../evidence/demo-2026-10-29.md) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
+| 2026-10-29 | Demo; síntesis en acta histórica (archivada en el historial Git) | Necesidad y límites descritos arriba. Los detalles abiertos no se consideran acordados. | Seguimiento propio, sin reabrir entregas técnicas históricas por ampliación. |
 | 2026-11-29 | Pedido de implementación de #85 | El administrador decide qué circuitos bloquear por cuenta y puede retirar los bloqueos. | Se aplica a las nuevas solicitudes de Gastos y Facturación. |
 
 Fuente: demo de Cooperadora del 29/10/2026, audio y dos transcripciones locales en `docs/fuentes/Demo/`. Matías identificó el 31/10/2026 la versión demostrada: `09095a6d472bfcceeab21a4b371c7880f35e98c4`. Las transcripciones corresponden al mismo audio. No se publica el audio ni su contenido incidental. Registro operativo y síntesis de evidencia: #29.

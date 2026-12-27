@@ -49,7 +49,7 @@ de persistencia del pago externo y el consumidor web parcial en el módulo de ga
   - Esta interfaz no reemplaza las integraciones documental ni de identidad: sin proveedor o
     permisos, la acción queda deshabilitada o devuelve un error explícito.
 
-- **Gestión Documental ([Issue #19](../planning/i2-issues/05-documentos.md) - proveedor real integrado en [PR #51](https://github.com/MatiasAFernandez/PS_Cooperadora/pull/51))**:
+- **Gestión Documental ([Issue #19](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/19) - proveedor real integrado en [PR #51](https://github.com/MatiasAFernandez/PS_Cooperadora/pull/51))**:
   - La aplicación documental y `documentos.c01.ProveedorDocumentalGastos` forman parte
     de la base integrada. C04 consume ese proveedor; este corte no implementa ni modifica
     el componente documental.
@@ -70,7 +70,7 @@ de persistencia del pago externo y el consumidor web parcial en el módulo de ga
     lectura del archivo. Gastos conserva las FKs al documento y la representación
     original de sus hashes. [Permisos de lectura](revision-documental-i2.md#lectura-de-adjuntos-de-gastos)
 
-- **Identidad y Permisos ([Issue #21](../planning/i2-issues/02-identidad-facturacion.md) / [#28](../planning/i2-issues/09-integracion-circuitos.md) - adaptador de demo disponible; integración productiva y conjunta pendiente)**:
+- **Identidad y Permisos ([Issue #21](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/21) / [#28](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/28) - adaptador de demo disponible; integración productiva y conjunta pendiente)**:
   - El adaptador de demo existente en `identidad.services.GROUP_CAPABILITIES` define
     capacidades independientes para pago y documentos, incluidas `gastos.registrar_pago`,
     `documentos.incorporar`, `documentos.ver_metadatos` y `documentos.descargar`. C04 usa
@@ -254,7 +254,7 @@ devolver sólo documentos del gasto consultado; la ruta de pago no trata ese lis
 autorización definitiva. Al enviar el formulario, el servicio revalida y bloquea la versión
 vigente dentro de la misma transacción que crea pago e historial.
 
-### Exigencias al proveedor de documentos ([Issue #19](../planning/i2-issues/05-documentos.md))
+### Exigencias al proveedor de documentos ([Issue #19](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/19))
 - Debe operar dentro de la transacción activa de Django iniciada por el servicio de pago.
 - El método retorna únicamente tras confirmar que la versión referenciada es la versión vigente del
   documento.
@@ -412,5 +412,5 @@ resolverse antes del paso a producción:
 > supuestos institucionales. La interfaz web parcial de C04 consume el proveedor C01 real y
 > las capacidades del adaptador de demo disponibles en la base integrada. Esto no equivale a
 > autenticación productiva, SSO ni autorización institucional. La revisión formal DOC-R04/Q4,
-> la identidad productiva y la integración común de [#21](../planning/i2-issues/02-identidad-facturacion.md)
-> y [#28](../planning/i2-issues/09-integracion-circuitos.md) permanecen pendientes.
+> la identidad productiva y la integración común de [#21](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/21)
+> y [#28](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/28) permanecen pendientes.

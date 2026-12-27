@@ -40,7 +40,7 @@ del titular se incorporan mediante 0024, sin requisitos nuevos de cierre. Ver [S
 
 ## Validación y alcance posterior al 29/10/2026
 
-La [demo](../evidence/demo-2026-10-29.md) muestra cierre explícito tras dos cobros y conserva historial. No acredita aprobación de cada excepción de cancelación/anulación. #76/[SPEC-018](018-matias-registro-externo-simplificado.md) debe adaptar conjuntamente el cierre si se dispensa duplicar el archivo de Xubio; volver opcional el formulario no basta. Las reglas técnicas de abajo siguen vigentes hasta integrar ese cambio y no se trasladan a gastos.
+La demo del 29/10/2026 (acta histórica archivada en el historial Git) muestra cierre explícito tras dos cobros y conserva historial. No acredita aprobación de cada excepción de cancelación/anulación. #76/[SPEC-018](018-matias-registro-externo-simplificado.md) debe adaptar conjuntamente el cierre si se dispensa duplicar el archivo de Xubio; volver opcional el formulario no basta. Las reglas técnicas de abajo siguen vigentes hasta integrar ese cambio y no se trasladan a gastos.
 
 El [contrato propuesto de referencias Xubio](../contracts/referencias-xubio.md)
 del 10/11/2026 precisa esa adaptación de cierre/anulación y sus escenarios de
@@ -59,7 +59,7 @@ controles financieros, documentales o SQL existentes.
 
 ## Avance de #20 recibido el 15/10/2026
 
-El [registro de decisiones](../planning/i2-issues/01-decisiones-recibidas.md)
+El registro histórico de decisiones de #20 (archivado en el historial Git)
 comunica estados `PRESENTADA`, `OBSERVADA`, `FACTURADA_PENDIENTE_COBRO`,
 `COBRADA_EN_REVISION`, `CERRADA` y `ANULADA`, sin reapertura de estados
 terminales. Para cerrar se exige factura, neto cubierto por cobros verificados o

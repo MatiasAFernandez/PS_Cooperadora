@@ -1,8 +1,9 @@
 # Contratos comunes de trámites, documentos e historial
 
 Este contrato describe las interfaces entregadas en #51, #52, #55, #56 y #59.
-El estado operativo se sigue en #22/#28; la evidencia está en la
-[verificación de #22](../evidence/i2-22-cierre-contratos.md).
+El estado operativo se sigue en #22/#28; la evidencia histórica de
+verificación de [#22](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/22)
+se conserva archivada en el historial Git.
 
 ## Responsabilidades
 
