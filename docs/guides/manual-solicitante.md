@@ -2,125 +2,120 @@
 
 **Asociación Cooperadora · UTN Facultad Regional Resistencia**
 
-Usá esta guía para pedir una compra, un reintegro o una factura, y para seguir tus trámites
-hasta que Cooperadora los resuelva.
+Usá esta guía para presentar pedidos de compra, reintegros o solicitudes de facturación, consultar tus avisos, mantener tus datos bancarios personales y resolver observaciones hasta el cierre de cada trámite.
 
-[Ingresar](#ingresar-y-solicitar-una-cuenta) · [Pedir un gasto](#presentar-un-gasto) · [Pedir una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes) · [Avisos](#consultar-y-personalizar-avisos)
+[Ingresar e Inicio](#ingresar-y-solicitar-una-cuenta) · [Avisos emergentes](#avisos-emergentes-y-preferencias) · [Mi cuenta y datos bancarios](#mi-cuenta-y-datos-bancarios-personales) · [Presentar un gasto](#presentar-un-gasto) · [Solicitar una factura](#solicitar-una-factura) · [Resolver pendientes](#resolver-pendientes) · [Eventos públicos sin cuenta](#eventos-públicos-sin-cuenta) · [Uso en celular](#uso-en-celular-y-apariencia)
+
+---
 
 ## Ingresar y solicitar una cuenta
 
-- Si ya tenés una cuenta, abrí la portada de Cooperadora, elegí **Iniciar sesión** e ingresá
-  con tu correo y contraseña.
-- Para dar de alta tu cuenta, elegí **Solicitar cuenta** en la portada. Completá tu nombre,
-  correo y contraseña. Área habitual, CUIT/CUIL y legajo son opcionales. Abrí el enlace
-  que recibas por correo, confirmá tu dirección y aguardá la aprobación de Cooperadora.
-  Si ingresás mientras esperás, vas a ver el estado de tu cuenta.
+- Si ya tenés cuenta habilitada, abrí la portada de Cooperadora, elegí **Iniciar sesión** e ingresá con tu correo electrónico y contraseña.
+- Si todavía no tenés cuenta, elegí **Solicitar cuenta** en la portada y completá tu nombre completo, correo y contraseña (área habitual, CUIT/CUIL y legajo son opcionales). Abrí el enlace enviado a tu correo para confirmar la casilla y aguardá la aprobación de Cooperadora. Si ingresás mientras esperás, la pantalla muestra el estado actual de tu cuenta.
+- Si olvidaste tu contraseña, usá **Olvidé mi contraseña** en el ingreso. Si no recibiste el enlace de verificación, revisá correo no deseado y usá **Reenviar correo de verificación**. Si el inconveniente persiste, contactá a Administración.
 
-Con la cuenta habilitada, abrí los circuitos desde **Accesos directos** o el menú.
-Si tenés indicadores activos, aparecen en **Tu situación hoy**.
+Una vez aprobada la cuenta, ingresás a **Inicio**. Allí encontrás **Tu situación hoy** (con tus trámites en curso, observaciones por corregir, facturas definitivas pendientes y solicitudes incompletas) y los **Accesos directos** a **Solicitud de gasto**, **Solicitud de facturación**, **Avisos** y **Mi cuenta**.
 
-Si olvidaste tu contraseña, elegí **Olvidé mi contraseña** en la pantalla de ingreso. Si no
-recibís el correo de verificación, revisá correo no deseado y usá **Reenviar correo de
-verificación** desde el registro. Si el problema sigue, contactá a Administración.
+## Avisos emergentes y preferencias
+
+Cada novedad sobre tus trámites (decisiones, observaciones, pagos registrados, recordatorios manuales de Cooperadora o facturas emitidas) suma un indicador en **Avisos** en el menú lateral (y en el ícono de campana en la barra superior en celular).
+
+- Al pulsar **Avisos** desde cualquier pantalla, se abre el **panel emergente de avisos recientes** sin salir de la página donde estás trabajando.
+- Desde ese panel podés abrir directamente el trámite (**Ver solicitud**), marcar avisos individuales como leídos, usar **Marcar todos como leídos** o ingresar a **Ver historial completo**.
+- En el historial completo (**Avisos**), filtrá por **Todos** o **No leídos** y recorré las páginas con **Anterior** y **Siguiente**.
+- Para personalizar qué eventos querés recibir, abrí **Avisos → Preferencias**, tildá las novedades de interés y pulsá **Guardar preferencias**. La configuración rige para los avisos futuros en pantalla y por correo cuando el canal SMTP esté activo.
+
+![Panel de Inicio del solicitante con el diálogo emergente de avisos recientes abierto.](manuales-img/solicitante.png)
+
+*Ejemplo con datos sintéticos. El contador muestra los avisos pendientes de lectura.*
+
+## Mi cuenta y datos bancarios personales
+
+Desde el menú inferior de cuenta elegí **Mi cuenta** para consultar tus datos registrados, cambiar tu contraseña y administrar tus **Datos bancarios personales (Opcional)**.
+
+1. En la sección **Datos bancarios personales**, elegí **Cargar datos bancarios** (o **Editar datos bancarios** si ya cargaste una cuenta).
+2. Completá **Titular de la cuenta**, **CUIT / CUIL**, **CBU o alias** y, de forma opcional, **Correo para comprobantes**. Guardá los cambios con **Guardar datos bancarios**.
+3. Estos datos son privados para tu cuenta: se utilizan únicamente como **precarga editable** cuando presentás una solicitud de **Reintegro** mediante el botón **Usar mis datos bancarios guardados**.
+4. Editar o eliminar tus datos bancarios personales desde **Mi cuenta** **nunca modifica** solicitudes de reintegro ni pagos ya registrados.
+
+![Pantalla Mi cuenta mostrando el estado habilitado y los datos bancarios personales reutilizables para reintegros.](manuales-img/solicitante-mi-cuenta-bancarios.png)
+
+*Ejemplo con datos sintéticos. Podés editar o eliminar tus datos bancarios personales en cualquier momento.*
 
 ## Presentar un gasto
 
-Desde **Solicitud de gasto**, elegí **Nueva solicitud**. Seleccioná la modalidad según quién
-hizo o hará el pago.
+Desde **Solicitud de gasto**, elegí **Nueva solicitud**. Seleccioná la modalidad según quién abonará o abonó el gasto:
 
-| Modalidad | Cuándo elegirla | Qué respaldo usar |
-| --- | --- | --- |
-| **Compra directa a proveedor** | Cooperadora paga al proveedor. | Opcional al presentar. Si adjuntás un archivo, elegí explícitamente si es **Presupuesto o proforma** o **Factura del proveedor** (adjuntar una factura no implica que el gasto haya sido pagado ni aprobado documentalmente). Si el pago se realiza con presupuesto o proforma, después cargá la factura definitiva. |
-| **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra. | Obligatorio al presentar: adjuntá la **Factura del proveedor** correspondiente al gasto (no se admiten presupuestos, proformas ni tickets no fiscales). |
+| Modalidad | Cuándo elegirla | Respaldo comercial | Datos de transferencia bancaria |
+| --- | --- | --- | --- |
+| **Compra directa a proveedor** | Cooperadora paga directamente al proveedor. | Opcional al presentar. Si adjuntás un archivo, indicá explícitamente si es **Presupuesto o proforma** o **Factura del proveedor** (adjuntar una factura no implica pago ni aprobación documental). Si el pago se realiza con presupuesto o proforma, luego debés rendir la factura definitiva. | Opcionales al solicitar, pero obligatorios si la solicitud se aprueba para transferir. Podés elegir un **Proveedor frecuente** del catálogo de Cooperadora o cargar manualmente los cuatro campos. |
+| **Reintegro a solicitante** | Vos hiciste el gasto y Cooperadora te reintegra el importe. | **Obligatorio al presentar:** adjuntá la **Factura del proveedor** (no se admiten presupuestos, proformas ni tickets no fiscales). | **Obligatorios al presentar:** debés informar los cuatro campos de la cuenta destino (propia o de un beneficiario distinto; la titularidad del trámite queda siempre a tu nombre). Podés usar **Usar mis datos bancarios guardados** para precargarlos y editarlos. El catálogo de proveedores frecuentes no aplica a reintegros. |
 
-1. Completá el concepto u observaciones y el importe estimado en pesos. Buscá y seleccioná un
-   **Centro de costo** activo (es obligatorio para toda nueva solicitud; si no hay centros
-   activos configurados, pedí a Cooperadora que configure uno antes de presentar). Completá los
-   demás campos que marque tu formulario.
-2. En **Respaldo comercial** (o **Factura del proveedor** si elegiste **Reintegro**), adjuntá el
-   archivo que corresponda. En **Compra directa**, si cargás un archivo debés indicar su **Tipo
-   de documento**; si cambiás de modalidad, el formulario limpia el archivo cargado para evitar
-   reclasificaciones silenciosas. La pantalla indica el formato y el tamaño admitidos. Usá un
-   archivo completo y legible.
-3. Si vas a informar el destino de la transferencia, abrí **Datos de transferencia bancaria**.
-   Podés elegir un **Proveedor frecuente** del catálogo de Cooperadora (el selector muestra sólo
-   nombre y CUIT/CUIL, y el CBU/alias y el correo bancario quedan resguardados para Tesorería
-   también después de guardar) o completar manualmente el bloque con titular o beneficiario,
-   CUIT/CUIL, CBU o alias real y correo para el comprobante. También podés cargar o corregir los
-   datos de transferencia (con proveedor frecuente o carga manual) y el respaldo comercial desde
-   las secciones desplegables del detalle del trámite, mientras el estado lo permita.
-4. Elegí **Enviar solicitud**. Si presentaste una **Compra directa** sin respaldo comercial o sin
-   datos de transferencia, el mensaje de confirmación te recordará qué información queda pendiente
-   de completar. Guardá el número de trámite para consultarlo después.
+### Paso a paso para presentar
 
-![Formulario de gasto con los campos principales y las secciones de respaldo y transferencia.](manuales-img/solicitante.png)
+1. Completá **Concepto / observaciones** y el **Importe estimado · ARS** en formato argentino (por ejemplo, `85.000,00`, con punto para miles y coma decimal).
+2. Elegí la **Modalidad de gasto** (**Compra directa a proveedor** o **Reintegro a solicitante**) y seleccioná un **Centro de costo** activo usando el buscador (es obligatorio en toda nueva solicitud).
+3. En **Respaldo comercial** (o **Factura del proveedor** en Reintegro), arrastrá o seleccioná el archivo legible respetando los formatos y el tamaño máximo de 5 MB que indica la pantalla. Si cambiás de modalidad, el formulario limpia el archivo cargado para evitar clasificaciones incorrectas.
+4. En **Datos de transferencia bancaria**:
+   - En **Compra directa**, podés seleccionar un **Proveedor frecuente** (se verifica el nombre/CUIT y Cooperadora utiliza los datos bancarios registrados) o completar manualmente titular o beneficiario, CUIT/CUIL, CBU o alias y correo para el comprobante.
+   - En **Reintegro**, pulsá **Usar mis datos bancarios guardados** si los cargaste en **Mi cuenta**, o completá manualmente los cuatro campos obligatorios.
+5. Completá cualquier campo adicional que haya configurado Cooperadora y elegí **Enviar solicitud**. Si presentaste una Compra directa sin respaldo o sin transferencia, la confirmación indicará qué información queda pendiente de completar antes del pago.
 
-*Ejemplo con datos ficticios. Los campos pueden variar según la configuración de Cooperadora.*
+![Formulario de nueva solicitud de gasto con importe en formato argentino, centro de costo y selección de proveedor frecuente.](manuales-img/solicitante-gasto-nuevo.png)
+
+*Ejemplo con datos sintéticos. Los campos adicionales pueden variar según la configuración vigente de Cooperadora.*
 
 ## Solicitar una factura
 
 1. Desde **Solicitud de facturación**, elegí **Nueva solicitud**.
-2. Completá el CUIT y el nombre o razón social del receptor. En **Condición ante el IVA**,
-   **Producto o servicio**, **Centro de costo** y **Medio o cuenta**, escribí parte del nombre
-   y elegí una opción de cada lista. Podés recorrer los resultados con las flechas y elegir
-   con **Enter**. Revisá el **Correo para enviar la factura**, el detalle y el importe solicitado.
-   Los mismos selectores están disponibles al corregir una solicitud.
-3. En **¿Presentaste comprobante de pago?**, elegí **Sí** si ya tenés el comprobante. Ingresá la
-   fecha y el número de operación, y adjuntá el archivo. Si todavía no tenés un comprobante,
-   elegí **No**.
-4. Elegí **Guardar y presentar** y conservá el número de solicitud. La emisión se realiza por el
-   canal habitual de Cooperadora y, cuando se registra, podés consultar los datos en el trámite.
+2. Completá el **CUIT** (11 dígitos) y el nombre o razón social del receptor. En **Condición ante el IVA**, **Producto o servicio**, **Centro de costo** y **Medio o cuenta**, escribí parte del nombre y elegí una opción del listado desplegable (podés navegar con flechas y confirmar con **Enter**).
+3. Revisá el **Correo para enviar la factura**, el **Detalle** y el **Importe solicitado** en formato argentino (`145.500,00`, con punto de miles y coma para centavos).
+4. En **¿Presentaste comprobante de pago?**:
+   - Elegí **Sí** si el pago ya fue realizado. El formulario sugiere la fecha de hoy y copia el importe solicitado en **Importe abonado** (podés ajustarlo si fue un anticipo o pago parcial). Completá el **Número de operación declarada** y adjuntá el archivo (PDF, JPG o PNG hasta 5 MB). Al guardar, el sistema registra automáticamente un **cobro pendiente de verificación** sin necesidad de volver a cargarlo en el detalle.
+   - Elegí **No** si el pago se realizará después de emitirse la factura.
+5. Elegí **Guardar y presentar** y conservá el número de trámite.
 
-### Informar un cobro o anticipo
+![Formulario de solicitud de facturación mostrando importes en formato argentino y la sección de comprobante de pago inicial.](manuales-img/solicitante-facturacion-nueva.png)
 
-En el detalle, abrí **Informar cobro o anticipo**. Cargá el medio, el importe en pesos, la
-fecha, el número de operación y el respaldo. Si el sistema ofrece el comprobante que ya
-adjuntaste para esa operación, podés seleccionarlo. Cada cobro parcial lleva su propio registro.
-El ingreso queda pendiente hasta que Cooperadora lo verifique.
+*Ejemplo con datos sintéticos. Al declarar un pago inicial se genera automáticamente un cobro pendiente de verificación.*
 
-Si el detalle muestra **Confirmar que recibí este comprobante**, podés usarlo después de recibir
-la factura por correo. Es opcional.
+### Seguir cobros, descargar la factura y acusar recepción
+
+- **Informar un cobro o anticipo posterior:** en el detalle del trámite, abrí **Informar cobro o anticipo**, ingresá medio, fecha, número de operación, importe en formato argentino y el comprobante de respaldo. Cada cobro parcial se registra por separado y queda pendiente hasta que Cooperadora lo verifique. Incluso si Cooperadora cerró la solicitud con saldo pendiente acordado, podés informar los cobros posteriores desde el detalle sin reabrir el trámite.
+- **Descargar el comprobante emitido y la ficha:** cuando Cooperadora registra o envía la factura por correo electrónico con PDF adjunto desde la plataforma, recibís un aviso interno y podés **ver o descargar el PDF vinculado** directamente en **Comprobantes externos**, además de descargar la ficha de tu solicitud con **Exportar PDF**.
+- **Confirmar recepción:** si figura el botón **Confirmar que recibí este comprobante**, podés pulsarlo tras recibir la factura. Es opcional y no bloquea el cierre.
 
 ## Leer el estado de un trámite
 
-- En **Gastos**, **Presentada** está en evaluación. **Aceptada** indica que Cooperadora puede
-  continuar con el pago. Cuando figure **Pagada**, revisá si todavía tenés que presentar la
-  factura definitiva. **Cerrada** indica que el circuito está completo.
-- En **Facturación**, **Facturada pendiente de cobro** indica que ya hay una factura registrada
-  y falta registrar o confirmar parte o todo el ingreso. **Cobrada en revisión** indica que los
-  ingresos confirmados cubren el importe neto y queda pendiente la resolución final de
-  Cooperadora.
+- **En Gastos:** **Presentada** está en evaluación; **Observada** requiere corrección o actualización de tu parte; **Postergada** queda en espera de presupuesto; **Aceptada** habilita el pago externo; **Pagada** indica que la transferencia fue registrada (verificá si todavía debés rendir la factura definitiva); **Cerrada** indica que el expediente está completo.
+- **En Facturación:** **Presentada** espera emisión; **Observada** requiere corregir datos; **Facturada pendiente de cobro** tiene comprobante emitido con saldo aún no confirmado; **Cobrada en revisión** cubre el neto y aguarda resolución final; **Cerrada** o **Anulada** finalizan el trámite.
 
 ## Resolver pendientes
 
-Abrí **Avisos** o buscá el trámite en tu bandeja (en Gastos también podés buscar tus propias
-solicitudes por nombre o CUIT del proveedor). **Requieren atención** reúne solicitudes que
-necesitan una acción. En el detalle, leé el motivo, la fecha y el historial antes de modificar
-datos.
+Usá la pestaña **Requieren atención** en tus bandejas o los accesos de **Inicio** y **Avisos** para localizar rápido los trámites que esperan una acción tuya. En Gastos también podés buscar tus solicitudes por concepto, número, proveedor o CUIT y filtrar por período.
 
-| Si ves esto | Qué hacer |
+| Situación visible | Qué tenés que hacer |
 | --- | --- |
-| **Solicitud observada** | Abrí **Corregir solicitud** para actualizar el concepto, el importe estimado o el centro de costo (si la solicitud ya tenía centro, no puede quedar vacío; si era previa sin centro y existen centros activos, elegí uno activo) y confirmá con **Guardar y reenviar**. En **Reintegro**, para reenviar debés contar con una factura vigente aceptada o pendiente de revisión. |
-| **Gasto observado que sólo requiere actualizar transferencia o respaldo** | Actualizá los datos desde **Datos de transferencia**, cargá o reemplazá el archivo en **Respaldo comercial**, o hacé ambos cambios. Al guardar, la solicitud sigue **Observada** y el bloque de observación resume qué actualizaste. Cuando estés listo, confirmá **Reenviar a revisión** desde ese mismo bloque sin editar los datos básicos (en **Reintegro**, sigue siendo necesaria una factura vigente aceptada o pendiente de revisión). Al confirmar, vuelve a **Presentada** aunque el respaldo siga pendiente de revisión documental. |
-| **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y usá **Reemplazar** cuando esté disponible. La versión anterior queda en el historial. Si no aparece la acción, pedí ayuda a Cooperadora. |
-| **Falta respaldo comercial / Faltan datos de transferencia** | En una compra directa abierta antes del pago, podés filtrar por **Información pendiente** en tu bandeja o entrar desde **Inicio** (**Solicitudes por completar** / **Ver incompletas**). Abrí el trámite y usá los accesos de **Información pendiente de completar**; los avisos desaparecen automáticamente al cargar los datos. |
-| **Falta la factura definitiva de un gasto pagado** | En una compra directa, abrí el gasto y usá **Adjuntar factura** o la sección **Respaldo comercial**. Tomá como referencia el vencimiento que muestra el trámite. |
-| **Bloqueo por rendición vencida** | Regularizá las facturas que indica el aviso. Si hay una urgencia, contactá a Cooperadora. La excepción temporal, cuando está disponible en el entorno, conserva tus rendiciones pendientes. |
-| **Cupo temporal en Gastos** | Si Administración te habilitó un cupo, el formulario muestra cuántas solicitudes te quedan. Si la mora sigue pendiente al agotarlo, vuelve el bloqueo. |
-| **Bloqueo por facturas sin cobro** | Revisá las solicitudes de facturación anteriores e informá los ingresos que correspondan. Podés seguir la verificación de cada cobro en su detalle. |
-| **Bloqueo administrativo de presentación** | Contactá a Administración para revisar el bloqueo del circuito. Podés seguir usando las acciones habilitadas en tus trámites existentes. |
+| **Gasto observado (datos básicos)** | Abrí **Corregir solicitud** para ajustar concepto, importe estimado o centro de costo y confirmá con **Guardar y reenviar**. En **Reintegro**, es indispensable contar con factura vigente (aceptada o pendiente de revisión) y datos de transferencia completos. |
+| **Gasto observado que sólo requiere actualizar transferencia o respaldo** | Actualizá **Datos de transferencia** o cargá/reemplazá el archivo en **Respaldo comercial** desde el mismo detalle. La solicitud sigue **Observada** y el bloque de observación resume los cambios realizados. Cuando termines, pulsá **Reenviar a revisión** sin editar los datos básicos. |
+| **Archivo observado, rechazado o ilegible** | Leé el motivo en el respaldo y elegí **Reemplazar** cuando esté disponible. La versión anterior se conserva en el historial y la nueva pasa a revisión documental. |
+| **Falta respaldo comercial o faltan datos de transferencia** | En una Compra directa abierta antes del pago, entrá desde **Inicio → Ver incompletas** o filtrá por **Información pendiente** en Gastos. Cargá el dato faltante desde el bloque **Información pendiente de completar** del detalle; el aviso desaparece automáticamente. |
+| **Falta la factura definitiva de un gasto pagado (deuda documental propia)** | En una Compra directa pagada con presupuesto o proforma, abrí el trámite y adjuntá la **Factura del proveedor** desde **+ Cargar respaldo comercial** antes de la fecha de vencimiento indicada. |
+| **Aviso preventivo o bloqueo por rendición vencida** | Regularizá las facturas definitivas vencidas listadas en el aviso. Si necesitás presentar un gasto urgente, contactá a Cooperadora: si se otorga una **excepción temporal por urgencia** o un **cupo temporal**, la pantalla te mostrará el vencimiento o las presentaciones restantes, conservando igualmente tus rendiciones pendientes. |
+| **Solicitud de facturación observada** | Abrí **Corregir solicitud**, revisá el motivo de observación, actualizá los datos o el comprobante inicial y confirmá con **Guardar y presentar**. |
+| **Bloqueo por facturas sin cobro o bloqueo administrativo** | Informá los cobros pendientes de tus facturas anteriores (cuando el bloqueo por mora de Facturación esté activo) o consultá a Administración si existe un bloqueo administrativo por circuito. Tus trámites ya creados siguen accesibles. |
 
-En el celular, abrí el menú para cambiar de circuito. Desde la barra superior o el menú de cuenta,
-el selector de **Tema** permite alternar entre **Claro**, **Oscuro** y **Sistema**.
+## Eventos públicos sin cuenta
 
-## Consultar y personalizar avisos
+Para jornadas, congresos o capacitaciones abiertas, Cooperadora puede habilitar un enlace público temporal de evento (por ejemplo, `/facturacion/eventos/<slug>/`) que permite solicitar una factura **sin crear una cuenta local**.
 
-En **Avisos**, elegí **Todos** o **No leídos**. La lista muestra hasta seis avisos a la vez.
-Si hay más en la página, desplazate dentro de la lista para verlos. Si hay varias páginas,
-usá **Anterior** y **Siguiente**. Elegí **Ver solicitud** o **Ver documentos** para abrir
-el trámite. Podés usar **Marcar como leído** por aviso o **Marcar todos como leídos** desde
-la bandeja.
+- Según la configuración del evento, el formulario puede solicitar un código de acceso, ofrecer importe libre, importe fijo o categorías predefinidas (como docente, estudiante o profesional externo) y exigir o no el comprobante de pago al momento de enviar.
+- Al enviar la solicitud, el sistema genera un **enlace privado temporal de seguimiento** y lo envía al correo declarado. Con ese enlace (válido por el plazo configurado por la institución) podés ver el estado, corregir observaciones, informar cobros y descargar el comprobante cuando Cooperadora lo emita, sin iniciar sesión.
 
-Para elegir qué novedades recibir, abrí **Preferencias**, seleccioná los eventos y elegí
-**Guardar preferencias**. El cambio se aplica a los avisos futuros de la bandeja y al correo
-cuando ese canal está habilitado.
+## Uso en celular y apariencia
+
+Toda la plataforma se adapta a pantallas móviles sin desplazamiento horizontal: usá el botón de menú arriba a la izquierda para cambiar de circuito y la campana arriba a la derecha para abrir tus avisos recientes. Desde el menú de cuenta (o el botón de apariencia en la portada) podés alternar el **Tema** entre **Claro**, **Oscuro** y **Sistema**.
+
+![Panel de Inicio del solicitante en vista móvil de 390 px con indicadores clave y barra superior compacta.](manuales-img/solicitante-movil.png)
+
+*Vista móvil sintética (390 × 844 px) en tema claro.*

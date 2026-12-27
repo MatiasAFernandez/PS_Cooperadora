@@ -2,160 +2,130 @@
 
 **Asociación Cooperadora · UTN Facultad Regional Resistencia**
 
-Usá esta guía para dar de alta cuentas, asignar perfiles, gestionar bloqueos, mantener los
-catálogos y formularios e importar datos históricos. Desde la portada de Cooperadora, elegí
-**Iniciar sesión** e ingresá con tu correo y contraseña.
+Usá esta guía para aprobar solicitudes de cuenta, invitar usuarios, asignar los 17 perfiles administrables, gestionar bloqueos y cupos temporales, configurar parámetros de mora y plazos de rendición, mantener catálogos y formularios e importar datos históricos y series de IPC.
 
-[Altas e invitaciones](#altas-e-invitaciones) · [Perfiles](#asignar-perfiles) · [Bloqueos y suspensión](#bloqueos-y-suspensión) · [Configuración](#configurar-formularios-y-catálogos) · [Importar históricos](#importar-datos-históricos) · [Avisos](#personalizar-avisos)
+[Menú Usuarios y altas](#menú-usuarios-altas-e-invitaciones) · [Asignar perfiles (17)](#asignar-perfiles-catálogo-de-17-perfiles) · [Bloqueos y suspensión](#bloqueos-cupos-y-suspensión) · [Configuración y parámetros](#configurar-parámetros-catálogos-y-formularios) · [Históricos e IPC](#importar-datos-históricos-y-serie-ipc) · [Avisos y guías técnicas](#avisos-y-referencias-para-sistemas-utn)
 
-**Administración de cuentas** abre **Solicitudes de cuenta** y **Usuarios**. **Configuración de
-formularios** da acceso a **Configuración**, incluido el editor y la carga de datos históricos.
-La consulta de reportes, la operación de trámites y las revisiones documentales dependen de
-los permisos asignados para cada tarea.
+---
 
-## Altas e invitaciones
+## Menú Usuarios, altas e invitaciones
 
-En **Inicio → Accesos directos**, la tarjeta **Solicitudes de cuenta** abre las altas pendientes.
-En una instalación nueva, Sistemas prepara la primera cuenta de Administración por consola.
-[Alta inicial de Administración](despliegue-produccion-utn.md#alta-inicial-de-administración).
+Desde la portada de Cooperadora, elegí **Iniciar sesión** e ingresá con tu correo y contraseña.
+
+En el menú lateral bajo **Gestión**, el acceso **Usuarios** reúne las tres subsecciones de administración de cuentas mediante pestañas superiores:
+
+- **Usuarios:** padrón de cuentas locales, alta por invitación (**+ Nueva cuenta**), edición de datos, asignación de perfiles y actividad.
+- **Solicitudes de cuenta:** altas autogestionadas pendientes de aprobación administrativa.
+- **Permisos:** bloqueos de presentación por circuito y cupos temporales por solicitante.
+
+*(Si una cuenta sólo tiene el perfil **Configuración de formularios** sin **Administración de cuentas**, el menú lateral muestra directamente el enlace **Permisos** y **Configuración**.)*
+
+![Sección Usuarios agrupada con las pestañas Usuarios, Solicitudes de cuenta y Permisos.](manuales-img/administrador.png)
+
+*Ejemplo con datos sintéticos. Desde la barra superior alternás entre padrón de usuarios, solicitudes pendientes y permisos por circuito.*
+
+En una instalación nueva, Sistemas UTN prepara la primera cuenta de Administración por consola. Consultá [Alta inicial de Administración](despliegue-produccion-utn.md#alta-inicial-de-administración).
 
 ### Evaluar una solicitud de cuenta
 
-1. Abrí **Solicitudes de cuenta** y buscá el registro pendiente. Comprobá que corresponde a la
-   persona que solicitó el acceso.
-2. Revisá el estado del correo. La aprobación se habilita cuando la persona verificó su
-   dirección. Si todavía falta la verificación, ayudala a reenviar el enlace desde el registro.
-3. Usá **Aprobar solicitud** o **Rechazar solicitud**. El rechazo exige motivo. La aprobación
-   habilita el perfil de **Solicitante**. Si la persona necesita tareas de operación, revisá sus
-   perfiles desde **Usuarios**.
+1. Abrí **Usuarios → Solicitudes de cuenta** y ubicá el registro pendiente. Comprobá que corresponde a la persona que pidió acceso.
+2. Verificá que el correo figure **Verificado** (la aprobación se habilita recién tras confirmar el enlace). Si falta la verificación, indicale que reenvíe el enlace desde el registro.
+3. Elegí **Aprobar solicitud** o **Rechazar solicitud** (el rechazo exige motivo). Aprobar habilita el perfil **Solicitante**; si requiere funciones operativas, contables o administrativas, revisá sus perfiles desde la pestaña **Usuarios**.
 
 ### Invitar a una persona
 
-1. Abrí **Usuarios** y elegí **Nueva cuenta**. Cargá los datos de la persona y el correo que
-   usará para ingresar.
-2. Elegí **Crear y enviar invitación**. La persona abre el enlace, define su contraseña y
-   confirma su correo. Su cuenta queda pendiente de aprobación administrativa.
-3. Cuando el correo esté verificado, volvé a **Solicitudes de cuenta** para evaluar el alta.
-   Para asignar otros perfiles, usá **Gestionar perfiles** en la ficha.
-4. Si hace falta volver a enviar la invitación, abrí la ficha de la cuenta y usá el reenvío
-   cuando esté disponible. La entrega del correo depende de la configuración del entorno.
+1. En **Usuarios → Usuarios**, elegí **+ Nueva cuenta**. Cargá nombre completo, correo electrónico y datos opcionales.
+2. Elegí **Crear y enviar invitación**. La persona recibe un enlace para definir su contraseña y confirmar su correo; su cuenta queda pendiente de aprobación administrativa.
+3. Una vez verificado el correo, evaluá el alta en **Solicitudes de cuenta** y luego ajustá perfiles desde **Gestionar perfiles**. Si necesitás reenviar la invitación, usá el botón correspondiente en la ficha de la cuenta.
 
-La invitación no requiere que Administración defina ni comparta la contraseña de la persona.
+## Asignar perfiles (catálogo de 17 perfiles)
 
-## Asignar perfiles
+1. En **Usuarios**, buscá por nombre, correo o área habitual y abrí **Ver ficha ›**. Revisá el estado de aprobación, la verificación del correo y la actividad.
+2. Elegí **Gestionar perfiles**, marcá los perfiles que correspondan a la función de la persona, ingresá un **Motivo** obligatorio y pulsá **Guardar perfiles**.
+3. Verificá el cambio en la ficha y su historial. Si otro administrador modificó perfiles mientras tenías el formulario abierto, recargá antes de guardar.
 
-1. En **Usuarios**, buscá por nombre o correo y abrí la ficha correcta. Revisá estado de
-   aprobación, verificación de correo y actividad.
-2. Elegí **Gestionar perfiles**. Seleccioná los perfiles que corresponden a las tareas de esa
-   persona, ingresá un motivo y pulsá **Guardar perfiles**.
-3. Verificá el resultado en la ficha y en el historial. Si otra persona cambió los perfiles
-   mientras tenías la pantalla abierta, recargá y revisá la selección antes de guardar.
+El catálogo fijo ofrece **17 perfiles administrables**, agrupados por área funcional:
 
-| Tarea | Perfil visible que conviene revisar |
-| --- | --- |
-| Presentar y seguir trámites propios | **Solicitante** |
-| Evaluar gastos o registrar pagos externos | **Operación de gastos** o **Registro de pagos**, según la tarea |
-| Cerrar gastos o gestionar excepciones de mora | **Cierre de gastos** (junto con visibilidad del trámite y consulta documental) o **Excepciones por urgencia de gastos** (junto con consulta global de gastos) |
-| Operar facturación o confirmar cobros | **Operación de facturación** o **Verificación de cobros**, según la tarea |
-| Incorporar, revisar, consultar o descargar respaldos | **Aporte documental**, **Revisión documental**, **Consulta documental** o **Descarga documental**, según la tarea |
-| Consultar listados y reportes globales | **Lectura global de gastos** o **Lectura global de facturación** |
-| Cerrar, anular o regularizar respaldos de facturación | **Cierre y regularización de facturación** y los permisos documentales que exija la acción |
-| Administrar cuentas o editar formularios | **Administración de cuentas** o **Configuración de formularios**, según la tarea |
-
-La ficha muestra los 16 perfiles del catálogo administrable. Asignar perfiles por sí solo no
-aprueba, verifica ni reactiva una cuenta.
-
-## Bloqueos y suspensión
-
-![Listado de Permisos filtrado por una cuenta de ejemplo con Gastos y Facturación habilitados.](manuales-img/administrador.png)
-
-*Ejemplo con datos ficticios. Revisá el nombre y el correo antes de guardar una medida.*
-
-| Si necesitás… | Usá… | Qué efecto tiene |
+| Grupo | Perfiles del catálogo | Alcance principal |
 | --- | --- | --- |
-| Impedir nuevas altas en uno o ambos circuitos | **Permisos → Gestionar** | Impide presentar en los circuitos seleccionados. La cuenta conserva el acceso y las acciones permitidas sobre trámites existentes. |
-| Suspender el acceso de la persona al sistema | **Desactivar cuenta** | La cuenta deja de estar activa. Su historia y trámites se conservan. |
-| Resolver una urgencia frente a la mora documental de Gastos | **Excepción por urgencia**, con el perfil específico y consulta global de gastos | Suspende temporalmente el bloqueo automático por mora. Administración sigue gestionando por separado los bloqueos de presentación. |
+| **Acceso y administración** | **Solicitante**, **Contabilidad**, **Administración de cuentas**, **Configuración de formularios** | Presentación propia (`Solicitante`); **sólo lectura global en Gastos y Facturación, reportes, históricos y descargas ZIP/PDF sin modificación** (`Contabilidad`, ver [Manual de contabilidad](manual-contabilidad.md)); gestión de cuentas y perfiles (`Administración de cuentas`); parámetros, catálogos, formularios e históricos (`Configuración de formularios`). |
+| **Gastos y pagos** | **Operación de gastos**, **Registro de pagos**, **Cierre de gastos**, **Excepciones por urgencia de gastos**, **Lectura global de gastos** | Consulta y decisión de gastos, registro/rectificación de pagos externos y catálogo de proveedores, cierre administrativo (requiere visibilidad y consulta documental), excepciones temporales por mora (junto con consulta global) y lectura global. |
+| **Facturación y cobros** | **Operación de facturación**, **Lectura global de facturación**, **Verificación de cobros**, **Cierre y regularización de facturación** | Consulta, observación y registro/emisión externa de facturas y cobros; lectura global; verificación y rectificación de ingresos; cierre, anulación y actualización de respaldos. |
+| **Documentación** | **Aporte documental**, **Revisión documental**, **Consulta documental**, **Descarga documental** | Incorporación, revisión de conformidad, lectura de metadatos y visualización/descarga autorizada de archivos y paquetes ZIP. |
 
-**Bloquear o habilitar por circuito.** En **Gestión → Permisos**, usá la búsqueda por nombre o
-correo y los filtros por circuito o estado (el listado está paginado) y elegí **Gestionar**. Marcá
-**Bloquear** o **Habilitar** en los circuitos que corresponda. Si la mora impide presentar, podés
-habilitar un cupo temporal de una solicitud por defecto y ajustar la cantidad. Completá el motivo
-si corresponde, guardá los permisos y verificá el historial. Si Gastos está habilitado por una
-excepción ante la mora, el detalle muestra su vencimiento.
+![Pantalla Gestionar perfiles mostrando el catálogo de 17 perfiles con Contabilidad seleccionado.](manuales-img/administrador-perfiles.png)
 
-**Ajustar el bloqueo automático por circuito.** Con permiso de configuración, abrí
-**Configuración → Parámetros y bloqueos**. En **Gastos**, definí el máximo de compras
-directas con rendición vencida permitido antes del bloqueo. Usá `0` para bloquear desde
-el primer vencimiento. En **Facturación**, el bloqueo arranca desactivado. Podés mover
-el interruptor a **Activado** y ajustar el límite de solicitudes sin cobro. Guardá los
-cambios y consultá su historial en la misma sección.
+*Ejemplo con datos sintéticos. Un administrador no puede modificar sus propios perfiles y el sistema protege siempre al último administrador local habilitado.*
 
-**Desactivar o reactivar.** Abrí la acción en la ficha, verificá la cuenta e indicá el motivo.
-Al reactivarse, la persona debe volver a ingresar. La reactivación conserva el estado de
-aprobación y de verificación del correo. El sistema protege al último administrador habilitado.
+Asignar o quitar perfiles **no aprueba, verifica ni activa** una cuenta.
 
-Para corregir datos de identificación, usá **Editar datos** y revisá el historial de la ficha
-tras guardar.
+## Bloqueos, cupos y suspensión
 
-## Configurar formularios y catálogos
+| Si necesitás… | Dónde hacerlo | Efecto |
+| --- | --- | --- |
+| Impedir nuevas solicitudes en Gastos y/o Facturación | **Usuarios → Permisos → Gestionar** | Bloquea nuevas presentaciones en los circuitos elegidos. La cuenta conserva acceso y acciones permitidas sobre sus trámites existentes. |
+| Habilitar presentaciones excepcionales con mora en Gastos | **Usuarios → Permisos → Gestionar** | Permite asignar un **cupo temporal** (una solicitud por defecto, ajustable) sin borrar las rendiciones vencidas. |
+| Resolver una urgencia temporal por mora documental | **Excepción por urgencia** (perfil específico + consulta global de Gastos) | Suspende temporalmente el bloqueo automático por mora hasta una fecha límite, conservando la rendición pendiente. |
+| Suspender el acceso completo al sistema | **Ficha del usuario → Desactivar cuenta** | Desactiva el ingreso conservando historial y trámites. Al reactivar, la persona vuelve a iniciar sesión; el sistema impide desactivar al último administrador habilitado. |
 
-En **Gestión → Configuración**, el menú agrupa las secciones según tus permisos.
+En **Usuarios → Permisos**, buscá por nombre o correo, filtrá por circuito o estado y elegí **Gestionar** para bloquear, habilitar o asignar cupo temporal con trazabilidad en el historial. Para corregir nombre, correo, área, CUIT/CUIL o legajo de una cuenta, usá **Editar datos** desde la ficha.
 
-- **Catálogos** reúne **Centros de costo** y **Proveedores frecuentes**. Buscá por nombre y
-  filtrá por activos o inactivos. El catálogo de proveedores también admite búsqueda por CUIT y
-  requiere el perfil **Registro de pagos**. El sistema reserva el CBU, alias y correo bancario
-  para los perfiles autorizados. Al desactivar un centro, los trámites anteriores conservan su
-  referencia. Sistemas puede cargar los centros oficiales con `manage.py precargar_centros_costo`.
-- **Reglas y formularios** reúne **Parámetros y bloqueos** y **Formularios**. Ahí se ajustan los
-  límites de mora de ambos circuitos, la base de referencia para el recordatorio de retención ATP
-  y los campos de cada formulario. El importe efectivamente retenido se carga al registrar el pago.
-- **Datos históricos** contiene **Históricos e inflación**, con las planillas de ambos circuitos
-  y la serie mensual de IPC.
+## Configurar parámetros, catálogos y formularios
 
-Para ajustar formularios:
+En **Gestión → Configuración**, las opciones se agrupan en tres bloques según tus permisos:
 
-1. En **Configuración → Formularios**, elegí **Gastos** o **Facturación**. Usá **Editar** para
-   ajustar etiquetas o ayudas de los campos existentes. Los campos protegidos conservan las
-   condiciones que muestra el editor.
-2. Usá **Agregar campo** si necesitás solicitar información adicional. Retirar un campo de las
-   nuevas solicitudes conserva las respuestas históricas. Si cambiás una etiqueta de lista, mantené
-   su código para identificar la opción existente.
-3. Después de guardar, abrí de nuevo el formulario de solicitud y verificá que el cambio se vea
-   como esperabas. Un formulario que quedó abierto antes del cambio puede pedir que lo vuelvas a
-   abrir.
+### 1. Catálogos
 
-Para la consulta y lectura de indicadores, usá la [sección de reportes del manual del
-operario](manual-operario.md#consultar-reportes). Si se necesita configurar el correo de la
-instalación, Sistemas puede consultar la [guía técnica de acceso
-local](acceso-local.md#2-configuración-de-entorno).
+- **Centros de costo:** administra el listado activo para imputar gastos y reportes. El repositorio incluye **34 centros de costo oficiales** que Sistemas puede precargar de forma idempotente con `manage.py precargar_centros_costo`. Buscá por nombre o sinónimos y filtrá por activos/inactivos; desactivar un centro preserva las referencias históricas en trámites previos.
+- **Proveedores frecuentes:** disponible con el perfil **Registro de pagos**. Permite cargar y mantener proveedores habituales (nombre/razón social, CUIT/CUIL, CBU o alias y correo para comprobantes). Este catálogo está habilitado **únicamente para Compra directa en Gastos** (no aplica a reintegros) y mantiene resguardados el CBU/alias y el correo bancario para los perfiles autorizados.
 
-## Importar datos históricos
+### 2. Reglas y formularios
 
-1. En **Configuración → Datos históricos → Históricos e inflación**, elegí **Gastos históricos**
-   o **Facturación histórica**.
-2. Prepará un CSV o XLSX de hasta 5 MiB y 20.000 filas. Incluí una solicitud cerrada por fila,
-   gestionada fuera de la aplicación.
-   - Para **Gastos**, incluí las columnas **Fecha** e **Importe**. También podés incluir
-     **Centro de costo**, **Concepto** y **Estado**.
-   - Para **Facturación**, abrí **Formato de la planilla de facturación** y copiá los 17
-     encabezados en el orden indicado, empezando por **Marca temporal**. Completá la fecha de
-     presentación y el importe solicitado en pesos, positivo y con hasta dos decimales.
-     Conservá las demás columnas aunque sus celdas estén vacías.
-3. Subí el archivo y elegí **Revisar planilla**. Comprobá las filas listas para importar, las
-   duplicadas y las incidencias. **Confirmar importación** incorpora las filas válidas nuevas.
-4. En **Lotes importados**, verificá el circuito, la cobertura y el estado del lote. Podés usar
-   **Anular lote** para retirarlo de los cálculos y **Reactivar lote** para volver a incluirlo.
+#### Parámetros y bloqueos (`/gestion/configuracion/GASTO/?seccion=parametros`)
 
-Cada circuito conserva sus lotes para reportes. Los históricos de Gastos se consultan en
-**Reportes → Gastos → Histórico y evolución** y los de Facturación aportan al conteo y a los
-importes solicitados en **Reportes → Facturación**. Las solicitudes importadas se consultan de
-forma agregada en esos reportes. En **Índice de precios (IPC)** podés importar o completar la
-serie mensual que usa el reporte de Gastos. [Formato y efecto de la importación](../specs/017-matias-historicos-proyecciones.md)
+Reúne todas las reglas operativas con historial auditable de cada cambio:
 
-## Personalizar avisos
+- **Base imponible de referencia para retención ATP:** importe umbral que dispara el recordatorio preventivo al registrar pagos externos en Gastos (no aplica una alícuota automática).
+- **Bloqueo por mora — Gastos:** define la cantidad máxima de compras directas con rendición de factura definitiva vencida antes de bloquear nuevas presentaciones. Usá `0` para bloquear desde el primer vencimiento.
+- **Plazos de rendición y recordatorio — Gastos:** permite ajustar en pantalla cuatro parámetros sin intervención de código:
+  - **Plazo general de rendición (días):** días corridos desde la fecha de pago (`1` a `365`; por defecto `15`).
+  - **Ventana de fin de mes (últimos días):** cantidad de últimos días del mes que habilitan el plazo ampliado (`1` a `28`; por defecto `7`).
+  - **Día límite del mes siguiente:** día tope del mes siguiente para pagos efectuados en esa ventana (`1` a `28`; por defecto `15`).
+  - **Anticipación del recordatorio (días):** días previos al vencimiento para el aviso automático por correo (`1` a `30`; por defecto `3`).
+  - **Regla de preservación:** los cambios **sólo aplican a pagos nuevos** (cada pago ya registrado conserva sus plazos congelados) y **siempre prevalece la fecha límite más favorable** para el titular.
+- **Bloqueo por mora — Facturación:** optativo; inicia **Desactivado**. Podés activarlo mediante el interruptor y definir el límite entero (desde `1`) de solicitudes abiertas con factura emitida y sin cobros registrados antes de bloquear nuevas presentaciones.
+- **Integración con Xubio (sólo lectura):** muestra el estado efectivo de las variables `XUBIO_*` del servidor (carril activo, modo de emisión, punto de venta, CAE obligatorio y cantidad de mapeos) sin exponer credenciales ni secretos.
 
-Si tenés acceso a **Avisos**, podés cambiar tus propias preferencias. Abrí
-**Avisos → Preferencias**, elegí los eventos que querés recibir y seleccioná
-**Guardar preferencias**. La elección se aplica a los avisos futuros de la bandeja y al
-correo cuando ese canal está habilitado. [Consultar y marcar avisos](manual-solicitante.md#consultar-y-personalizar-avisos)
+![Pantalla de Configuración en Parámetros y bloqueos mostrando Bloqueo por mora y Plazos de rendición de Gastos.](manuales-img/administrador-parametros.png)
+
+*Ejemplo con datos sintéticos. Cada sección conserva un historial paginado de modificaciones con fecha y autor.*
+
+#### Formularios
+
+En **Configuración → Formularios**, elegí **Gastos** o **Facturación** para administrar campos adicionales y ajustar etiquetas o textos de ayuda de los campos base:
+
+1. Usá **Agregar campo** para solicitar información adicional (texto, número, fecha, lista o adjunto).
+2. Retirar un campo de nuevas presentaciones conserva intactas las respuestas históricas. Si cambiás la etiqueta de una opción de lista, conservá su código interno.
+3. Después de guardar, abrí el formulario del circuito para comprobar el resultado.
+
+## Importar datos históricos y serie IPC
+
+En **Configuración → Datos históricos → Históricos e inflación** (`/gestion/configuracion/historicos/`) disponés de tres pestañas:
+
+1. **Gastos históricos:** subí un archivo `.xlsx` o `.csv` (hasta 5 MiB y 20.000 filas) con una solicitud cerrada por fila gestionada fuera del sistema. Columnas principales: **Fecha**, **Importe**, **Centro de costo**, **Concepto**, **Estado** y la columna opcional de **Correo** del solicitante (se normaliza en minúsculas y sin espacios para alimentar el ranking combinado por correo en reportes, sin crear trámites operativos ni almacenar CBU/alias).
+2. **Facturación histórica:** desplegá **Formato de la planilla de facturación** y respetá los **17 encabezados oficiales** (comenzando por **Marca temporal**). El reporte utiliza fecha de presentación, importe solicitado, centro de costo y correo válido normalizado del solicitante; el resto de las columnas permite detectar filas duplicadas.
+3. **Vista previa y lotes:** elegí **Revisar planilla** para controlar filas válidas, duplicadas e incidencias antes de pulsar **Confirmar importación**. En **Lotes importados** podés usar **Anular lote** o **Reactivar lote** en cualquier momento sin perder auditoría.
+4. **Índice de precios (IPC):**
+   - Usá **Importar CSV** para cargar el archivo oficial del INDEC (`serie_ipc_divisiones.csv`, extrae automáticamente el **Nivel general nacional**) o un CSV propio con formato `AAAA-MM`.
+   - Para actualizaciones mensuales rápidas, elegí **+ Agregar mes**, ingresá el mes, año y el porcentaje de inflación mensual publicado por el INDEC (por ejemplo `2,2`) y el sistema encadena automáticamente el nivel del índice.
+   - Con la serie completa, el reporte **Histórico y evolución** abre por defecto en **Pesos constantes (IPC)**; si faltara algún mes del período filtrado, cae íntegramente a **Pesos nominales** avisando qué meses faltan cargar.
+
+![Sección Históricos e inflación mostrando la carga de planillas de gastos históricos, el lote importado activo y la pestaña Índice de precios (IPC).](manuales-img/administrador-historicos.png)
+
+*Ejemplo con datos sintéticos. Los lotes anulados se retiran de los reportes sin eliminar el registro de auditoría.*
+
+## Avisos y referencias para Sistemas UTN
+
+- **Avisos personales:** abrí **Avisos → Preferencias** para elegir tus notificaciones ([panel y preferencias](manual-solicitante.md#avisos-emergentes-y-preferencias)).
+- **Operación diaria y reportes:** consultá el [Manual del operario](manual-operario.md) y el [Manual de contabilidad](manual-contabilidad.md).
+- **Despliegue, variables de entorno y Xubio (Sistemas UTN):** consultá la [Guía de despliegue y traspaso a Sistemas UTN](despliegue-produccion-utn.md), el [Manual técnico y operativo de integración con Xubio](integracion-xubio-sistemas.md) y la [Guía de acceso local](acceso-local.md#2-configuración-de-entorno).
