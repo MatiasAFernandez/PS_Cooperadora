@@ -172,14 +172,14 @@ def _asunto_y_titulo_correo(
     numero = solicitud.pk
     if tipo == MotivoEmisionEnlaceEvento.PRESENTACION:
         return (
-            f"[Cooperadora UTN FRRe] Confirmación de solicitud #{numero}",
+            f"[SysCoop · Cooperadora UTN FRRe] Confirmación de solicitud #{numero}",
             f"Recibimos tu solicitud de facturación #{numero}",
             "Tu solicitud fue registrada correctamente. Guardá este correo para seguir su avance "
             "desde el enlace privado temporal.",
         )
     if tipo == MotivoEmisionEnlaceEvento.OBSERVACION:
         return (
-            f"[Cooperadora UTN FRRe] Solicitud #{numero} observada — requiere corrección",
+            f"[SysCoop · Cooperadora UTN FRRe] Solicitud #{numero} observada — requiere corrección",
             f"Tu solicitud #{numero} fue observada",
             "Cooperadora revisó tu solicitud y necesita que corrijas los datos indicados "
             "para poder continuar con la facturación.",
@@ -204,12 +204,13 @@ def _asunto_y_titulo_correo(
                 "Ingresá al enlace privado para revisar el motivo y corregir o informar el pago."
             )
         return (
-            f"[Cooperadora UTN FRRe] Revisión de pago en solicitud #{numero}",
+            f"[SysCoop · Cooperadora UTN FRRe] Revisión de pago en solicitud #{numero}",
             titulo,
             intro,
         )
     return (
-        f"[Cooperadora UTN FRRe] Nuevo enlace privado de seguimiento — Solicitud #{numero}",
+        f"[SysCoop · Cooperadora UTN FRRe] Nuevo enlace privado de seguimiento "
+        f"— Solicitud #{numero}",
         f"Enlace de seguimiento de tu solicitud #{numero}",
         "Cooperadora te reenvió un nuevo enlace privado temporal para consultar tu solicitud, "
         "informar pagos o descargar tu factura emitida. Los enlaces anteriores quedaron "

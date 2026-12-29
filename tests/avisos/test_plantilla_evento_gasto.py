@@ -46,7 +46,7 @@ def test_correo_operativo_usa_el_mismo_hecho_en_texto_y_html(tipo, es_reemplazo,
             aviso=aviso, solicitud=None, enlace=enlace, evento_gasto=hecho,
             remitente="avisos@example.test", destinatario_email="destinatario@example.test",
         )
-    assert mensaje.subject == f"[Cooperadora UTN FRRe] {titulo} · solicitud #42"
+    assert mensaje.subject == f"[SysCoop · Cooperadora UTN FRRe] {titulo} · solicitud #42"
     assert mensaje.attachments == []
     html, formato = mensaje.alternatives[0]
     assert formato == "text/html"

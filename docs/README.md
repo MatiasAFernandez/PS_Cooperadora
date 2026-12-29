@@ -1,6 +1,6 @@
-# Documentación de PS Cooperadora
+# Documentación de SysCoop
 
-Índice maestro de la documentación vigente de **PS Cooperadora** (Asociación Cooperadora de la UTN Facultad Regional Resistencia), organizado por audiencia.
+Índice maestro de la documentación vigente de **SysCoop** (*Sistema de Gestión de la Asociación Cooperadora — UTN Facultad Regional Resistencia*), organizado por audiencia.
 
 ---
 

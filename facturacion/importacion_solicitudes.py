@@ -417,8 +417,8 @@ def generar_plantilla_xlsx(catalogos: CatalogosImportacion | None = None) -> byt
     wb = openpyxl.Workbook()
     wb.properties.created = _TIMESTAMP_PLANTILLA
     wb.properties.modified = _TIMESTAMP_PLANTILLA
-    wb.properties.creator = "PS_Cooperadora"
-    wb.properties.lastModifiedBy = "PS_Cooperadora"
+    wb.properties.creator = "SysCoop"
+    wb.properties.lastModifiedBy = "SysCoop"
 
     fuente_titulo = Font(bold=True, size=11)
     fuente_encabezado = Font(bold=True)

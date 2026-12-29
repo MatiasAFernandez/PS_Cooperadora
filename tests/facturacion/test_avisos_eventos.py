@@ -80,7 +80,7 @@ def test_cada_evento_avisara_al_perfil_correcto(escenario, datos, mailoutbox, co
         assert (aviso.origen_facturacion_id or aviso.evento_facturacion_id) == origen
         assert aviso.intencion_correo.estado == EstadoIntencionCorreo.ACEPTADO
         assert correo.to == [destinatario.email]
-        assert correo.subject.startswith("[Cooperadora UTN FRRe]")
+        assert correo.subject.startswith("[SysCoop · Cooperadora UTN FRRe]")
         assert BASE_URL + aviso.get_absolute_url() in correo.body
         assert BASE_URL + aviso.get_absolute_url() in correo.alternatives[0].content
         assert not correo.attachments

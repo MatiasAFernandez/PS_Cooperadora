@@ -192,7 +192,10 @@ def enviar_comprobantes_al_proveedor(
         "referencia_atp": pago.referencia_atp,
         "nombres_adjuntos": nombres_adjuntos,
     }
-    asunto = f"[Cooperadora UTN FRRe] Comprobante de transferencia — Solicitud #{solicitud.pk}"
+    asunto = (
+        f"[SysCoop · Cooperadora UTN FRRe] Comprobante de transferencia "
+        f"— Solicitud #{solicitud.pk}"
+    )
     cuerpo_txt = render_to_string("gastos/email/comprobante_proveedor.txt", contexto).strip()
     cuerpo_html = render_to_string("gastos/email/comprobante_proveedor.html", contexto)
 

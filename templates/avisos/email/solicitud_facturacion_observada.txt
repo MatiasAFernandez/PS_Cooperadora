@@ -1,4 +1,4 @@
-Asociación Cooperadora · UTN Facultad Regional Resistencia
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Solicitud de facturación #{{ numero }} observada
 Fecha de observación: {{ fecha_evento }}
@@ -7,5 +7,5 @@ Consultá el motivo y los pasos para corregir en el detalle de la solicitud.
 Ver solicitud: {{ enlace }}
 
 ---
-Asociación Cooperadora · UTN Facultad Regional Resistencia
-Notificación automática del sistema de gestión.
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). Por favor, no respondas a este correo.

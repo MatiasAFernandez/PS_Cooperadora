@@ -400,17 +400,18 @@ def enviar_invitacion(cuenta: CuentaLocal, base_url: str | None = None) -> bool:
     query = urllib.parse.urlencode({"token": token})
     url = f"{url_base.rstrip('/')}/cuentas/invitacion/?{query}"
 
-    subject = "[Cooperadora UTN FRRe] Invitación para activar tu cuenta"
+    subject = "[SysCoop · Cooperadora UTN FRRe] Invitación para activar tu cuenta"
     message = (
-        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n\n"
+        "SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia\n\n"
         f"Hola {nombre_completo},\n\n"
         "La administración de la Asociación Cooperadora creó una cuenta para tu correo "
         "electrónico. Para elegir tu contraseña y confirmar la casilla, ingresá al "
         f"siguiente enlace:\n\n{url}\n\n"
         "Si no esperabas esta invitación, ignorá este mensaje.\n\n"
         "---\n"
-        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n"
-        "Notificación automática del sistema de gestión.\n"
+        "SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia\n"
+        "Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). "
+        "Por favor, no respondas a este correo.\n"
     )
     html_message = render_to_string(
         "cuentas/email/invitacion.html",

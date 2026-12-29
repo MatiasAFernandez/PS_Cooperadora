@@ -1102,6 +1102,8 @@ table td,
   color: var(--ink-muted);
   letter-spacing: 0.02em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Lockup vertical institucional (acceso, registro, estado y 500) */

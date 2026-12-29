@@ -173,7 +173,7 @@ def test_envio_comprobantes_proveedor_exito_adjuntos_autorizacion_y_no_bloquea_c
     assert len(mail.outbox) == 1
     enviado = mail.outbox[0]
     assert enviado.to == ["tesoreria@proveedor-editado.test"]
-    assert "[Cooperadora UTN FRRe]" in enviado.subject
+    assert "[SysCoop · Cooperadora UTN FRRe]" in enviado.subject
     assert "TRF-2026-9901" in enviado.body
     assert "CBU.SECRETO.INTERNO.8888" not in enviado.body
     assert len(enviado.alternatives) == 1
@@ -295,7 +295,7 @@ def test_comando_enviar_recordatorios_deuda_dry_run_idempotencia_y_hitos(
     assert "enviados=1" in out_real.getvalue()
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["docente.rendicion@frre.utn.test"]
-    assert "[Cooperadora UTN FRRe]" in mail.outbox[0].subject
+    assert "[SysCoop · Cooperadora UTN FRRe]" in mail.outbox[0].subject
     assert f"/gastos/{gasto_deuda.pk}/" in mail.outbox[0].body
     assert RecordatorioDeudaEnviado.objects.filter(
         solicitud=gasto_deuda, dias_antes=3

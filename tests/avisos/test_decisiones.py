@@ -138,7 +138,7 @@ def test_decide_expense_genera_aviso_y_correo_por_resultado(
     enviado = mail.outbox[0]
     assert enviado.to == [solicitante.email]
     assert enviado.subject == (
-        f"[Cooperadora UTN FRRe] Decisión sobre solicitud de gasto #{solicitud.pk}"
+        f"[SysCoop · Cooperadora UTN FRRe] Decisión sobre solicitud de gasto #{solicitud.pk}"
     )
     assert decision.get_estado_resultante_display() in enviado.body
     assert f"http://127.0.0.1:8000/gastos/{solicitud.pk}/" in enviado.body

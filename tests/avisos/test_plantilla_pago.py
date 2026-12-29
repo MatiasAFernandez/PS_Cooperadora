@@ -99,7 +99,7 @@ def test_correo_pago_usa_fecha_inmutable_evento_y_excluye_datos_sensibles():
     assert isinstance(mensaje, EmailMultiAlternatives)
     assert (
         mensaje.subject
-        == "[Cooperadora UTN FRRe] Registro de pago externo de solicitud de gasto #42"
+        == "[SysCoop · Cooperadora UTN FRRe] Registro de pago externo de solicitud de gasto #42"
     )
     assert mensaje.to == ["titular@sintetico.test"]
     assert mensaje.cc == []

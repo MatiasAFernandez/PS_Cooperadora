@@ -48,7 +48,9 @@ def test_correos_cuentas_locales_incluyen_html_utn_sin_nombre_repo(settings):
     assert enviar_verificacion(cuenta_verif, base_url="https://cooperadora.example.invalid")
     assert len(mail.outbox) == 1
     msg_verif = mail.outbox[0]
-    assert msg_verif.subject == "[Cooperadora UTN FRRe] Verificación de correo electrónico"
+    assert msg_verif.subject == (
+        "[SysCoop · Cooperadora UTN FRRe] Verificación de correo electrónico"
+    )
     assert "PS_Cooperadora" not in msg_verif.body
     assert "PS Cooperadora" not in msg_verif.body
     assert len(msg_verif.alternatives) == 1
@@ -69,7 +71,7 @@ def test_correos_cuentas_locales_incluyen_html_utn_sin_nombre_repo(settings):
     assert enviar_invitacion(cuenta_inv, base_url="https://cooperadora.example.invalid")
     assert len(mail.outbox) == 1
     msg_inv = mail.outbox[0]
-    assert msg_inv.subject == "[Cooperadora UTN FRRe] Invitación para activar tu cuenta"
+    assert msg_inv.subject == "[SysCoop · Cooperadora UTN FRRe] Invitación para activar tu cuenta"
     assert len(msg_inv.alternatives) == 1
     html_inv, mime_inv = msg_inv.alternatives[0]
     assert mime_inv == "text/html"
@@ -93,7 +95,7 @@ def test_correos_cuentas_locales_incluyen_html_utn_sin_nombre_repo(settings):
     assert resp.status_code == 302
     assert len(mail.outbox) == 1
     msg_reset = mail.outbox[0]
-    assert msg_reset.subject == "[Cooperadora UTN FRRe] Restablecer contraseña"
+    assert msg_reset.subject == "[SysCoop · Cooperadora UTN FRRe] Restablecer contraseña"
     assert "PS Cooperadora" not in msg_reset.body
     assert len(msg_reset.alternatives) == 1
     html_reset, mime_reset = msg_reset.alternatives[0]

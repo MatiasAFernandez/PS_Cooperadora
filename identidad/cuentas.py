@@ -272,16 +272,17 @@ def enviar_verificacion(cuenta: CuentaLocal, *, base_url: str) -> bool:
     query = urllib.parse.urlencode({"token": token})
     url = f"{base_url.rstrip('/')}/cuentas/verificar/?{query}"
 
-    subject = "[Cooperadora UTN FRRe] Verificación de correo electrónico"
+    subject = "[SysCoop · Cooperadora UTN FRRe] Verificación de correo electrónico"
     message = (
-        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n\n"
+        "SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia\n\n"
         f"Hola {cuenta.nombre_completo},\n\n"
         "Para verificar tu correo electrónico y continuar con tu solicitud de acceso, "
         f"ingresá al siguiente enlace:\n\n{url}\n\n"
         "Si no solicitaste esta cuenta, podés ignorar este mensaje.\n\n"
         "---\n"
-        "Asociación Cooperadora · UTN Facultad Regional Resistencia\n"
-        "Notificación automática del sistema de gestión.\n"
+        "SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia\n"
+        "Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). "
+        "Por favor, no respondas a este correo.\n"
     )
     html_message = render_to_string(
         "cuentas/email/verificacion.html",

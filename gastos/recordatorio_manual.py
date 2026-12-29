@@ -405,7 +405,10 @@ def _enviar_correo_recordatorio_manual(
         "nota_opcional": recordatorio.nota_opcional,
         "enlace": enlace,
     }
-    asunto = f"[Cooperadora UTN FRRe] Recordatorio: {motivo_etiqueta} — Solicitud #{solicitud.pk}"
+    asunto = (
+        f"[SysCoop · Cooperadora UTN FRRe] Recordatorio: {motivo_etiqueta} "
+        f"— Solicitud #{solicitud.pk}"
+    )
     try:
         cuerpo_txt = render_to_string(
             "gastos/email/recordatorio_manual.txt", contexto

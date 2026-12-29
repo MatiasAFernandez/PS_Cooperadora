@@ -1,4 +1,4 @@
-Asociación Cooperadora · UTN Facultad Regional Resistencia
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Recordatorio de acción pendiente — Solicitud #{{ numero }}
 
@@ -14,5 +14,5 @@ Ingresá directamente al trámite para completarlo:
 {{ enlace }}
 
 --
-Asociación Cooperadora · UTN Facultad Regional Resistencia
-Notificación del sistema de gestión. Por favor, no respondas a este correo.
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). Por favor, no respondas a este correo.

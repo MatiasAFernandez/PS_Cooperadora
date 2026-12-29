@@ -1,6 +1,8 @@
-# Despliegue y traspaso de Cooperadora para Sistemas UTN FRRe
+# Despliegue y traspaso de SysCoop para Sistemas UTN FRRe
 
-Esta guía permite preparar, operar y traspasar a producción una instalación de `PS_Cooperadora` con cuentas locales, almacenamiento privado de documentos, correo institucional e integración opt-in con Xubio. Sistemas y Cooperadora deben acordar el dominio, el SMTP, el resguardo, la política de Xubio/CAE y la ventana de pase a producción. [Seguimiento del despliegue (#164)](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164).
+**SysCoop · Asociación Cooperadora — UTN Facultad Regional Resistencia**
+
+Esta guía permite preparar, operar y traspasar a producción una instalación de **SysCoop** con cuentas locales, almacenamiento privado de documentos, correo institucional e integración opt-in con Xubio. Sistemas y Cooperadora deben acordar el dominio, el SMTP, el resguardo, la política de Xubio/CAE y la ventana de pase a producción. [Seguimiento del despliegue (#164)](https://github.com/MatiasAFernandez/PS_Cooperadora/issues/164).
 
 [Requisitos y topología](#requisitos-y-topología) · [Instalación](#instalación) · [Variables vigentes](#variables-de-entorno-vigentes) · [Alta inicial y perfiles](#alta-inicial-de-administración) · [Integración Xubio y ARCA](#integración-con-xubio-y-arcacae) · [Correo y tareas](#correo-y-tareas-del-host) · [Demo sólo en staging](#entornos-de-prueba-y-staging-poblar_demo_sintetica) · [Resguardo y rollback](#resguardo-actualización-y-rollback) · [Identidad](#opciones-de-identidad) · [Checklist de traspaso](#checklist-de-traspaso-a-sistemas-utn)
 
@@ -89,12 +91,12 @@ Desde la portada, elegí **Iniciar sesión** e ingresá con el correo y la contr
 
 ## Integración con Xubio y ARCA/CAE
 
-La integración con Xubio en `PS_Cooperadora` es **opt-in, progresiva y reversible** mediante configuración de entorno (sin migraciones ni cambios de código para subir o bajar de carril):
+La integración con Xubio en **SysCoop** es **opt-in, progresiva y reversible** mediante configuración de entorno (sin migraciones ni cambios de código para subir o bajar de carril):
 
 - **Carril 0 (Referencia manual)** y **Carril 1 (Sólo Excel/CSV + conciliación `Factura.csv`):** operan con `XUBIO_ENABLED=false` y sin credenciales externas.
 - **Carril 2 (API sólo lectura):** `XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=false`. Habilita vinculación individual, conciliación masiva vía API y descarga segura server-side del PDF privado (sin persistir `urlPdf`).
 - **Carril 3 (API emisión asistida):** `XUBIO_ENABLED=true`, `XUBIO_EMISION_ENABLED=true`. Permite emitir facturas por lote o individualmente (`comprobante_venta` o `facturar`) manteniendo el **bloqueo duro sobre `/solicitarCAE`**.
-- **CAE y ARCA:** por diseño de seguridad fiscal, `PS_Cooperadora` **no invoca `/solicitarCAE`** ni custodia certificados digitales de ARCA. En producción debe mantenerse `XUBIO_PERMITIR_SIN_CAE=false`: los comprobantes se autorizan en Xubio (donde reside la delegación WebService ante ARCA) y luego se vinculan o concilian con su CAE de 14 dígitos y PDF autorizado.
+- **CAE y ARCA:** por diseño de seguridad fiscal, **SysCoop** **no invoca `/solicitarCAE`** ni custodia certificados digitales de ARCA. En producción debe mantenerse `XUBIO_PERMITIR_SIN_CAE=false`: los comprobantes se autorizan en Xubio (donde reside la delegación WebService ante ARCA) y luego se vinculan o concilian con su CAE de 14 dígitos y PDF autorizado.
 - **Diagnóstico de sólo lectura antes de activar producción:** ejecutar `dc exec web python manage.py verificar_xubio` (y opcionalmente `--comprobante-id <ID> --probar-pdf`) para validar OAuth2, puntos de venta (`puntoVentaId`, `modoNumeracion`, `factElectronicaConXB`) y descarga de PDF sin realizar escrituras.
 
 Para la configuración completa de variables `XUBIO_*`, matriz de brechas **cuenta trial vs. cuenta real de Cooperadora**, vías de CAE/ARCA y diagnóstico de errores, consultá el [Manual técnico y operativo de integración con Xubio para Sistemas UTN](integracion-xubio-sistemas.md).

@@ -1,4 +1,4 @@
-Asociación Cooperadora · UTN Facultad Regional Resistencia
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Nueva solicitud de gasto #{{ numero }}
 
@@ -8,5 +8,5 @@ Fecha de presentación: {{ fecha_presentacion }}
 Ver solicitud: {{ enlace_servidor }}
 
 ---
-Asociación Cooperadora · UTN Facultad Regional Resistencia
-Notificación automática del sistema de gestión.
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). Por favor, no respondas a este correo.

@@ -261,7 +261,7 @@ def _construir_mensaje(
             raise ValueError("Observación de Facturación inconsistente.")
         numero = evento_facturacion.numero_visible
         fecha_evento = timezone.localtime(evento_facturacion.fecha_hora)
-        asunto = f"[Cooperadora UTN FRRe] Solicitud de facturación #{numero} observada"
+        asunto = f"[SysCoop · Cooperadora UTN FRRe] Solicitud de facturación #{numero} observada"
         contexto = {
             "numero": numero,
             "fecha_evento": fecha_evento.strftime("%d/%m/%Y %H:%M"),
@@ -276,7 +276,7 @@ def _construir_mensaje(
             raise ValueError("Hecho de Facturación inconsistente.")
         titulo = FUENTES_FACTURACION[tipo].titulo
         numero = evento_facturacion.numero_visible
-        asunto = f"[Cooperadora UTN FRRe] {titulo} · solicitud #{numero}"
+        asunto = f"[SysCoop · Cooperadora UTN FRRe] {titulo} · solicitud #{numero}"
         contexto = {
             "titulo": titulo,
             "numero": numero,
@@ -290,7 +290,7 @@ def _construir_mensaje(
         if evento_gasto is None or evento_gasto.solicitud_aviso_id != aviso.solicitud_id:
             raise ValueError("Hecho de Gastos inconsistente.")
         titulo = titulo_evento_gasto(tipo, es_reemplazo=evento_gasto.es_reemplazo)
-        asunto = f"[Cooperadora UTN FRRe] {titulo} · solicitud #{aviso.solicitud_id}"
+        asunto = f"[SysCoop · Cooperadora UTN FRRe] {titulo} · solicitud #{aviso.solicitud_id}"
         fecha_local = timezone.localtime(evento_gasto.fecha_evento)
         es_respaldo = tipo == TipoAviso.RESPALDO_GASTO_INCORPORADO
         contexto = {
@@ -309,7 +309,9 @@ def _construir_mensaje(
         fecha_local = timezone.localtime(decision.fecha)
         fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
         estado_resultante = decision.get_estado_resultante_display()
-        asunto = f"[Cooperadora UTN FRRe] Decisión sobre solicitud de gasto #{solicitud.pk}"
+        asunto = (
+            f"[SysCoop · Cooperadora UTN FRRe] Decisión sobre solicitud de gasto #{solicitud.pk}"
+        )
         contexto = {
             "numero": solicitud.pk,
             "resultado_evento": estado_resultante,
@@ -329,7 +331,8 @@ def _construir_mensaje(
         fecha_local = timezone.localtime(evento_pago.fecha_hora)
         fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
         asunto = (
-            f"[Cooperadora UTN FRRe] Registro de pago externo de solicitud de gasto #{solicitud.pk}"
+            "[SysCoop · Cooperadora UTN FRRe] "
+            f"Registro de pago externo de solicitud de gasto #{solicitud.pk}"
         )
         contexto = {
             "numero": solicitud.pk,
@@ -340,7 +343,10 @@ def _construir_mensaje(
     elif tipo == TipoAviso.FACTURA_OBSERVADA_GASTO:
         if fecha_revision is None:
             raise ValueError("Falta la fecha de revisión de la factura observada.")
-        asunto = f"[Cooperadora UTN FRRe] Factura observada de solicitud de gasto #{solicitud.pk}"
+        asunto = (
+            "[SysCoop · Cooperadora UTN FRRe] "
+            f"Factura observada de solicitud de gasto #{solicitud.pk}"
+        )
         contexto = {
             "numero": solicitud.pk,
             "fecha_revision": timezone.localtime(fecha_revision).strftime("%d/%m/%Y %H:%M"),
@@ -350,7 +356,7 @@ def _construir_mensaje(
     else:
         fecha_local = timezone.localtime(solicitud.fecha_creacion)
         fecha_texto = fecha_local.strftime("%d/%m/%Y %H:%M")
-        asunto = f"[Cooperadora UTN FRRe] Nueva solicitud de gasto #{solicitud.pk}"
+        asunto = f"[SysCoop · Cooperadora UTN FRRe] Nueva solicitud de gasto #{solicitud.pk}"
         contexto = {
             "numero": solicitud.pk,
             "fecha_presentacion": fecha_texto,

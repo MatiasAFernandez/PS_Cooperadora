@@ -277,7 +277,10 @@ def enviar_comprobante_por_correo(
         "nombre_archivo": nombre_adjunto,
         "nota_adicional": nota_limpia,
     }
-    asunto = f"[Cooperadora UTN FRRe] {comprobante.identificacion} — Solicitud #{solicitud.pk}"
+    asunto = (
+        f"[SysCoop · Cooperadora UTN FRRe] {comprobante.identificacion} "
+        f"— Solicitud #{solicitud.pk}"
+    )
     cuerpo_txt = render_to_string("facturacion/email/factura_enviada.txt", contexto).strip()
     cuerpo_html = render_to_string("facturacion/email/factura_enviada.html", contexto)
 

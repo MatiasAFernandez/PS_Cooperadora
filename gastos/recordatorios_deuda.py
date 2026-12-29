@@ -221,16 +221,17 @@ def ejecutar_recordatorios_deuda(
             }
             if en_mora:
                 asunto = (
-                    f"[Cooperadora UTN FRRe] Factura definitiva vencida — Solicitud #{solicitud.pk}"
+                    "[SysCoop · Cooperadora UTN FRRe] Factura definitiva vencida "
+                    f"— Solicitud #{solicitud.pk}"
                 )
             elif vence_hoy:
                 asunto = (
-                    f"[Cooperadora UTN FRRe] Hoy vence la rendición de factura — "
+                    "[SysCoop · Cooperadora UTN FRRe] Hoy vence la rendición de factura — "
                     f"Solicitud #{solicitud.pk}"
                 )
             else:
                 asunto = (
-                    f"[Cooperadora UTN FRRe] Recordatorio: falta factura definitiva — "
+                    "[SysCoop · Cooperadora UTN FRRe] Recordatorio: falta factura definitiva — "
                     f"Solicitud #{solicitud.pk}"
                 )
 

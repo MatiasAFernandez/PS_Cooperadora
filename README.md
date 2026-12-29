@@ -1,6 +1,10 @@
-# PS Cooperadora
+# SysCoop
+
+**Sistema de Gestión de la Asociación Cooperadora — UTN Facultad Regional Resistencia (UTN FRRe)**
 
 Plataforma web de gestión administrativa y financiera para la **Asociación Cooperadora de la UTN Facultad Regional Resistencia (UTN FRRe)**. Centraliza los circuitos de **Gastos y pagos** y **Facturación y cobros** con respaldos documentales privados, trazabilidad completa, reportes directivos e integración progresiva con Xubio.
+
+> *Origen del repositorio:* iniciado en el marco de la Práctica Profesional Supervisada de Ingeniería en Sistemas de Información (UTN FRRe); el repositorio de código se mantiene en `MatiasAFernandez/PS_Cooperadora` por continuidad técnica.
 
 [Resumen ejecutivo](#resumen-ejecutivo) · [Capacidades](#capacidades-del-sistema) ·
 [Arquitectura](#arquitectura-e-ingeniería) · [Arranque local](#arranque-rápido-local-con-demo-poblada) ·
@@ -11,7 +15,7 @@ Plataforma web de gestión administrativa y financiera para la **Asociación Coo
 ## Resumen ejecutivo
 
 - **El problema:** la tramitación cotidiana de solicitudes de compra, reintegros, pedidos de facturación y rendiciones suele fragmentarse entre formularios aislados, correos y planillas, dificultando reconstruir decisiones, pagos, retenciones, cobros verificados y documentación adeudada.
-- **La solución:** **PS Cooperadora** reúne ambos circuitos en una única aplicación web modular con autorización verificada en servidor, historial inmutable por trámite, almacenamiento privado de respaldos, seguimiento para participantes externos de eventos/congresos y analítica directiva con ajuste por inflación (IPC).
+- **La solución:** **SysCoop** reúne ambos circuitos en una única aplicación web modular con autorización verificada en servidor, historial inmutable por trámite, almacenamiento privado de respaldos, seguimiento para participantes externos de eventos/congresos y analítica directiva con ajuste por inflación (IPC).
 - **Límite operativo claro:** las transferencias bancarias y la emisión fiscal definitiva (CAE) continúan ejecutándose por los canales externos de Cooperadora y Xubio; la plataforma registra hechos, respaldos y referencias y bloquea por construcción cualquier invocación a `/solicitarCAE`. La validación institucional definitiva, el acceso institucional (Sysadmin) y las hipótesis iniciales `H1–H4` ([SPEC-001](docs/specs/001-demostracion-gastos.md)) se coordinan con Cooperadora y Sistemas UTN FRRe.
 
 ## Capacidades del sistema

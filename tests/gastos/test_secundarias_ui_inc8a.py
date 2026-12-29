@@ -299,7 +299,7 @@ def test_datos_transferencia_atp_y_documento_form_limpios(create_actor: Any) -> 
         "?abrir=respaldo#cargar-respaldo"
     )
     html_doc = client.get(url_doc, follow=True).content.decode()
-    assert "— Cooperadora UTN FRRe" in html_doc
+    assert "— SysCoop" in html_doc
     assert "<h1" in html_doc
     assert 'class="page-back' in html_doc
     assert 'id="cargar-respaldo" class="sd-details sd-details-aporte" open' in html_doc
