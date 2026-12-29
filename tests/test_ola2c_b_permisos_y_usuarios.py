@@ -478,7 +478,7 @@ def test_retiro_configuraciones_bloqueo_titulo_y_redireccion_configurar(settings
     resp_ambos = _cliente(admin_y_cfg.user).get(url_permisos)
     assert resp_ambos.status_code == 200
     html_ambos = resp_ambos.content.decode("utf-8")
-    assert "<title>Permisos — Cooperadora UTN FRRe</title>" in html_ambos
+    assert "<title>Permisos — SysCoop</title>" in html_ambos
     assert "PS Cooperadora" not in html_ambos
     assert "Límites globales de mora" in html_ambos
     assert f'href="{url_parametros}"' in html_ambos

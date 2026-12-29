@@ -2,7 +2,7 @@ ARG PYTHON_BASE_IMAGE=python:3.11-slim
 FROM ${PYTHON_BASE_IMAGE}
 
 LABEL org.opencontainers.image.source="https://github.com/MatiasAFernandez/PS_Cooperadora" \
-      org.opencontainers.image.description="PS_Cooperadora — Asociación Cooperadora UTN FRRe"
+      org.opencontainers.image.description="SysCoop — Sistema de Gestión de la Asociación Cooperadora UTN FRRe"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

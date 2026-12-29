@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
-{% block titulo_modulo %}{% if accion_activar %}Reactivar cuenta{% else %}Desactivar cuenta{% endif %} — Cooperadora UTN FRRe{% endblock %}
-{% block title %}{% if accion_activar %}Reactivar cuenta{% else %}Desactivar cuenta{% endif %} — {{ cuenta.nombre_completo|default:cuenta.email }} — Cooperadora UTN FRRe{% endblock %}
+{% block titulo_modulo %}{% if accion_activar %}Reactivar cuenta{% else %}Desactivar cuenta{% endif %} — SysCoop{% endblock %}
+{% block title %}{% if accion_activar %}Reactivar cuenta{% else %}Desactivar cuenta{% endif %} — {{ cuenta.nombre_completo|default:cuenta.email }} — SysCoop{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'identidad/cuentas.css' %}">

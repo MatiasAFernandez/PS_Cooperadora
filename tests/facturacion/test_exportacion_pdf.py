@@ -46,6 +46,6 @@ def test_pdf_divide_la_fila_del_detalle_y_numera_cada_pagina(datos, monkeypatch)
     assert any(fin.encode("ascii") in b"".join(textos) for textos in textos_por_pagina[1:])
 
     # ReportLab escribe los caracteres de Helvetica fuera de ASCII con escapes octales.
-    pie = rb"Solicitud 7 \267 No es comprobante fiscal \267 P\341gina %d"
+    pie = rb"SysCoop \267 Solicitud 7 \267 No es comprobante fiscal \267 P\341gina %d"
     for numero, textos in enumerate(textos_por_pagina, start=1):
         assert pie % numero in textos

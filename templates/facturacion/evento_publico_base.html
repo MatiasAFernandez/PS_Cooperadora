@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}{% block evento_publico_title %}Solicitud de facturación — Cooperadora UTN FRRe{% endblock %}{% endblock %}
+{% block title %}{% block evento_publico_title %}Solicitud de facturación — SysCoop{% endblock %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'facturacion/css/evento_publico.css' %}?v=2">
@@ -10,11 +10,11 @@
 {% block public_header %}
 <header class="app-topbar fac-evpub-topbar">
     <div class="app-topbar-inner fac-evpub-topbar-inner">
-        <div class="app-brand fac-evpub-brand" aria-label="Asociación Cooperadora — Universidad Tecnológica Nacional, Facultad Regional Resistencia">
+        <div class="app-brand fac-evpub-brand" aria-label="SysCoop — Asociación Cooperadora, Universidad Tecnológica Nacional, Facultad Regional Resistencia">
             {% include "comunes/_logo_utn.html" %}
             <span class="brand-copy">
-                <span class="brand-title">Cooperadora</span>
-                <span class="brand-sub">UTN · FRRe</span>
+                <span class="brand-title">SysCoop</span>
+                <span class="brand-sub">Cooperadora · UTN FRRe</span>
             </span>
         </div>
         <div class="fac-evpub-topbar-actions">
@@ -28,7 +28,7 @@
 <div class="fac-evpub">
     {% block evento_publico_content %}{% endblock %}
     <footer class="fac-evpub-footer">
-        <p>Asociación Cooperadora · Universidad Tecnológica Nacional · Facultad Regional Resistencia</p>
+        <p>SysCoop · Asociación Cooperadora · Universidad Tecnológica Nacional · Facultad Regional Resistencia</p>
     </footer>
 </div>
 {% endblock %}

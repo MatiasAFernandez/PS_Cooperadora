@@ -147,8 +147,8 @@ def generar_clientes_xlsx(
     dt_fijo = _normalizar_timestamp_naive(timestamp)
     wb.properties.created = dt_fijo
     wb.properties.modified = dt_fijo
-    wb.properties.creator = "PS_Cooperadora"
-    wb.properties.lastModifiedBy = "PS_Cooperadora"
+    wb.properties.creator = "SysCoop"
+    wb.properties.lastModifiedBy = "SysCoop"
 
     ws = wb.active
     ws.title = "Clientes"
@@ -466,13 +466,13 @@ def generar_instrucciones_importacion(
             "   Importar y subir el archivo «facturas_xubio.xls» (hoja «Sheet0», Excel 2003).",
             "   Verificá que el punto de venta y el producto/servicio existan en Xubio.",
             "3. Emitir/obtener CAE en Xubio y registrar o conciliar los comprobantes emitidos",
-            "   en PS_Cooperadora usando la marca [COOP-SOL-<id>] impresa en OBSERVACIONES.",
+            "   en SysCoop usando la marca [COOP-SOL-<id>] impresa en OBSERVACIONES.",
             "",
             "IMPORTANTE (ANTI-DUPLICADO)",
             "- No importes este mismo paquete ZIP más de una vez en Xubio.",
             "- Mientras las solicitudes sigan pendientes en este lote, no aparecen en la cola",
             "  para evitar generar un segundo lote por error. Si necesitás regenerar el lote,",
-            "  cancelá primero los ítems pendientes desde PS_Cooperadora indicando el motivo.",
+            "  cancelá primero los ítems pendientes desde SysCoop indicando el motivo.",
             "",
             "DETALLE DE MARCAS DE CONCILIACIÓN",
         ]

@@ -98,7 +98,7 @@ def generar_pdf(solicitud, *, numero_visible=None):
         canvas.drawCentredString(
             A4[0] / 2,
             12 * mm,
-            f"Solicitud {numero_visible} · No es comprobante fiscal · "
+            f"SysCoop · Solicitud {numero_visible} · No es comprobante fiscal · "
             f"Página {doc.page}",
         )
         canvas.restoreState()
@@ -110,7 +110,7 @@ def generar_pdf(solicitud, *, numero_visible=None):
         leftMargin=18 * mm,
         topMargin=18 * mm,
         bottomMargin=22 * mm,
-        title=f"Solicitud de facturación {numero_visible}",
+        title=f"SysCoop — Solicitud de facturación {numero_visible}",
     ).build(contenido, onFirstPage=pie, onLaterPages=pie)
     return salida.getvalue()
 

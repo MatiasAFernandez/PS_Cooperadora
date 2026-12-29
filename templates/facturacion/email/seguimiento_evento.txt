@@ -1,4 +1,4 @@
-Asociación Cooperadora · UTN Facultad Regional Resistencia
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 {{ titulo }}
 
@@ -26,5 +26,5 @@ Este enlace es personal y permite ver y gestionar únicamente la solicitud #{{ n
 {% if correos_distintos %}Nota: la factura emitida se enviará al correo de facturación indicado ({{ email_envio_factura }}).
 {% endif %}
 --
-Asociación Cooperadora · UTN Facultad Regional Resistencia
-Notificación automática del sistema de gestión. Por favor, no respondas a este correo.
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). Por favor, no respondas a este correo.

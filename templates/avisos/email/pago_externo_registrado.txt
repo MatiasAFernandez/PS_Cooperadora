@@ -1,4 +1,4 @@
-Asociación Cooperadora · UTN Facultad Regional Resistencia
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Pago externo registrado (solicitud #{{ numero }})
 
@@ -11,5 +11,5 @@ Fecha de registro: {{ fecha_registro }}
 Ver solicitud: {{ enlace }}
 
 ---
-Asociación Cooperadora · UTN Facultad Regional Resistencia
-Notificación automática del sistema de gestión.
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). Por favor, no respondas a este correo.

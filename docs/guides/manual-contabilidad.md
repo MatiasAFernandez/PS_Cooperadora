@@ -1,6 +1,6 @@
 # Manual de contabilidad
 
-**Asociación Cooperadora · UTN Facultad Regional Resistencia**
+**SysCoop · Asociación Cooperadora — UTN Facultad Regional Resistencia**
 
 Usá esta guía si tenés asignado el perfil **Contabilidad**, diseñado para el equipo contable y auditoría con **sólo lectura global en Gastos y Facturación, acceso completo a reportes e históricos y descarga masiva de respaldos en ZIP y PDF**, sin acciones de creación ni modificación de trámites.
 

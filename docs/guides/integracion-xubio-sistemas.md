@@ -1,6 +1,8 @@
 # Manual técnico y operativo de integración con Xubio para Sistemas UTN
 
-- **Estado:** manual operativo vigente sobre la base implementada en `PS_Cooperadora` (carriles manual, Excel/CSV, API sólo lectura, emisión asistida por lote e individual y envío de facturas por correo con PDF desde la plataforma).
+**SysCoop · Asociación Cooperadora — UTN Facultad Regional Resistencia**
+
+- **Estado:** manual operativo vigente sobre la base implementada en **SysCoop** (carriles manual, Excel/CSV, API sólo lectura, emisión asistida por lote e individual y envío de facturas por correo con PDF desde la plataforma).
 - **Audiencia:** equipo de Sistemas UTN FRRe y administración técnica de Asociación Cooperadora.
 - **Referencias relacionadas:**
   - [Despliegue y traspaso a Sistemas UTN (`despliegue-produccion-utn.md`)](despliegue-produccion-utn.md)
@@ -14,7 +16,7 @@
 
 ## 1. Visión general y 4 carriles progresivos (opt-in y reversibles)
 
-La integración con Xubio en `PS_Cooperadora` es **opt-in, progresiva y reversible por configuración de entorno**. Ningún carril elimina al anterior: ante caída de Xubio, vencimiento de credenciales o decisión operativa de volver atrás, el sistema sigue funcionando sin migraciones ni cambios de código.
+La integración con Xubio en **SysCoop** es **opt-in, progresiva y reversible por configuración de entorno**. Ningún carril elimina al anterior: ante caída de Xubio, vencimiento de credenciales o decisión operativa de volver atrás, el sistema sigue funcionando sin migraciones ni cambios de código.
 
 | Carril | Activación | Rutas principales | Qué resuelve | Dependencia de Xubio API |
 | --- | --- | --- | --- | --- |
@@ -63,10 +65,10 @@ Habilita la creación controlada de facturas en Xubio tanto por lotes desde el C
 
 ### Envío de factura por correo con PDF adjunto desde la plataforma (#278)
 
-Complementa todos los carriles (manual, Excel/CSV, API sólo lectura y emisión asistida) permitiendo remitir el comprobante con su PDF privado adjunto directamente desde `PS_Cooperadora`:
+Complementa todos los carriles (manual, Excel/CSV, API sólo lectura y emisión asistida) permitiendo remitir el comprobante con su PDF privado adjunto directamente desde **SysCoop**:
 
 - **Ruta y motor:** `POST /facturacion/<numero>/comprobantes/<comprobante_id>/enviar-correo/` (`EnviarComprobanteCorreoView` en `facturacion/views_envios.py`, servicio `enviar_comprobante_por_correo` en `facturacion/envios.py`). Utiliza `EmailMultiAlternatives` con las plantillas `templates/facturacion/email/factura_enviada.txt` y `templates/facturacion/email/factura_enviada.html`, adjuntando el PDF privado recuperado desde `documentos`.
-- **Separación estricta respecto a Xubio:** `PS_Cooperadora` **NO invoca `/enviarTransaccionPorMail`** de Xubio; todo envío se realiza exclusivamente a través del servidor SMTP institucional configurado en la aplicación (`EMAIL_*` + `AVISOS_EMAIL_ENABLED`).
+- **Separación estricta respecto a Xubio:** **SysCoop** **NO invoca `/enviarTransaccionPorMail`** de Xubio; todo envío se realiza exclusivamente a través del servidor SMTP institucional configurado en la aplicación (`EMAIL_*` + `AVISOS_EMAIL_ENABLED`).
 - **SMTP fuera de transacciones SQL:** la lectura del PDF y la entrega SMTP se ejecutan siempre **fuera de `transaction.atomic()`**; recién tras obtener el resultado se registra el hecho auditable inmutable (`EnvioComprobante`, canal `PLATAFORMA_EMAIL`) en una transacción SQL corta.
 - **Integración opt-in en emisión individual:** la casilla de envío al emitir en `/facturacion/<numero>/comprobantes/xubio/emitir/` aparece **desmarcada por defecto**. Si el envío SMTP falla tras emitir, la factura y su PDF quedan igualmente emitidos y vinculados, registrando el intento en estado `FALLIDO` para reintentar luego desde el detalle sin reemitir.
 - **Controles operativos y de integridad:**
@@ -292,18 +294,18 @@ Durante el desarrollo se realizaron pruebas en vivo contra una cuenta **trial** 
 | **3. Punto de venta y modo de numeración** | `POST /facturar` rechazó puntos de venta editables/manuales (sólo acepta PV automático; protegido proactivamente por `punto_venta_requiere_numeracion_manual`). `POST /comprobanteVentaBean` operó correctamente en `editablesugerido`/manual con autonumeración asistida (`calcular_siguiente_numero_comprobante`) sin cargar correlativo inicial. | Inspeccionar los puntos de venta reales con `python manage.py verificar_xubio`: si el PV institucional tiene `modoNumeracion=automatico`, puede elegirse `facturar` o `comprobante_venta`; si es `editablesugerido`/manual, usar `comprobante_venta`. | `XUBIO_PUNTO_VENTA_ID`, `XUBIO_MODO_EMISION`, `XUBIO_EXPORT_PUNTO_VENTA_DEFAULT`; lógica en `resolver_catalogos_emision` (`xubio_emision.py`). |
 | **4. Forma de pago (`condicionDePago`), depósito y circuito contable** | `construir_payload_comprobante_xubio` envía `condicionDePago=1` (Cuenta Corriente, sin registrar cobranza) y omite `deposito` y `circuitoContable` (`None`), verificado OK en vivo. | En un ejemplar público histórico de Cooperadora aparece condición de venta **Contado**. Confirmar con la contadora si en Xubio la factura se registra en Cuenta Corriente (`1`, conciliando cobros aparte) o Contado, y si la empresa exige depósito o circuito contable explícito. | `XUBIO_DEPOSITO_ID`, `XUBIO_CIRCUITO_CONTABLE_ID`; campo `condicionDePago` en `construir_payload_comprobante_xubio` (`facturacion/integraciones/xubio_emision.py`). |
 | **5. Clientes: CUIT vs DNI y homónimos** | En Xubio `Nombre*` es único globalmente (rechaza duplicados por nombre aunque el CUIT sea distinto). Mitigado con desambiguación `"Nombre (XX-XXXXXXXX-X)"` en Excel y reintento automático en API. | Hoy el dominio exige CUIT/CUIL de 11 dígitos (`validar_cuit`), sin admitir DNI solo para alumnos *Consumidor Final*. Evaluar con Cooperadora si requieren facturar con DNI (extensión futura en `SolicitudFacturacion`, `validation.py`, `xubio_excel.py` y `xubio_emision.py`). | `desambiguar_nombre_homonimo` (`xubio_mapeos.py`), `crear_cliente_con_desambiguacion` (`xubio_emision.py`), `validar_cuit` (`facturacion/validation.py`). |
-| **6. Catálogos, subdominios `urlPdf`, lotes heterogéneos y cuotas SMTP** | Catálogos mapeados por JSON; `urlPdf` descargada desde `main.xubio.com`; guardrails de lotes heterogéneos activos en `lotes_xubio.py`; PS_Cooperadora no envía correos de factura desde Xubio. | Cargar nombres exactos de productos y centros de costo reales en JSON; si Xubio redirige `urlPdf` a otro subdominio, sumarlo a `XUBIO_ALLOWED_HOSTS`. En emisor Exento casi todos los lotes serán Factura `C` homogéneos (separar lote aparte sólo si hubiera Factura `E` exterior). Mantener cuotas SMTP de avisos (`AVISOS_EMAIL_ENABLED`) independientes del envío de facturas en Xubio. | `XUBIO_MAPEO_PRODUCTOS_JSON`, `XUBIO_MAPEO_CENTROS_COSTO_JSON`, `XUBIO_MAPEO_CONDICION_IVA_JSON`, `XUBIO_EXPORT_PRODUCTO_DEFAULT`, `XUBIO_ALLOWED_HOSTS`, `AVISOS_EMAIL_ENABLED`. |
+| **6. Catálogos, subdominios `urlPdf`, lotes heterogéneos y cuotas SMTP** | Catálogos mapeados por JSON; `urlPdf` descargada desde `main.xubio.com`; guardrails de lotes heterogéneos activos en `lotes_xubio.py`; SysCoop no envía correos de factura desde Xubio. | Cargar nombres exactos de productos y centros de costo reales en JSON; si Xubio redirige `urlPdf` a otro subdominio, sumarlo a `XUBIO_ALLOWED_HOSTS`. En emisor Exento casi todos los lotes serán Factura `C` homogéneos (separar lote aparte sólo si hubiera Factura `E` exterior). Mantener cuotas SMTP de avisos (`AVISOS_EMAIL_ENABLED`) independientes del envío de facturas en Xubio. | `XUBIO_MAPEO_PRODUCTOS_JSON`, `XUBIO_MAPEO_CENTROS_COSTO_JSON`, `XUBIO_MAPEO_CONDICION_IVA_JSON`, `XUBIO_EXPORT_PRODUCTO_DEFAULT`, `XUBIO_ALLOWED_HOSTS`, `AVISOS_EMAIL_ENABLED`. |
 | **7. Gastos / Compras en Xubio** | No se implementó exportación tabular de gastos hacia Xubio. En Gastos, la entrega contable se cubre hoy con la **Rendición contable documental en ZIP** (#267 y filtros ampliados por período, centro, solicitante, proveedor, modalidad y estado documental en #319: comprobante bancario, constancia ATP, factura del proveedor, `indice.csv` y `resumen_rendicion.xlsx`, excluyendo `cbu_alias` y `correo_comprobante`) y la descarga ZIP directa desde ambas bandejas (#319 y #320), accesibles también desde el perfil **Contabilidad** (#321). | **Pregunta abierta para Cooperadora:** confirmar si registran compras/proveedores en Xubio o si la rendición documental ZIP y las descargas por bandeja cubren el circuito contable actual sin integración adicional. | `docs/specs/013-franco-datos-operativos-transferencia.md` (no modificar integración de Facturación para Gastos). |
 
 ### 5.1 Sección destacada: CAE y ARCA — dos vías para Sistemas UTN
 
-Por diseño de seguridad fiscal, `PS_Cooperadora` **no invoca `/solicitarCAE`** ni administra certificados digitales de ARCA. Frente a la cuenta real de Cooperadora con facturación electrónica, Sistemas UTN cuenta con dos vías:
+Por diseño de seguridad fiscal, **SysCoop** **no invoca `/solicitarCAE`** ni administra certificados digitales de ARCA. Frente a la cuenta real de Cooperadora con facturación electrónica, Sistemas UTN cuenta con dos vías:
 
 #### Vía A — Operación inmediata sin tocar código (recomendada para salida a producción)
 
 1. Configurar `XUBIO_PERMITIR_SIN_CAE=false`.
 2. Emitir o importar los borradores/comprobantes en Xubio (Carril 1 Excel o Carril 3 emisión asistida sin CAE) y **solicitar el CAE de 14 dígitos directamente desde la interfaz de Xubio** (donde reside la delegación y el certificado ARCA).
-3. En `PS_Cooperadora`, vincular individualmente (`/facturacion/<id>/comprobantes/xubio/`) o conciliar masivamente (`/facturacion/xubio/conciliar/`) en modo API: el sistema valida que el `CAE` esté informado, descarga el PDF autorizado y lo resguarda en `documentos`.
+3. En **SysCoop**, vincular individualmente (`/facturacion/<id>/comprobantes/xubio/`) o conciliar masivamente (`/facturacion/xubio/conciliar/`) en modo API: el sistema valida que el `CAE` esté informado, descarga el PDF autorizado y lo resguarda en `documentos`.
 
 #### Vía B — Evolución futura si Sistemas homologa ARCA por API
 
@@ -322,7 +324,7 @@ Si en una etapa posterior Sistemas UTN decide autorizar CAE vía API desde la ap
 Las siguientes capacidades quedan explícitamente fuera del alcance actual hasta contar con confirmación contable e institucional de Asociación Cooperadora:
 
 1. **Desglose multi-renglón / ítems múltiples por solicitud:** hoy cada solicitud genera un único renglón de comprobante (`1` ítem por solicitud en Excel y en el payload API). Soportar múltiples renglones/productos por solicitud requerirá extender el modelo de solicitud, la validación de totales y la generación de ítems en `xubio_excel.py` y `xubio_emision.py`.
-2. **Registro de cobranzas y aplicaciones en Xubio (`aplicacionBean`):** actualmente la emisión asistida envía `condicionDePago=1` (Cuenta Corriente) y **no** acredita cobros ni aplica recibos en Xubio (ver [Consultar y aplicar comprobantes/cobranzas con la API](https://ayuda.xubio.com/es-ar/como-aplico-comprobantes-con-la-api/)). Si contabilidad decide sincronizar cobros registrados en `PS_Cooperadora`, deberá definirse el mapeo de cuentas de tesorería y la idempotencia de imputaciones.
+2. **Registro de cobranzas y aplicaciones en Xubio (`aplicacionBean`):** actualmente la emisión asistida envía `condicionDePago=1` (Cuenta Corriente) y **no** acredita cobros ni aplica recibos en Xubio (ver [Consultar y aplicar comprobantes/cobranzas con la API](https://ayuda.xubio.com/es-ar/como-aplico-comprobantes-con-la-api/)). Si contabilidad decide sincronizar cobros registrados en **SysCoop**, deberá definirse el mapeo de cuentas de tesorería y la idempotencia de imputaciones.
 3. **Eventual homologación de `/solicitarCAE`:** sujeta a la validación y requisitos detallados en **§5.1 Vía B** (certificado ARCA en Xubio, idempotencia por `transaccion_id`, tratamiento de rechazos y circuito de notas de crédito).
 
 ---

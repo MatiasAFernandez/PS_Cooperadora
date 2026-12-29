@@ -6,6 +6,10 @@ from django.urls import include, path
 
 from identidad.views import portada
 
+admin.site.site_header = "SysCoop · Administración técnica"
+admin.site.site_title = "SysCoop Admin"
+admin.site.index_title = "Panel técnico de SysCoop"
+
 urlpatterns = [
     path("", portada, name="portada"),
     path("gestion/", include("gestion.urls")),

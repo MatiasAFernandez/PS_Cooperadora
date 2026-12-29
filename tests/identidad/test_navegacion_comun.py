@@ -162,7 +162,8 @@ def test_shell_fase_a_popover_cuenta_sin_role_menu_y_separadores_protegidos() ->
         request=request_local,
     )
     assert 'class="utn-logo"' in html_local
-    assert "UTN · FRRe" in html_local
+    assert "SysCoop" in html_local
+    assert "Cooperadora · UTN FRRe" in html_local
     assert "brand-badge" not in html_local
     assert 'id="app-account-menu"' in html_local
     assert 'role="menu"' not in html_local

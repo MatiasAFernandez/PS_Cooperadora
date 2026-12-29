@@ -1,4 +1,4 @@
-Asociación Cooperadora · UTN Facultad Regional Resistencia
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
 
 Comprobante de transferencia — Solicitud #{{ numero }}
 
@@ -16,5 +16,5 @@ Documentación adjunta en este correo:
 Por favor, conservá estos comprobantes como constancia de pago.
 
 --
-Asociación Cooperadora · UTN Facultad Regional Resistencia
-Notificación automática del sistema de gestión. Por favor, no respondas a este correo.
+SysCoop · Asociación Cooperadora · UTN Facultad Regional Resistencia
+Notificación automática de SysCoop (Asociación Cooperadora UTN FRRe). Por favor, no respondas a este correo.

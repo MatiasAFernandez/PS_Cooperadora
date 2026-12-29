@@ -1,6 +1,6 @@
 # Manual del administrador
 
-**Asociación Cooperadora · UTN Facultad Regional Resistencia**
+**SysCoop · Asociación Cooperadora — UTN Facultad Regional Resistencia**
 
 Usá esta guía para aprobar solicitudes de cuenta, invitar usuarios, asignar los 17 perfiles administrables, gestionar bloqueos y cupos temporales, configurar parámetros de mora y plazos de rendición, mantener catálogos y formularios e importar datos históricos y series de IPC.
 

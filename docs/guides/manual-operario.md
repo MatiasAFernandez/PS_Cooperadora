@@ -1,6 +1,6 @@
 # Manual del operario
 
-**Asociación Cooperadora · UTN Facultad Regional Resistencia**
+**SysCoop · Asociación Cooperadora — UTN Facultad Regional Resistencia**
 
 Usá esta guía para evaluar solicitudes de gasto, revisar respaldos, registrar pagos externos con retención ATP, cerrar trámites, operar facturación y cobros, vincular o emitir comprobantes con Xubio, administrar eventos públicos y descargar paquetes documentales en ZIP.
 

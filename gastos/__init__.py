@@ -1,1 +1,1 @@
-"""Módulo de gastos de PS Cooperadora."""
+"""Módulo de gastos de SysCoop (Asociación Cooperadora UTN FRRe)."""

@@ -1,6 +1,6 @@
 # Manual del solicitante
 
-**Asociación Cooperadora · UTN Facultad Regional Resistencia**
+**SysCoop · Asociación Cooperadora — UTN Facultad Regional Resistencia**
 
 Usá esta guía para presentar pedidos de compra, reintegros o solicitudes de facturación, consultar tus avisos, mantener tus datos bancarios personales y resolver observaciones hasta el cierre de cada trámite.
 
